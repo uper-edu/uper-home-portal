@@ -16,7 +16,8 @@ import {
 } from "../data/hskReportHistory";
 const DRAFT_KEY = "uper_hsk_draft_v2";
 const HISTORY_KEY = "uper_hsk_history_v2";
-let confirmedDraft: {key:string; value:string; validFrom:number} | undefined;
+export type HskDraftProgress = { answered:number; total:number; reviewing:boolean };
+let confirmedDraft: {key:string; value:string; validFrom:number; progress:HskDraftProgress} | undefined;
 subscribeVisitorScope(()=>{confirmedDraft=undefined;});
 
 function parseHskDraft(value:string): HskDraft | null {
@@ -54,21 +55,32 @@ export function readHskDraft(): HskDraft | null {
   }catch{return null;}
 }
 
-export function hasHskDraft(): boolean {
+export function readHskDraftProgress(): HskDraftProgress | null {
   try{
     const key=visitorKey(DRAFT_KEY);
     const value=localStorage.getItem(key);
     if(confirmedDraft && confirmedDraft.key===key && confirmedDraft.value===value &&
-      Date.now()>=confirmedDraft.validFrom)return true;
+      Date.now()>=confirmedDraft.validFrom)return confirmedDraft.progress;
     const draft=value ? parseHskDraft(value) : null;
-    confirmedDraft=value&&draft
-      ? {key,value,validFrom:Date.parse(draft.attempt.startedAt)-HSK_ATTEMPT_CLOCK_TOLERANCE_MS}
-      : undefined;
-    return draft!==null;
+    if(!value||!draft){
+      confirmedDraft=undefined;
+      return null;
+    }
+    const {attempt,reviewing}=draft;
+    const progress={
+      answered:Object.values(attempt.answers).filter(answer=>answer!==null).length,
+      total:getVersionQuestions(attempt.mode,attempt.examVersion,attempt.scoringVersion).length,
+      reviewing,
+    };
+    confirmedDraft={key,value,validFrom:Date.parse(attempt.startedAt)-HSK_ATTEMPT_CLOCK_TOLERANCE_MS,progress};
+    return progress;
   }catch{
     confirmedDraft=undefined;
-    return false;
+    return null;
   }
+}
+export function hasHskDraft(): boolean {
+  return readHskDraftProgress()!==null;
 }
 export function writeHskDraft(draft: HskDraft): boolean {
   try {

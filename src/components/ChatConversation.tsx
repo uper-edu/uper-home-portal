@@ -1,4 +1,4 @@
-import {lazy, memo, Suspense, useMemo, type ComponentProps, type ReactNode, type Ref} from 'react';
+import {lazy, memo, Suspense, useId, useMemo, type ComponentProps, type ReactNode, type Ref} from 'react';
 import {Send, UserRound} from 'lucide-react';
 import {deliveryText, type Delivery} from '../services/chatDelivery';
 import {reportClientFailure} from '../services/clientDiagnostics';
@@ -128,18 +128,25 @@ export function ChatTyping({language,label}:{language:string;label?:string}){
   </div>;
 }
 
-export function ChatComposer({language,conversationId,onSend,busy,inputRef,compact=false,children,placeholder}:{
+export function ChatComposer({language,conversationId,onSend,busy,inputRef,compact=false,children,placeholder,label,availability}:{
   language:string;conversationId:string;onSend:()=>void;busy:boolean;
-  inputRef?:Ref<HTMLTextAreaElement>;compact?:boolean;children?:ReactNode;placeholder?:string;
+  inputRef?:Ref<HTMLTextAreaElement>;compact?:boolean;children?:ReactNode;placeholder?:string;label?:string;availability?:string;
 }){
+  const inputId=useId();
+  const availabilityId=label&&availability?inputId+'-availability':undefined;
   const {value,setValue}=useChatInputDraft(conversationId);
   const canSend=!!value.trim()&&!busy;
-  const label=placeholder??copy(language,'请输入课程、HSK或学习规划问题…','Ask about courses, HSK or study planning…','Tanyakan tentang kursus, HSK atau rencana belajar…');
+  const hint=placeholder??copy(language,'请输入课程、HSK或学习规划问题…','Ask about courses, HSK or study planning…','Tanyakan tentang kursus, HSK atau rencana belajar…');
   return <div data-chat-composer className={`shrink-0 border-t border-slate-200 bg-white ${compact?'p-3':'p-3 sm:p-4'}`}>
     <div className="mx-auto max-w-4xl">
       {children}
+      {label&&<div className="chat-composer-heading">
+        <label className="chat-composer-label" htmlFor={inputId}>{label}</label>
+        {availabilityId&&<span id={availabilityId} className="chat-composer-availability">{availability}</span>}
+      </div>}
       <form className="flex items-end gap-2" onSubmit={event=>{event.preventDefault();if(canSend)onSend();}}>
-        <textarea ref={inputRef} rows={1} value={value} placeholder={label} aria-label={label}
+        <textarea id={inputId} ref={inputRef} rows={1} value={value} placeholder={hint} aria-label={label?undefined:hint}
+          aria-describedby={availabilityId}
           onChange={event=>setValue(event.target.value)}
           onKeyDown={event=>{
             if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229){

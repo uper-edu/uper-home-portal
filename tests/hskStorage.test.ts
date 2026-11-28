@@ -4,8 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { newHskAttempt, gradeHskAttempt } from "../src/data/hskAssessment";
+import { getVersionQuestions } from "../src/data/hskAssessmentVersions";
 import {
   readHskDraft,
+  readHskDraftProgress,
   hasHskDraft,
   writeHskDraft,
   readHskHistory,
@@ -37,6 +39,7 @@ test("versioned local drafts restore item/skip/replay state, reject incompatible
       currentIdx: 1,
       reviewing: false,
     });
+    assert.deepEqual(readHskDraftProgress(), {answered:1,total:50,reviewing:false});
     values.set(
       visitorKey("uper_hsk_draft_v2"),
       JSON.stringify({
@@ -45,6 +48,7 @@ test("versioned local drafts restore item/skip/replay state, reject incompatible
       }),
     );
     assert.equal(readHskDraft(), null);
+    assert.equal(readHskDraftProgress(), null);
     const first = { ...attempt, completedAt: new Date().toISOString() };
     const second = {
       ...first,
@@ -132,6 +136,15 @@ test("the draft indicator reuses validation only while the scoped draft and cloc
   assert.equal(hasHskDraft(),true);
   clearHskDraft(attempt.attemptId);
   assert.equal(hasHskDraft(),false);
+
+  const quick=newHskAttempt("express",randomUUID());
+  const [answered,skipped]=getVersionQuestions("express",quick.examVersion,quick.scoringVersion);
+  writeHskDraft({attempt:quick,currentIdx:0,reviewing:false});
+  assert.deepEqual(readHskDraftProgress(),{answered:0,total:15,reviewing:false});
+  quick.answers[answered.id]=answered.options[0].id;
+  quick.answers[skipped.id]=null;
+  writeHskDraft({attempt:quick,currentIdx:14,reviewing:true});
+  assert.deepEqual(readHskDraftProgress(),{answered:1,total:15,reviewing:true});
 });
 
 import { getStudentContext } from "../src/services/studentProfileStorage";

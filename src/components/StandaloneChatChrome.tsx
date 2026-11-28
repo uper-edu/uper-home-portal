@@ -1,6 +1,6 @@
 import {memo,useId,type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
-import {ArrowLeft,ArrowRight,ChevronRight,ClipboardCheck,ClipboardList,Maximize2,Minimize2,X,type LucideIcon} from 'lucide-react';
+import {ArrowLeft,ArrowRight,CalendarDays,ChevronRight,ClipboardCheck,ClipboardList,Maximize2,Minimize2,X,type LucideIcon} from 'lucide-react';
 import {chooseText,type HskLanguage,type HskResult} from '../data/hskAssessment';
 import {learnerAssessmentGuidance} from '../data/hskLearnerGuidance';
 import {isPlainLinkClick} from '../utils/chatJourneyNavigation';
@@ -8,6 +8,8 @@ import {useNativeModal} from './useNativeModal';
 import {PublicPageLinkActions} from './PublicLinkActions';
 import {SocialProfileIcon, socialProfileOrder, socialProfiles} from './SocialProfileIcon';
 import {PublicHeaderBrand, PublicHeaderLanguage, PublicHeaderMenu} from './PublicHeaderMenu';
+import {promotionJourneyUrl} from '../utils/promotionNavigation';
+import type {HskDraftProgress} from '../services/hskAttemptStorage';
 
 export type ChatPresentation = 'page' | 'panel' | 'mobile' | 'expanded';
 
@@ -73,22 +75,53 @@ function ChatWelcomeOffer({icon:Icon,title,description,label,onClick}:{
   </div>;
 }
 
-export function ChatWelcome({lang,hasDraft,hasResult,onAssessment,onPrompt,hasProfile,onLearningProfile}:{
-  lang:HskLanguage;hasDraft:boolean;hasResult:boolean;onAssessment:()=>void;onPrompt:(prompt:string)=>void;
-  hasProfile?:boolean;onLearningProfile?:()=>void;
+export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfile,onLearningProfile,source,composer}:{
+  lang:HskLanguage;draft:HskDraftProgress|null;hasResult:boolean;onAssessment:()=>void;onPrompt:(prompt:string)=>void;
+  hasProfile?:boolean;onLearningProfile?:()=>void;source?:URLSearchParams;composer?:ReactNode;
 }){
   const t:Translate=(zh,en,id)=>chooseText(lang,zh,en,id);
+  const standalone=source!==undefined;
+  const assessmentId=useId();
   const prompts=[
     t('零基础怎么选课？','Which course suits a beginner?','Kelas apa yang cocok untuk pemula?'),
     t('周末有哪些班？','What weekend classes are available?','Apa saja kelas akhir pekan?'),
     t('学费怎么算？','How much are the classes?','Berapa biaya kelasnya?'),
   ];
-  return <section className="chat-welcome">
+  const assessmentLabel=draft?t('继续测评','Resume assessment','Lanjutkan tes'):hasResult?
+    t('查看测评结果','View assessment results','Lihat hasil tes'):
+    t('做免费 HSK 测评','Take a free HSK assessment','Ikuti tes HSK gratis');
+  const assessmentHint=draft?
+    t(`已答 ${draft.answered} / ${draft.total} 题`,`${draft.answered} of ${draft.total} answered`,`${draft.answered} dari ${draft.total} soal dijawab`)
+      +(draft.reviewing?t(' · 待提交',' · Ready to submit',' · Siap dikirim'):''):hasResult?
+    t('查看你的学习起点建议','Review your recommended starting level','Lihat saran level awal Anda'):
+    t('了解适合从哪一级开始','Find your starting level','Temukan level awal yang sesuai');
+  const examples=<div className="chat-starter-prompts" role="group" aria-label={t('示例问题','Example questions','Contoh pertanyaan')}>
+    {prompts.map(prompt=><button type="button" key={prompt} onClick={()=>onPrompt(prompt)}>
+      {prompt}<ChevronRight size={14} aria-hidden="true"/>
+    </button>)}
+  </div>;
+  return <section className={standalone?'chat-welcome chat-welcome-page':'chat-welcome'}>
     <h1>{t('你好，想怎么开始学中文？','How would you like to start learning Chinese?','Bagaimana kamu ingin mulai belajar Mandarin?')}</h1>
-    <p>{t('我是 UPER AI 学习顾问。可以问我课程、学费和报名。','I’m UPER’s AI learning advisor. Ask me about courses, tuition, or enrollment.','Saya konsultan belajar AI UPER. Tanyakan tentang kelas, biaya, atau pendaftaran.')}</p>
-    <div className="chat-starter-prompts">
-      {prompts.map(prompt=><button type="button" key={prompt} onClick={()=>onPrompt(prompt)}>{prompt}<ChevronRight size={15} aria-hidden="true"/></button>)}
-    </div>
+    {!standalone&&<p>{t('我是 UPER AI 学习顾问。可以问我课程、学费和报名。','I’m UPER’s AI learning advisor. Ask me about courses, tuition, or enrollment.','Saya konsultan belajar AI UPER. Tanyakan tentang kelas, biaya, atau pendaftaran.')}</p>}
+    {standalone?<div className="chat-welcome-question">{composer}{examples}</div>:examples}
+    {source ? <div className="chat-welcome-actions">
+      <Link className="chat-welcome-action" to={promotionJourneyUrl('/enrollment?level=all&lang='+lang,source)}>
+        <span className="chat-welcome-action-icon"><CalendarDays size={19} aria-hidden="true"/></span>
+        <span className="chat-welcome-action-label">
+          <strong>{t('查看班次与报名','View classes and enroll','Lihat kelas dan daftar')}</strong>
+        </span>
+        <ArrowRight size={17} aria-hidden="true"/>
+      </Link>
+      <button type="button" className="chat-welcome-action" aria-labelledby={assessmentId}
+        aria-describedby={assessmentId+'-hint'} onClick={onAssessment}>
+        <span className="chat-welcome-action-icon"><ClipboardCheck size={19} aria-hidden="true"/></span>
+        <span className="chat-welcome-action-label">
+          <strong id={assessmentId}>{assessmentLabel}</strong>
+          <span id={assessmentId+'-hint'} className="chat-welcome-action-caption">{assessmentHint}</span>
+        </span>
+        <ArrowRight size={17} aria-hidden="true"/>
+      </button>
+    </div> : <>
     {onLearningProfile&&<ChatWelcomeOffer icon={ClipboardList}
       title={t('学习登记问卷','Learning questionnaire','Kuesioner belajar')}
       description={t('告诉我们你的学习目标和偏好，方便推荐课程。','Tell us your goals and preferences so we can suggest a class.','Ceritakan tujuan dan preferensimu agar kami bisa menyarankan kelas.')}
@@ -96,11 +129,12 @@ export function ChatWelcome({lang,hasDraft,hasResult,onAssessment,onPrompt,hasPr
       onClick={onLearningProfile}/>}
     <ChatWelcomeOffer icon={ClipboardCheck}
       title={t('免费 HSK 摸底测评','Free HSK placement assessment','Tes penempatan HSK gratis')}
-      description={hasResult&&!hasDraft?t('查看你上次测评的学习起点。','Review the starting point from your last assessment.','Lihat titik awal dari tes terakhirmu.'):
+      description={hasResult&&!draft?t('查看你上次测评的学习起点。','Review the starting point from your last assessment.','Lihat titik awal dari tes terakhirmu.'):
         t('15 题快测，看看适合从哪里开始。','Take a 15-question check to find a starting point.','Jawab 15 soal untuk mengetahui titik awal belajarmu.')}
-      label={hasDraft?t('继续测评','Resume assessment','Lanjutkan tes'):hasResult?t('查看测评结果','View assessment results','Lihat hasil tes'):
+      label={draft?t('继续测评','Resume assessment','Lanjutkan tes'):hasResult?t('查看测评结果','View assessment results','Lihat hasil tes'):
         t('开始免费测评','Start free assessment','Mulai tes gratis')}
       onClick={onAssessment}/>
+    </>}
   </section>;
 }
 

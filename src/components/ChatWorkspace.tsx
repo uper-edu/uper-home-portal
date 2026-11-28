@@ -19,14 +19,14 @@ import type {ChatOrigin,ChatSource} from '../services/portalChat';
 import type {ChatPresentation} from './StandaloneChatChrome';
 import {clearChatMessageAnchor,readChatMessageAnchor,readEnrollmentConsultation,returnAlongJourney} from '../utils/chatJourneyNavigation';
 import type {EnrollmentChatSelection} from '../utils/enrollmentChatJourney';
-import {lazy,memo,Suspense,useState,useCallback,useEffect,useMemo,useRef,type ComponentProps,type ComponentType} from 'react';
+import {lazy,memo,Suspense,useState,useCallback,useEffect,useLayoutEffect,useMemo,useRef,type ComponentProps,type ComponentType} from 'react';
 import {reportClientFailure} from '../services/clientDiagnostics';
 import {useLocation,useNavigate} from 'react-router-dom';
 import {ChatAssessmentSummary,ChatWelcome,ChatWelcomeSocials,StandaloneChatDialog,StandaloneChatHeader} from './StandaloneChatChrome';
 import '../pages/standalone-chat.css';
 import {type HskResult, chooseText} from '../data/hskAssessment';
 import {retryHskAttempt, restoreVerifiedHskAttempts, assessmentConsultation, profileConsultation} from '../services/portalChat';
-import {writeHskResult,readHskHistory,readHskDraft,hasHskDraft,clearHskDraft} from '../services/hskAttemptStorage';
+import {writeHskResult,readHskHistory,readHskDraft,readHskDraftProgress,hasHskDraft,clearHskDraft} from '../services/hskAttemptStorage';
 import {watchReadReconnect} from '../services/readReconnect';
 import {hskWhatsAppDraft} from '../services/hskWhatsApp';
 import {chatAssessmentReturn,rememberChatAssessment,chatAssessmentSummaryId,chatAssessmentReplyId} from '../services/chatAssessmentReturn';
@@ -162,7 +162,7 @@ export default function ChatWorkspace({
   const lastMessage=messages[messages.length-1];
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
-  const initialInputFocusHandled = useRef(false);
+  const focusComposerAfterSubmit=useRef(false);
   const [isTyping, setIsTyping] = useState(false);
   const [{language:lang}, setChatLanguage] = useState(()=>({
     language:chatLanguage(initialContext?.preferredLanguage ?? initialLanguage,window.location.search),
@@ -511,6 +511,7 @@ export default function ChatWorkspace({
     }
     // Only a composer submission consumes its draft. A retry belongs to the message in history.
     const typedMessage = !textToSend && !retry;
+    if(typedMessage&&inlineComposer)focusComposerAfterSubmit.current=true;
     setIsTyping(true);
     const userMessage:ChatMessage=retry || {id:createBrowserUuid(),role:'user',content:messageContent,timestamp:new Date(),action:requestAction,
       enrollmentContext:fromEnrollment?.selection};
@@ -531,7 +532,7 @@ export default function ChatWorkspace({
       const queued=draft(sharedChatDrafts,userMessage.id);
       const stored=queued?.conversationId===thread.conversationId && queued.content===messageContent;
       if (typedMessage && stored) writeChatInputDraft(owner,thread.conversationId,'',inputValue);
-      if (!textToSend && !retry) inputRef.current?.focus({ preventScroll: true });
+      if (typedMessage&&!inlineComposer) inputRef.current?.focus({preventScroll:true});
       const res=await request;
       const result=await finishChat(res,chatSource,userMessage.id,e=>{
         if(!current())return;
@@ -582,14 +583,12 @@ export default function ChatWorkspace({
   const replyCheckFailure=t('暂时无法查询回复，请重试。','The reply could not be checked. Try again.','Balasan belum dapat diperiksa. Coba lagi.');
   const emptyChat=!messages.length&&!thread?.messages.length&&!isTyping;
   const conversationId=thread?.conversationId;
-  useEffect(()=>{
-    if(presentation!=='page'||!active||!conversationId||initialInputFocusHandled.current)return;
-    initialInputFocusHandled.current=true;
-    if(!emptyChat||threadId||fromEnrollment||isTakingAssessment||showOnboardingModal||report||confirm||
-      document.hidden||document.activeElement!==document.body||readChatInputDraft(owner,conversationId)||
-      !window.matchMedia('(min-width: 768px) and (hover: hover) and (pointer: fine)').matches)return;
+  const inlineComposer=presentation==='page'&&emptyChat;
+  useLayoutEffect(()=>{
+    if(inlineComposer||!focusComposerAfterSubmit.current)return;
+    focusComposerAfterSubmit.current=false;
     inputRef.current?.focus({preventScroll:true});
-  },[presentation,active,conversationId,emptyChat,threadId,fromEnrollment,isTakingAssessment,showOnboardingModal,report,confirm,owner]);
+  },[inlineComposer]);
 
   useEffect(()=>{
     const page=pageRef.current;
@@ -629,7 +628,8 @@ export default function ChatWorkspace({
     };
   },[presentation,active,conversationId]);
 
-  const hasAssessmentDraft=hasHskDraft();
+  const assessmentDraft=readHskDraftProgress();
+  const hasAssessmentDraft=assessmentDraft!==null;
   const retainedReport=conversationAssessment || assessment;
   const hasRetainedReport=Boolean(retainedReport);
   const assessmentAction=useCallback(()=>{
@@ -727,6 +727,16 @@ export default function ChatWorkspace({
     </div>
   </div>;
   const ConversationRegion = embedded ? 'div' : 'main';
+  const composer=<ChatComposer language={lang} conversationId={thread.conversationId} onSend={()=>void handleSendMessage()}
+    busy={busy} inputRef={inputRef} compact={compact}
+    label={inlineComposer?t('随时问我','Ask me anytime','Tanya kapan saja'):undefined}
+    availability={inlineComposer?t('AI 顾问 · 全天在线','24/7 AI support','Bantuan AI 24 jam'):undefined}
+    placeholder={inlineComposer?
+      t('例如：我零基础，周末有课吗？','Example: Are there weekend classes for beginners?','Contoh: Adakah kelas akhir pekan untuk pemula?'):
+      emptyChat?t('直接提问，例如：零基础学中文要多久？','Ask a question, such as where to start as a beginner','Tanya langsung, misalnya cara mulai sebagai pemula'):
+        t('继续提问…','Ask a follow-up…','Tanya lagi…')}>
+    {chatFailed&&<p role="alert" className="text-sm">{t('对话同步失败。','Conversation could not sync.','Percakapan gagal disinkronkan.')} <button type="button" className="underline" onClick={refreshChat}>{t('重试','Retry','Coba lagi')}</button></p>}
+  </ChatComposer>;
   return (
     <div ref={pageRef} className="standalone-chat-page font-sans" data-chat-presentation={presentation} data-chat-conversation={thread.conversationId}>
       {showMetadata&&<PageMetadata lang={lang}/>}
@@ -785,14 +795,18 @@ export default function ChatWorkspace({
           followLatest.current=region.scrollHeight-region.scrollTop-region.clientHeight<=72;
         }}>
         {!isTakingAssessment && emptyChat && <div className="chat-welcome-layout">
-          <ChatWelcome lang={lang} hasDraft={hasAssessmentDraft} hasResult={Boolean(retainedReport)}
+          <ChatWelcome lang={lang} draft={assessmentDraft} hasResult={Boolean(retainedReport)}
+            source={presentation==='page'?entryParams:undefined}
+            composer={inlineComposer&&<div className="chat-welcome-composer">{composer}</div>}
             hasProfile={Boolean(profile)} onLearningProfile={!busy?openLearningProfile:undefined}
             onAssessment={()=>retainedReport&&!hasAssessmentDraft?setReport(retainedReport):assessmentAction()}
             onPrompt={prompt=>{
               writeChatInputDraft(owner,thread.conversationId,prompt,'');
               inputRef.current?.focus({preventScroll:true});
             }}/>
-          <ChatWelcomeSocials lang={lang}/>
+          {inlineComposer?<div className="chat-welcome-footer">
+            <ChatWelcomeSocials lang={lang}/>
+          </div>:<ChatWelcomeSocials lang={lang}/>}
         </div>}
         {!isTakingAssessment && !emptyChat && <div className="standalone-chat-flow">
         {messages.map((msg) => {
@@ -845,15 +859,8 @@ export default function ChatWorkspace({
         </div>}
       </ConversationRegion>
 
-      {!isTakingAssessment && <footer inert={showOnboardingModal}>
-        <ChatComposer language={lang} conversationId={thread.conversationId} onSend={()=>void handleSendMessage()} busy={busy} inputRef={inputRef} compact={compact}
-          placeholder={emptyChat
-            ?presentation==='page'
-              ?t('问课程、学费或测评','Ask about courses, fees or tests','Tanya kelas, biaya, atau tes')
-              :t('直接提问，例如：零基础学中文要多久？','Ask a question, such as where to start as a beginner','Tanya langsung, misalnya cara mulai sebagai pemula')
-            :t('继续提问…','Ask a follow-up…','Tanya lagi…')}>
-          {chatFailed && <p role="alert" className="text-sm">{chooseText(lang,'对话同步失败。','Conversation could not sync.','Percakapan gagal disinkronkan.')} <button type="button" className="underline" onClick={refreshChat}>{chooseText(lang,'重试','Retry','Coba lagi')}</button></p>}
-        </ChatComposer>
+      {!isTakingAssessment&&!inlineComposer&&<footer inert={showOnboardingModal}>
+        {composer}
       </footer>}
     </div>
   );
