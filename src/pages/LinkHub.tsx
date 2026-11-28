@@ -3,7 +3,7 @@ import {promotionEntryUrl,promotionJourneyUrl} from '../utils/promotionNavigatio
 import {isPlainLinkClick} from '../utils/chatJourneyNavigation';
 import {trackEvent} from '../utils/analytics';
 import {preloadEnrollmentNavigation} from '../services/enrollmentClassDetails';
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useState, type ComponentProps, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   FileText,
@@ -19,8 +19,9 @@ import "./link-hub.css";
 import { Link, useSearchParams } from "react-router-dom";
 import PdfPreview from "../components/PdfPreview";
 import { SocialProfileIcon, socialProfileOrder, socialProfiles } from "../components/SocialProfileIcon";
+import {EnrollmentWhatsAppLink} from '../components/EnrollmentWhatsAppLink';
+import {enrollmentConsultationMessage} from '../utils/enrollmentConsultationCopy';
 
-const whatsapp = "https://wa.me/6281116612062";
 const handbook = "/link-assets/uper-handbook-2026.pdf";
 const words = {
   en: {
@@ -105,6 +106,10 @@ export default function LinkHub() {
   const homeUrl = promotionJourneyUrl("/", params);
   const enrollmentUrl = promotionEntryUrl('/enrollment',params,lang,'linkhub');
   const consultUrl = promotionEntryUrl('/chat',params,lang,'linkhub');
+  const whatsappSource=new URLSearchParams(params);
+  whatsappSource.set('entry_point','linkhub');
+  const whatsappProps={surface:'/link',language:lang,source:whatsappSource.toString(),
+    message:enrollmentConsultationMessage(lang,{kind:'link'})} satisfies ComponentProps<typeof EnrollmentWhatsAppLink>;
   function openJourney(event: MouseEvent<HTMLAnchorElement>, target: 'enrollment' | 'consultation') {
     trackEvent('link_click',{target,entry_point:'linkhub'});
     if(!isPlainLinkClick(event))return;
@@ -198,22 +203,19 @@ export default function LinkHub() {
               <MoreVertical size={19} />
             </button>
           </div>
-          <div className="linkhub-card">
-            <a
+          <div className="linkhub-card" id="whatsapp">
+            <EnrollmentWhatsAppLink
               className="linkhub-card-main"
-              href={whatsapp}
-              onClick={()=>trackEvent('link_click',{target:'whatsapp',entry_point:'linkhub'})}
-              target="_blank"
-              rel="noopener noreferrer"
+              {...whatsappProps}
             >
               <span>{t.whatsappConsult}</span>
               <small>{t.whatsappConsultNote}</small>
-            </a>
+            </EnrollmentWhatsAppLink>
             <button
               className="linkhub-card-share"
               type="button"
               aria-label={`${t.share}: ${t.whatsappConsult}`}
-              onClick={() => shareItem(t.whatsappConsult, whatsapp)}
+              onClick={() => shareItem(t.whatsappConsult, '/link?lang='+lang+'#whatsapp')}
             >
               <MoreVertical size={19} />
             </button>
@@ -221,7 +223,10 @@ export default function LinkHub() {
         </section>
         <footer className="linkhub-footer">
           <nav className="linkhub-socials" aria-label={t.socials}>
-            {socialProfileOrder.map((kind) => (
+            {socialProfileOrder.map((kind) => kind==='whatsapp'?
+              <EnrollmentWhatsAppLink key={kind} {...whatsappProps} aria-label={socialProfiles.whatsapp.name}>
+                <SocialProfileIcon platform="whatsapp"/>
+              </EnrollmentWhatsAppLink>:
               <a
                 key={kind}
                 onClick={()=>trackEvent('link_click',{target:kind,entry_point:'linkhub'})}
@@ -232,7 +237,7 @@ export default function LinkHub() {
               >
                 <SocialProfileIcon platform={kind} />
               </a>
-            ))}
+            )}
           </nav>
           <a href={homeUrl}>© PT UPER EDUCATION TECHNOLOGY 2025. All rights reserved.</a>
         </footer>

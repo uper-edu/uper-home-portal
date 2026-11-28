@@ -494,6 +494,12 @@
       "server/portal/enrollmentAttribution.ts"
     ]
   },
+  "INSERT INTO enrollment_record_attribution(kind,record_id,attribution)\n    VALUES('consultation',:p1,:p2) ON DUPLICATE KEY UPDATE record_id=record_id": {
+    "sql": "INSERT INTO enrollment_record_attribution(kind,record_id,attribution)\n    VALUES('consultation',:p1,:p2) ON DUPLICATE KEY UPDATE record_id=record_id",
+    "sources": [
+      "server/portal/enrollmentAttribution.ts"
+    ]
+  },
   "INSERT INTO enrollment_refund_cases(order_id,class_id,actor,reason,delivered_sessions,expected,timing,created_at)\n        VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,UTC_TIMESTAMP(6))": {
     "sql": "INSERT INTO enrollment_refund_cases(order_id,class_id,actor,reason,delivered_sessions,expected,timing,created_at)\n        VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,UTC_TIMESTAMP(6))",
     "sources": [
@@ -1794,6 +1800,12 @@
     "sql": "SELECT attachment FROM site_submissions WHERE id=? AND kind='application'",
     "sources": [
       "cloud/mysql/site.mjs"
+    ]
+  },
+  "SELECT attribution FROM enrollment_record_attribution\n      WHERE kind='consultation' AND record_id=:p1": {
+    "sql": "SELECT attribution FROM enrollment_record_attribution\n      WHERE kind='consultation' AND record_id=:p1",
+    "sources": [
+      "server/portal/enrollmentAttribution.ts"
     ]
   },
   "SELECT attribution FROM enrollment_record_attribution WHERE kind=:p1 AND record_id=:p2": {
@@ -3718,10 +3730,16 @@
       "server/portal/campaignCodeAllocation.ts"
     ]
   },
-  "SELECT record_id FROM enrollment_record_attribution WHERE attribution->>'$.promotionId'=:p1 AND JSON_EXTRACT(attribution,'$.verified')=true LIMIT 1": {
-    "sql": "SELECT record_id FROM enrollment_record_attribution WHERE attribution->>'$.promotionId'=:p1 AND JSON_EXTRACT(attribution,'$.verified')=true LIMIT 1",
+  "SELECT record_id FROM enrollment_record_attribution WHERE kind<>'consultation' AND attribution->>'$.promotionId'=:p1 AND JSON_EXTRACT(attribution,'$.verified')=true LIMIT 1": {
+    "sql": "SELECT record_id FROM enrollment_record_attribution WHERE kind<>'consultation' AND attribution->>'$.promotionId'=:p1 AND JSON_EXTRACT(attribution,'$.verified')=true LIMIT 1",
     "sources": [
       "server/portal/campaignPromotion.ts"
+    ]
+  },
+  "SELECT record_id,attribution FROM enrollment_record_attribution\n    WHERE kind='consultation' AND record_id LIKE :p1 LIMIT 2": {
+    "sql": "SELECT record_id,attribution FROM enrollment_record_attribution\n    WHERE kind='consultation' AND record_id LIKE :p1 LIMIT 2",
+    "sources": [
+      "server/portal/enrollmentAttribution.ts"
     ]
   },
   "SELECT reference FROM enrollment_refund_returns WHERE reference=:p1": {

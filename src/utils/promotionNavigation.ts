@@ -1,7 +1,18 @@
 import evergreenLinks from '../data/evergreenPromotionLinks.json';
 
-export const promotionParameters = ['p', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id'] as const;
-export const promotionEvidenceKeys = ['p', 'lang', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'entry_point'] as const;
+export const metaAdParameters = ['meta_campaign_id', 'meta_adset_id', 'meta_ad_id'] as const;
+export const enrollmentConsultationParameter = 'consult_ref';
+export const enrollmentConsultationSurfaces = ['/link', '/enrollment', '/chat'] as const;
+export type EnrollmentConsultationSurface = typeof enrollmentConsultationSurfaces[number];
+export const promotionParameters = ['p', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', ...metaAdParameters, enrollmentConsultationParameter] as const;
+export const promotionEvidenceKeys = ['p', 'lang', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'entry_point', ...metaAdParameters] as const;
+
+export function metaAdAttribution(params: URLSearchParams) {
+  return Object.fromEntries(metaAdParameters.flatMap(key => {
+    const values = params.getAll(key);
+    return values.length === 1 && /^[0-9]{1,32}$/.test(values[0]) ? [[key, values[0]]] : [];
+  }));
+}
 export const promotionLandingPaths = ['/chat', '/link', '/', '/hsk', '/enrollment', '/csca', '/consultancy', '/tours'] as const;
 export type PromotionLandingPath = typeof promotionLandingPaths[number];
 export type PromotionKind = 'unpaid' | 'paid' | 'unclassified';

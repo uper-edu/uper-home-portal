@@ -22,7 +22,7 @@ import type {EnrollmentChatSelection} from '../utils/enrollmentChatJourney';
 import {lazy,memo,Suspense,useState,useCallback,useEffect,useLayoutEffect,useMemo,useRef,type ComponentProps,type ComponentType} from 'react';
 import {reportClientFailure} from '../services/clientDiagnostics';
 import {useLocation,useNavigate} from 'react-router-dom';
-import {ChatAssessmentSummary,ChatWelcome,ChatWelcomeSocials,StandaloneChatDialog,StandaloneChatHeader} from './StandaloneChatChrome';
+import {ChatAdvisorLink,ChatAssessmentSummary,ChatWelcome,ChatWelcomeSocials,StandaloneChatDialog,StandaloneChatHeader} from './StandaloneChatChrome';
 import '../pages/standalone-chat.css';
 import {type HskResult, chooseText} from '../data/hskAssessment';
 import {retryHskAttempt, restoreVerifiedHskAttempts, assessmentConsultation, profileConsultation} from '../services/portalChat';
@@ -645,7 +645,7 @@ export default function ChatWorkspace({
     const label=(zh:string,en:string,id:string)=>chooseText(entry.language,zh,en,id);
     if (entry.action==='learning_profile') return {label:hasProfile?
       label('补充学习资料','Add learning preferences','Tambahkan preferensi belajar'):
-      label('填写学习资料','Add learning profile','Isi profil belajar'),open:openLearningProfile};
+      label('填写学习偏好','Add learning preferences','Isi preferensi belajar'),open:openLearningProfile};
     if (entry.action==='assessment_result'&&retainedReport) return {
       label:label('查看测评结果','View assessment results','Lihat hasil tes'),open:()=>setReport(retainedReport)};
     return {label:hasAssessmentDraft?label('继续测评','Resume assessment','Lanjutkan tes'):
@@ -653,12 +653,13 @@ export default function ChatWorkspace({
         label('开始免费测评','Start free assessment','Mulai tes gratis'),open:assessmentAction};
   },[assessmentAction,hasAssessmentDraft,hasProfile,openLearningProfile,retainedReport]);
   const headerActions=[
-    {label:profile?t('补充学习资料','Add learning preferences','Tambahkan preferensi belajar'):
-      t('填写学习资料','Add learning profile','Isi profil belajar'),onClick:openLearningProfile,disabled:busy},
+    {label:presentation==='page'?t('我的学习资料','My learning profile','Profil belajar saya'):
+      profile?t('补充学习资料','Add learning preferences','Tambahkan preferensi belajar'):
+        t('填写学习资料','Add learning profile','Isi profil belajar'),onClick:openLearningProfile,disabled:busy},
     ...(retainedReport?[{label:t('查看测评结果','View assessment results','Lihat hasil tes'),onClick:()=>setReport(retainedReport)}]:[]),
     {label:hasAssessmentDraft?t('继续测评','Resume assessment','Lanjutkan tes'):retainedReport?t('重新测评','Retake assessment','Ulangi tes'):t('免费 HSK 摸底测评','Free HSK placement assessment','Tes penempatan HSK gratis'),
       onClick:assessmentAction,disabled:busy},
-    {label:t('联系真人顾问（WhatsApp）','Contact an advisor on WhatsApp','Hubungi konsultan lewat WhatsApp'),href:whatsappDraft.url},
+    ...(presentation!=='page'?[{label:t('联系真人顾问（WhatsApp）','Contact an advisor on WhatsApp','Hubungi konsultan lewat WhatsApp'),href:whatsappDraft.url}]:[]),
     ...(embedded ? [{label:t('申请顾问跟进','Request advisor follow-up','Minta tindak lanjut konsultan'),
       onClick:()=>void handleSendMessage(t('请安排顾问联系我','Please arrange advisor follow-up','Mohon tindak lanjut konsultan'),undefined,'handoff'),disabled:busy}] : []),
     {label:t('开始新对话','Start a new conversation','Mulai percakapan baru'),onClick:()=>{
@@ -706,12 +707,13 @@ export default function ChatWorkspace({
   ].filter(Boolean).join(' · ');
   const showMetadata = presentation === 'page' || presentation === 'expanded';
   const entryParams = new URLSearchParams(search);
+  const journeySource = promotionIdentity(entryParams).tagged ? entryParams : chatPromotionParams(thread,search);
   // Changing Chat's language updates the browser URL without replacing the React Router entry.
   const linkHubPath = !embedded ? linkHubReturnUrl(new URLSearchParams(window.location.search),lang) : undefined;
   const recommendationPage = fromEnrollment?.url ?? (linkHubPath && promotionIdentity(entryParams).tagged ? pathname+search : undefined);
   const header = <StandaloneChatHeader lang={lang} onLanguageChange={changeLanguage} actions={thread ? headerActions : []}
     presentation={presentation} enrollmentReturn={backToEnrollment} linkHubReturn={linkHubPath} onDismiss={onDismiss} onExpand={onExpand && thread ? ()=>onExpand(thread,lang) : undefined}
-    bookmarkParams={showMetadata?(promotionIdentity(entryParams).tagged?entryParams:chatPromotionParams(thread,search)):undefined}
+    bookmarkParams={showMetadata?journeySource:undefined}
     name={profile?.fullName} assessment={isTakingAssessment && !!thread} inactive={showOnboardingModal}/>;
   if (!thread) return <div className="standalone-chat-page font-sans" data-chat-presentation={presentation}>
     {showMetadata&&<PageMetadata lang={lang}/>}
@@ -727,6 +729,9 @@ export default function ChatWorkspace({
     </div>
   </div>;
   const ConversationRegion = embedded ? 'div' : 'main';
+  const advisor=presentation==='page'&&<ChatAdvisorLink lang={lang} asButton={inlineComposer}
+    followingUp={messages.some(message=>message.role==='assistant'&&!message.isAssessmentResult&&Boolean(message.content.trim()))}
+    source={emptyChat?entryParams:journeySource}/>;
   const composer=<ChatComposer language={lang} conversationId={thread.conversationId} onSend={()=>void handleSendMessage()}
     busy={busy} inputRef={inputRef} compact={compact}
     label={inlineComposer?t('随时问我','Ask me anytime','Tanya kapan saja'):undefined}
@@ -798,6 +803,7 @@ export default function ChatWorkspace({
           <ChatWelcome lang={lang} draft={assessmentDraft} hasResult={Boolean(retainedReport)}
             source={presentation==='page'?entryParams:undefined}
             composer={inlineComposer&&<div className="chat-welcome-composer">{composer}</div>}
+            advisor={inlineComposer&&advisor}
             hasProfile={Boolean(profile)} onLearningProfile={!busy?openLearningProfile:undefined}
             onAssessment={()=>retainedReport&&!hasAssessmentDraft?setReport(retainedReport):assessmentAction()}
             onPrompt={prompt=>{
@@ -805,7 +811,7 @@ export default function ChatWorkspace({
               inputRef.current?.focus({preventScroll:true});
             }}/>
           {inlineComposer?<div className="chat-welcome-footer">
-            <ChatWelcomeSocials lang={lang}/>
+            <ChatWelcomeSocials lang={lang} includeWhatsApp={false}/>
           </div>:<ChatWelcomeSocials lang={lang}/>}
         </div>}
         {!isTakingAssessment && !emptyChat && <div className="standalone-chat-flow">
@@ -859,7 +865,8 @@ export default function ChatWorkspace({
         </div>}
       </ConversationRegion>
 
-      {!isTakingAssessment&&!inlineComposer&&<footer inert={showOnboardingModal}>
+      {!isTakingAssessment&&!inlineComposer&&<footer inert={showOnboardingModal} className="chat-conversation-footer">
+        {advisor}
         {composer}
       </footer>}
     </div>

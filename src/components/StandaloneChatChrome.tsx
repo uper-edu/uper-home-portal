@@ -1,6 +1,6 @@
-import {memo,useId,type ReactNode} from 'react';
+import {memo,useEffect,useId,useState,type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
-import {ArrowLeft,ArrowRight,CalendarDays,ChevronRight,ClipboardCheck,ClipboardList,Maximize2,Minimize2,X,type LucideIcon} from 'lucide-react';
+import {ArrowLeft,ArrowRight,ArrowUpRight,CalendarDays,ChevronRight,ClipboardCheck,ClipboardList,Maximize2,Minimize2,X,type LucideIcon} from 'lucide-react';
 import {chooseText,type HskLanguage,type HskResult} from '../data/hskAssessment';
 import {learnerAssessmentGuidance} from '../data/hskLearnerGuidance';
 import {isPlainLinkClick} from '../utils/chatJourneyNavigation';
@@ -8,8 +8,13 @@ import {useNativeModal} from './useNativeModal';
 import {PublicPageLinkActions} from './PublicLinkActions';
 import {SocialProfileIcon, socialProfileOrder, socialProfiles} from './SocialProfileIcon';
 import {PublicHeaderBrand, PublicHeaderLanguage, PublicHeaderMenu} from './PublicHeaderMenu';
+import {EnrollmentWhatsAppLink} from './EnrollmentWhatsAppLink';
+import {enrollmentConsultationMessage} from '../utils/enrollmentConsultationCopy';
 import {promotionJourneyUrl} from '../utils/promotionNavigation';
+import {trackEvent} from '../utils/analytics';
+import {enrollmentLandingTimeoutMs,readBookableEnrollmentCount} from '../services/enrollmentClassDetails';
 import type {HskDraftProgress} from '../services/hskAttemptStorage';
+import {advisorServiceHoursPath,type AdvisorServiceHours} from '../utils/advisorServiceHours';
 
 export type ChatPresentation = 'page' | 'panel' | 'mobile' | 'expanded';
 
@@ -75,13 +80,24 @@ function ChatWelcomeOffer({icon:Icon,title,description,label,onClick}:{
   </div>;
 }
 
-export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfile,onLearningProfile,source,composer}:{
+export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfile,onLearningProfile,source,composer,advisor}:{
   lang:HskLanguage;draft:HskDraftProgress|null;hasResult:boolean;onAssessment:()=>void;onPrompt:(prompt:string)=>void;
-  hasProfile?:boolean;onLearningProfile?:()=>void;source?:URLSearchParams;composer?:ReactNode;
+  hasProfile?:boolean;onLearningProfile?:()=>void;source?:URLSearchParams;composer?:ReactNode;advisor?:ReactNode;
 }){
   const t:Translate=(zh,en,id)=>chooseText(lang,zh,en,id);
   const standalone=source!==undefined;
+  const enrollmentId=useId();
   const assessmentId=useId();
+  const [availableCount,setAvailableCount]=useState<number>();
+  useEffect(()=>{
+    if(!standalone)return;
+    const controller=new AbortController();
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(enrollmentLandingTimeoutMs)]);
+    void readBookableEnrollmentCount(signal).then(count=>{
+      if(!signal.aborted)setAvailableCount(count);
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[standalone]);
   const prompts=[
     t('零基础怎么选课？','Which course suits a beginner?','Kelas apa yang cocok untuk pemula?'),
     t('周末有哪些班？','What weekend classes are available?','Apa saja kelas akhir pekan?'),
@@ -95,6 +111,11 @@ export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfi
       +(draft.reviewing?t(' · 待提交',' · Ready to submit',' · Siap dikirim'):''):hasResult?
     t('查看你的学习起点建议','Review your recommended starting level','Lihat saran level awal Anda'):
     t('了解适合从哪一级开始','Find your starting level','Temukan level awal yang sesuai');
+  const enrollmentCount=availableCount===undefined?undefined:availableCount===0?
+    t('目前暂无可报名班次','No classes currently open for enrollment','Saat ini belum ada kelas yang dapat didaftarkan'):
+    t(`HSK 1–4 · ${availableCount} 个班次接受报名`,
+      `HSK 1–4 · ${availableCount} ${availableCount===1?'class':'classes'} open for enrollment`,
+      `HSK 1–4 · ${availableCount} kelas terbuka untuk pendaftaran`);
   const examples=<div className="chat-starter-prompts" role="group" aria-label={t('示例问题','Example questions','Contoh pertanyaan')}>
     {prompts.map(prompt=><button type="button" key={prompt} onClick={()=>onPrompt(prompt)}>
       {prompt}<ChevronRight size={14} aria-hidden="true"/>
@@ -105,10 +126,13 @@ export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfi
     {!standalone&&<p>{t('我是 UPER AI 学习顾问。可以问我课程、学费和报名。','I’m UPER’s AI learning advisor. Ask me about courses, tuition, or enrollment.','Saya konsultan belajar AI UPER. Tanyakan tentang kelas, biaya, atau pendaftaran.')}</p>}
     {standalone?<div className="chat-welcome-question">{composer}{examples}</div>:examples}
     {source ? <div className="chat-welcome-actions">
-      <Link className="chat-welcome-action" to={promotionJourneyUrl('/enrollment?level=all&lang='+lang,source)}>
+      <Link className="chat-welcome-action" to={promotionJourneyUrl('/enrollment?level=all&lang='+lang,source)}
+        aria-labelledby={enrollmentId} aria-describedby={enrollmentCount?enrollmentId+'-count':undefined}
+        onClick={()=>trackEvent('link_click',{target:'chat_enrollment_catalog'})}>
         <span className="chat-welcome-action-icon"><CalendarDays size={19} aria-hidden="true"/></span>
         <span className="chat-welcome-action-label">
-          <strong>{t('查看班次与报名','View classes and enroll','Lihat kelas dan daftar')}</strong>
+          <strong id={enrollmentId}>{t('查看班次与报名','View classes and enroll','Lihat kelas dan daftar')}</strong>
+          {enrollmentCount&&<span id={enrollmentId+'-count'} className="chat-welcome-action-caption" role="status">{enrollmentCount}</span>}
         </span>
         <ArrowRight size={17} aria-hidden="true"/>
       </Link>
@@ -135,12 +159,84 @@ export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfi
         t('开始免费测评','Start free assessment','Mulai tes gratis')}
       onClick={onAssessment}/>
     </>}
+    {advisor}
   </section>;
 }
 
-export function ChatWelcomeSocials({lang}:{lang:HskLanguage}) {
+export function ChatAdvisorLink({lang,followingUp,source,asButton=false}:{
+  lang:HskLanguage;followingUp:boolean;source:URLSearchParams;asButton?:boolean;
+}) {
+  const t:Translate=(zh,en,id)=>chooseText(lang,zh,en,id);
+  const statusId=useId();
+  const [hours,setHours]=useState<AdvisorServiceHours>();
+  useEffect(()=>{
+    const controller=new AbortController();
+    let timer:ReturnType<typeof setTimeout>;
+    async function readHours(){
+      let delay=300_000;
+      try{
+        const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(5000)]);
+        const response=await fetch(advisorServiceHoursPath,{cache:'no-store',signal});
+        if(!response.ok)throw Error('Advisor hours unavailable');
+        const {service}=await response.json();
+        const next=typeof service?.nextChangeAt==='string'?Date.parse(service.nextChangeAt):NaN;
+        if(!controller.signal.aborted){
+          if(typeof service?.open==='boolean'&&Number.isFinite(next)){
+            setHours(service);
+            if(next>Date.now())delay=Math.min(delay,next-Date.now()+250);
+          }else setHours(undefined);
+        }
+      }catch{if(!controller.signal.aborted)setHours(undefined);}
+      if(!controller.signal.aborted)timer=setTimeout(()=>void readHours(),delay);
+    }
+    void readHours();
+    return ()=>{controller.abort();clearTimeout(timer);};
+  },[]);
+  let status=t('可先留言，真人顾问会在服务时段回复。','Leave a message. A human advisor will reply during service hours.','Silakan tinggalkan pesan. Tim konsultan kami akan membalas pada jam layanan.');
+  if(hours){
+    const locale=t('zh-CN','en-GB','id-ID');
+    const nextChange=new Date(hours.nextChangeAt);
+    const date=new Intl.DateTimeFormat(locale,{
+      timeZone:'Asia/Jakarta',weekday:'short',month:'short',day:'numeric',
+    }).format(nextChange);
+    const time=new Intl.DateTimeFormat(locale,{
+      timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
+    }).format(nextChange)+' WIB';
+    status=hours.open?
+      t(`人工服务至 ${date} ${time}`,`Advisor service until ${date}, ${time}`,`Layanan konsultan hingga ${date}, ${time}`):
+      asButton?t(`${date} ${time} 恢复人工服务`,
+        `${date}, ${time} · advisors return`,
+        `${date}, ${time} · layanan kembali`):
+      t(`可先留言，真人顾问将于 ${date} ${time} 恢复服务。`,
+        `Leave a message. A human advisor will be back on ${date} at ${time}.`,
+        `Silakan tinggalkan pesan. Tim konsultan kami kembali melayani pada ${date} pukul ${time}.`);
+  }
+  const label=asButton?(hours?.open?
+    t('咨询真人顾问','Chat with a human advisor','Chat dengan tim konsultan'):
+    t('给真人顾问留言','Message a human advisor','Tinggalkan pesan untuk tim konsultan')):
+    t('人工顾问 · WhatsApp','Human advisor · WhatsApp','Konsultan · WhatsApp');
+  return <div className="chat-advisor-service">
+    <EnrollmentWhatsAppLink
+      className={asButton?'chat-advisor-button':'chat-text-action chat-advisor-link'}
+      data-advisor-availability={asButton?(hours?.open?'available':'message'):undefined}
+      aria-labelledby={asButton?statusId+'-label':undefined} aria-describedby={statusId} surface="/chat" language={lang}
+      source={source.toString()} message={enrollmentConsultationMessage(lang,{kind:'chat',followingUp})}>
+      {asButton?<span className="chat-welcome-action-icon" aria-hidden="true">
+        <SocialProfileIcon platform="whatsapp" className="size-[19px]"/>
+      </span>:<SocialProfileIcon platform="whatsapp" className="size-4"/>}
+      {asButton?<span className="chat-welcome-action-label">
+        <strong id={statusId+'-label'}>{label} · WhatsApp</strong>
+        <span id={statusId} className="chat-welcome-action-caption" title={status}>{status}</span>
+      </span>:<span>{label}</span>}
+      <ArrowUpRight size={asButton?17:14} aria-hidden="true"/>
+    </EnrollmentWhatsAppLink>
+    {!asButton&&<p id={statusId} className="chat-advisor-hours">{status}</p>}
+  </div>;
+}
+
+export function ChatWelcomeSocials({lang,includeWhatsApp=true}:{lang:HskLanguage;includeWhatsApp?:boolean}) {
   return <nav className="chat-welcome-socials" aria-label={chooseText(lang,'UPER 官方社交账号','UPER social media','Media sosial UPER')}>
-    {socialProfileOrder.map(platform=><a
+    {socialProfileOrder.filter(platform=>includeWhatsApp||platform!=='whatsapp').map(platform=><a
       key={platform} href={socialProfiles[platform].url} aria-label={socialProfiles[platform].name}
       target="_blank" rel="noopener noreferrer"><SocialProfileIcon platform={platform}/></a>)}
   </nav>;

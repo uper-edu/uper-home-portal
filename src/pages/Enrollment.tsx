@@ -1,4 +1,7 @@
 import {EnrollmentClassName} from '../components/EnrollmentClassName';
+import {EnrollmentWhatsAppLink} from '../components/EnrollmentWhatsAppLink';
+import {SocialProfileIcon} from '../components/SocialProfileIcon';
+import {enrollmentConsultationMessage} from '../utils/enrollmentConsultationCopy';
 import {enrollmentReadinessMessage} from '../utils/enrollmentReadinessCopy';
 import { enrollmentCopy,enrollmentClassTitle,enrollmentFixedLessonDuration,enrollmentPrivateLessonTitle,enrollmentScheduleLabel } from '../utils/enrollmentCatalog';
 import {EnrollmentCourseOverview} from '../components/EnrollmentCourseOverview';
@@ -469,7 +472,14 @@ export default function Enrollment() {
   }
   const consultCatalog = !previewToken && !fromChat && <Link data-enrollment-consult="catalog"
     className="enrollment-outline enrollment-consult-action" to={chatPath} onClick={event=>startConsultation(event)}>
-    <MessageCircle size={16} aria-hidden="true"/>{t('consultCatalog')}</Link>;
+    <MessageCircle size={16} aria-hidden="true"/>{enrollmentCopy(language,['AI 咨询','Ask AI','Tanya AI'])}</Link>;
+  const consultationFilters=[
+    level!=='all'?'HSK '+level:'',
+    period==='weekday-evening'||period==='weekend'||period==='mixed'?t(period):'',
+    format==='standard'||format==='small'||format==='one-on-one'?t(format):'',
+  ].filter(Boolean);
+  const whatsappProps={surface:'/enrollment' as const,language,source:params.toString()};
+  const whatsappLabel=enrollmentCopy(language,['WhatsApp 咨询','Ask on WhatsApp','Tanya via WhatsApp']);
   function prepareEnrollmentNavigation(event:ReactMouseEvent<HTMLAnchorElement>,appointmentSnapshot?:Parameters<typeof preloadEnrollmentNavigation>[1]) {
     if (previewToken || !isPlainLinkClick(event)) return;
     const url = new URL(event.currentTarget.href);
@@ -526,7 +536,7 @@ export default function Enrollment() {
       registrationQuery.set('appointment',appointment.id);
       registrationQuery.set('format','one-on-one');
     }
-    return deferredSection(<EnrollmentSupport key={appointmentId??topic} topic={topic} language={language}
+    return deferredSection(<EnrollmentSupport key={appointmentId??topic} topic={topic} language={language} source={params.toString()}
         level={appointmentLevel && /^[1-4]$/.test(appointmentLevel) ? appointmentLevel : undefined}
         appointment={appointment} appointmentState={appointmentState} onAppointmentRetry={()=>setReload(value=>value+1)}
         period={appointment&&!fromChat&&params.get('enrollment_via')!=='ai_chat'?undefined:period}
@@ -652,11 +662,16 @@ export default function Enrollment() {
     <Link className="enrollment-back" to={application ? detailsPath(classId) : matchPath ?? listPath} state={matchPath?journeyState:chatReturnState} onClick={prepareEnrollmentNavigation}><ArrowLeft size={15} aria-hidden="true"/>{t(application ? 'backDetail' : matchPath ? 'backMatch' : 'back')}</Link>
     <header className="enrollment-title-row enrollment-detail-title">
       <h1>{t(application && selected ? selected.availability === 'full' ? 'join' : 'apply' : 'details')}</h1>
-      {selected&&!application&&!previewToken&&!fromChat&&<Link data-enrollment-consult="class"
-        className="enrollment-quiet enrollment-consult-action" to={chatPath}
-        aria-label={t('consultClass')} onClick={event=>startConsultation(event,selected)}>
-        <MessageCircle size={16} aria-hidden="true"/>{t('consultClassAction')}
-      </Link>}
+      {selected&&!application&&!previewToken&&<div className="enrollment-title-actions">
+        {!fromChat&&<Link data-enrollment-consult="class" className="enrollment-quiet enrollment-consult-action" to={chatPath}
+          aria-label={t('consultClass')} onClick={event=>startConsultation(event,selected)}>
+          <MessageCircle size={16} aria-hidden="true"/>{t('consultClassAction')}
+        </Link>}
+        <EnrollmentWhatsAppLink {...whatsappProps} className="enrollment-quiet enrollment-consult-action"
+          message={enrollmentConsultationMessage(language,{kind:'class',row:selected})}>
+          <SocialProfileIcon platform="whatsapp" className="size-4"/>{whatsappLabel}
+        </EnrollmentWhatsAppLink>
+      </div>}
     </header>
     {failed ? catalogFailure
       : !classes ? <>{classPreview&&<h2 className="enrollment-class-heading"><EnrollmentClassName title={enrollmentClassTitle(classPreview,language)}/></h2>}<p role="status">{t('loading')}</p></>
@@ -712,6 +727,11 @@ export default function Enrollment() {
       </div>
       {(consultCatalog || servicing) && <div className="enrollment-title-actions">
         {consultCatalog}
+        {!previewToken&&<EnrollmentWhatsAppLink {...whatsappProps} className="enrollment-outline enrollment-consult-action"
+          message={enrollmentConsultationMessage(language,{kind:'catalog',filters:consultationFilters})}>
+          <SocialProfileIcon platform="whatsapp" className="size-4"/>
+          {whatsappLabel}
+        </EnrollmentWhatsAppLink>}
         {servicing && <Link className="enrollment-outline" to={minePath} state={chatReturnState} onClick={prepareEnrollmentNavigation}>{t('mine')}<ChevronRight size={16} aria-hidden="true"/></Link>}
       </div>}
     </header>

@@ -109,6 +109,12 @@
 }
 .enrollment-detail-title .enrollment-consult-action svg { flex: none; width: 16px; height: 16px; }
 .enrollment-title-actions { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+.enrollment-detail-title .enrollment-title-actions { justify-content: flex-end; }
+@media (max-width: 480px) {
+  .enrollment-detail-title { grid-template-columns: minmax(0, 1fr); }
+  .enrollment-detail-title .enrollment-title-actions { justify-content: flex-start; }
+  .enrollment-detail-title .enrollment-consult-action { min-inline-size: 0; }
+}
 .enrollment-title-actions .enrollment-outline { font-size: 13px; border-color: var(--enrollment-accent); border-radius: 999px; }
 .enrollment-subtitle { margin: 4px 0 0; color: var(--enrollment-muted); font-size: 13px; }
 .enrollment-catalog-controls { display: grid; gap: 8px; margin-bottom: 10px; }

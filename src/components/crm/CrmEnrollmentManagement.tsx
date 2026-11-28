@@ -10,7 +10,7 @@ import { AdminContentNav } from '../admin/AdminContentNav';
 import {AdminSearchField} from '../admin/AdminSearchField';
 import type { EnrollmentClosureReason } from '../../utils/enrollmentOrderStatus';
 import { useEffect, useRef, useState } from 'react';
-import {Plus,Settings} from 'lucide-react';
+import {MessageCircle,Plus,Settings} from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { containPaneKeys, revealRecord } from '../adminScroll';
 import { interestOption } from '../../utils/enrollmentInterestCopy';
@@ -24,6 +24,7 @@ import { canViewEnrollmentManagement, enrollmentManagementScopes, enrollmentClas
   type EnrollmentClassSummary, type EnrollmentRosterEntry, type EnrollmentRosterState } from '../../utils/crmEnrollmentManagement';
 import { CrmEnrollmentSupport } from './CrmEnrollmentResolution';
 import {CrmEnrollmentInsertion} from './CrmEnrollmentInsertion';
+import {CrmEnrollmentConsultation} from './CrmEnrollmentConsultation';
 import { AdminSingleSelect } from '../admin/AdminSingleSelect';
 import { AdminPageHeader } from '../admin/AdminPageHeader';
 import { AdminPageAction } from '../admin/AdminPageAction';
@@ -84,6 +85,7 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
   const allowed=canViewEnrollmentManagement(employee);
   const scope=enrollmentManagementScopes(employee);
   const [addingTo,setAddingTo]=useState<string>();
+  const [consultationOpen,setConsultationOpen]=useState(false);
   const [addedTo,setAddedTo]=useState<string>();
   const authorizationKey=JSON.stringify([employee.id,employee.permissions,employee.grants,employee.scope,employee.active]);
   const [loaded,setLoaded]=useState<{data:Result;key:string}>();
@@ -338,7 +340,10 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
     {!classDetail&&<AdminPageHeader title={title} subtitle={aftercare
       ?t(['按报名订单查找学员，跟进转班、退款和其他售后处理。','Find learners by enrollment order and follow up on transfers, refunds and other after-sales requests.','Cari peserta berdasarkan pesanan pendaftaran dan tindak lanjuti pindah kelas, pengembalian dana, serta layanan purnajual lainnya.'])
       :t(['按班次查看报名人数、名单和学员的付款状态。','Review enrollment counts, rosters and learner payment status by class.','Lihat jumlah pendaftar, daftar peserta, dan status pembayaran per kelas.'])}
-      actions={allowed&&(scope.operations||canRefresh)&&<>
+      actions={allowed&&(scope.followup||scope.operations||canRefresh)&&<>
+        {scope.followup&&<AdminPageAction icon={MessageCircle} aria-haspopup="dialog"
+          label={t(['查找 WhatsApp 咨询','Find WhatsApp consultation','Cari konsultasi WhatsApp'])}
+          onClick={()=>setConsultationOpen(true)}/>}
         {scope.operations&&<AdminPageAction icon={Settings}
           label={t(['报名规则','Enrollment rules','Aturan pendaftaran'])}
           onClick={()=>onNavigate(enrollmentSettingsPath('enrollment-rules',{returnTo:(aftercare?aftercarePath:list)+classFilterQuery}))}/>}
@@ -351,6 +356,8 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
   </div>;
   return <section className="crm-enrollment-management" aria-busy={!aftercare&&loading}>
     {overviewHeader}
+    {!classDetail&&scope.followup&&consultationOpen&&
+      <CrmEnrollmentConsultation key={authorizationKey} lang={lang} light={isLight} onClose={()=>setConsultationOpen(false)}/>}
     {!classDetail&&(!allowed||(aftercare?!canSupport:error==='403'||error==='401'))
       ?<AdminListState lang={lang} state="denied" message={issue}/>
       :aftercare?<CrmEnrollmentSupport key={authorizationKey} lang={lang} isLight={isLight} embedded refreshVersion={requestVersion} onRefreshingChange={setLoading}/>

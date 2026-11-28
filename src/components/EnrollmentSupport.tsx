@@ -1,8 +1,9 @@
 import {useState,type MouseEventHandler,type ReactNode} from 'react';
 import {EnrollmentJourneyLink} from './EnrollmentJourneyLink';
+import {EnrollmentWhatsAppLink} from './EnrollmentWhatsAppLink';
 import type {EnrollmentSupportTopic} from '../utils/enrollmentSupportNavigation';
 import { interestOption, interestText, type InterestLanguage } from '../utils/enrollmentInterestCopy';
-import { SocialProfileIcon, socialProfiles } from './SocialProfileIcon';
+import { SocialProfileIcon } from './SocialProfileIcon';
 import { enrollmentFixedLessonDuration,enrollmentPrivateLessonTitle,enrollmentTeacherLabel } from '../utils/enrollmentCatalog';
 import {formatCurrency} from '../utils/currency';
 import type {PublicEnrollmentAppointment} from '../services/enrollmentClassDetails';
@@ -60,17 +61,17 @@ const topics = {
   },
 } satisfies Record<EnrollmentSupportTopic,{title:Copy;instructions:Copy}>;
 
-export function EnrollmentSupport({topic,language,level,appointment:selection,appointmentState,onAppointmentRetry,period,format,offline,returnAction,backAction,registrationLink}:{
+export function EnrollmentSupport({topic,language,level,appointment:selection,appointmentState,onAppointmentRetry,period,format,offline,returnAction,backAction,registrationLink,source}:{
   topic:string;language:InterestLanguage;level?:string;appointment?:PublicEnrollmentAppointment;
   appointmentState?:'loading'|'failed'|'unavailable';onAppointmentRetry?:()=>void;
-  period?:string;format?:string;offline?:boolean;returnAction?:ReactNode;backAction:ReactNode;
+  period?:string;format?:string;offline?:boolean;returnAction?:ReactNode;backAction:ReactNode;source:string;
   registrationLink?:{to:string;state:unknown;onClick:MouseEventHandler<HTMLAnchorElement>};
 }) {
   const t = (value: Copy) => interestText(language,value);
   const info = Object.hasOwn(topics,topic) ? topics[topic as keyof typeof topics] : undefined;
   const appointment=topic==='one-on-one';
   const appointmentCourse=selection?.level??(level?'HSK '+level:'');
-  const whatsapp=new URL(socialProfiles.whatsapp.url);
+  let message='';
   const timeOptions=[
     {value:'',label:t(['暂未确定','No preference yet','Belum ada pilihan'])},
     {value:'weekday-evening',label:t(['工作日晚间','Weekday evenings','Malam hari kerja'])},
@@ -85,33 +86,33 @@ export function EnrollmentSupport({topic,language,level,appointment:selection,ap
     const course=appointmentCourse?t([`${appointmentCourse} 的一对一约课`,`one-to-one lessons for ${appointmentCourse}`,`kelas privat untuk ${appointmentCourse}`]):
       t(['一对一约课','one-to-one lessons','kelas privat']);
     const teacher=selection?enrollmentTeacherLabel(selection.teacherType,language):'';
-    const message=t([
+    message=t([
       `你好，我想咨询${course}${teacher?'（'+teacher+'）':''}。${preferredTime?'我方便的时段是'+preferredTime+'。':''}`,
       `Hello, I'd like to schedule ${course}${teacher?' ('+teacher+')':''}.${preferredTime?' My preferred time is '+preferredTime.toLowerCase()+'.':''}`,
       `Halo, saya ingin menjadwalkan ${course}${teacher?' ('+teacher+')':''}.${preferredTime?' Waktu pilihan saya: '+preferredTime.toLowerCase()+'.':''}`,
     ]);
-    whatsapp.searchParams.set('text',message);
   } else if(topic==='consultation'&&offline) {
     const course=appointmentCourse||t(['中文课','Mandarin classes','kelas Mandarin']);
-    whatsapp.searchParams.set('text',t([
+    message=t([
       `你好，我想咨询雅加达的 ${course} 线下课。${preferredTime?'我方便的时段是'+preferredTime+'。':''}`,
       `Hello, I'd like to ask about in-person ${course} in Jakarta.${preferredTime?' My preferred time is '+preferredTime+'.':''}`,
       `Halo, saya ingin bertanya tentang kelas tatap muka ${course} di Jakarta.${preferredTime?' Waktu yang saya inginkan: '+preferredTime+'.':''}`,
-    ]));
+    ]);
   } else if(topic==='consultation') {
     const context=[appointmentCourse,formatLabel,preferredTime].filter(Boolean).join(' · ');
-    if(context)whatsapp.searchParams.set('text',t([
+    if(context)message=t([
       `你好，我想咨询中文课程。我在找 ${context} 的课程。`,
       `Hello, I'd like to ask about Mandarin classes. I'm looking for ${context}.`,
       `Halo, saya ingin bertanya tentang kursus Mandarin. Saya mencari kelas dengan pilihan berikut (${context}).`,
-    ]));
+    ]);
   }
-  const whatsappAction=<a className="enrollment-primary enrollment-whatsapp-action" href={whatsapp.toString()} target="_blank" rel="noopener noreferrer">
+  const whatsappProps={surface:'/enrollment' as const,language,source,message};
+  const whatsappAction=<EnrollmentWhatsAppLink {...whatsappProps} className="enrollment-primary enrollment-whatsapp-action">
     <SocialProfileIcon platform="whatsapp" className="size-4"/>
     {appointmentState==='unavailable'?t(['咨询其他一对一课程','Ask about other private lessons','Tanya kelas privat lainnya']):
       appointment?t(['WhatsApp 约课','Open WhatsApp','Buka WhatsApp']):
       t(['通过 WhatsApp 联系','Contact on WhatsApp','Hubungi via WhatsApp'])}
-  </a>;
+  </EnrollmentWhatsAppLink>;
   const timePreference=<PublicSingleSelect label={t(['方便的时段（选填）','Preferred times (optional)','Waktu pilihan (opsional)'])}
     value={time} options={timeOptions} onChange={setSelectedPeriod}/>;
   if(appointment&&selection) return <section className="enrollment-screen enrollment-detail enrollment-private-detail">
@@ -119,11 +120,11 @@ export function EnrollmentSupport({topic,language,level,appointment:selection,ap
     {backAction}
     <header className="enrollment-title-row enrollment-detail-title">
       <h1>{t(['一对一约课','Private lessons','Kelas privat'])}</h1>
-      <a className="enrollment-quiet enrollment-consult-action" href={whatsapp.toString()} target="_blank" rel="noopener noreferrer"
+      <EnrollmentWhatsAppLink {...whatsappProps} className="enrollment-quiet enrollment-consult-action"
         aria-label={t(['WhatsApp 咨询','Ask on WhatsApp','Tanya via WhatsApp'])}>
         <SocialProfileIcon platform="whatsapp" className="size-4"/>
         WhatsApp
-      </a>
+      </EnrollmentWhatsAppLink>
     </header>
     <div className="enrollment-detail-layout">
       <aside className="enrollment-detail-aside">

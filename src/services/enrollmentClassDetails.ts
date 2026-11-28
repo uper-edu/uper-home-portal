@@ -158,6 +158,25 @@ export function parseEnrollmentReadiness(data: unknown) {
   };
 }
 
+export function bookableEnrollmentCount(
+  classes:ReturnType<typeof parseEnrollmentCatalog>['classes'],
+  readiness:ReturnType<typeof parseEnrollmentReadiness>,
+) {
+  if(readiness.reasons.includes('check_failed'))return undefined;
+  if(!readiness.accepting)return 0;
+  const priced=classes.filter(row=>row.price>0);
+  if(priced.some(row=>row.availability===undefined))return undefined;
+  return priced.filter(row=>row.availability!=='full').length;
+}
+
+export async function readBookableEnrollmentCount(signal:AbortSignal) {
+  const [catalog,readiness]=await Promise.all([
+    readEnrollmentLandingData(enrollmentCatalogUrl,signal,parseEnrollmentCatalog),
+    readEnrollmentLandingData(intakeReadinessUrl,signal,parseEnrollmentReadiness),
+  ]);
+  return bookableEnrollmentCount(catalog.classes,readiness);
+}
+
 export async function readEnrollmentClassDetails(
   ids: readonly string[], signal: AbortSignal,
   { includeAvailability = true, onBatch, onTemporaryFailure }: {

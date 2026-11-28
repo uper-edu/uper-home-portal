@@ -1,8 +1,23 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {enrollmentCatalogUrl,intakeReadinessUrl,parseEnrollmentCatalog,parseEnrollmentReadiness,preloadEnrollmentNavigation,readEnrollmentClassDetails,readEnrollmentLandingData,servicingReadinessUrl} from '../src/services/enrollmentClassDetails';
+import {bookableEnrollmentCount,enrollmentCatalogUrl,intakeReadinessUrl,parseEnrollmentCatalog,parseEnrollmentReadiness,preloadEnrollmentNavigation,readEnrollmentClassDetails,readEnrollmentLandingData,servicingReadinessUrl} from '../src/services/enrollmentClassDetails';
 import {cancelUnmatchedEnrollmentPreload} from '../src/services/enrollmentLandingState';
 import {watchReadReconnect} from '../src/services/readReconnect';
+
+test('Chat counts only priced group classes with seats, without claiming zero on a failed read',()=>{
+  const catalog=parseEnrollmentCatalog({classes:[
+    {id:'standard',level:'HSK 1',price:100,availability:'available'},
+    {id:'small',level:'HSK 4B',price:100,availability:'limited'},
+    {id:'waitlist',level:'HSK 3',price:100,availability:'full'},
+    {id:'unpriced',level:'HSK 2',price:0,availability:'available'},
+  ],appointments:[{id:'private',level:'HSK 1',course:'HSK 1',price:500,lessons:20,minutes:45}]});
+  const ready=parseEnrollmentReadiness({accepting:true,servicing:true,reasons:[]});
+  assert.equal(bookableEnrollmentCount(catalog.classes,ready),2);
+  assert.equal(bookableEnrollmentCount([],ready),0);
+  assert.equal(bookableEnrollmentCount(catalog.classes,{...ready,accepting:false,reasons:['service_disabled']}),0);
+  assert.equal(bookableEnrollmentCount(catalog.classes,{...ready,accepting:false,reasons:['check_failed']}),undefined);
+  assert.equal(bookableEnrollmentCount([{...catalog.classes[0],availability:undefined}],ready),undefined);
+});
 
 test('landing reads schedule recovery in either event order and discard it on navigation',t=>{
   const browser=new EventTarget();

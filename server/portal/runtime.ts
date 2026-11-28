@@ -8,6 +8,7 @@ import {promotionEntryPoint,promotionEvidenceKeys} from '../../src/utils/promoti
 import {mountCourseRoutes} from './courseCatalog.ts';
 import { mountEnrollmentManagement } from './enrollmentManagement.ts';
 import { mountEnrollmentCatalog } from './enrollmentCatalog.ts';
+import {advisorServiceHours,advisorServiceHoursPath} from '../../src/utils/advisorServiceHours.ts';
 import {mountFaculty} from './facultyRoutes.ts';
 import {enrollmentSessionCookie,portalVisitorCookie,portalVisitorToken} from './enrollmentVisitorSession.ts';
 import { mountEnrollmentApplication } from './enrollmentApplication.ts';
@@ -335,6 +336,13 @@ export async function mountPortal(app: Express) {
   mountFaculty(app,{wrap,staff,authenticate:q=>platform.authenticate(q)});
   mountEnrollmentManagement(app, wrap, staff);
   mountEnrollmentApplication(app, { wrap, staff, visitor });
+  app.get(advisorServiceHoursPath,wrap(async(_req,res)=>{
+    const value=(await pool.query("SELECT value FROM portal_settings WHERE id='sla'")).rows[0]?.value;
+    const calendar=globalWorkCalendar(value);
+    res.set('Cache-Control','no-store').json({
+      service:calendar.source==='sla'?advisorServiceHours(new Date(),calendar):null,
+    });
+  }));
   mountOperationsDashboard(app, wrap, staff);
   mountEnrollmentMail(app,{wrap,staff});
   mountAccessOperations(app);

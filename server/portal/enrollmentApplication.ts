@@ -30,7 +30,7 @@ import { saveSimpleSalesWorkflow } from './simpleSalesWorkflow.ts';
 import { isEnrollmentProofAmount,proofTransferDetails } from './enrollmentProofTotals.ts';
 import {enrollmentFinanceEvidence,enrollmentLearnerPayment,enrollmentPaymentPaused,enrollmentProofGroupId,enrollmentReceiptProofId,readEnrollmentLearnerPaymentRows,withEnrollmentReceiptProofLinks} from './enrollmentLearnerPayments.ts';
 import {readEnrollmentFinanceProgress,readEnrollmentFinanceWorklist} from './enrollmentFinanceWorklist.ts';
-import { recordEnrollmentAttribution } from './enrollmentAttribution.ts';
+import {createEnrollmentConsultation, findEnrollmentConsultation, recordEnrollmentAttribution} from './enrollmentAttribution.ts';
 import { latestAssistanceMail, orderNotice, proofNotices, retryAssistanceMail, sendAssistanceMail, startEnrollmentWeeklySimulation } from './enrollmentNotices.ts';
 
 import { applyEnrollmentPaymentCredits, lockEnrollmentFunds, updateEnrollmentPayment } from './enrollmentPaymentCredits.ts';
@@ -232,6 +232,12 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     r.set('Cache-Control','no-store').json(await enrollTx(c=>enrollmentReadiness(c)));
   }));
   mountEnrollmentCrm(app,{wrap,staff,transact:enrollTx,saveProgress:saveSimpleSalesWorkflow,servicing:policy.servicing});
+  app.get('/api/crm/enrollment/consultation',wrap(async(q,r)=>{
+    const actor=await staff(q,'crm.followup');
+    if(!actor.permissions.includes('crm.read')) invalid('enrollment_support_forbidden',403);
+    const result=await enrollTx(c=>findEnrollmentConsultation(c,q.query.code));
+    r.set('Cache-Control','no-store').json({consultation:result});
+  }));
   if (!policy.servicing) return;
 
   const post = (path: string, handler: Route, contentTypes?: string[]) => app.post(path, wrap(async (q, r) => {
@@ -239,6 +245,11 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     r.set('Cache-Control', 'no-store');
     return handler(q, r);
   }));
+  post(base+'/consultation',async(q,r)=>{
+    const owner=await visitor(q,r);
+    const result=await enrollTx(c=>createEnrollmentConsultation(c,q.body?.source,owner.id,Date.now(),q.body?.surface));
+    r.json({consultation:result});
+  });
   mountEnrollmentInterests(app,{wrap,post,transact:enrollTx,session,lockClass,expireSeats,requireNewEnrollment});
   const supportActor = async (q:Request) => {
     const actor=await staff(q,'crm.followup');
