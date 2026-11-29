@@ -8,6 +8,8 @@ const base = {database: 'prod_uper_trial_home', direction: 'forward'};
 test('every release step points at an existing SQL file and sets its reviewed session variables', () => {
   for (const step of Object.values(steps)) assert.ok(existsSync(new URL('../' + step.file, import.meta.url)), step.file);
   assert.equal(planStep('schema', base).init, "SET @uper_expected_database='prod_uper_trial_home'");
+  assert.equal(planStep('schema', {...base, database: 'uper-crm-prod-20261129120000'}).init,
+    "SET @uper_expected_database='uper-crm-prod-20261129120000'", 'rehearsal copies use hyphenated names');
   assert.equal(planStep('delivery', {...base, environment: 'prod', 'group-mode': 'live', 'personal-mode': 'live', 'mail-mode': 'disabled'}).init,
     "SET @uper_expected_database='prod_uper_trial_home', @uper_environment='prod', @uper_group_mode='live', @uper_personal_mode='live', @uper_mail_mode='disabled'");
   assert.equal(planStep('threads', {...base, direction: 'reverse'}).init,

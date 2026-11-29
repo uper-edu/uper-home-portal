@@ -143,7 +143,7 @@ function encode(value) {
  */
 export function sealTransfer({header, entries}, keyring, {environment, database, targets, larkCallback, now = new Date()}) {
   if (!environments.includes(environment) || header.targetEnvironment !== environment) fail('target environment mismatch');
-  if (!/^[a-zA-Z0-9_]{1,64}$/.test(database)) fail('specify the verified target database');
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(database)) fail('specify the verified target database');
   validateEntries(header, entries);
   const at = now.toISOString();
   const rows = [], settings = [];

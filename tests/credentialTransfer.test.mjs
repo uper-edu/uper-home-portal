@@ -67,6 +67,8 @@ test('sealing refuses the wrong environment, callback, keyring or missing target
   const prod = parseKeyring(keyring('prod'), 'prod');
   const targets = credentialTargets(parseItems(header.items.join(',')), [account]);
   assert.throws(() => sealTransfer(opened, prod, {environment: 'test', database: 'db', targets, larkCallback: callback}), /environment/);
+  assert.throws(() => sealTransfer(opened, prod, {environment: 'prod', database: 'bad name', targets, larkCallback: callback}), /target database/);
+  assert.equal(sealTransfer(opened, prod, {environment: 'prod', database: 'uper-crm-prod-20261129120000', targets, larkCallback: callback}).items.length, 3);
   assert.throws(() => sealTransfer(opened, prod, {environment: 'prod', database: 'db', targets, larkCallback: 'http://uperedu.com/api/crm/lark/callback'}), /callback/);
   assert.throws(() => sealTransfer(opened, prod, {environment: 'prod', database: 'db', targets: {}, larkCallback: callback}), /missing target/);
   assert.throws(() => parseKeyring(keyring('test'), 'prod'), /different environment/);

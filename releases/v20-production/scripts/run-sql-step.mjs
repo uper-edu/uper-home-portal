@@ -37,7 +37,7 @@ function fail(message) { throw Error(message); }
 
 export function planStep(name, options) {
   const step = steps[name] ?? fail('Unknown step ' + name + '. Steps: ' + Object.keys(steps).join(', ') + ', baseline, compare');
-  if (!/^[a-zA-Z0-9_]{1,64}$/.test(options.database ?? '')) fail('--database must be the independently verified database name');
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(options.database ?? '')) fail('--database must be the independently verified database name');
   const vars = {uper_expected_database: options.database, ...(step.vars?.(options) ?? {})};
   if ('uper_environment' in vars && !['dev', 'test', 'prod'].includes(vars.uper_environment)) fail('--environment must be dev, test or prod');
   for (const key of ['uper_threads_direction', 'uper_import_direction', 'uper_credential_direction'])

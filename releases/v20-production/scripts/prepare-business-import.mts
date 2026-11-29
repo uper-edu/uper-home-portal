@@ -129,7 +129,7 @@ function encode(value: unknown) {
 }
 
 export function buildBusinessImportSql(bundle: BusinessImportBundle, database: string, environment: string) {
-  if (!/^[a-zA-Z0-9_]{1,64}$/.test(database)) throw Error('Specify the independently verified target database name');
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(database)) throw Error('Specify the independently verified target database name');
   if (!['dev', 'test', 'prod'].includes(environment)) throw Error('Specify the target environment: dev, test or prod');
   const {media} = validateBusinessImport(bundle);
   const tables: [string, string, Row[]][] = [
