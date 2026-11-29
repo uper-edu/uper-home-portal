@@ -1,6 +1,7 @@
 import {enrollmentPaymentPath,enrollmentVerificationPath as financePath} from '../../utils/financeNavigation';
 import {lazy,Suspense,useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {ArrowUpRight,Maximize,Minimize,SlidersHorizontal} from 'lucide-react';
+import {useSearchParams} from 'react-router-dom';
 import {AdminTopicFrame} from '../AdminTopicFrame';
 import {AdminContentNav} from '../admin/AdminContentNav';
 import {AdminPageHeader} from '../admin/AdminPageHeader';
@@ -10,6 +11,7 @@ import {AdminSingleSelect} from '../admin/AdminSingleSelect';
 import {AdminDateField} from '../admin/AdminDateField';
 import {AdminDisclosure} from '../admin/AdminDisclosure';
 import {CrmDashboardKpiList} from './CrmDashboardKpiList';
+import {CrmLanguageSelect} from './CrmLanguageSelect';
 import {canManageDashboardKpi,dashboardAdSpendScale,dashboardChannelKey,dashboardFormats,dashboardKpiMonthProgress,dashboardLandingPages,dashboardLevels,dashboardPath,dashboardPeriods,dashboardScopes,dashboardTopics,readDashboardFilters,
   dashboardChannelLeaders,dashboardPaymentSampleIssue,dashboardRateComparisonMinimum,dashboardSupply,
   type DashboardAdSpend,type DashboardCash,type DashboardEconomicsRow,type DashboardEnrollmentFunnel,type DashboardFilters,type DashboardKpiTarget,type DashboardLandingPage,type DashboardMovementPage,
@@ -26,6 +28,7 @@ import {promotionKindForMedium} from '../../utils/promotionNavigation';
 import {dashboardLabel,type DashboardWord} from './crmOperationsDashboardText';
 import {salesWallboardApi,type SalesWallboardSnapshot,type WallboardClass} from '../../utils/salesWallboard';
 import {readAdminLanguage} from '../../utils/adminLanguagePreference';
+import './crm-language-switch.css';
 import './crm-operations-dashboard.css';
 
 type Translate=(key:DashboardWord)=>string;
@@ -997,7 +1000,9 @@ function WallboardKpis({data,t,lang,compactMoney,publicLayout}:{data:SalesWallbo
   </section>;
 }
 
-function Wallboard({data,lang,t,stale,publicLayout=false}:{data:SalesWallboardSnapshot;lang:CrmLanguage;t:Translate;stale:boolean;publicLayout?:boolean}){
+function Wallboard({data,lang,t,stale,publicLayout=false,languageControl}:{
+  data:SalesWallboardSnapshot;lang:CrmLanguage;t:Translate;stale:boolean;publicLayout?:boolean;languageControl?:ReactNode;
+}){
   const board=useRef<HTMLDivElement>(null);
   const fullscreenPending=useRef(false);
   const [fullscreen,setFullscreen]=useState<'native'|'viewport'|null>(null);
@@ -1058,6 +1063,7 @@ function Wallboard({data,lang,t,stale,publicLayout=false}:{data:SalesWallboardSn
           <time dateTime={data.asOf}>{t('asOf')} · {formatWib(data.asOf)} WIB</time>
           {stale&&<span role="status">{t('stale')}</span>}
         </div>:<time dateTime={data.asOf}>{formatWib(data.asOf)} WIB</time>}
+          {languageControl}
           <AdminPageAction label={t(fullscreenAction)} icon={fullscreen?Minimize:Maximize} onClick={toggleFullscreen}/></div>
       </header>
       <div className="ops-dash-tv-strip ops-dash-tv-summary">
@@ -1098,13 +1104,24 @@ function Wallboard({data,lang,t,stale,publicLayout=false}:{data:SalesWallboardSn
 }
 
 export function PublicSalesWallboard(){
-  const selected=new URLSearchParams(window.location.search).get('lang');
+  const [params,setParams]=useSearchParams();
+  const selected=params.get('lang');
   const lang=selected==='zh'||selected==='id'||selected==='en'?selected:readAdminLanguage();
   const t:Translate=key=>dashboardLabel(lang,key);
   const data=useDashboard<SalesWallboardSnapshot>(salesWallboardApi,'',true,true,0,'omit');
-  return <main className="ops-dash-tv-public" aria-label={t('tvTitle')}>
-    {data.snapshot?<Wallboard data={data.snapshot} lang={lang} t={t} stale={Boolean(data.error)} publicLayout/>:
-      <p role={data.error?'alert':'status'}>{t(data.error?'error':'load')}</p>}
+  const languageControl=<CrmLanguageSelect lang={lang} isLight={false} onChange={next=>{
+    if(next===lang)return;
+    const updated=new URLSearchParams(params);
+    updated.set('lang',next);
+    setParams(updated,{preventScrollReset:true});
+  }}/>;
+  return <main className="ops-dash-tv-public" aria-label={t('tvTitle')} lang={lang}>
+    {data.snapshot?<Wallboard data={data.snapshot} lang={lang} t={t} stale={Boolean(data.error)} publicLayout
+      languageControl={languageControl}/>:
+      <div className="ops-dash-tv-public-fallback">
+        <p role={data.error?'alert':'status'}>{t(data.error?'error':'load')}</p>
+        {languageControl}
+      </div>}
   </main>;
 }
 
