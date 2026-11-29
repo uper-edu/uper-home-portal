@@ -7,6 +7,9 @@ else await test('current agreement workflow: schedule, retry, deduplicate and ca
  const {setupNativeTest}=await import('./helpers/mysql.mjs');const f=await setupNativeTest('agreement_chain');
  process.env.PLATFORM_MODE='local';process.env.TEST_AGREEMENT_WEBHOOK='https://open.larksuite.com/open-apis/bot/v2/hook/fixture-crmTrustNotifications-1';
  const {pool,tx}=await import('../server/portal/store.ts');const {saveSimpleSalesWorkflow}=await import('../server/portal/simpleSalesWorkflow.ts');const {tick}=await import('../server/portal/worker.ts');const {defaults}=await import('../server/portal/policy.ts');
+ // Lark is off unless the environment's switch is on (tests switch environments); these suites drive the live
+ // path with intercepted transport, which is the behaviour from before the switch existed.
+ for(const env of ['dev','test','prod'])await pool.query("INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE value=:p2",['lark_delivery:'+env,{enabled:true}]);
  // The database remains synthetic. Enable the live branch only while transport is intercepted.
  const oldFetch=globalThis.fetch;let calls=0;
  globalThis.fetch=async(url)=>{assert.equal(String(url),process.env.TEST_AGREEMENT_WEBHOOK);calls++;return new Response(JSON.stringify({code:calls===1?11232:0}),{status:200,headers:{'retry-after':'90'}})};

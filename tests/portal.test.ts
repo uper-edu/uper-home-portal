@@ -25,6 +25,9 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   const fixture = await setupNativeTest("portal");
   process.env.PLATFORM_MODE = "mock";
   const { pool } = await import("../server/portal/store.ts");
+  // Lark is off unless the environment's switch is on (tests switch environments); these suites drive the live
+  // path with intercepted transport, which is the behaviour from before the switch existed.
+ for(const env of ['dev','test','prod'])await pool.query("INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE value=:p2",['lark_delivery:'+env,{enabled:true}]);
   const { mountPortal } = await import("../server/portal/runtime.ts");
   const { mountChat } = await import("../server/portal/chat.ts");
   const { tick } = await import("../server/portal/worker.ts");
