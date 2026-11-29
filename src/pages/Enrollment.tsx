@@ -27,6 +27,7 @@ import {visitorScope} from '../services/visitorScope';
 
 import {learnerPreviewToken} from '../utils/enrollmentLearnerPreview';
 import {linkHubReturnUrl,promotionEntryUrl} from '../utils/promotionNavigation';
+import {enrollmentCatalogLevelKeys,readEnrollmentLevelFilter} from '../utils/enrollmentLevelFilter';
 import {normalizeEnrollmentChatSelection} from '../utils/enrollmentChatJourney';
 import {isPlainLinkClick,readChatRecommendation,readEnrollmentPosition,rememberEnrollment,rememberEnrollmentPosition,returnAlongJourney,type ChatJourneyState,type EnrollmentPosition} from '../utils/chatJourneyNavigation';
 import {trackEnrollmentStep,trackEvent} from '../utils/analytics';
@@ -118,7 +119,7 @@ const copy = {
   backLinkHub: ['All links', 'Semua tautan', '全部入口'],
 } as const;
 
-const catalogLevels = ['all', '1', '2', '3', '4'];
+const catalogLevels = ['all', ...enrollmentCatalogLevelKeys];
 const catalogLevel = (label: string) => label === 'HSK 4A' || label === 'HSK 4B' ? '4' : label.slice(4);
 type EnrollmentNavigationState = ChatJourneyState & {
   enrollmentClassPreview?: EnrollmentClassIdentity & {id:string};
@@ -218,7 +219,7 @@ export default function Enrollment() {
     performance.mark('uper:enrollment:intake-checked');
   },[previewToken,accepting,availability]);
   const requestedLevel = params.get('level');
-  const level = requestedLevel && catalogLevels.includes(requestedLevel) ? requestedLevel : 'all';
+  const level = readEnrollmentLevelFilter(params).join(',');
   const period = params.get('period') || '';
   const format = params.get('format') || '';
 
@@ -404,11 +405,12 @@ export default function Enrollment() {
     const rows:PublicEnrollmentClass[]=[];
     const privateLessons:PublicEnrollmentAppointment[]=[];
     const levelCounts=new Map<string,number>();
+    const selectedLevels=new Set(level.split(','));
     if(!classId&&!topic&&!formRoute){
       const countAndMatch=(label:string)=>{
         const key=catalogLevel(label);
         levelCounts.set(key,(levelCounts.get(key)??0)+1);
-        return level==='all'||key===level;
+        return !level||selectedLevels.has(key);
       };
       for(const row of classes??[]){
         if((!period||row.period===period)&&(!format||row.format===format)&&countAndMatch(row.level))rows.push(row);
@@ -474,7 +476,7 @@ export default function Enrollment() {
     className="enrollment-outline enrollment-consult-action" to={chatPath} onClick={event=>startConsultation(event)}>
     <MessageCircle size={16} aria-hidden="true"/>{enrollmentCopy(language,['AI 咨询','Ask AI','Tanya AI'])}</Link>;
   const consultationFilters=[
-    level!=='all'?'HSK '+level:'',
+    level?level.split(',').map(key=>'HSK '+key).join(' · '):'',
     period==='weekday-evening'||period==='weekend'||period==='mixed'?t(period):'',
     format==='standard'||format==='small'||format==='one-on-one'?t(format):'',
   ].filter(Boolean);
@@ -738,7 +740,8 @@ export default function Enrollment() {
     {intakeNotice}
     <div className="enrollment-catalog-controls">
       <div className="enrollment-category-tabs enrollment-levels" role="group" aria-label={t('level')}>
-        {catalogLevels.map(value => <button key={value} type="button" aria-pressed={level === value} onClick={() => filter('level', value)}>
+        {catalogLevels.map(value => <button key={value} type="button"
+          aria-pressed={value==='all'?!level:level.split(',').includes(value)} onClick={() => filter('level', value)}>
           <span className="enrollment-level-name">{value === 'all' ? t('allLevels') : 'HSK ' + value}</span>
           {value !== 'all' && <span className="enrollment-tab-count" hidden={Boolean(failed)}
             aria-hidden={!classes || undefined} data-pending={!classes || undefined}>{levelCounts.get(value) ?? 0}</span>}
@@ -787,7 +790,7 @@ export default function Enrollment() {
       : classes&&!failed&&<div className="enrollment-class-card enrollment-empty">
         <CalendarDays size={20} aria-hidden="true"/><div><p><strong>{t('empty')}</strong></p><p>{t('noMatchBody')}</p></div>
         <div className="enrollment-empty-actions">
-          {(level !== 'all' || period || format) && <button className="enrollment-primary" type="button" onClick={() => {
+          {(level || period || format) && <button className="enrollment-primary" type="button" onClick={() => {
             const next = new URLSearchParams(params);
             for (const key of ['level','period','format']) next.delete(key);
             setParams(next, {replace:true,preventScrollReset:true,state:chatReturnState});

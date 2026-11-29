@@ -8,6 +8,8 @@ import {CrmFormSection} from './CrmFormLayout';
 import {AdminFormFeedback,AdminFormGrid} from '../AdminFormLayout';
 import {AdminEditor} from '../admin/AdminEditor';
 import {AdminField} from '../AdminForm';
+import {AdminSingleSelect} from '../admin/AdminSingleSelect';
+import {enrollmentCatalogLevelKeys} from '../../utils/enrollmentLevelFilter';
 import { campaignUi, campaignUiError } from "../../utils/campaignI18n";
 import { CrmSaveFeedback } from "./CrmDetailWorkspace";
 import { AdminDiscardDialog } from "../admin/AdminDiscardDialog";
@@ -36,6 +38,7 @@ const newPromotionDraft = {
   language: "id",
   experience: PROMOTION_EXPERIENCE,
   landingPath: "/chat",
+  enrollmentLevels: [] as string[],
   promotionKind: "",
   content: "",
 };
@@ -89,6 +92,7 @@ function LinkCard({
   const shortUrl = campaignPromotionShortUrl(link.id, window.location.origin, link.shortCode);
   const [qrOpen, setQrOpen] = useState(false);
   const qr = useCampaignQr(qrOpen ? shortUrl : null);
+  const targetLevels = link.landingPath === '/enrollment' ? link.enrollmentLevels ?? [] : [];
   return (
     <article className="campaign-promotion-card">
       <div>
@@ -122,6 +126,7 @@ function LinkCard({
               link.language
             ],
           )}
+          {targetLevels.length > 0 && <> · {targetLevels.map(level => 'HSK ' + level).join(' + ')}</>}
         </p>
         <p className="campaign-hint">
           {u("Created:")} {createdAt
@@ -226,7 +231,7 @@ export function CampaignPromotionLinks({
     saving = useRef(false);
   const dirty =
     adding &&
-    (!!v.name || !!v.source || !!v.medium || v.language !== "id" || v.landingPath !== "/chat" || !!v.promotionKind || !!v.content || unknown);
+    (!!v.name || !!v.source || !!v.medium || v.language !== "id" || v.landingPath !== "/chat" || v.enrollmentLevels.length > 0 || !!v.promotionKind || !!v.content || unknown);
   useEffect(() => {
     onStateChange({ dirty, busy: busy || deleteBusy });
     return () => onStateChange({ dirty: false, busy: false });
@@ -489,12 +494,19 @@ export function CampaignPromotionLinks({
                   <label>{u("Landing page")}</label>
                   <div className="admin-field-control">
                     <CrmSelect required label={u("Landing page")} value={v.landingPath} lang={lang} isLight={isLight}
-                      disabled={busy || unknown} onChange={(landingPath) => setV({ ...v, landingPath })}>
+                      disabled={busy || unknown} onChange={(landingPath) => setV({ ...v, landingPath, enrollmentLevels: [] })}>
                       {promotionLandingPaths.map(path => <option key={path} value={path}>{path}</option>)}
                     </CrmSelect>
                     <small>{u("Sets the link path.")}</small>
                   </div>
                 </AdminField>
+                {v.landingPath === '/enrollment' && <AdminField as="div">
+                  <label>{u("Default enrollment levels")}</label>
+                  <AdminSingleSelect multiple label={u("Default enrollment levels")} emptyLabel={u("All HSK levels")}
+                    lang={lang} isLight={isLight} value="" onChange={() => {}} values={v.enrollmentLevels}
+                    disabled={busy || unknown} onValuesChange={enrollmentLevels => setV({ ...v, enrollmentLevels })}
+                    options={enrollmentCatalogLevelKeys.map(level => ({value:level,label:'HSK '+level}))}/>
+                </AdminField>}
                 <AdminField as="div" required>
                   <label>{u("Promotion type")}</label>
                   <div className="admin-field-control">

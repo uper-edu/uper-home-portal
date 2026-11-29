@@ -11,6 +11,7 @@ function database() {
     {id:'paid-chat',landingPath:'/chat',name:'Chat ads',source:'instagram',medium:'paid_social'},
     {id:'paid-enrollment',landingPath:'/enrollment',name:'Enrollment ads',source:'instagram',medium:'paid_social'},
     {id:'paid-link',landingPath:'/link',name:'Link ads',source:'instagram',medium:'paid_social'},
+    {id:'hsk-12-recruitment',landingPath:'/enrollment',name:'HSK 1 + 2',source:'instagram',medium:'paid_social',enrollmentLevels:['1','2']},
     {id:'natural',landingPath:'/enrollment',name:'Natural',source:'instagram',medium:'social'},
   ];
   return {rows,promotions,async query(sql:string,args:unknown[]=[]){
@@ -223,6 +224,26 @@ test('A linked WhatsApp handoff keeps the original landing page and all three ad
   assert.equal(order.promotionId,'paid-link');
   assert.equal(order.landingPath,'/link');
   assert.deepEqual(order.metaAds,{meta_campaign_id:'20',meta_adset_id:'21',meta_ad_id:'22'});
+});
+
+test('a targeted enrollment consultation retains the original promotion, default HSK levels and Meta Ad Set through sales handoff',async()=>{
+  const db=database();
+  const source='p=hsk-12-recruitment&level=1%2C2&meta_adset_id=120000000000000002';
+  const session=await createEnrollmentConsultation(db,source,'visitor',Date.now(),'/enrollment');
+  const consultation=await findEnrollmentConsultation(db,session?.code);
+  assert.ok(consultation);
+  assert.deepEqual(consultation.enrollmentLevels,['1','2']);
+  const issued=await issueEnrollmentSalesLink(db,consultation.reference,{id:'alice',displayName:'Alice'});
+  assert.ok(issued);
+  await recordEnrollmentAttribution(db,'order','direct',source);
+  await recordEnrollmentAttribution(db,'order','assisted','consult_ref='+consultation.reference+'&sales_ref='+issued.salesReference);
+  for(const key of ['direct','assisted']){
+    const order=db.rows.get('order:'+key);
+    assert.equal(order.promotionId,'hsk-12-recruitment');
+    assert.deepEqual(order.enrollmentLevels,['1','2']);
+    assert.equal(order.metaAds.meta_adset_id,'120000000000000002');
+    assert.equal(order.landingPath,'/enrollment');
+  }
 });
 
 test('Unknown consultations remain searchable without inventing a channel, campaign or ad group',async()=>{

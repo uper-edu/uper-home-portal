@@ -9,7 +9,7 @@ import {enrollmentCopy} from '../../utils/enrollmentCatalog';
 import {enrollmentConsultationParameter,enrollmentSalesReferenceParameter} from '../../utils/promotionNavigation';
 import type {CrmLanguage} from '../../utils/crmLanguage';
 
-type Consultation={reference:string;verified:boolean;consultationSurface?:string;landingPath?:string;promotionName?:string;campaign?:string};
+type Consultation={reference:string;verified:boolean;consultationSurface?:string;landingPath?:string;promotionName?:string;campaign?:string;enrollmentLevels?:string[]};
 type Feedback='invalid'|'not-found'|'failed'|'denied'|'link-failed'|'copied'|'copy-failed';
 
 export function CrmEnrollmentConsultation({lang,light,onClose}:{lang:CrmLanguage;light:boolean;onClose:()=>void}) {
@@ -84,6 +84,7 @@ export function CrmEnrollmentConsultation({lang,light,onClose}:{lang:CrmLanguage
         const query=new URLSearchParams({
           [enrollmentConsultationParameter]:result.reference,[enrollmentSalesReferenceParameter]:salesReference,
         });
+        if(result.enrollmentLevels?.length)query.set('level',result.enrollmentLevels.join(','));
         link=new URL('/enrollment?'+query,window.location.origin).href;
         setBookingLink(link);
       }

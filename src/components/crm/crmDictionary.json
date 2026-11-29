@@ -3066,6 +3066,14 @@
   {
     "layer": "contract",
     "object": "CampaignPromotionLink",
+    "key": "enrollmentLevels",
+    "type": "EnrollmentCatalogLevel[]",
+    "optional": true,
+    "source": "src/types/crmCampaign.ts"
+  },
+  {
+    "layer": "contract",
+    "object": "CampaignPromotionLink",
     "key": "promotionKind",
     "type": "PromotionKind",
     "optional": true,

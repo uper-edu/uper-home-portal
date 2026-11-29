@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createServer} from 'node:net';
 import {promotionInput,promotionIdPrefix,campaignPromotionPath,campaignPromotionShortUrl,campaignPromotionUrl,promotionIdForShortSlug,PROMOTION_EXPERIENCE} from '../src/utils/campaignPromotion.ts';
+import {readEnrollmentLevelFilter} from '../src/utils/enrollmentLevelFilter.ts';
 import {allocatePromotionShortCode,backfillPromotionShortLinks,presetPromotionOwner,promotionShortCodePattern} from '../cloud/mysql/promotion-short-links.mjs';
 import {systemCampaignDefaults} from '../cloud/mysql/system-campaign-defaults.mjs';
 import {campaignPromotionResults} from '../src/utils/crmCampaignMetrics.ts';
@@ -31,6 +32,30 @@ test('course enrollment is a supported landing page with the original promotion 
  const v=promotionInput({source:'threads',medium:'social',language:'id',landingPath:'/enrollment',experience:PROMOTION_EXPERIENCE});
  const link={id:'enrollment-threads',...v,createdAt:''};
  assert.equal(campaignPromotionPath(link,'hsk-courses'),'/enrollment?p=enrollment-threads&lang=id&utm_source=threads&utm_medium=social&utm_campaign=hsk-courses');
+});
+test('recruitment promotion links round-trip single and combined HSK levels and retain only valid Meta parameters',()=>{
+ const input={source:'instagram',medium:'paid_social',language:'zh',landingPath:'/enrollment',experience:PROMOTION_EXPERIENCE};
+ for(const {levels,expected} of [{levels:['1'],expected:['1']},{levels:['2','1','1'],expected:['1','2']}]){
+  const link={id:'hsk-recruitment',...promotionInput({...input,enrollmentLevels:levels}),createdAt:''};
+  assert.deepEqual(link.enrollmentLevels,expected);
+  const full=new URL(campaignPromotionUrl(link,'https://example.test','hsk-courses'));
+  assert.equal(full.pathname,'/enrollment');
+  assert.deepEqual(readEnrollmentLevelFilter(full.searchParams),expected);
+  const query=new URLSearchParams('meta_campaign_id=101&meta_adset_id=120000000000000002&meta_ad_id=103'
+    +'&meta_ad_id=104&p=override&level=4&utm_source=override');
+  const redirected=new URL(campaignPromotionPath(link,'hsk-courses',query),full.origin);
+  assert.deepEqual(readEnrollmentLevelFilter(redirected.searchParams),expected);
+  assert.equal(redirected.searchParams.get('p'),'hsk-recruitment');
+  assert.equal(redirected.searchParams.get('utm_source'),'instagram');
+  assert.equal(redirected.searchParams.get('meta_adset_id'),'120000000000000002');
+  assert.equal(redirected.searchParams.get('meta_campaign_id'),'101');
+  assert.equal(redirected.searchParams.has('meta_ad_id'),false);
+ }
+ assert.deepEqual(promotionInput({...input,enrollmentLevels:[]}),promotionInput(input));
+ assert.throws(()=>promotionInput({...input,enrollmentLevels:['1','5']}),{status:400});
+ assert.throws(()=>promotionInput({...input,enrollmentLevels:'1,2'}),{status:400});
+ assert.throws(()=>promotionInput({...input,landingPath:'/chat',enrollmentLevels:['1']}),{status:400});
+ for(const query of ['', 'level=all', 'level=1,other']) assert.deepEqual(readEnrollmentLevelFilter(new URLSearchParams(query)),[]);
 });
 test('short-code allocation retries a collision without overwriting another promotion',async()=>{
  const entries=new Map([['222222','old-p']]);

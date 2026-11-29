@@ -1,5 +1,6 @@
 import type {CampaignPromotionLink} from '../types/crmCampaign.ts';
-import {promotionLandingPaths, promotionKindForMedium, promotionCodePattern} from './promotionNavigation';
+import {metaAdAttribution, promotionLandingPaths, promotionKindForMedium, promotionCodePattern} from './promotionNavigation';
+import {normalizeEnrollmentLevels} from './enrollmentLevelFilter';
 import {threadsPromotionId} from './threadsPromotion';
 
 export const PROMOTION_EXPERIENCE = 'questionnaire_assessment_consultation';
@@ -14,6 +15,9 @@ export function promotionInput(input: any) {
  if(!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(source)||!PROMOTION_MEDIA.includes(medium)||!['en','id','zh'].includes(input.language)||input.experience!==PROMOTION_EXPERIENCE||name.length>120)
   throw Object.assign(Error('Select a source, medium, language and supported entry experience. Source codes use letters, numbers, underscores or hyphens.'),{status:400});
  const landingPath = input.landingPath === undefined ? undefined : promotionLandingPaths.find(path => path === input.landingPath);
+ const enrollmentLevels = normalizeEnrollmentLevels(input.enrollmentLevels);
+ if (input.enrollmentLevels !== undefined && (!enrollmentLevels || (enrollmentLevels.length && landingPath !== '/enrollment')))
+  throw Object.assign(Error('Check the default enrollment levels.'), {status:400});
  const promotionKind = input.promotionKind ?? promotionKindForMedium(medium);
  const content = typeof input.content === 'string' ? input.content.trim() : input.content;
  if ((input.landingPath !== undefined && !landingPath) ||
@@ -22,9 +26,9 @@ export function promotionInput(input: any) {
      (promotionKindForMedium(medium) !== 'unclassified' && promotionKind !== promotionKindForMedium(medium)) ||
      (content !== undefined && content !== '' && (typeof content !== 'string' || !promotionCodePattern.test(content))))
   throw Object.assign(Error('Check the landing page, promotion type and placement code.'), {status:400});
- return {...(landingPath ? {landingPath} : {}), ...(input.promotionKind !== undefined ? {promotionKind} : {}), ...(content ? {content} : {}), name:name||`${source} · ${medium} · ${input.language}`,source,medium,language:input.language as 'en'|'id'|'zh',experience:PROMOTION_EXPERIENCE as typeof PROMOTION_EXPERIENCE};
+ return {...(landingPath ? {landingPath} : {}), ...(enrollmentLevels?.length ? {enrollmentLevels} : {}), ...(input.promotionKind !== undefined ? {promotionKind} : {}), ...(content ? {content} : {}), name:name||`${source} · ${medium} · ${input.language}`,source,medium,language:input.language as 'en'|'id'|'zh',experience:PROMOTION_EXPERIENCE as typeof PROMOTION_EXPERIENCE};
 }
-export function campaignPromotionPath(link:CampaignPromotionLink,campaignCode:string) {
+export function campaignPromotionPath(link:CampaignPromotionLink,campaignCode:string,adQuery?:URLSearchParams) {
  const path = promotionLandingPaths.find(path => path === link.landingPath) ?? '/chat';
  const params = new URLSearchParams({
    p: link.id,
@@ -34,6 +38,12 @@ export function campaignPromotionPath(link:CampaignPromotionLink,campaignCode:st
    utm_campaign: campaignCode,
    ...(link.content ? {utm_content:link.content} : {}),
  });
+ const levels = path === '/enrollment' ? normalizeEnrollmentLevels(link.enrollmentLevels) : undefined;
+ if (levels?.length) {
+   params.set('level',levels.join(','));
+   // For targeted links Meta attaches ad IDs when the ad is served. The saved link still owns p, UTM and the level filter.
+   if (adQuery) for (const [key,value] of Object.entries(metaAdAttribution(adQuery))) params.set(key,value);
+ }
  return `${path}?${params}`;
 }
 

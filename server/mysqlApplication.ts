@@ -91,7 +91,8 @@ app.get(`${PROMOTION_SHORT_CODE_PREFIX}/:code`,wrap(async(q:any,r:any)=>{
   : undefined;
  const resolved=p?await resolvePromotion(pool,p):null;
  if(!resolved||(presetOwner&&resolved.campaign.id!==presetOwner))return r.status(404).type('text').send('Promotion link not found.');
- return r.redirect(302,campaignPromotionPath(resolved.link,resolved.campaign.code));
+ const adQuery=new URL(q.originalUrl,'https://portal.invalid').searchParams;
+ return r.redirect(302,campaignPromotionPath(resolved.link,resolved.campaign.code,adQuery));
 }));
 app.get('/api/promotion-links/:p',wrap(async(q:any,r:any)=>{
  r.set('Cache-Control','no-store');

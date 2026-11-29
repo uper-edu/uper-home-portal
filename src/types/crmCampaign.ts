@@ -1,4 +1,5 @@
 import type { PromotionKind, PromotionLandingPath } from '../utils/promotionNavigation';
+import type { EnrollmentCatalogLevel } from '../utils/enrollmentLevelFilter';
 import type { HookType, HookContextType } from './leadSystem.ts';
 
 export type CampaignType = 
@@ -158,6 +159,7 @@ export const CAMPAIGN_STATUS_OPTIONS: Array<{
 export interface CampaignPromotionLink {
  shortCode?: string;
  landingPath?: PromotionLandingPath;
+ enrollmentLevels?: EnrollmentCatalogLevel[];
  promotionKind?: PromotionKind;
  content?: string;
  id: string;

@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {promotionAttribution,resolvePromotion} from './attribution.ts';
 import type {EnrollmentOrderSalesAssistance,EnrollmentSalesAssistanceRow} from '../../src/utils/crmEnrollmentManagement.ts';
+import {normalizeEnrollmentLevels} from '../../src/utils/enrollmentLevelFilter.ts';
 import { enrollmentConsultationParameter, enrollmentConsultationSurfaces, enrollmentSalesReferenceParameter, metaAdAttribution, promotionEntryPoint, promotionEvidenceKeys, promotionIdentity, promotionKindForMedium, type EnrollmentConsultationSurface } from '../../src/utils/promotionNavigation.ts';
 
 type Client = { query:(sql:string,params?:unknown[])=>Promise<{rows:any[]}> };
@@ -36,6 +37,7 @@ async function enrollmentAttribution(c:Client, params:URLSearchParams) {
     promotionId:attribution.promotionLinkId,verified:attribution.promotionLinkStatus==='verified',
     promotionName:attribution.promotionSnapshot?.name,
     source,medium,landingPath:attribution.promotionSnapshot?.landingPath,
+    enrollmentLevels:normalizeEnrollmentLevels(attribution.promotionSnapshot?.enrollmentLevels),
     metaAds:Object.keys(metaAds).length?metaAds:undefined,
     evidence:promotionEvidenceKeys.flatMap(key=>params.getAll(key).slice(0,4).map(value=>({key,value:value.slice(0,191)}))),
   };
@@ -98,7 +100,7 @@ export async function findEnrollmentConsultation(c:Client, input:unknown, now=Da
   if(!source) return null;
   return {reference:String(rows[0].record_id),verified:source.verified,consultationSurface:source.consultationSurface,
     landingPath:source.landingPath,promotionName:source.promotionName,
-    campaign:source.campaign,source:source.source};
+    campaign:source.campaign,source:source.source,enrollmentLevels:source.enrollmentLevels};
 }
 
 // The caller owns the transaction. Lock the consultation so concurrent copies keep every seller's link.
