@@ -1,7 +1,7 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {setupNativeTest} from './helpers/mysql.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {setupNativeTest, prepareNativeStartup} from './helpers/mysql.mjs';
 if(process.env.MYSQL_NATIVE_TEST_ENV){
  await setupNativeTest('changes642');process.env.PLATFORM_MODE='local';
- const {pool}=await import('../server/portal/store');const {hashPassword}=await import('../server/portal/localAuth');const {mountPortal}=await import('../server/portal/runtime');const express=(await import('express')).default;const app=express();app.use(express.json());await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
+ const {pool}=await import('../server/portal/store');const {hashPassword}=await import('../server/portal/localAuth');const {mountPortal}=await import('../server/portal/runtime');const express=(await import('express')).default;const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
  const password='TEST642-synthetic-password';
  async function api(cookie:string,path:string,body?:any){const response=await fetch(base+path,{method:body?'POST':'GET',headers:{cookie,Origin:base,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0],cache:response.headers.get('cache-control')};}
  await test('642 native MySQL changes: five Sales, exact access boundary, facts-only metadata response',async t=>{

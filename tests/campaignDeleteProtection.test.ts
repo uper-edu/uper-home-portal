@@ -57,7 +57,7 @@ if (!process.env.MYSQL_NATIVE_TEST_ENV) test('campaign deletion checks Lead and 
 if (!process.env.MYSQL_NATIVE_TEST_ENV) {
   test('campaign deletion protection requires isolated MySQL', {skip:'Set MYSQL_NATIVE_TEST_ENV'},()=>{});
 } else {
-  const {setupNativeTest}=await import('./helpers/mysql.mjs');
+  const {setupNativeTest, prepareNativeStartup}=await import('./helpers/mysql.mjs');
   await setupNativeTest('delete691');
   Object.assign(process.env,{PLATFORM_MODE:'local',PORT:'4592'});
   const {pool}=await import('../server/portal/store.ts');
@@ -67,7 +67,7 @@ if (!process.env.MYSQL_NATIVE_TEST_ENV) {
   await pool.query('INSERT INTO campaign_promotion_index(p,campaign_id) VALUES(:p1,:p2)', ['TEST691-link','TEST691-links']);
   await pool.query('INSERT INTO campaign_promotion_short_links(short_code,p) VALUES(:p1,:p2)', ['dlt691','TEST691-link']);
   const {startMysqlApplication}=await import('../server/mysqlApplication.ts');
-  const {server}=await startMysqlApplication();
+  const {server}=(await prepareNativeStartup(),await startMysqlApplication());
   if(!server.listening)await new Promise<void>(r=>server.on('listening',r));
   const base='http://127.0.0.1:4592';
   const session=()=>{let cookie='';return async(path:string,method='GET',body?:any)=>{const r=await fetch(base+path,{method,headers:{Origin:base,Cookie:cookie,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});for(const h of r.headers.getSetCookie())cookie=h.split(';')[0];return {status:r.status,data:await r.json()};};};

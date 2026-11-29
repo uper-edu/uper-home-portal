@@ -7,7 +7,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import net from "node:net";
 import express from "express";
-import { setupNativeTest } from "./helpers/mysql.mjs";
+import { setupNativeTest, prepareNativeStartup } from "./helpers/mysql.mjs";
 import { configureAccessTransport } from "../server/portal/accessTransport.ts";
 import {
   accessSafetyGuide,
@@ -31,7 +31,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   const app = express();
   configureAccessTransport(app);
   app.use(express.json());
-  await mountPortal(app);
+  await prepareNativeStartup();await mountPortal(app);
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.on("listening", r));
   const base = "http://127.0.0.1:" + (server.address() as any).port;

@@ -1,11 +1,11 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import express from 'express';
-import {setupNativeTest} from './helpers/mysql.mjs';import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
+import {setupNativeTest, prepareNativeStartup} from './helpers/mysql.mjs';import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
 if(!process.env.MYSQL_NATIVE_TEST_ENV)test('registration advisor receipts require approved isolated MySQL',{skip:'Synthetic isolated database only'},()=>{});
 else{
  const fixture=await setupNativeTest('ga_advisor');process.env.PLATFORM_MODE='local';
  const {pool}=await import('../server/portal/store');const {mountPortal}=await import('../server/portal/runtime');
  await test('anonymous advisor registration receipts preserve evidence, scope and atomicity',async t=>{
-  const app=express();app.use(express.json());await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));
+  const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));
   const base='http://127.0.0.1:'+(server.address()as any).port;
   t.after(async()=>{await new Promise<void>(r=>server.close(()=>r()));await pool.end();await disposeNativeTest(fixture);});
   function client(){let cookie='',scope='';return async(path:string,body?:any,override?:string)=>{const r=await fetch(base+path,{method:body?'POST':'GET',headers:{cookie,Origin:base,'Content-Type':'application/json',...(scope?{'X-Visitor-Scope':override||scope}:{})},body:body?JSON.stringify(body):undefined});for(const c of r.headers.getSetCookie())cookie=c.split(';')[0];const data=await r.json();if(data.cacheScope)scope=data.cacheScope;return{status:r.status,data};};}

@@ -48,13 +48,13 @@ test("information does not create a business obligation for an enrolled customer
   );
 });
 if (process.env.MYSQL_NATIVE_TEST_ENV) {
-  const {setupNativeTest}=await import('./helpers/mysql.mjs');
+  const {setupNativeTest, prepareNativeStartup}=await import('./helpers/mysql.mjs');
   await setupNativeTest('p0Rollback');process.env.PLATFORM_MODE='local';
   const {openTrialDatabase}=await import('../cloud/mysql/database.mjs');
   const db=await openTrialDatabase(process.env);
   const express=(await import('express')).default;
   const {mountPortal}=await import('../server/portal/runtime.ts');
-  const app=express();app.use(express.json());await mountPortal(app);
+  const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);
   const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));
   const base='http://127.0.0.1:'+(server.address() as any).port;
   function browser() {

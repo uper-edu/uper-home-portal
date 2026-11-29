@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
-import { setupNativeTest } from "./helpers/mysql.mjs";
+import { setupNativeTest, prepareNativeStartup } from "./helpers/mysql.mjs";
 import {spawnSync} from "node:child_process";
 
 test("The offline command rejects retired signed recovery arguments", () => {
@@ -30,7 +30,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   const app = express();
   configureAccessTransport(app);
   app.use(express.json());
-  await mountPortal(app);
+  await prepareNativeStartup();await mountPortal(app);
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.on("listening", r));
   const base = "http://127.0.0.1:" + (server.address() as any).port;

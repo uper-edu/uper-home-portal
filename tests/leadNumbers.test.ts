@@ -49,7 +49,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   test("native daily numbers are unique under concurrency and rollback, preserve saved numbers", async () => {
     try {
       await pool.query(
-        "INSERT INTO portal_settings(id,value) VALUES('sla',:p1)",
+        "INSERT INTO portal_settings(id,value) VALUES('sla',:p1) ON DUPLICATE KEY UPDATE value=:p1",
         [{ timezone: "Asia/Jakarta" }],
       );
       const stamp = "2038-05-01T17:30:00Z";

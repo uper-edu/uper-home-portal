@@ -12,7 +12,7 @@ test("budget accepts finite nonnegative amounts without silently coercing empty 
 });
 
 if(process.env.MYSQL_NATIVE_TEST_ENV){
-  const {setupNativeTest}=await import("./helpers/mysql.mjs");await setupNativeTest("campaign_budget");
+  const {setupNativeTest, prepareNativeStartup}=await import("./helpers/mysql.mjs");await setupNativeTest("campaign_budget");
   const {createServer}=await import("node:net");
   const lease=createServer();lease.listen(0,"127.0.0.1");await new Promise<void>(r=>lease.on("listening",r));
   const port=(lease.address() as any).port;await new Promise<void>(r=>lease.close(()=>r()));
@@ -20,7 +20,7 @@ if(process.env.MYSQL_NATIVE_TEST_ENV){
   const {startMysqlApplication}=await import("../server/mysqlApplication.ts");
   const {pool}=await import("../server/portal/store.ts");
   const {saveCampaign}=await import("../server/portal/mysqlCampaignStorage.ts");
-  const {server}=await startMysqlApplication();
+  const {server}=(await prepareNativeStartup(),await startMysqlApplication());
   if(!server.listening)await new Promise<void>(r=>server.on("listening",r));
   const base=process.env.APP_URL;let cookie="";
   async function request(path:string,body?:any,method=body===undefined?"GET":"POST",asCookie=cookie){

@@ -31,7 +31,7 @@ test('one final seat, idempotent reservations and cross-class credit from a veri
     deliveries.push(args);
     throw Error('Enrollment concurrency test cannot send to an external service');
   });
-  await pool.query('INSERT INTO enrollment_mail_configuration(environment,revision,config) VALUES(:p1,:p2,:p3)',
+  await pool.query('INSERT INTO enrollment_mail_configuration(environment,revision,config) VALUES(:p1,:p2,:p3) ON DUPLICATE KEY UPDATE revision=:p2,config=:p3',
     ['test',0,{delivery:{mode:'simulation',generation:'last-seat-fixture'}}]);
   await pool.query('INSERT INTO crm_courses(id,revision,value) VALUES(:p1,1,:p2)',
     ['fixture-course',{name:'HSK 1',sessions:24,price:875000,active:true}]);

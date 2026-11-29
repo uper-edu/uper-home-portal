@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
 import sharp from 'sharp';
-import {setupNativeTest} from './helpers/mysql.mjs';
+import {setupNativeTest, prepareNativeStartup} from './helpers/mysql.mjs';
 import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
 import {builtInRoles} from '../src/utils/accessControl';
 if(!process.env.MYSQL_NATIVE_TEST_ENV)test('direct refunds require authorized isolated MySQL',{skip:true},()=>{});else{
@@ -76,7 +76,7 @@ if(!process.env.MYSQL_NATIVE_TEST_ENV)test('direct refunds require authorized is
    const lead='refund-http',p=await make(lead),body=refund(p,'OUT-HTTP');
    process.env.PLATFORM_MODE='local';const {platform}=await import('../server/portal/identity');const {assignmentDirectory}=await import('../server/portal/autoAssignment');const oldAuth=platform.authenticate;
    platform.authenticate=async(req:any)=>(await assignmentDirectory(pool)).find((e:any)=>e.id===req.headers['x-refund-user'])||null;
-   const express=(await import('express')).default,{mountPortal}=await import('../server/portal/runtime');const app=express();app.use(express.json());await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
+   const express=(await import('express')).default,{mountPortal}=await import('../server/portal/runtime');const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
    globalThis.fetch=async(url,options)=>{if(!String(url).startsWith(base+'/'))throw Error('External calls blocked');return previousFetch(url,options);};
    const endpoint=base+'/api/crm/leads/'+lead+'/payments';const send=(actor:string,origin=base)=>fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-refund-user':actor,Origin:origin},body:JSON.stringify(body)});
    try{
