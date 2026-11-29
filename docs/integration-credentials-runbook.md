@@ -13,6 +13,7 @@
 | Lark 群 | **系统管理 → 集成配置 → Lark → 群通知** | Webhook 和启用签名时的签名密钥成组保存。CRM 通知渠道可打开同一份凭证。实际投递测试沿用独立授权。 |
 | Lark 应用 | **系统管理 → 集成配置 → Lark → 应用与员工绑定** | App ID、租户标识和 OAuth 回调地址原样迁入后台后，确认密钥与现有绑定回读，再移除对应的三个环境变量。已有员工绑定时锁定 App ID 和租户。回调地址仅接受本环境站点的 `/api/crm/lark/callback`。 |
 | GA | **系统管理 → 集成配置 → Google Analytics** | 人工核对环境、衡量 ID 和对应数据流的 Secret。此核验阶段不会发送事件。实际出站仍须配置并授权独立的 GA 外发开关。 |
+| Meta 广告 | **系统管理 → 集成配置 → Meta 广告 → 管理凭证** | 填写广告账户 ID 与 Access Token，使用 **核验并保存** 读取账户资料并核验 Ad 级 Insights 读取权限。不会修改投放或回传事件，尚未启用实花同步。 |
 | COS | **系统管理 → 集成配置 → 对象存储** | 成组提供 Secret ID、Secret Key 及临时 Token（按需），核对桶、区域、前缀和只读连接。在获准的目标环境另验证 CMS 新图片上传权限。 |
 
 1. 先在 **系统管理 → 集成配置 → 环境就绪状态** 核对当前环境、数据库配置和凭证密钥环。运维保留数据库、配套密钥与上版制品。应用和 worker 启动时只读核验已准备的数据库。新库按[空库初始化手册](operations/manual-database-startup.md#全新空库初始化)手工准备。
@@ -98,6 +99,19 @@ node --import tsx scripts/migrate-legacy-integration-credentials.mts --environme
 如需回退，先核对该供应商的后台凭证版本与本次迁入版本一致，并检查私有环境文件是否有后续修改。使用 Git 忽略的私有回退副本，仅恢复该供应商原有的环境变量和迁移前的凭证槽位状态。此轮迁移前两家均无后台槽位，回退时仅移除要回退的供应商本次新建的槽位。重启 3000 后核对凭证来源，并重新验证对应模型。逐家回退，保留另一家已验收的迁移。
 
 **测试和生产继续保留各自的 `OPENAI_API_KEY` 和 `DEEPSEEK_API_KEY`，直到各环境逐家完成后台迁移、重启及调用验收。** 应用继续兼容旧变量。
+
+## Meta 广告只读凭证
+
+1. 系统管理员打开 **系统管理 → 集成配置 → Meta 广告 → 管理凭证 → 设置 Access Token**，填写广告账户 ID 和 Token。账户 ID 可以带 `act_` 前缀。不将 Token 粘贴到聊天、工单、日志、SQL 或仓库文件。
+2. **Token 到期时间（管理员填写）**可留空；留空显示“未知”，不推断为永久有效。输入按管理员设备当地时间转换为 UTC，保留来源为人工填写；本功能不使用 App Secret 自动查询到期时间。
+3. 点击 **核验并保存**。服务端只向固定的 `graph.facebook.com/v25.0` 发起 GET，请求账户 ID、名称、币种、账户时区和状态，再读取一条 Ad 级 Insights 报表。Token 放在 Authorization 请求头中，不放在 URL 中；拒绝重定向，整个核验限时 25 秒。空报表表示无对应记录，不能当成无权限。核验通过证明当时可读取该账户报表，不宣称 Token 只拥有 `ads_read` 一项权限，也不改变账户本身的投放权限。
+4. 核验通过后，账户 ID 与 Token 作为一组使用现有 AES-256-GCM 密钥环加密，保存到当前环境的 `integration_credentials`，槽位为 `meta-ads/default`。每个环境当前支持一个主投广告账户。账户资料和上次核验时间与该凭证版本一起保存；页面和审计均不返回 Token 或供应商原始错误。
+5. 已配置时使用 **更换密钥**重新输入 Token，可同时改账户；新组合验证成功后整体替换，失败保留原凭证和原账户资料。并发修改检查修订号，结果未知先使用 **核对操作结果**，不自动重试写入。事务提交失败时保留原凭证，核验锁在三分钟后可重试。
+6. **撤销当前凭证**只撤销当前环境的本地保存版本，不删除 Meta 资产、不修改投放，也不替代在 Meta 撤销 Token。重新保存需要再次核验。本地、公司 test、生产的数据库槽位及密钥环独立，不因本地保存而自动同步。
+
+本功能复用现有 `integration_credentials`、`access_operations` 和 `portal_audit`，不需要增量 SQL，不增加环境变量，不在启动时写库。配置保存不导入实花、不写 CRM 报名、不启用定时取数，也不回传 GA4、Meta 或 WhatsApp 事件。后续实花同步按独立授权开发和启用。回退应用代码时，保留加密记录和对应环境密钥；旧版本不展示此入口，不为回退删除其他凭证。
+
+接口与版本参考：[Meta Insights API](https://developers.facebook.com/docs/marketing-api/insights/)、[Meta API versions](https://developers.facebook.com/docs/graph-api/changelog/versions/)。
 
 ## 轮换与恢复
 
