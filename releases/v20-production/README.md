@@ -78,6 +78,7 @@
 
 - 下文 `<发布目录>` 指存放本次私有文件的目录，例如 `.local-backups/release-v20/`。命令均在仓库根目录执行，已执行 `npm ci --ignore-scripts`。
 - `run-sql-step.mjs` 不加 `--execute` 时只打印将执行的文件和会话变量；加 `--execute --confirm-database <库名>` 才真正执行。成功的标志是退出码 0。
+- **MySQL 8.0 的门禁报错。** 各脚本开头的会话级门禁（核对库名和环境、加锁）在 8.0 上只显示 `Invalid JSON text in argument 1 to function json_extract … at line N`，不显示原因文字（8.4 会显示）。出现时按行号查看脚本对应位置的说明：通常是库名、`@uper_environment` 或私有输入的目标绑定不符，或另一会话持有锁。存储过程内的门禁用 `SIGNAL`，8.0 能正常显示原因。两种情况都在写入前停止。
 - **Lark 外发开关（数据库配置，不用环境变量）。** 每次发 Lark 前读取 `portal_settings` 中 `lark_delivery:<PORTAL_ENV>` 的 `{"enabled": true|false}`，覆盖 worker 的群通知和个人通知、员工绑定确认通知，以及后台「发送测试消息」。关闭时通知任务记为 `simulated`（结果 `Lark delivery is switched off for this environment`），测试消息记为模拟，都不发出请求；开启时仍要渠道本身为 `live` 才发送。
   - **默认关闭。** 没有这一行或值不是 `true` 时，所有环境（包括生产）都不发送；只有该环境的行明确为 `{"enabled":true}` 才真实发送。合成数据隔离运行始终模拟，不读这一行。
   - 生产在第 5 节验收通过后才经授权开启（第 5 节第 10 步）。开启前产生的 Lark 通知记为模拟，不会补发。
@@ -283,19 +284,33 @@ ITEMS='ai/openai,ai/deepseek,ai/anthropic,ai/minimax,lark-app/default,smtp/admis
 
 4. **执行第 4 节第 3–10 步**（不涉及 K8s 的部分），每步后核对。若要启动连接副本的应用做浏览器验收，先确认副本里没有 `lark_delivery:prod` 为 `true` 的行（Lark 默认关闭；生产开启后拉取的副本会带 `true`，须先改为 `false`，`S compare` 时把这一行算作预期差异），并且 `PORTAL_DEPLOYMENT` 不设为 `production`。`S` 函数里的 `--database` 和每步的 `--confirm-database` 都换成 `uper-crm-prod-${TS}`。本机没有 MySQL 客户端时，用 `--mysql` 指向转发到 MySQL 容器的包装脚本（例如 `exec docker exec -i mysql mysql "$@"`），`--defaults-file` 写容器内的路径。
 5. **重跑与撤销。** 经营配置和凭证各用同一输入重跑一次，确认零变更；再按第 6 节相反顺序撤销并回退，用 `S compare` 对比第 2 步的副本基线，除 `portal_audit` 新增审计外应无差异。
-6. **独立 MySQL 集成测试**（可选；启动独立实例需先按 `AGENTS.md` 获得授权）。夹具要求经固定 socket `/private/tmp/uper-mysql-native-cleanup.sock`、以无密码 root 连接（见 `tests/helpers/mysql.mjs`）。本机没有原生 mysqld 时，可以这样准备：
+6. **独立 MySQL 集成测试**（可选；启动独立实例需先按 `AGENTS.md` 获得授权）。测试夹具 `tests/helpers/mysql.mjs` 的工作方式：
+   - **建库**：按 `sql/README.md` 用 `mysql` 客户端依次执行空库 ① 结构、② 系统初值和 Threads 正向，建出与生产一致的 v20 库；明确测试历史迁移的用例传 `schema:'legacy'`。
+   - **启动准备**：本地模式的用例在挂载门户前调用 `prepareNativeStartup()`，恢复只读启动之前由启动过程完成的账号初始化。
+   - **隔离**：只使用测试注入的环境，不读取任何 `.env` 文件。
+   - **不挂起**：测试结束后若仍有未关闭的句柄，或单个文件超过 15 分钟，会打印提示并强制退出。
+
+   实例要求：
+   - root 无密码，经 `/private/tmp/uper-mysql-native-cleanup.sock` 连接；
+   - 开启 `log_bin_trust_function_creators=1`：部分用例用触发器注入故障；
+   - `MYSQL_BIN_DIRECTORY` 指向 `mysql`、`mysqldump` 客户端所在目录。
+
+   本机没有原生 mysqld 时：
    - 用 `mysql:8.0.36` 起一个只监听 `127.0.0.1` 的一次性容器（`MYSQL_ALLOW_EMPTY_PASSWORD=yes`）；
    - 在容器内用 python3 把一个 TCP 端口转发到 `/var/run/mysqld/mysqld.sock`，这样服务端看到的是本地 socket 连接，`@localhost` 账号能匹配；
    - 在本机把上述 socket 转发到该端口；
+   - `MYSQL_BIN_DIRECTORY` 下放 `mysql`、`mysqldump` 两个包装脚本：用 `docker exec -i` 在容器内执行客户端，把 `--socket` 改为容器内路径，把 `--defaults-file` 复制进容器并同样改写 socket；
    - 用完删除容器和 socket。
 
-   然后执行：
-
    ```sh
-   MYSQL_NATIVE_TEST_ENV=/private/tmp/uper-mysql-native-cleanup.sock npm test
+   MYSQL_NATIVE_TEST_ENV=/private/tmp/uper-mysql-native-cleanup.sock MYSQL_BIN_DIRECTORY=<客户端目录> \
+     node --import tsx --test $(grep -l MYSQL_NATIVE_TEST_ENV tests/*.test.*)
    ```
 
-   **当前不能作为发布依据（2026-11-29 实测）。** 夹具仍用历史迁移 `cloud/mysql/migrate.mjs` 建库，只到版本 10，也没有初始数据；应用启动的只读核验要求 v20 结构和初始数据，所以这批测试会在准备阶段报 `Database not ready` 后挂起，备份类用例还需要本机 MySQL 客户端（`MYSQL_BIN_DIRECTORY`）。该问题从 11-26 启动核验改动起就存在，与本次发布改动无关；夹具改为按 `sql/` 手动增量建库之前，以第 2–5 步的副本演练和启动后的浏览器验收为准。
+   2026-11-29 在 MySQL 8.0.36（服务端和客户端均为 8.0）上实测：
+   - 全部用例都能跑完，不再挂起。
+   - 与本次发布直接相关的用例全部通过：经营配置导入（门禁、正向、幂等重跑、反向、完整回退）、v20→v18 手动回退、Lark 真实发送路径。
+   - 其余失败是 11-26 只读启动等产品改动后没有同步更新的旧用例，不属于本次发布阻断项，另行整理。
 
 7. 记录每步耗时，作为正式窗口时长依据。
 
