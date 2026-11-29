@@ -17,7 +17,7 @@ DO CASE WHEN @uper_expected_database IS NOT NULL
   AND REGEXP_LIKE(@uper_import_digest,'^[0-9a-f]{64}$','c')
   THEN 0 ELSE JSON_EXTRACT('Verify MySQL 8, target database, environment, direction and the loaded private import', '$') END;
 
-SET @uper_import_lock=CONCAT('uper:business-import:',LEFT(SHA2(DATABASE(),256),48));
+SET @uper_import_lock=CONCAT('uper:business-import:',LEFT(SHA2(DATABASE(),256),40));
 DO CASE WHEN GET_LOCK(@uper_import_lock,0)=1
   THEN 0 ELSE JSON_EXTRACT('Another business import session holds the database lock', '$') END;
 
@@ -234,7 +234,7 @@ main: BEGIN
     'classes',(SELECT COUNT(*) FROM uper_import_enrollment_classes),
     'settings',(SELECT COUNT(*) FROM uper_import_portal_settings),
     'mediaReferences',(SELECT COUNT(*) FROM uper_import_cms_media_refs),
-    'crmLeaderChanged',v_leader_changed);
+    'crmLeaderChanged',IF(v_leader_changed,CAST('true' AS JSON),CAST('false' AS JSON)));
   INSERT INTO portal_settings(id,value) VALUES(v_marker_id,JSON_OBJECT(
     'batch','20261129111720','digest',@uper_import_digest,'environment',@uper_environment,'at',v_at,'counts',v_counts,
     'before',v_before,

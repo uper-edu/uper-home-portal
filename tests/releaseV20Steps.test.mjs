@@ -29,6 +29,14 @@ test('invalid step options are refused before any client starts', () => {
   assert.throws(() => planStep('threads', {...base, direction: 'sideways'}), /--direction/);
 });
 
+test('user-level lock names stay within the MySQL 64-character limit', () => {
+  for (const step of Object.values(steps)) {
+    const sql = readFileSync(new URL('../' + step.file, import.meta.url), 'utf8');
+    for (const [, prefix, length] of sql.matchAll(/CONCAT\('([^']+)',LEFT\(SHA2\(DATABASE\(\),256\),(\d+)\)\)/g))
+      assert.ok(prefix.length + Number(length) <= 64, `${step.file}: ${prefix}`);
+  }
+});
+
 test('baseline comparison reports new, removed and changed tables', () => {
   const before = {versions: ['18:ready'], tables: {crm_courses: {rows: 8, checksum: '1'}, portal_leads: {rows: 99, checksum: '2'}, old: {rows: 1, checksum: '3'}}};
   const after = {versions: ['18:ready', '19:ready', '20:ready'], tables: {crm_courses: {rows: 12, checksum: '9'}, portal_leads: {rows: 99, checksum: '2'},
@@ -41,7 +49,8 @@ test('baseline comparison reports new, removed and changed tables', () => {
 
 test('the release README lists every step script and SQL file in order', () => {
   const readme = readFileSync(new URL('../releases/v20-production/README.md', import.meta.url), 'utf8');
-  const order = ['$S schema', '$S delivery', '$S seed', '$S threads', '$S business', '$S credentials', '$S compare'].map(s => readme.indexOf(s));
+  const release = readme.slice(readme.indexOf('## 4.'), readme.indexOf('## 5.'));
+  const order = ['S schema', 'S delivery', 'S seed', 'S threads', 'S business', 'S credentials', 'S compare'].map(s => release.indexOf(s));
   assert.ok(order.every(i => i > 0) && order.every((i, k) => k === 0 || i > order[k - 1]), 'forward steps appear in execution order');
   for (const name of ['business-import-collect.mjs', 'prepare-business-import.mts', 'credential-transfer.mjs', 'prepare-credential-targets.mts',
     'v20261129111720_existing_v20_business_import.sql', 'v20261129113110_integration_credential_import.sql'])

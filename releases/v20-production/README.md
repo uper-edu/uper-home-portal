@@ -171,23 +171,40 @@ ITEMS='ai/openai,ai/deepseek,ai/anthropic,ai/minimax,lark-app/default,smtp/admis
 
 ## 3. 本地演练（正式发布前，可重复）
 
-演练用**独立的** MySQL 8 实例和库，不连本地 3000 的库，不连任何正式服务。导入的生产副本含真实客户数据，按生产数据保管；演练全程不启动连接该副本的应用和 worker，避免任何外发。
+演练用本地数据库的**副本**，不直接动拉下来的原库，也不连本地 3000 的库或任何正式服务。生产副本含真实客户数据，按生产数据保管；演练全程不启动连接副本的应用和 worker，避免任何外发。
 
-1. 从生产和测试各取一份一致性备份（由运维导出，`--single-transaction --routines --set-gtid-purged=OFF`），在本地独立实例恢复，库名分别为 `prod_uper_trial_home`、`uper_trial_home_rebuild_20261127`。
-2. 本地生成一个**演练专用**的 prod 密钥环（不要用正式密钥环），按第 2 节在本地生成私有输入：经营配置直接用第 2.1 节的采集结果；凭证可用本地测试副本和演练密钥环走一遍 keygen → export → seal（export 时设置 `PORTAL_ENV=test`、`MYSQL_TRIAL_URL` 指向本地测试副本、`PORTAL_CREDENTIAL_KEYRING_FILE` 指向测试密钥环副本）。
-3. 用本地选项文件按第 4 节执行全部步骤，`--database prod_uper_trial_home`。每步后核对，最后用 `compare` 检查变化范围。
-4. 演练第 6 节的反向撤销与回退：凭证 `reverse` → 经营配置 `reverse` → Threads `reverse` → `rollback`，确认能回到 v18 且客户数据不变。
-5. 在独立 MySQL socket 上运行集成测试（夹具要求见 `tests/helpers/mysql.mjs`）：
+1. **准备原库。** 把生产库和测试库完整拉到本地 MySQL 8（例如 `uper-crm-prod`、`uper-crm-test`），之后只作为只读来源，不在上面执行任何步骤。
+2. **复制演练副本。** 生产副本命名为 `prod_uper_trial_home`（与生产同名，私有输入绑定这个库名），测试副本命名为 `uper_trial_home_rebuild_20261127`。重新演练前先删除旧副本，再从原库重新复制：
+
+   ```sh
+   mysql --defaults-file=<本地选项文件> -e "CREATE DATABASE prod_uper_trial_home CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+   mysqldump --defaults-file=<本地选项文件> --single-transaction --routines --triggers --events --hex-blob \
+     --set-gtid-purged=OFF --no-tablespaces uper-crm-prod | mysql --defaults-file=<本地选项文件> prod_uper_trial_home
+   ```
+
+   用 `S baseline` 分别给原库和副本保存基线，再用 `S compare` 确认「没有表发生变化」。
+
+3. **生成演练私有输入。**
+   - 经营配置：按第 2.1 节，把采集脚本的 `MYSQL_TRIAL_URL` 指向本地测试副本、`PORTAL_ENV=test`，直接用 `node releases/v20-production/scripts/business-import-collect.mjs` 运行。输出的 `digest` 应与在公司 test 容器内采集的一致。
+   - 凭证：本地另生成一个**演练专用**的 prod 密钥环（`active` 用 `r1` 之类，不要用正式密钥环），按第 2.2 节走一遍 keygen → export → seal。在容器外 export 时还要提供 `PORTAL_ENV=test`、指向本地测试副本的 `MYSQL_TRIAL_URL`、测试密钥环副本 `PORTAL_CREDENTIAL_KEYRING_FILE`，以及测试的 `LARK_APP_ID`、`LARK_TENANT_KEY`（测试库没有 `lark_application:test` 设置时从环境读取）。私有文件放在 Git 忽略的目录，演练后删除测试密钥环副本。
+
+4. **执行第 4 节第 3–10 步**（不涉及 K8s 的部分），每步后核对。本机没有 MySQL 客户端时，用 `--mysql` 指向转发到 MySQL 容器的包装脚本（例如 `exec docker exec -i mysql mysql "$@"`），`--defaults-file` 写容器内的路径。
+5. **重跑与撤销。** 经营配置和凭证各用同一输入重跑一次，确认零变更；再按第 6 节相反顺序撤销并回退，用 `S compare` 对比第 2 步的副本基线，除 `portal_audit` 新增审计外应无差异。
+6. **独立 MySQL 集成测试**（可选，夹具要求见 `tests/helpers/mysql.mjs`）：
 
    ```sh
    MYSQL_NATIVE_TEST_ENV=/private/tmp/uper-mysql-native-cleanup.sock node --import tsx --test tests/businessImport.mysql.test.mjs
    ```
 
-6. 记录每步耗时，作为正式窗口时长依据。
+7. 记录每步耗时，作为正式窗口时长依据。
 
 ## 4. 正式发布（停写窗口）
 
-以下用 `S="node releases/v20-production/scripts/run-sql-step.mjs"` 和 `C="--database prod_uper_trial_home --defaults-file <绝对路径>/prod.cnf"` 简写；在 Jenkins 主机执行时加 `--mysql <客户端路径>`。
+先定义一个 shell 函数（bash 和 zsh 都可用），后续命令都用 `S` 简写；在 Jenkins 主机执行时在函数里加 `--mysql <客户端路径>`：
+
+```sh
+S() { node releases/v20-production/scripts/run-sql-step.mjs "$@" --database prod_uper_trial_home --defaults-file <绝对路径>/prod.cnf; }
+```
 
 1. **停写。** 记录当前副本数和镜像，经授权后缩容，确认没有 Pod 在运行：
 
@@ -202,29 +219,29 @@ ITEMS='ai/openai,ai/deepseek,ai/anthropic,ai/minimax,lark-app/default,smtp/admis
 3. **确认连接与基线。** 执行第 1 节第 5 步的 `server_uuid` 查询，然后保存基线：
 
    ```sh
-   $S baseline $C --output <发布目录>/baseline-before.json
+   S baseline --output <发布目录>/baseline-before.json
    ```
 
    预期：版本 1–18 全部 `ready`，42 张表；没有 `uper_` 开头的存储过程（见[执行前核对](../../docs/operations/manual-database-startup.md#1-执行前核对只读)）。
 
-4. **① 结构：** `$S schema $C`（预览）→ `$S schema $C --execute --confirm-database prod_uper_trial_home`。核对：70 张表，版本 1–20 全部 `ready`，28 张新表为空。
+4. **① 结构：** `S schema`（预览）→ `S schema --execute --confirm-database prod_uper_trial_home`。核对：70 张表，版本 1–20 全部 `ready`，28 张新表为空。
 
 5. **② 投递方式：**
 
    ```sh
-   $S delivery $C --environment prod --group-mode live --personal-mode live --mail-mode disabled --execute --confirm-database prod_uper_trial_home
+   S delivery --environment prod --group-mode live --personal-mode live --mail-mode disabled --execute --confirm-database prod_uper_trial_home
    ```
 
    核对：`lark_personal_channel` 为 `{"mode":"live","revision":1}`；`enrollment_mail_configuration` 有 `prod` 一行，`revision=0`，投递方式 `disabled`。
 
-6. **③ 系统预设：** `$S seed $C --execute --confirm-database prod_uper_trial_home`。核对：`lead.assigned` 规则已启用；原「CRM Lark Bot」群改名为「Lark 群通知」并标记为系统群，模式仍为 `live`；`social-bio` 补齐报名入口。
+6. **③ 系统预设：** `S seed --execute --confirm-database prod_uper_trial_home`。核对：`lead.assigned` 规则已启用；原「CRM Lark Bot」群改名为「Lark 群通知」并标记为系统群，模式仍为 `live`；`social-bio` 补齐报名入口。
 
-7. **Threads 切换：** `$S threads $C --direction forward --execute --confirm-database prod_uper_trial_home`。核对：`social-bio` 的 Threads 推广 ID 为 `bio-th`、`chat-th`，推广索引含这两个 ID，原短链仍可解析。
+7. **Threads 切换：** `S threads --direction forward --execute --confirm-database prod_uper_trial_home`。核对：`social-bio` 的 Threads 推广 ID 为 `bio-th`、`chat-th`，推广索引含这两个 ID，原短链仍可解析。
 
 8. **经营配置导入：**
 
    ```sh
-   $S business $C --environment prod --direction forward --private <发布目录>/business-import.private.sql --execute --confirm-database prod_uper_trial_home
+   S business --environment prod --direction forward --private <发布目录>/business-import.private.sql --execute --confirm-database prod_uper_trial_home
    ```
 
    核对：`portal_settings` 中 `business_import_v20_20261129111720` 的 `digest` 与第 2.1 节一致，`counts` 为课程 4、停用课程 8、班次 39、设置 77、媒体引用 7、`crmLeaderChanged=true`；以同一命令重跑应无变化。
@@ -232,7 +249,7 @@ ITEMS='ai/openai,ai/deepseek,ai/anthropic,ai/minimax,lark-app/default,smtp/admis
 9. **凭证导入：**
 
    ```sh
-   $S credentials $C --environment prod --direction forward --private <发布目录>/credential-import.private.sql --execute --confirm-database prod_uper_trial_home
+   S credentials --environment prod --direction forward --private <发布目录>/credential-import.private.sql --execute --confirm-database prod_uper_trial_home
    ```
 
    核对：`integration_credentials` 有 10 行（`prod` 环境），`credential_import_20261129113110` 的 `digest` 与第 2.2 节一致；`lark_application:prod` 已写入；重跑无变化。
@@ -240,8 +257,8 @@ ITEMS='ai/openai,ai/deepseek,ai/anthropic,ai/minimax,lark-app/default,smtp/admis
 10. **对比变化范围。**
 
     ```sh
-    $S baseline $C --output <发布目录>/baseline-after.json
-    $S compare <发布目录>/baseline-before.json <发布目录>/baseline-after.json
+    S baseline --output <发布目录>/baseline-after.json
+    S compare <发布目录>/baseline-before.json <发布目录>/baseline-after.json
     ```
 
     只允许出现：28 张新表（`enrollment_*`、`crm_payment_analytics`、`integration_credentials`），以及 `trial_schema_versions`、`portal_audit`、`portal_settings`、`notification_channels`、`notification_rules`、`rule_versions`、`trial_campaigns`、`campaign_promotion_index`、`campaign_promotion_short_links`、`crm_courses`、`access_roles`、`cms_collections` 的变化。`portal_leads`、`conversations`、`messages`、`followup_tasks`、`crm_facts`、`crm_users`、`notification_jobs`、`notification_inbox`、`outbox`、`visitor_sessions`、`cms_media` 等任何其他表有变化就停止，按第 6 节处理。
@@ -273,10 +290,10 @@ ITEMS='ai/openai,ai/deepseek,ai/anthropic,ai/minimax,lark-app/default,smtp/admis
 **新版尚未承接流量**（第 4 步任一步失败或核对不符）：保持停写，按**相反顺序**撤销已完成的步骤，每步用与正向相同的私有输入：
 
 ```sh
-$S credentials $C --environment prod --direction reverse --private <发布目录>/credential-import.private.sql --execute --confirm-database prod_uper_trial_home
-$S business    $C --environment prod --direction reverse --private <发布目录>/business-import.private.sql --execute --confirm-database prod_uper_trial_home
-$S threads     $C --direction reverse --execute --confirm-database prod_uper_trial_home
-$S rollback    $C --execute --confirm-database prod_uper_trial_home
+S credentials --environment prod --direction reverse --private <发布目录>/credential-import.private.sql --execute --confirm-database prod_uper_trial_home
+S business --environment prod --direction reverse --private <发布目录>/business-import.private.sql --execute --confirm-database prod_uper_trial_home
+S threads --direction reverse --execute --confirm-database prod_uper_trial_home
+S rollback --execute --confirm-database prod_uper_trial_home
 ```
 
 `rollback` 会删除 v20 新表，仅在新表为空且通过门禁时执行。完成后用第 4.3 步的基线对比，确认回到 v18，再把镜像和 Secret 切回旧值，恢复副本数。

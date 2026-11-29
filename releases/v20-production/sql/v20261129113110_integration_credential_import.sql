@@ -13,7 +13,7 @@ DO CASE WHEN @uper_expected_database IS NOT NULL
   AND REGEXP_LIKE(@uper_credential_digest,'^[0-9a-f]{64}$','c')
   THEN 0 ELSE JSON_EXTRACT('Verify MySQL 8, target database, environment, direction and the loaded private credential input', '$') END;
 
-SET @uper_credential_lock=CONCAT('uper:credential-import:',LEFT(SHA2(DATABASE(),256),48));
+SET @uper_credential_lock=CONCAT('uper:credential-import:',LEFT(SHA2(DATABASE(),256),40));
 DO CASE WHEN GET_LOCK(@uper_credential_lock,0)=1
   THEN 0 ELSE JSON_EXTRACT('Another credential import session holds the database lock', '$') END;
 
