@@ -1,6 +1,6 @@
 import {allowsLarkPersonal,LARK_GROUP,LARK_PERSONAL} from '../../src/utils/notificationGroupTargets.ts';
 import {policyLarkChannelConfig,policyLarkRecipients} from './notificationGroupChannels.ts';
-import {isolatedLarkRuntime} from './larkChannelModes.ts';
+import {isolatedLarkRuntime,larkDeliveryEnabled} from './larkChannelModes.ts';
 import {personalNotificationPreferences,personalNotificationAllowed,personalNotificationLanguage} from './personalNotificationPreferences.ts';
 import {processLarkBindingConfirmations} from './larkSelfService.ts';
 import {larkApp,larkBindings} from './larkApp.ts';
@@ -495,10 +495,11 @@ export async function tick(clock = new Date()) {
       );
       return;
     }
-    if (config.mode !== "live" || isolatedLarkRuntime()) {
+    const deliveryOff = config.mode === "live" && !isolatedLarkRuntime() && !(await larkDeliveryEnabled(pool));
+    if (config.mode !== "live" || isolatedLarkRuntime() || deliveryOff) {
       await pool.query(
-        "UPDATE notification_jobs SET state='simulated',result='No live channel configured',completed_at=:p2 WHERE id=:p1",
-        [job.id, clock],
+        "UPDATE notification_jobs SET state='simulated',result=:p3,completed_at=:p2 WHERE id=:p1",
+        [job.id, clock, deliveryOff ? 'Lark delivery is switched off for this environment' : 'No live channel configured'],
       );
       return;
     }

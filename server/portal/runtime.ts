@@ -92,7 +92,7 @@ import {LARK_GROUP,notificationGroupIds} from "../../src/utils/notificationGroup
 import {deleteNotificationGroupChannel, lockNotificationGroupChannels, notificationGroupPolicyReferences} from "./notificationGroupChannels.ts";
 import {deleteNotificationPolicy} from "./notificationPolicyDeletion.ts";
 import {isSystemLarkGroup, readSystemLarkGroupIds, systemLarkGroupName} from "./larkSystemChannels.ts";
-import {isolatedLarkRuntime,personalLarkChannel,PERSONAL_CHANNEL_SETTING} from "./larkChannelModes.ts";
+import {isolatedLarkRuntime,larkDeliveryEnabled,personalLarkChannel,PERSONAL_CHANNEL_SETTING} from "./larkChannelModes.ts";
 import { encryptGroupWebhook, groupWebhookUsesEnvironment, publicGroupChannelConfig, usesEnvironmentGroupWebhook, usesLegacyProductionGroupWebhook, validWebhook } from "./larkGroupWebhook.ts";
 import { findLarkChannelTest, planGroupChannelTest, recordLarkChannelTest, sendGroupChannelTest, type LarkChannelTestReceipt } from "./larkGroupChannelTest.ts";
 import { larkBindings } from "./larkApp.ts";
@@ -1687,9 +1687,12 @@ export async function mountPortal(app: Express) {
       if (typeof requestId !== "string" || !/^[a-f0-9-]{36}$/.test(requestId) || confirmed !== true)
         fail(400, "Confirm the test destination first.");
       const attempt = await tx(async (c) => {
-        const target = await lockedChannelTestPlan(c, channelId, employee.id);
+        const locked = await lockedChannelTestPlan(c, channelId, employee.id);
         const prior = await findLarkChannelTest(c, auditId, requestId);
         if (prior) return { receipt: prior.data, target: null };
+        // With this environment's Lark switch off, a test is recorded as simulated and nothing is sent.
+        const target = locked.plan.simulated || await larkDeliveryEnabled(c) ? locked
+          : { ...locked, plan: { ...locked.plan, simulated: true } } as typeof locked;
         const { plan } = target;
         if (version !== plan.version) fail(409, "Channel settings changed. Refresh before testing.");
         if (plan.blocked) fail(409, "Channel is not ready for a test message.");
