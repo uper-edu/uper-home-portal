@@ -126,7 +126,7 @@ export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfi
     {!standalone&&<p>{t('我是 UPER AI 学习顾问。可以问我课程、学费和报名。','I’m UPER’s AI learning advisor. Ask me about courses, tuition, or enrollment.','Saya konsultan belajar AI UPER. Tanyakan tentang kelas, biaya, atau pendaftaran.')}</p>}
     {standalone?<div className="chat-welcome-question">{composer}{examples}</div>:examples}
     {source ? <div className="chat-welcome-actions">
-      <Link className="chat-welcome-action" to={promotionJourneyUrl('/enrollment?level=all&lang='+lang,source)}
+      <Link className="chat-welcome-action chat-welcome-action-enrollment" to={promotionJourneyUrl('/enrollment?level=all&lang='+lang,source)}
         aria-labelledby={enrollmentId} aria-describedby={enrollmentCount?enrollmentId+'-count':undefined}
         onClick={()=>trackEvent('link_click',{target:'chat_enrollment_catalog'})}>
         <span className="chat-welcome-action-icon"><CalendarDays size={19} aria-hidden="true"/></span>
