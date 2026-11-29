@@ -19,7 +19,7 @@
 - 新增 `academic_admin`（教务管理员）角色；`crm_leader` 补 `crm.dashboard.kpi.manage`。
 - 首页热门课程（CMS `trendingPrograms`）换成测试版本；其余 CMS、通知规则、SLA、AI 主备、推广活动保留生产现有。
 - ② 投递方式按生产旧配置：群 `live`、个人 `live`、招生邮件 `disabled`。
-- 凭证从测试转移，用生产密钥环重新加密：AI（OpenAI、DeepSeek、Anthropic、MiniMax）、Lark 应用密钥、招生 SMTP 5 个账号。GA 和 Lark 群 Webhook 不转移（环境专用）。DeepSeek 和 Lark 应用密钥两边共用且测试密钥已外泄，**先在供应商处更换、在测试后台核验后再转移**。
+- 凭证从测试转移，用生产密钥环重新加密：AI（OpenAI、DeepSeek、Anthropic、MiniMax）、Lark 应用密钥、招生 SMTP 5 个账号。GA 和 Lark 群 Webhook 不转移（环境专用）；Meta 广告凭证也不转移，在生产后台单独核验录入（见 7.1）。DeepSeek 和 Lark 应用密钥两边共用且测试密钥已外泄，**先在供应商处更换、在测试后台核验后再转移**。
 
 ### 目录内容
 
@@ -361,6 +361,8 @@ S rollback --execute --confirm-database prod_uper_trial_home
 | [ ] GA 付款／退款事件外发 | 已配置衡量 ID 和 API Secret | 生产数据流 `G-SZCY9WLK8X` 的 Measurement Protocol API Secret 在「集成配置 → Google Analytics」配置；获批后再开启 CRM 事件外发 | 市场／运维 |
 | [ ] 报名漏斗同步（GA4 → BigQuery） | 测试主机每 2 小时同步 | 代码已支持生产，但生产导出配置留空，未配置前同步会明确报错且不写库。需确认：生产 GA4 属性 `543450253` 已开启 BigQuery 导出、导出项目 ID、首个完整数据日（WIB），填入 `server/portal/operationsDashboardEnrollmentFunnelSync.ts` 的 `prod` 配置并随版本发布；只读服务账号 `uper-enrollment-funnel@<项目>.iam.gserviceaccount.com` 的 JSON 存为 Secret `uper-home-portal-bigquery`；按 [`k8s/enrollment-funnel-cronjob.yaml`](k8s/enrollment-funnel-cronjob.yaml) 建定时任务 | 市场／运维，开发填配置 |
 | [ ] 销售大屏 `/sales` | 测试免登录可看 | 生产需员工登录，且账号能看全部财务、运营、营销和跟进数据（现有角色为「CRM 管理者 + 财务」）；其他账号显示无权查看。如需大屏常驻，为显示设备准备专用账号并妥善保管 | 销售负责人、系统管理员 |
+| [ ] Meta 广告凭证 | 已配置（广告账户币种 IDR） | 在生产「集成配置 → Meta 广告 → 管理凭证」填写广告账户 ID 和只读 Access Token，「核验并保存」。凭证转移工具不含 Meta，不从测试复制密文；Token 不进聊天、工单或文档 | 系统管理员（Token 由市场提供） |
+| [ ] Meta 实花定时同步 | 已启用，有 11-22 起的日报 | 代码已支持生产，默认未启用。凭证保存后在「Meta 广告 → 实花同步」先「立即同步」（取最近 7 个完整 WIB 日），核对「经营看板 → 获客与转化 → Meta 广告实花」逐日金额后再「启用定时同步」（每天 06:10、12:10、18:10、23:10 WIB） | 系统管理员、市场核对 |
 | [ ] AI 主备模型 | 主 `claude-haiku-5-5`、备 `gpt-6.2-sol` | 如需与测试一致，在「集成配置 → AI 模型服务」选择后「测试并保存」 | 系统管理员 |
 | [ ] 经营看板月度 KPI | 已设 11、12 月目标 | 负责人在生产设定当月起的目标 | CRM 管理者 |
 | [ ] Lark 回调白名单 | 已配置测试回调 | Lark 开发者后台已发布版本包含 `https://uperedu.com/api/crm/lark/callback` | 系统管理员 |
