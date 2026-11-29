@@ -1,6 +1,7 @@
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
+import {parseArgs} from 'node:util';
 import {createPrivateFile} from '../server/privateFile.mjs';
 import {readEnvironment} from '../server/environment.mjs';
 import {openTrialDatabase} from '../cloud/mysql/database.mjs';
@@ -46,7 +47,14 @@ export function validateAttachments(settings: Row[]) {
   return digests;
 }
 
-export async function collectTestBusinessSeed(connection: Connection) {
+export function selectBusinessSeedCampaigns<T extends {id:string}>(campaigns:T[],excludedCampaignIds:string[]=[]){
+  if(new Set(excludedCampaignIds).size!==excludedCampaignIds.length||excludedCampaignIds.some(id=>
+    !/^[a-zA-Z0-9_.:-]{1,191}$/.test(id)||['organic','social-bio'].includes(id)||!campaigns.some(row=>row.id===id)))
+    throw Error('Specify existing non-system campaign IDs to exclude from this export');
+  return campaigns.filter(row=>!excludedCampaignIds.includes(row.id));
+}
+
+export async function collectTestBusinessSeed(connection: Connection,{excludedCampaignIds=[]}:{excludedCampaignIds?:string[]}={}) {
   const bundle = await collectInitialBusinessDefaults(connection,{manualTest:true});
   const settings = bundle.settings;
   const counts = new Map<string,number>();
@@ -77,10 +85,11 @@ export async function collectTestBusinessSeed(connection: Connection) {
     }
   }
   const mail = bundle.mail;
+  const campaigns=selectBusinessSeedCampaigns(bundle.campaigns,excludedCampaignIds);
   const rows:Record<keyof typeof outputTables,Row[]> = {
     courses:bundle.courses, classes:bundle.classes, settings, cms:bundle.cms, media:bundle.media,
-    campaigns:bundle.campaigns,
-    promotion:Array.from(promotionIndexEntries(bundle.campaigns),([p,campaign_id])=>({p,campaign_id})),
+    campaigns,
+    promotion:Array.from(promotionIndexEntries(campaigns),([p,campaign_id])=>({p,campaign_id})),
     rules:bundle.rules,channels:bundle.channels,
     mail:mail ? [{environment:'test', ...mail}] : [],
   };
@@ -119,8 +128,9 @@ export function buildTestBusinessSql(rows: Awaited<ReturnType<typeof collectTest
 }
 
 async function main() {
-  const [database,output,...extra]=process.argv.slice(2);
-  if (!database || !output || extra.length) throw Error('Usage: node --import tsx scripts/prepare-empty-portal-business.mts TARGET_TEST_DB NEW_PRIVATE_BUSINESS.sql');
+  const {positionals,values}=parseArgs({allowPositionals:true,options:{'exclude-campaign':{type:'string',multiple:true}}});
+  const [database,output,...extra]=positionals;
+  if (!database || !output || extra.length) throw Error('Usage: node --import tsx scripts/prepare-empty-portal-business.mts TARGET_TEST_DB NEW_PRIVATE_BUSINESS.sql [--exclude-campaign CAMPAIGN_ID]');
   const env=readEnvironment('dev').values;
   if (env.PORTAL_ENV!=='dev' || env.TRIAL_DATASET!=='local-crm' || env.PORTAL_LOCAL_CUTOVER!=='true' ||
       new URL(env.MYSQL_TRIAL_URL).pathname!=='/uper_local_crm') throw Error('The source must be the local 3000 CRM database');
@@ -130,11 +140,11 @@ async function main() {
     try {
       await connection.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
       await connection.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
-      const {rows,attachments}=await collectTestBusinessSeed(connection);
+      const {rows,attachments}=await collectTestBusinessSeed(connection,{excludedCampaignIds:values['exclude-campaign']??[]});
       await connection.commit();
       const {sql,digest}=buildTestBusinessSql(rows,database);
       createPrivateFile(resolve(output),sql);
-      console.log(JSON.stringify({digest,...Object.fromEntries(Object.entries(rows).map(([key,value])=>[key,value.length])),attachments:attachments.size}));
+      console.log(JSON.stringify({digest,excludedCampaignIds:values['exclude-campaign']??[],...Object.fromEntries(Object.entries(rows).map(([key,value])=>[key,value.length])),attachments:attachments.size}));
     } finally { connection.release(); }
   } finally { await pool.end(); }
 }
