@@ -20,6 +20,7 @@ import {AdminStatus} from './AdminStatus';
 import {formatCrmEventTime,formatCrmOperatingTime,validateLocalInstant,viewerTimeZone} from '../utils/crmOperatingTime';
 import {AdminDateField,completeAdminDateTime} from './admin/AdminDateField';
 import {MetaAdsAccountSummary} from './MetaAdsAccountSummary';
+import {MetaAdsSyncPanel} from './MetaAdsSyncPanel';
 import type {MetaAdsAccount} from '../utils/metaAdsIntegration';
 import {mailSmtpProvider} from '../utils/enrollmentMailConfig';
 import {canReplaceCurrentCredential,usesDirectCredentialSetup} from '../utils/integrationCredentialPolicy';
@@ -711,7 +712,8 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
   const [larkBusy,setLarkBusy]=useState(false);
   const [aiBusy,setAiBusy]=useState(false);
   const [metaDraft,setMetaDraft]=useState(false),[metaBusy,setMetaBusy]=useState(false);
-  const dirty=larkDraft||aiDraft||metaDraft,busy=larkBusy||aiBusy||metaBusy;
+  const [metaSyncBusy,setMetaSyncBusy]=useState(false);
+  const dirty=larkDraft||aiDraft||metaDraft,busy=larkBusy||aiBusy||metaBusy||metaSyncBusy;
   useEffect(()=>{
     setVisited(previous=>previous.includes(topic)?previous:[...previous,topic]);
   },[topic]);
@@ -763,13 +765,14 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
       </div>}
       {show('meta')&&<div hidden={topic!=='meta'} className="integration-settings-body">
         <AdminTopicHeader isLight={isLight} title={t(...integrationTopics.meta.labels)}
-          subtitle={t('Verify ad account and report access. Spend synchronization is not enabled yet.','Verifikasi akses akun iklan dan laporan. Sinkronisasi belanja belum diaktifkan.','核验广告账户和报表读取权限，尚未启用实花同步。')}/>
+          subtitle={t('Verify ad account access and manage read-only spend synchronization.','Verifikasi akses akun iklan dan kelola sinkronisasi belanja hanya-baca.','核验广告账户读取权限，管理实花定时同步。')}/>
         <IntegrationCredentialControl kind="meta-ads" resource="default" lang={lang} isLight={isLight} subject={t(...integrationTopics.meta.labels)}
           onDraftChange={setMetaDraft} onBusyChange={setMetaBusy}
           renderSummary={({status,manage,metaAds})=><AdminFormSection title={t('Ad account connection','Koneksi akun iklan','广告账户连接')} variant="card">
             <div className="integration-setting-row"><div><strong>{credentialStatus}</strong>{status}</div>{manage}</div>
             <MetaAdsAccountSummary account={metaAds} lang={lang}/>
           </AdminFormSection>}/>
+        <MetaAdsSyncPanel lang={lang} onBusyChange={setMetaSyncBusy}/>
       </div>}
       {show('readiness')&&<div hidden={topic!=='readiness'} className="integration-settings-body">
         <IntegrationReadiness lang={lang} isLight={isLight}/>

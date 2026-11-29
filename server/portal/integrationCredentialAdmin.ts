@@ -25,6 +25,8 @@ import {larkSettings,larkSettingsTarget,larkIdentityLocked,saveLarkSettings} fro
 import {cmsMediaConfiguration,verifyCmsStorageCredential} from '../../cloud/mysql/cms-media-storage.mjs';
 import {metaAdsCredentialTarget,verifyMetaAdsCredential,type MetaAdsVerification} from './metaAdsCredential.ts';
 import type {MetaAdsAccount} from '../../src/utils/metaAdsIntegration.ts';
+import {readMetaSyncSettings,readMetaSyncStatus,saveMetaSyncSettings} from './metaAdsSpend.ts';
+import {localMetaSyncSupported,runLocalMetaSpendSync} from './metaAdsSpendRuntime.ts';
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 type VerificationResult=boolean|CredentialVerificationFailure;
@@ -134,12 +136,14 @@ function keyringReady() { try { readCredentialKeyring();return true; } catch { r
 
 export function mountIntegrationCredentials(app: Express, {
   pool, tx, authenticate=platform.authenticate, metaRequest=fetch, target=(db,slot,lock)=>targetFor(db,slot,lock,metaRequest),
+  metaSyncSupported=localMetaSyncSupported,metaSyncRun=runLocalMetaSpendSync,
 }: {
   pool:CredentialClient;
   tx:<T>(work:(db:CredentialClient)=>Promise<T>)=>Promise<T>;
   authenticate?:(q:Request)=>Promise<Employee|null>;
   target?:typeof targetFor;
   metaRequest?:typeof fetch;
+  metaSyncSupported?:()=>boolean;metaSyncRun?:typeof runLocalMetaSpendSync;
 }) {
   const path='/api/admin/integration-credentials';
   const route=(work:(q:Request,r:Response)=>Promise<unknown>)=>(q:Request,r:Response)=>{
@@ -222,6 +226,33 @@ export function mountIntegrationCredentials(app: Express, {
       return result;
     });
     r.json({settings:updated});
+  }));
+  const metaSyncPath=path+'/meta-spend-sync';
+  app.get(metaSyncPath,route(async(q,r)=>{
+    await requireAdministrator(q);
+    const env=credentialSlot('meta-ads','default').environment as 'dev'|'test'|'prod';
+    r.json({supported:metaSyncSupported(),settings:await readMetaSyncSettings(pool,env),status:await readMetaSyncStatus(pool,env)});
+  }));
+  app.post(metaSyncPath,route(async(q,r)=>{
+    const actor=await requireAdministrator(q);
+    if(!metaSyncSupported())return fail(403,'credential_meta_local_only');
+    const env=credentialSlot('meta-ads','default').environment as 'dev'|'test'|'prod';
+    if(q.body?.action==='run')return r.json(await metaSyncRun(false));
+    if(q.body?.action!=='set'||typeof q.body.enabled!=='boolean'||!Number.isSafeInteger(q.body.revision))return fail(400,'credential_invalid');
+    const settings=await tx(async db=>{
+      await db.query("SELECT value FROM access_state WHERE id='policy' FOR UPDATE");
+      if((await requireAdministrator(q)).id!==actor.id)return fail(403,'credential_forbidden');
+      if(q.body.enabled){
+        const slot=credentialSlot('meta-ads','default'),state=await credentialState(db,slot);
+        if(credentialSource(state,slot,metaAdsCredentialTarget(),()=>undefined).source!=='managed')return fail(409,'credential_meta_key_required');
+      }
+      const old=await readMetaSyncSettings(db,env);
+      const next=await saveMetaSyncSettings(db,env,q.body.enabled,q.body.revision);
+      if(next.revision!==old.revision)await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',
+        [actor.id,'access.integration.meta_sync',{environment:env,enabled:next.enabled,revision:next.revision}]);
+      return next;
+    });
+    r.json({settings});
   }));
   const item=path+'/:kind/:resource';
   app.get(item,route(async(q,r)=>{

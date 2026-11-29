@@ -21,6 +21,7 @@ import {mountHskAssets} from './hskAssets.ts';
 import {mountPortal} from './portal/runtime.ts';
 import {mountChat} from './portal/chat.ts';
 import {startWorker,stopWorker} from './portal/worker.ts';
+import {startLocalMetaSpendSync} from './portal/metaAdsSpendRuntime.ts';
 import {pool,tx} from './portal/store.ts';
 import {nativePool} from '../cloud/mysql/runtime.mjs';
 import {mountSite} from '../cloud/mysql/site.mjs';
@@ -149,14 +150,16 @@ if(workerEnabled&&!activeLocal&&!company&&!production){
  if(channels.some(c=>!c.config.deleted&&c.config.mode!=='simulation'))throw Error('Live channels must not be consumed by local acceptance workers');
 }
 let timer:ReturnType<typeof startWorker>|null=null;
+let metaTimer:ReturnType<typeof startLocalMetaSpendSync>=null;
 const server=app.listen(port,deployment?.host || '127.0.0.1',()=>{
   if(workerEnabled)timer=startWorker({paymentAnalytics:true});
   startEnrollmentMail();
   startEnrollmentMaintenance();
+  metaTimer=startLocalMetaSpendSync();
   log.info('app.ready',{mysqlReady:true,port,workerEnabled:!!timer});
 });
 let closing=false;
-async function shutdown(){if(closing)return;closing=true;log.info('app.shutdown',{draining:true});if(timer)await stopWorker(timer);modelStub?.close();server.close(async()=>{if(releaseCompanyLease)await releaseCompanyLease();await pool.end();log.info('app.shutdown',{draining:false});setImmediate(()=>process.exit(0));});}
+async function shutdown(){if(closing)return;closing=true;log.info('app.shutdown',{draining:true});if(metaTimer)await metaTimer.stop();if(timer)await stopWorker(timer);modelStub?.close();server.close(async()=>{if(releaseCompanyLease)await releaseCompanyLease();await pool.end();log.info('app.shutdown',{draining:false});setImmediate(()=>process.exit(0));});}
 process.once('SIGINT',shutdown);process.once('SIGTERM',shutdown);
 return {app,server};
 }

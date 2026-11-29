@@ -8,6 +8,7 @@ import {AdminPageHeader} from '../admin/AdminPageHeader';
 import {AdminPageAction} from '../admin/AdminPageAction';
 import {AdminRefreshAction} from '../admin/AdminRefreshAction';
 import {AdminSingleSelect} from '../admin/AdminSingleSelect';
+import {MetaAdsSpendDashboard} from './MetaAdsSpendDashboard';
 import {AdminDateField} from '../admin/AdminDateField';
 import {AdminDisclosure} from '../admin/AdminDisclosure';
 import {CrmDashboardKpiList} from './CrmDashboardKpiList';
@@ -1160,7 +1161,8 @@ function Acquisition({data,t,lang,isLight,canManageCampaigns,filtered}:{data:Das
   return <>
     <AcquisitionTraffic data={data.traffic} t={t} filtered={filtered}/>
     <AcquisitionEnrollmentFunnel data={data.enrollmentFunnel} t={t} lang={lang} filtered={filtered}/>
-    {canManageCampaigns&&<AcquisitionAdSpend data={data.adSpend??null} t={t} lang={lang} filtered={filtered}/>}
+    {canManageCampaigns&&data.metaAds&&<MetaAdsSpendDashboard data={data.metaAds} lang={lang} isLight={isLight}/>}
+    {canManageCampaigns&&(!data.metaAds||data.adSpend)&&<AcquisitionAdSpend data={data.adSpend??null} t={t} lang={lang} filtered={filtered}/>}
     <AcquisitionSources data={data} t={t} lang={lang} canManageCampaigns={canManageCampaigns}/>
     <AcquisitionReservations outcomes={data.reservationOutcomes} t={t} lang={lang} isLight={isLight}/>
     <div className="ops-dash-grid">
