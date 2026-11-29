@@ -2,7 +2,7 @@ import {AdminTopicHeader} from './admin/AdminTopicHeader';
 import {AdminSecondaryActions} from './admin/AdminRecordActions';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {Activity, Bot, Cloud, Database, MessagesSquare, Save} from 'lucide-react';
+import {Activity, Bot, Cloud, Database, MessagesSquare, Save, ChartNoAxesCombined} from 'lucide-react';
 import type {CrmLanguage} from '../utils/crmLanguage';
 import {AdminField,AdminForm,AdminRequiredNote} from './AdminForm';
 import {AdminFormActions,AdminFormFeedback,AdminSavedReadError,AdminFormGrid,AdminFormSection,AdminFormSummary,AdminStaticField} from './AdminFormLayout';
@@ -17,7 +17,11 @@ import {AdminRecordEntry,AdminRowAction} from './admin/AdminListControl';
 import {AdminRefreshAction} from './admin/AdminRefreshAction';
 import {AdminPageAction} from './admin/AdminPageAction';
 import {AdminStatus} from './AdminStatus';
-import {formatCrmEventTime} from '../utils/crmOperatingTime';
+import {formatCrmEventTime,formatCrmOperatingTime,validateLocalInstant,viewerTimeZone} from '../utils/crmOperatingTime';
+import {AdminDateField,completeAdminDateTime} from './admin/AdminDateField';
+import {MetaAdsAccountSummary} from './MetaAdsAccountSummary';
+import {MetaAdsSyncPanel} from './MetaAdsSyncPanel';
+import type {MetaAdsAccount} from '../utils/metaAdsIntegration';
 import {mailSmtpProvider} from '../utils/enrollmentMailConfig';
 import {canReplaceCurrentCredential,usesDirectCredentialSetup} from '../utils/integrationCredentialPolicy';
 
@@ -32,19 +36,23 @@ async function request(path:string,body?:object) {
 }
 type CredentialDiagnostic={kind:string;replyCode?:number};
 type SlotStatus = {revision:number;updatedAt?:string;activeVersion?:string;source:string;keyringReady:boolean;
+  metaAds?:MetaAdsAccount;
   context:string[];fields:string[];validation:'manual'|'provider';
   candidate?:{version:string;outcome?:'verified'|'failed';createdAt:string;validating?:boolean;diagnostic?:CredentialDiagnostic}};
 type Action='set'|'stage'|'import'|'verify'|'activate'|'revoke';
 
-export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabel,rowDetails,rowInfo,subject,onDismiss,onChange,renderSummary}:{
+export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabel,rowDetails,rowInfo,subject,onDismiss,onChange,renderSummary,onDraftChange,onBusyChange}:{
   kind:string;resource:string;lang:CrmLanguage;isLight:boolean;rowLabel?:string;rowDetails?:ReactNode;rowInfo?:ReactNode;
   subject?:string;onDismiss?:()=>void;onChange?:()=>void;
-  renderSummary?:(state:{status:ReactNode;manage:ReactNode;candidate?:string})=>ReactNode;
+  renderSummary?:(state:{status:ReactNode;manage:ReactNode;candidate?:string;metaAds?:MetaAdsAccount})=>ReactNode;
+  onDraftChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void;
 }){
   const t=translate(lang);
   const smtp=kind==='smtp';
   const ai=kind==='ai';
-  const larkApp=canReplaceCurrentCredential(kind);
+  const larkApp=kind==='lark-app';
+  const meta=kind==='meta-ads';
+  const canReplace=canReplaceCurrentCredential(kind);
   const directSetup=usesDirectCredentialSetup(kind);
   const manualSetup=directSetup&&(kind==='lark-group'||kind==='ga');
   const path=endpoint+'/'+encodeURIComponent(kind)+'/'+encodeURIComponent(resource);
@@ -57,13 +65,15 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const [pending,setPending]=useState(()=>sessionStorage.getItem(pendingKey)||'');
   const [canResume,setCanResume]=useState(false);
   const [discard,setDiscard]=useState(false);
+  const [expiryInput,setExpiryInput]=useState(''),[expiryError,setExpiryError]=useState(false);
+  const baseline=useRef<Record<string,string>>({});
   const [managing,setManaging]=useState(false);
   const dialogRef=useRef<HTMLDialogElement>(null);
   const previousEditing=useRef(false);
   useLayoutEffect(()=>{
     if(previousEditing.current===editing)return;
     previousEditing.current=editing;
-    dialogRef.current?.querySelector<HTMLElement>(editing?'input[type="password"]':'[data-admin-form-title]')?.focus({preventScroll:true});
+    dialogRef.current?.querySelector<HTMLElement>(editing?meta?'input[type="text"]':'input[type="password"]':'[data-admin-form-title]')?.focus({preventScroll:true});
   },[editing]);
   async function load(){
     try{setData(await request(path));setFailure(undefined);return true;}
@@ -71,10 +81,10 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   }
   useEffect(()=>{setData(null);setValues({});setEditing(false);setNotice('');setDiagnostic(undefined);setSavedReadFailed(false);void load();},[path]);
   function close(){
-    if(Object.values(values).some(Boolean))setDiscard(true);
+    if(unsaved)setDiscard(true);
     else clearEditor();
   }
-  function clearEditor(){setValues({});setEditing(false);setDiscard(false);}
+  function clearEditor(){setValues({});baseline.current={};setExpiryInput('');setExpiryError(false);setEditing(false);setDiscard(false);}
   function clearOperation(){sessionStorage.removeItem(pendingKey);sessionStorage.removeItem(pendingKey+':started');setPending('');setCanResume(false);}
   async function reloadSaved(){
     const read=await load();
@@ -130,7 +140,9 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     }catch{setNotice('query_failed');}
     finally{setBusy(false);}
   }
-  const unsaved=Object.values(values).some(Boolean);
+  const unsaved=Object.keys({...values,...baseline.current}).some(key=>(values[key]??'')!==(baseline.current[key]??''))||expiryError;
+  useEffect(()=>{onDraftChange?.(unsaved);return ()=>onDraftChange?.(false);},[unsaved,onDraftChange]);
+  useEffect(()=>{onBusyChange?.(busy);return ()=>onBusyChange?.(false);},[busy,onBusyChange]);
   useEffect(()=>{
     if(!unsaved)return;
     const protect=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
@@ -138,7 +150,16 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     return ()=>window.removeEventListener('beforeunload',protect);
   },[unsaved]);
   const hasCurrent=!!data&&directSetup&&!['revoked','missing'].includes(data.source);
-  const editCredential=()=>{setNotice('');setDiagnostic(undefined);setEditing(true);};
+  const editCredential=()=>{
+    setNotice('');setDiagnostic(undefined);
+    if(meta){
+      const initial={accountId:data?.metaAds?.accountId??'',expiresAt:data?.metaAds?.expiresAt??''};
+      baseline.current=initial;setValues(initial);
+      setExpiryInput(initial.expiresAt?formatCrmOperatingTime(initial.expiresAt,viewerTimeZone()).slice(0,16).replace(' ','T'):'');
+      setExpiryError(false);
+    }
+    setEditing(true);
+  };
   const smtpProvider=smtp?mailSmtpProvider(data?.context[1]??''):undefined;
   const smtpPasswordLabel=smtpProvider==='gmail'?t('App Password','Sandi Aplikasi (App Password)','应用专用密码（App Password）'):
     smtpProvider==='lark'?t('Dedicated password','Kata sandi khusus','专用密码'):t('SMTP password','Kata sandi SMTP','SMTP 密码');
@@ -157,6 +178,12 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const candidate=directSetup?undefined:data?.candidate;
   const replyCode=(directSetup?diagnostic:candidate?.diagnostic)?.replyCode;
   const diagnosticMessages:Record<string,string>={
+    meta_auth_rejected:t('Meta rejected this token. The saved credential is unchanged.','Meta menolak token ini. Kredensial tersimpan tidak berubah.','Meta 拒绝了此 Token，原凭证保持不变。'),
+    meta_expired:t('This token has expired or its entered expiry has passed.','Token sudah kedaluwarsa atau melewati waktu kedaluwarsa yang diisi.','Token 已过期或已超过所填到期时间。'),
+    meta_permission_denied:t('Grant ads_read and View performance for this ad account. The saved credential is unchanged.','Berikan ads_read dan View performance untuk akun ini. Kredensial tersimpan tidak berubah.','请授予 ads_read，并为该广告账户分配 View performance 权限。原凭证保持不变。'),
+    meta_rate_limited:t('Meta rate limit reached. Try again later.','Batas permintaan Meta tercapai. Coba lagi nanti.','Meta 请求频率受限，请稍后重试。'),
+    meta_unavailable:t('Unable to complete the Meta check. The saved credential is unchanged.','Pemeriksaan Meta belum selesai. Kredensial tersimpan tidak berubah.','暂时无法完成 Meta 核验，原凭证保持不变。'),
+    meta_response_invalid:t('Check the account ID, token and expiry. The saved credential is unchanged.','Periksa ID akun, token, dan kedaluwarsa. Kredensial tersimpan tidak berubah.','请核对账户 ID、Token 和到期时间。原凭证保持不变。'),
     ai_auth_rejected:t('The provider rejected this API key or its permissions.','Penyedia menolak kunci API ini atau izinnya.','供应商拒绝了此 API 密钥或其权限。'),
     ai_rate_limited:t('The provider rate limit was reached. Try again later.','Batas permintaan penyedia tercapai. Coba lagi nanti.','供应商请求频率已达上限，请稍后重试。'),
     ai_response_invalid:t('The model did not pass the response, streaming, or extraction checks.','Model tidak lulus uji respons, streaming, atau ekstraksi.','模型未通过回复、流式或提取检查。'),
@@ -194,12 +221,16 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const cancel=t('Cancel','Batal','取消');
   const label=t('Credentials','Kredensial','凭证');
   const stage=ai?t('Set API key','Atur kunci API','设置 API 密钥'):smtp?t('Set password','Atur kata sandi','设置密码'):
+    meta?t('Set access token','Atur access token','设置 Access Token'):
     larkApp?t('Set app key','Atur kunci aplikasi','设置密钥'):manualSetup?t('Set credential','Atur kredensial','设置凭证'):
     t('Enter candidate','Masukkan kredensial calon','录入候选凭证');
   const replaceKey=t('Replace key','Ganti kunci','更换密钥');
   const manage=t('Manage credentials','Kelola kredensial','管理凭证');
   const currentCredential=t('Current credential','Kredensial saat ini','当前凭证');
-  const currentStatus=data&&<AdminStatus tone={['managed','legacy'].includes(data.source)?'success':'neutral'}>{credentialStatuses[data.source]}</AdminStatus>;
+  const expired=meta&&data?.source==='managed'&&data.metaAds?.expiresAt&&Date.parse(data.metaAds.expiresAt)<=Date.now();
+  const currentStatus=data&&<AdminStatus tone={expired?'danger':['managed','legacy'].includes(data.source)?'success':'neutral'}>
+    {expired?t('Entered expiry passed','Waktu kedaluwarsa terlewati','已过所填到期时间'):meta&&data.source==='managed'?
+      t('Read access verified','Akses baca terverifikasi','读取权限已核验'):credentialStatuses[data.source]}</AdminStatus>;
   const openDialog=()=>{setManaging(true);if(!savedReadFailed)void load();};
   const manageAction=failure!=='denied'&&<button type="button" className="crm-work-button" aria-haspopup="dialog" onClick={event=>{
     event.currentTarget.focus({preventScroll:true});
@@ -225,15 +256,27 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       {t('Reload current configuration','Muat ulang konfigurasi saat ini','重新读取当前配置')}</button>}
     <small>{pending}</small>
   </AdminFormActions>;
-  const management=data?<AdminFormSummary fields={[
+  const management=data?<><AdminFormSummary fields={[
     [statusLabel,currentStatus],
     ...(!directSetup?[[t('Candidate','Kredensial calon','候选凭证'),candidateStatus] as const]:[]),
     ...(data.updatedAt?[[t('Last change','Perubahan terakhir','最后变更'),formatCrmEventTime(data.updatedAt)] as const]:[]),
     ...(showTarget?[[targetLabel,target,'wide'] as const]:[]),
-  ]}/>:savedReadFailed&&failure!=='denied'?<AdminSavedReadError lang={lang} busy={busy} onRetry={()=>void retrySavedRead()}/>:
+  ]}/>{meta&&<MetaAdsAccountSummary account={data.metaAds} lang={lang}/>}</>:savedReadFailed&&failure!=='denied'?<AdminSavedReadError lang={lang} busy={busy} onRetry={()=>void retrySavedRead()}/>:
     <AdminListState lang={lang} state={failure??'loading'} onRetry={savedReadFailed?retrySavedRead:load}/>;
-  const fields=data?.fields.map(field=><AdminField key={field} required={field!=='token'}>
-    {labels[field as keyof typeof labels]}<input className="admin-text-input" type="password" autoComplete="new-password" spellCheck={false}
+  const fields=data?.fields.map(field=>meta&&field==='expiresAt'?<div key={field}>
+    <AdminDateField label={t('Token expiry (entered by administrator)','Token kedaluwarsa (diisi administrator)','Token 到期时间（管理员填写）')}
+      lang={lang} withTime value={expiryInput} disabled={busy} onChange={value=>{
+        setExpiryInput(value);
+        try{
+          if(value&&!completeAdminDateTime(value))throw Error('incomplete');
+          const expiresAt=value?validateLocalInstant(value,new Date(value),viewerTimeZone()).toISOString():'';
+          setValues(previous=>({...previous,expiresAt}));setExpiryError(false);
+        }catch{setExpiryError(true);}
+      }} error={expiryError?t('Select a complete, unambiguous date and time.','Pilih tanggal dan waktu yang lengkap dan tidak ambigu.','请选择完整且无歧义的日期和时间。'):undefined}/>
+    <small>{t('Leave blank if unknown. This is not checked against Meta’s token expiry.','Kosongkan jika belum diketahui. Waktu ini tidak diverifikasi terhadap kedaluwarsa token Meta.','不知道可留空；此时间不是 Meta 自动返回的到期时间。')}</small>
+  </div>:<AdminField key={field} required={field!=='token'}>
+    {meta?(field==='accountId'?t('Ad account ID','ID akun iklan','广告账户 ID'):'Access Token'):labels[field as keyof typeof labels]}
+    <input className="admin-text-input" type={meta&&field==='accountId'?'text':'password'} autoComplete={meta&&field==='accountId'?'off':'new-password'} spellCheck={false}
       required={field!=='token'} maxLength={4096} value={values[field]??''} disabled={busy}
       onChange={event=>setValues({...values,[field]:event.target.value})}/>
   </AdminField>);
@@ -242,6 +285,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     t('Verify and save','Verifikasi dan simpan','核验并保存'):t('Save candidate','Simpan kredensial calon','保存候选凭证')}</button>;
   const submitCredential=(event:React.FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
+    if(meta&&expiryError)return;
     if(manualSetup)setConfirm('set');
     else void change(directSetup?'set':'stage',{values});
   };
@@ -271,7 +315,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   </>;
 
   const dialogs=<>
-    {(managing||onDismiss)&&<AdminEditor variant="modal" responsiveForm lang={lang} light={isLight} required={editing} busy={busy}
+    {(managing||onDismiss)&&<AdminEditor variant={meta?'drawer':'modal'} responsiveForm lang={lang} light={isLight} required={editing} busy={busy}
       title={manage} description={dialogSubject} headerActions={extraActions} dialogRef={dialogRef}
       onClose={closeDialog} onSubmit={editing?submitCredential:undefined}
       footer={<>
@@ -280,11 +324,14 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
         <button type="button" disabled={busy} onClick={closeDialog}>{editing?cancel:t('Close','Tutup','关闭')}</button>
         {hasCurrent&&!editing&&<button type="button" disabled={blocked} onClick={()=>setConfirm('revoke')}>
           {t('Revoke current credential','Cabut kredensial saat ini','撤销当前凭证')}</button>}
-        {editing?saveCredential:larkApp&&hasCurrent?<button type="button" data-primary disabled={unavailable} onClick={editCredential}>{replaceKey}</button>:nextAction}
+        {editing?saveCredential:canReplace&&hasCurrent?<button type="button" data-primary disabled={unavailable} onClick={editCredential}>{replaceKey}</button>:nextAction}
       </>}>
       {editing?<>{(manualSetup||larkApp)&&showTarget&&<AdminFormSummary fields={[
         [kind==='ga'?t('Measurement ID','ID Pengukuran','衡量 ID'):targetLabel,target,'wide'],
-      ]}/>}<div data-admin-stack>{fields}</div></>:management}
+      ]}/>}<div data-admin-stack>{meta?<AdminFormSection title={t('Connection settings','Pengaturan koneksi','连接设置')} variant="subgroup"
+        description={t('Use an ads_read token with View performance access to this account. Verification only reads Meta data.',
+          'Gunakan token ads_read dengan akses View performance ke akun ini. Verifikasi hanya membaca data Meta.',
+          '使用具备 ads_read 和该账户 View performance 权限的 Token。核验仅读取 Meta 数据。')}>{fields}</AdminFormSection>:fields}</div></>:management}
       {!editing&&data&&!data.keyringReady&&<AdminFormFeedback lang={lang} state="error">
         {t('Ask operations to provision the credential keyring.','Minta tim operasional menyiapkan keyring.','请运维配置凭证主密钥文件。')}
       </AdminFormFeedback>}
@@ -334,7 +381,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   return <>
     {!onDismiss&&(renderSummary?renderSummary({
       status:currentStatus??<AdminListState compact lang={lang} state={failure??'loading'} onRetry={savedReadFailed?retrySavedRead:load}/>,
-      manage:manageAction,candidate:candidate?candidateStatus:undefined,
+      manage:manageAction,candidate:candidate?candidateStatus:undefined,metaAds:data?.metaAds,
     }):<AdminFormSection title={label} actions={manageAction}>
       {data?<dl className="access-record-facts">
         <div><dt>{statusLabel}</dt><dd>{currentStatus}</dd></div>
@@ -609,6 +656,7 @@ const integrationTopics={
   llm:{icon:Bot,labels:['AI model services','Layanan model AI','AI 模型服务']},
   lark:{icon:MessagesSquare,labels:['Lark','Lark','Lark']},
   ga:{icon:Activity,labels:['Google Analytics','Google Analytics','Google Analytics']},
+  meta:{icon:ChartNoAxesCombined,labels:['Meta ads','Iklan Meta','Meta 广告']},
   cos:{icon:Cloud,labels:['Object storage','Penyimpanan objek','对象存储']},
   readiness:{icon:Database,labels:['Environment readiness','Kesiapan lingkungan','环境就绪状态']},
 } as const;
@@ -663,7 +711,9 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
   const [aiDraft,setAiDraft]=useState(false);
   const [larkBusy,setLarkBusy]=useState(false);
   const [aiBusy,setAiBusy]=useState(false);
-  const dirty=larkDraft||aiDraft,busy=larkBusy||aiBusy;
+  const [metaDraft,setMetaDraft]=useState(false),[metaBusy,setMetaBusy]=useState(false);
+  const [metaSyncBusy,setMetaSyncBusy]=useState(false);
+  const dirty=larkDraft||aiDraft||metaDraft,busy=larkBusy||aiBusy||metaBusy||metaSyncBusy;
   useEffect(()=>{
     setVisited(previous=>previous.includes(topic)?previous:[...previous,topic]);
   },[topic]);
@@ -677,13 +727,13 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
   },[busy,onBusyChange]);
   const show=(name:IntegrationTopic)=>topic===name||visited.includes(name);
   return <section className="integration-credentials-overview crm-ops-workspace-sample" data-theme={isLight?'light':'dark'}>
-    <AdminPageHeader title={title} subtitle={t('Manage connections and credentials for AI, Lark, Google Analytics and object storage.','Kelola koneksi dan kredensial untuk AI, Lark, Google Analytics, dan penyimpanan objek.','管理 AI、Lark、Google Analytics 和对象存储的连接设置与凭证。')}/>
+    <AdminPageHeader title={title} subtitle={t('Manage connections and credentials for AI, Lark, Google Analytics, Meta ads and object storage.','Kelola koneksi dan kredensial AI, Lark, Google Analytics, iklan Meta, dan penyimpanan objek.','管理 AI、Lark、Google Analytics、Meta 广告和对象存储的连接设置与凭证。')}/>
     <AdminTopicFrame label={title} selection={topic} navigation={
       <nav className="crm-ops-nav" aria-label={title}>
         {(Object.entries(integrationTopics) as [IntegrationTopic,(typeof integrationTopics)[IntegrationTopic]][]).map(([id,{icon:Icon,labels}])=>
           <button key={id} type="button" aria-current={id===topic?'page':undefined} onClick={()=>onTopicChange(id)}>
             <Icon size={16} aria-hidden="true"/>{labels[languageIndex]}
-            {(id==='lark'&&larkDraft||id==='llm'&&aiDraft)&&<span aria-label={t('Unsaved changes','Perubahan belum disimpan','有未保存修改')}> ●</span>}
+            {(id==='lark'&&larkDraft||id==='llm'&&aiDraft||id==='meta'&&metaDraft)&&<span aria-label={t('Unsaved changes','Perubahan belum disimpan','有未保存修改')}> ●</span>}
           </button>)}
       </nav>
     }>
@@ -712,6 +762,17 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
             <div className="integration-setting-row"><div><strong>{credentialStatus}</strong>{status}</div>{manage}</div>
             {candidate&&<AdminFormSummary fields={[[t('Candidate','Kredensial calon','候选凭证'),candidate]]}/>}
           </AdminFormSection>}/>
+      </div>}
+      {show('meta')&&<div hidden={topic!=='meta'} className="integration-settings-body">
+        <AdminTopicHeader isLight={isLight} title={t(...integrationTopics.meta.labels)}
+          subtitle={t('Verify ad account access and manage read-only spend synchronization.','Verifikasi akses akun iklan dan kelola sinkronisasi belanja hanya-baca.','核验广告账户读取权限，管理实花定时同步。')}/>
+        <IntegrationCredentialControl kind="meta-ads" resource="default" lang={lang} isLight={isLight} subject={t(...integrationTopics.meta.labels)}
+          onDraftChange={setMetaDraft} onBusyChange={setMetaBusy}
+          renderSummary={({status,manage,metaAds})=><AdminFormSection title={t('Ad account connection','Koneksi akun iklan','广告账户连接')} variant="card">
+            <div className="integration-setting-row"><div><strong>{credentialStatus}</strong>{status}</div>{manage}</div>
+            <MetaAdsAccountSummary account={metaAds} lang={lang}/>
+          </AdminFormSection>}/>
+        <MetaAdsSyncPanel lang={lang} onBusyChange={setMetaSyncBusy}/>
       </div>}
       {show('readiness')&&<div hidden={topic!=='readiness'} className="integration-settings-body">
         <IntegrationReadiness lang={lang} isLight={isLight}/>

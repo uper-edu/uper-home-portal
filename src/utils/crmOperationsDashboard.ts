@@ -1,6 +1,7 @@
 import {permittedRecord,type AccessEmployee} from './accessControl';
 import type {EnrollmentClassSummary} from './crmEnrollmentManagement';
 import {enrollmentLevels} from './enrollmentCatalog';
+import type {MetaSpendDashboard} from './metaAdsSpend';
 
 export const dashboardTopics=['overview','acquisition','sales','classes','finance','teaching','economics','wallboard'] as const;
 export type DashboardTopic=typeof dashboardTopics[number];
@@ -250,6 +251,7 @@ export type DashboardSnapshot={
   traffic?:DashboardTraffic|null;
   enrollmentFunnel?:DashboardEnrollmentFunnel|null;
   adSpend?:DashboardAdSpend|null;
+  metaAds?:MetaSpendDashboard;
   wallboard?:DashboardWallboard;
   teaching?:DashboardTeaching|null;
   economics?:DashboardTeaching<DashboardEconomicsRow>|null;

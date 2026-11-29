@@ -76,6 +76,9 @@ button.ops-dash-kpi:hover,.ops-dash-waterfall button:hover{border-color:var(--ad
 .ops-dash-table-scroll thead th{color:var(--admin-muted);font-weight:650}
 .ops-dash-table-scroll tbody th{font-weight:620;overflow-wrap:anywhere}
 .ops-dash-table-scroll tbody tr:last-child>*{border-bottom:0}
+.ops-dash-meta-spend .ops-dash-table-scroll tr>:first-child,
+.ops-dash-meta-spend .ops-dash-table-scroll tr>:last-child{white-space:nowrap;overflow-wrap:normal}
+.ops-dash-meta-spend .ops-dash-subvalue{display:block;overflow-wrap:anywhere}
 .ops-dash-trend{
   display:flex;gap:2px;align-items:stretch;height:133px;border-bottom:1px solid var(--admin-border);
   border-top:1px solid var(--admin-border);position:relative;
