@@ -11,14 +11,14 @@ export const LARK_DELIVERY_SETTING = "lark_delivery";
 
 /**
  * Database switch for real Lark sending, kept per environment in portal_settings `lark_delivery:<PORTAL_ENV>`
- * as {"enabled": true|false}. Unset, only the production deployment sends, so a production copy restored in
- * test, local or a rehearsal stays simulated and never messages real employees. Standalone fixtures never send.
+ * as {"enabled": true|false}. Off unless that row explicitly enables it, in every environment including
+ * production, so a release window, a rehearsal or a production copy restored anywhere never messages real
+ * employees until an authorized operator turns it on. Standalone fixtures never send.
  */
 export async function larkDeliveryEnabled(db: Db, env = process.env): Promise<boolean> {
   if (isolatedLarkRuntime(env) || !env.PORTAL_ENV) return false;
   const { rows } = await db.query("SELECT value FROM portal_settings WHERE id=:p1", [LARK_DELIVERY_SETTING + ":" + env.PORTAL_ENV]);
-  const enabled = rows[0]?.value?.enabled;
-  return typeof enabled === "boolean" ? enabled : env.PORTAL_ENV === "prod" && env.PORTAL_DEPLOYMENT === "production";
+  return rows[0]?.value?.enabled === true;
 }
 
 export function larkTestDeliveryMode(mode: string | undefined, env = process.env) {
