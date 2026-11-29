@@ -3,6 +3,7 @@ import {lazy,Suspense,useEffect,useRef,useState,type CSSProperties,type ReactNod
 import {ArrowUpRight,Maximize,Minimize,SlidersHorizontal} from 'lucide-react';
 import {useSearchParams} from 'react-router-dom';
 import {AdminTopicFrame} from '../AdminTopicFrame';
+import CrmAccess from '../CrmAccess';
 import {AdminContentNav} from '../admin/AdminContentNav';
 import {AdminPageHeader} from '../admin/AdminPageHeader';
 import {AdminPageAction} from '../admin/AdminPageAction';
@@ -1103,12 +1104,17 @@ function Wallboard({data,lang,t,stale,publicLayout=false,languageControl}:{
   </div>;
 }
 
-export function PublicSalesWallboard(){
+/** Anonymous in company test and local CRM. Elsewhere the server answers 401 until an employee signs in,
+ * so the board switches to the shared staff sign-in and reloads with the session; 403 explains missing access. */
+export function PublicSalesWallboard({signedIn=false}:{signedIn?:boolean}){
   const [params,setParams]=useSearchParams();
   const selected=params.get('lang');
   const lang=selected==='zh'||selected==='id'||selected==='en'?selected:readAdminLanguage();
   const t:Translate=key=>dashboardLabel(lang,key);
-  const data=useDashboard<SalesWallboardSnapshot>(salesWallboardApi,'',true,true,0,'omit');
+  const [needsSignIn,setNeedsSignIn]=useState(false);
+  const data=useDashboard<SalesWallboardSnapshot>(salesWallboardApi,'',!needsSignIn,true,0,'same-origin');
+  useEffect(()=>{if(data.error===401&&!signedIn)setNeedsSignIn(true);},[data.error,signedIn]);
+  if(needsSignIn)return <CrmAccess workspace="crm">{()=><PublicSalesWallboard signedIn/>}</CrmAccess>;
   const languageControl=<CrmLanguageSelect lang={lang} isLight={false} onChange={next=>{
     if(next===lang)return;
     const updated=new URLSearchParams(params);
@@ -1119,7 +1125,7 @@ export function PublicSalesWallboard(){
     {data.snapshot?<Wallboard data={data.snapshot} lang={lang} t={t} stale={Boolean(data.error)} publicLayout
       languageControl={languageControl}/>:
       <div className="ops-dash-tv-public-fallback">
-        <p role={data.error?'alert':'status'}>{t(data.error?'error':'load')}</p>
+        <p role={data.error?'alert':'status'}>{t(data.error===403?'wallboardDenied':data.error?'error':'load')}</p>
         {languageControl}
       </div>}
   </main>;

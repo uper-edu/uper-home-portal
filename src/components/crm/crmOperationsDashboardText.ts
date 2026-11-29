@@ -149,6 +149,7 @@ const words={
   unavailable:['Data source pending','Sumber data belum siap','数据待接入'],
   noSamples:['No records in this range','Tidak ada data pada rentang ini','该范围暂无记录'],
   denied:['Access to these metrics is restricted','Akses ke metrik ini dibatasi','没有这些指标的查看权限'],
+  wallboardDenied:['This account cannot open the sales wallboard. It needs CRM manager and finance access.','Akun ini tidak dapat membuka papan penjualan. Akun ini memerlukan akses Manajer CRM dan Keuangan.','当前账号不能打开销售大屏，需要 CRM 管理者和财务权限。'],
   load:['Loading operational data','Memuat data operasional','正在读取经营数据'],
   rejected:['This date range is unavailable. Select up to 93 calendar days ending today or earlier.','Rentang ini tidak tersedia. Pilih hingga 93 hari dan akhiri paling lambat hari ini.','请选择截至今天或更早、不超过 93 个自然日的范围。'],
   error:['Could not refresh the dashboard','Dasbor tidak dapat diperbarui','暂时无法更新看板'],

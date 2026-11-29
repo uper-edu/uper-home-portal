@@ -18,7 +18,7 @@ import {validMutationOrigin} from './accessTransport.ts';
 import {tx} from './store.ts';
 import {invalid} from './trustWorkflow.ts';
 import {salesWallboardApi,salesWallboardSnapshot} from '../../src/utils/salesWallboard.ts';
-import {hasPublicSalesWallboard,shareWallboardSnapshot} from './publicSalesWallboard.ts';
+import {salesWallboardAccess,shareWallboardSnapshot} from './publicSalesWallboard.ts';
 
 type Client={query:(sql:string,params?:unknown[])=>Promise<{rows:any[]}>};
 const day=86_400_000, wib=7*3_600_000;
@@ -482,13 +482,20 @@ export async function readOperationsDashboardSnapshot(c:Client,actor:Employee,fi
 
 export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Response)=>Promise<unknown>)=>(q:Request,r:Response)=>void,
   staff:(q:Request,permission:string)=>Promise<Employee>){
-  if(hasPublicSalesWallboard()){
+  {
+    const access=salesWallboardAccess();
     const displayScope:Employee={id:'sales-wallboard-display',teams:[],scope:'all',
       permissions:['crm.read','crm.operations.manage','crm.payments.verify','crm.followup','campaigns.manage']};
     const read=shareWallboardSnapshot(()=>tx(async c=>salesWallboardSnapshot(
       await readOperationsDashboardSnapshot(c,displayScope,readDashboardFilters(new URLSearchParams()),Date.now(),'wallboard'))));
-    app.get(salesWallboardApi,wrap(async(_q,r)=>{
-      r.set('Cache-Control','no-store').json(await read());
+    app.get(salesWallboardApi,wrap(async(q,r)=>{
+      if(access==='staff'){
+        // The board shows all-record finance, operations, marketing and follow-up data, so only staff
+        // who may already see all of it in the signed-in dashboard can open it.
+        const scope=dashboardScopes(await staff(q,'crm.read'));
+        if(!(scope.finance&&scope.operations&&scope.marketing&&scope.followup))invalid('dashboard_forbidden',403);
+      }
+      r.set('Cache-Control',access==='staff'?'private, no-store':'no-store').json(await read());
     }));
   }
   async function financeActor(q:Request){
