@@ -144,15 +144,20 @@ test('existing v20 business import: guarded forward, idempotent rerun, reverse a
   await db.query("UPDATE crm_courses SET revision=2 WHERE id='hsk-standard-2'");
   await run(forward,{extra:", @uper_import_direction='forward'",fail:/edited after initialization/});
   await db.query("UPDATE crm_courses SET revision=1 WHERE id='hsk-standard-2'");
+  await db.query(`INSERT INTO crm_facts(id,lead_id,kind,actor,data,created_at) VALUES(UUID(),'lead-x','sale','import-check',
+    '{"courseId":"hsk-standard-1"}',UTC_TIMESTAMP(6))`);
+  await run(forward,{extra:", @uper_import_direction='forward'",fail:/course is in use/});
+  await db.query("DELETE FROM crm_facts WHERE actor='import-check'");
   assert.deepEqual(await snapshot(),upgraded);
 
   await run(forward,{extra:", @uper_import_direction='forward'"});
   const [[marker]]=await db.query("SELECT value FROM portal_settings WHERE id='business_import_v20_20261129111720'");
   assert.equal(marker.value.digest,digest);
-  assert.deepEqual(marker.value.counts,{courses:1,deactivatedCourses:2,classes:1,settings:6,mediaReferences:1,crmLeaderChanged:true});
+  assert.deepEqual(marker.value.counts,{courses:1,deletedCourses:2,classes:1,settings:6,mediaReferences:1,crmLeaderChanged:true});
   const [courses]=await db.query('SELECT id,revision,value FROM crm_courses ORDER BY id');
-  assert.deepEqual(courses.map(c=>[c.id,c.revision,c.value.active]),[[course,2,true],['hsk-standard-1',2,false],['hsk-standard-2',2,false]]);
-  assert.equal(courses[1].value.history.at(-1).actor,'manual-sql');
+  assert.deepEqual(courses.map(c=>[c.id,c.revision,c.value.active]),[[course,2,true]],'the catalog now matches the source');
+  const [deletions]=await db.query("SELECT data->>'$.courseId' AS id FROM portal_audit WHERE action='course.delete' ORDER BY id");
+  assert.deepEqual(deletions.map(r=>r.id),['hsk-standard-1','hsk-standard-2']);
   const [[leader]]=await db.query("SELECT config,revision FROM access_roles WHERE id='crm_leader'");
   assert.equal(leader.config.grants['crm.dashboard.kpi.manage'],'all');
   const [[mail]]=await db.query("SELECT revision,config FROM enrollment_mail_configuration WHERE environment='prod'");

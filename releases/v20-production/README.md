@@ -14,7 +14,7 @@
 
 ### 已确认的范围（2026-11-29）
 
-- 课程：导入测试的 4 门 New Concept Chinese 课程；停用生产 8 门从未编辑、从未被引用的 `hsk_standard_v1` 预置课程（不删除）。
+- 课程：导入测试的 4 门 New Concept Chinese 课程；删除生产 8 门从未编辑、从未被引用的 `hsk_standard_v1` 预置课程，课程目录与测试完全一致（删除前快照保存在导入标记里，可反向恢复；每门课写一条 `course.delete` 审计）。
 - 班次 39 个、班型 12 个、教师 18 人（含照片、简历和费率）、报名规则全部导入。收款账户不导入，由财务在生产后台录入。
 - 新增 `academic_admin`（教务管理员）角色；`crm_leader` 补 `crm.dashboard.kpi.manage`。
 - 首页热门课程（CMS `trendingPrograms`）换成测试版本；其余 CMS、通知规则、SLA、AI 主备、推广活动保留生产现有。
@@ -174,21 +174,22 @@ ITEMS='ai/openai,ai/deepseek,ai/anthropic,ai/minimax,lark-app/default,smtp/admis
 演练用本地数据库的**副本**，不直接动拉下来的原库，也不连本地 3000 的库或任何正式服务。生产副本含真实客户数据，按生产数据保管；演练全程不启动连接副本的应用和 worker，避免任何外发。
 
 1. **准备原库。** 把生产库和测试库完整拉到本地 MySQL 8（例如 `uper-crm-prod`、`uper-crm-test`），之后只作为只读来源，不在上面执行任何步骤。
-2. **复制演练副本。** 生产副本命名为 `prod_uper_trial_home`（与生产同名，私有输入绑定这个库名），测试副本命名为 `uper_trial_home_rebuild_20261127`。重新演练前先删除旧副本，再从原库重新复制：
+2. **复制演练副本。** 每次演练取一个时间戳 `<TS>`（`YYYYMMDDHHMMSS`，两份副本共用；zsh 中写成 `${TS}`，避免 `$TS:` 被当作变量修饰符），生产副本命名为 `uper-crm-prod-<TS>`，测试副本命名为 `uper-crm-test-<TS>`。旧副本保留作对照，不再需要时再删除。库名含连字符，在 SQL 和 shell 里用反引号或引号括起来：
 
    ```sh
-   mysql --defaults-file=<本地选项文件> -e "CREATE DATABASE prod_uper_trial_home CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+   TS=$(date +%Y%m%d%H%M%S)
+   mysql --defaults-file=<本地选项文件> -e "CREATE DATABASE \`uper-crm-prod-${TS}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
    mysqldump --defaults-file=<本地选项文件> --single-transaction --routines --triggers --events --hex-blob \
-     --set-gtid-purged=OFF --no-tablespaces uper-crm-prod | mysql --defaults-file=<本地选项文件> prod_uper_trial_home
+     --set-gtid-purged=OFF --no-tablespaces uper-crm-prod | mysql --defaults-file=<本地选项文件> "uper-crm-prod-${TS}"
    ```
 
-   用 `S baseline` 分别给原库和副本保存基线，再用 `S compare` 确认「没有表发生变化」。
+   测试副本同样从 `uper-crm-test` 复制为 `uper-crm-test-${TS}`。用 `S baseline` 分别给原库和副本保存基线，再用 `S compare` 确认「没有表发生变化」。
 
-3. **生成演练私有输入。**
-   - 经营配置：按第 2.1 节，把采集脚本的 `MYSQL_TRIAL_URL` 指向本地测试副本、`PORTAL_ENV=test`，直接用 `node releases/v20-production/scripts/business-import-collect.mjs` 运行。输出的 `digest` 应与在公司 test 容器内采集的一致。
-   - 凭证：本地另生成一个**演练专用**的 prod 密钥环（`active` 用 `r1` 之类，不要用正式密钥环），按第 2.2 节走一遍 keygen → export → seal。在容器外 export 时还要提供 `PORTAL_ENV=test`、指向本地测试副本的 `MYSQL_TRIAL_URL`、测试密钥环副本 `PORTAL_CREDENTIAL_KEYRING_FILE`，以及测试的 `LARK_APP_ID`、`LARK_TENANT_KEY`（测试库没有 `lark_application:test` 设置时从环境读取）。私有文件放在 Git 忽略的目录，演练后删除测试密钥环副本。
+3. **生成演练私有输入。** 私有输入绑定目标库名，演练时把第 2 节命令里的 `prod_uper_trial_home` 换成 `uper-crm-prod-${TS}`；正式发布的输入另行生成，不能复用演练输入。
+   - 经营配置：按第 2.1 节，把采集脚本的 `MYSQL_TRIAL_URL` 指向测试副本 `uper-crm-test-${TS}`、`PORTAL_ENV=test`，直接用 `node releases/v20-production/scripts/business-import-collect.mjs` 运行。输出的 `digest` 只取决于数据，测试副本与公司 test 一致时应与在 test 容器内采集的相同。
+   - 凭证：本地另生成一个**演练专用**的 prod 密钥环（`active` 用 `r1` 之类，不要用正式密钥环），按第 2.2 节走一遍 keygen → export → seal，`UPER_TRANSFER_DATABASE` 填生产副本名。在容器外 export 时还要提供 `PORTAL_ENV=test`、指向测试副本的 `MYSQL_TRIAL_URL`、测试密钥环副本 `PORTAL_CREDENTIAL_KEYRING_FILE`，以及测试的 `LARK_APP_ID`、`LARK_TENANT_KEY`（测试库没有 `lark_application:test` 设置时从环境读取）。私有文件放在 Git 忽略的目录，演练后删除测试密钥环副本。
 
-4. **执行第 4 节第 3–10 步**（不涉及 K8s 的部分），每步后核对。本机没有 MySQL 客户端时，用 `--mysql` 指向转发到 MySQL 容器的包装脚本（例如 `exec docker exec -i mysql mysql "$@"`），`--defaults-file` 写容器内的路径。
+4. **执行第 4 节第 3–10 步**（不涉及 K8s 的部分），每步后核对。`S` 函数里的 `--database` 和每步的 `--confirm-database` 都换成 `uper-crm-prod-${TS}`。本机没有 MySQL 客户端时，用 `--mysql` 指向转发到 MySQL 容器的包装脚本（例如 `exec docker exec -i mysql mysql "$@"`），`--defaults-file` 写容器内的路径。
 5. **重跑与撤销。** 经营配置和凭证各用同一输入重跑一次，确认零变更；再按第 6 节相反顺序撤销并回退，用 `S compare` 对比第 2 步的副本基线，除 `portal_audit` 新增审计外应无差异。
 6. **独立 MySQL 集成测试**（可选，夹具要求见 `tests/helpers/mysql.mjs`）：
 
@@ -244,7 +245,7 @@ S() { node releases/v20-production/scripts/run-sql-step.mjs "$@" --database prod
    S business --environment prod --direction forward --private <发布目录>/business-import.private.sql --execute --confirm-database prod_uper_trial_home
    ```
 
-   核对：`portal_settings` 中 `business_import_v20_20261129111720` 的 `digest` 与第 2.1 节一致，`counts` 为课程 4、停用课程 8、班次 39、设置 77、媒体引用 7、`crmLeaderChanged=true`；以同一命令重跑应无变化。
+   核对：`portal_settings` 中 `business_import_v20_20261129111720` 的 `digest` 与第 2.1 节一致，`counts` 为课程 4、删除旧课程 8、班次 39、设置 77、媒体引用 7、`crmLeaderChanged=true`；以同一命令重跑应无变化。
 
 9. **凭证导入：**
 
@@ -279,7 +280,7 @@ S() { node releases/v20-production/scripts/run-sql-step.mjs "$@" --database prod
 2. 用现有系统管理员登录，确认原有账号、角色、客户归属、线索和会话可正常查看。
 3. **系统管理 → 集成配置 → 环境就绪状态**：密钥环就绪。AI、Lark 应用、5 个 SMTP 账号显示「已配置」。在「AI 模型服务」用「测试当前配置」核对主备模型（主模型若仍是无凭证的旧模型，按需选择已核验模型后「测试并保存」）。
 4. **Lark → 应用与员工绑定**：App ID、租户和回调为生产值，现有员工绑定可读；群通知渠道为「Lark 群通知」。
-5. **教务管理**：4 门新课程启用，8 门旧课程停用；12 个班型、39 个班次、18 位教师可见。给负责教务的员工分配 `academic_admin`。
+5. **教务管理**：课程列表只有 4 门新课程（与测试一致），旧的 8 门已删除；12 个班型、39 个班次、18 位教师可见。给负责教务的员工分配 `academic_admin`。
 6. **官网首页**热门课程显示 HSK 4（不再有 4A、4B）。
 7. **系统管理 → 邮件配置**：5 个发件账号和 3 个发信池存在，招生邮件投递方式为「停用」。
 8. 财务在「财务管理 → 报名收款账户」录入并核对生产收款账户。

@@ -54,6 +54,7 @@ test('a complete business import builds a target-bound private input', () => {
   assert.deepEqual(counts, {courses: 1, classes: 1, settings: 6, templates: 1, teachers: 1, batches: 1, roles: 2, cms: 1,
     mediaReferences: 1, mailAccounts: 1, mailPools: 1});
   assert.equal(buildBusinessImportSql(bundle(), 'prod_uper_trial_home', 'prod').digest, digest, 'the input is deterministic');
+  assert.ok(buildBusinessImportSql(bundle(), 'uper-crm-prod-20261129120000', 'prod').sql.includes(Buffer.from('uper-crm-prod-20261129120000').toString('hex')), 'rehearsal copy names are accepted');
 });
 
 test('invalid targets and inconsistent business data are refused', () => {
@@ -95,7 +96,7 @@ test('the public SQL is a guarded, reversible manual increment without foreign k
   assert.doesNotMatch(sql, /FOREIGN\s+KEY|\bREFERENCES\s+`?\w+`?\s*\(|\bON\s+(?:DELETE|UPDATE)\s+(?:CASCADE|SET|RESTRICT|NO)\b/i);
   for (const gate of ["BINARY @uper_expected_database = BINARY DATABASE()", "@uper_import_direction IN ('forward','reverse')",
     "REGEXP_LIKE(@uper_import_digest,'^[0-9a-f]{64}$','c')", 'GET_LOCK(@uper_import_lock,0)', "action='release.v18v20.seed'",
-    "WHERE version>20 OR state<>'ready'", 'Existing courses were edited after initialization', 'reverse is not allowed'])
+    "WHERE version>20 OR state<>'ready'", 'Existing courses were edited after initialization', 'An existing course is in use', 'reverse is not allowed'])
     assert.ok(sql.includes(gate), gate);
   assert.equal((sql.match(/START TRANSACTION;/g) || []).length, 1);
   assert.ok(sql.trimEnd().endsWith('DO RELEASE_LOCK(@uper_import_lock);'));

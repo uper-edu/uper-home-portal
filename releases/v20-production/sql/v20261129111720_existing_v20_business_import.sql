@@ -4,8 +4,9 @@
 -- first. Set @uper_expected_database independently, @uper_environment and @uper_import_direction
 -- ('forward' or 'reverse'). Use a batch client without --force; any error stops and rolls back.
 --
--- DECLARED CHANGES TO EXISTING DATA (approved 2026-11-29): unedited HSK standard preset courses
--- (presetKey hsk_standard_v1, revision 1) are deactivated; the CMS collection trendingPrograms is
+-- DECLARED CHANGES TO EXISTING DATA (approved 2026-11-29): unedited and unreferenced HSK standard preset
+-- courses (presetKey hsk_standard_v1, revision 1) are DELETED so the catalog matches company test, which
+-- runs without them; each deletion is audited as course.delete. The CMS collection trendingPrograms is
 -- replaced; missing crm_leader grants are added; the enrollment mail accounts and pools are filled
 -- while the reviewed delivery mode is kept. Before-images are kept in the import marker.
 -- Reverse is only allowed while no enrollment business record exists and imported rows are unchanged.
@@ -121,11 +122,9 @@ main: BEGIN
         AND items=v_marker->'$.after.trending' AND revision=v_marker->>'$.before.trending.revision'+1)
       OR NOT EXISTS(SELECT 1 FROM enrollment_mail_configuration WHERE BINARY environment=BINARY @uper_environment
         AND config=v_marker->'$.after.mail' AND revision=1)
-      OR EXISTS(SELECT 1 FROM JSON_TABLE(v_marker,'$.before.courses[*]' COLUMNS(
-          id VARCHAR(191) PATH '$.id', revision INT PATH '$.revision')) b
-        LEFT JOIN crm_courses c ON c.id=b.id AND c.revision=b.revision+1 AND c.value->>'$.active'='false'
-        WHERE c.id IS NULL) THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Roles, CMS, mail or deactivated courses changed after the import; manual review required';
+      OR EXISTS(SELECT 1 FROM JSON_TABLE(v_marker,'$.before.courses[*]' COLUMNS(id VARCHAR(191) PATH '$.id')) b
+        JOIN crm_courses c ON c.id=b.id) THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Roles, CMS, mail or deleted course IDs changed after the import; manual review required';
     END IF;
 
     DELETE FROM enrollment_classes WHERE id IN (SELECT id FROM uper_import_enrollment_classes);
@@ -134,9 +133,9 @@ main: BEGIN
     DELETE FROM access_roles WHERE id='academic_admin';
     UPDATE access_roles SET config=v_marker->'$.before.crmLeader.config',
       revision=v_marker->>'$.before.crmLeader.revision' WHERE id='crm_leader';
-    UPDATE crm_courses c JOIN JSON_TABLE(v_marker,'$.before.courses[*]' COLUMNS(
-        id VARCHAR(191) PATH '$.id', revision INT PATH '$.revision', value JSON PATH '$.value')) b ON b.id=c.id
-      SET c.revision=b.revision, c.value=b.value;
+    INSERT INTO crm_courses(id,revision,value)
+      SELECT b.id,b.revision,b.value FROM JSON_TABLE(v_marker,'$.before.courses[*]' COLUMNS(
+        id VARCHAR(191) PATH '$.id', revision INT PATH '$.revision', value JSON PATH '$.value')) b;
     UPDATE cms_collections SET items=v_marker->'$.before.trending.items',
       items_text=IF(JSON_TYPE(v_marker->'$.before.trending.itemsText')='NULL',NULL,v_marker->>'$.before.trending.itemsText'),
       revision=v_marker->>'$.before.trending.revision', updated_at=v_marker->>'$.before.trending.updatedAt'
@@ -170,6 +169,18 @@ main: BEGIN
       OR NOT (value->>'$.history[0].id' <=> CONCAT('system-initialize-',id))) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Existing courses were edited after initialization; manual review required';
   END IF;
+  -- The application refuses to delete a course used by a template, class or quote snapshot. Mirror that,
+  -- and additionally refuse any lead, fact or engagement that mentions an existing course ID.
+  IF EXISTS(SELECT 1 FROM crm_courses c WHERE
+      EXISTS(SELECT 1 FROM enrollment_classes e WHERE e.course_id=c.id)
+      OR EXISTS(SELECT 1 FROM portal_settings s WHERE LEFT(s.id,20)='enrollment_template:' AND s.value->>'$.courseId'=c.id)
+      OR EXISTS(SELECT 1 FROM crm_payment_ledgers l
+        WHERE JSON_CONTAINS(l.value,JSON_OBJECT('priceSnapshot',JSON_OBJECT('courseId',c.id)),'$.projects'))
+      OR EXISTS(SELECT 1 FROM portal_leads p WHERE LOCATE(CONCAT('"',c.id,'"'),CAST(p.profile AS CHAR))>0)
+      OR EXISTS(SELECT 1 FROM crm_facts f WHERE LOCATE(CONCAT('"',c.id,'"'),CAST(f.data AS CHAR))>0)
+      OR EXISTS(SELECT 1 FROM crm_engagements g WHERE LOCATE(CONCAT('"',c.id,'"'),CAST(g.data AS CHAR))>0)) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='An existing course is in use; it cannot be deleted';
+  END IF;
   IF EXISTS(SELECT 1 FROM portal_settings p JOIN uper_import_portal_settings i USING(id)) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='An imported setting already exists';
   END IF;
@@ -202,13 +213,11 @@ main: BEGIN
     'mail',(SELECT JSON_OBJECT('config',config,'revision',revision) FROM enrollment_mail_configuration
       WHERE BINARY environment=BINARY @uper_environment));
 
-  -- Courses: deactivate the unedited preset catalog, then add the approved catalog.
-  UPDATE crm_courses SET revision=revision+1, value=JSON_SET(value,
-      '$.active',CAST('false' AS JSON), '$.updatedAt',v_at,
-      '$.history',JSON_ARRAY_APPEND(value->'$.history','$',JSON_OBJECT(
-        'id',CONCAT('business-import-20261129111720-',id),'actor','manual-sql','at',v_at,
-        'before',JSON_REMOVE(value,'$.history','$.presetKey','$.updatedAt'),
-        'after',JSON_SET(JSON_REMOVE(value,'$.history','$.presetKey','$.updatedAt'),'$.active',CAST('false' AS JSON)))));
+  -- Courses: replace the unedited preset catalog with the approved catalog, as the course admin would.
+  INSERT INTO portal_audit(actor,action,data)
+    SELECT 'manual-sql','course.delete',JSON_OBJECT('courseId',id,'name',value->>'$.name','revision',revision,
+      'batch','20261129111720') FROM crm_courses;
+  DELETE FROM crm_courses;
   INSERT INTO crm_courses(id,revision,value) SELECT id,revision,value FROM uper_import_crm_courses;
   INSERT INTO portal_settings(id,value) SELECT id,value FROM uper_import_portal_settings;
   INSERT INTO enrollment_classes(id,course_id,revision,state,first_lesson_at,enrollment_closes_at,data,updated_at)
@@ -230,7 +239,7 @@ main: BEGIN
 
   SET v_counts=JSON_OBJECT(
     'courses',(SELECT COUNT(*) FROM uper_import_crm_courses),
-    'deactivatedCourses',JSON_LENGTH(v_before,'$.courses'),
+    'deletedCourses',JSON_LENGTH(v_before,'$.courses'),
     'classes',(SELECT COUNT(*) FROM uper_import_enrollment_classes),
     'settings',(SELECT COUNT(*) FROM uper_import_portal_settings),
     'mediaReferences',(SELECT COUNT(*) FROM uper_import_cms_media_refs),
