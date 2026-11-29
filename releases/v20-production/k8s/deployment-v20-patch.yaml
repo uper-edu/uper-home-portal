@@ -1,0 +1,46 @@
+# 生产 v20 部署变更（strategic merge patch），第 4 节第 11 步使用；创建与应用均需授权。
+# 用法：复制到 Jenkins 主机的受控目录，替换两处 <新镜像> 和 <新版运行配置 Secret> 后执行
+#   kubectl -n prod patch deploy uper-home-portal --type=strategic --patch-file <填好的文件> --dry-run=server -o yaml
+# 预览无误再去掉 --dry-run=server -o yaml 正式应用。
+#
+# 为什么需要初始化容器：应用以 node（uid 1000）运行，readPrivateFile 拒绝符号链接以及带组或其他人权限的文件。
+# K8s Secret 卷里的文件是指向 ..data 的符号链接、属主为 root，直接挂载会让新版因读不到密钥环而无法使用托管凭证。
+# 这里由初始化容器以 uid 1000 把密钥环复制到内存卷并设为 0400，应用只读挂载该卷。2026-11-29 已在本地按同样的
+# 属主、权限和符号链接结构模拟验证：直接读取失败，复制后读取通过。
+spec:
+  template:
+    spec:
+      securityContext:
+        fsGroup: 1000
+      volumes:
+        - name: prod-keyring-secret
+          secret:
+            secretName: uper-home-portal-prod-keyring
+            defaultMode: 0440
+            items:
+              - key: prod-keyring.json
+                path: prod-keyring.json
+        - name: prod-keyring
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+      initContainers:
+        - name: prepare-keyring
+          image: <新镜像>
+          command: ["sh", "-ec", "umask 077 && cp /secret/prod-keyring.json /run/uper/prod-keyring.json && chmod 0400 /run/uper/prod-keyring.json"]
+          volumeMounts:
+            - name: prod-keyring-secret
+              mountPath: /secret
+              readOnly: true
+            - name: prod-keyring
+              mountPath: /run/uper
+      containers:
+        - name: uper-home-portal
+          image: <新镜像>
+          envFrom:
+            - secretRef:
+                name: <新版运行配置 Secret>
+          volumeMounts:
+            - name: prod-keyring
+              mountPath: /run/uper
+              readOnly: true

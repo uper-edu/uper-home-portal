@@ -3,7 +3,7 @@
 # 已填入 server/portal/operationsDashboardEnrollmentFunnelSync.ts 的 prod 配置并随版本发布；只读服务账号
 # uper-enrollment-funnel@<项目>.iam.gserviceaccount.com 的 JSON 已存为 Secret。未配置时任务会以
 # "BigQuery export is not configured for prod" 失败，不写库。
-# 应用前替换 <…> 占位，并按现有 uper-home-portal 部署补齐镜像拉取凭证等集群约定；创建与修改均需授权。
+# 应用前替换 <…> 占位（镜像与运行配置 Secret 和 uper-home-portal 部署一致）；创建与修改均需授权。
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -23,6 +23,11 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          # 镜像以 node（uid 1000）运行；Secret 卷文件属主为 root，借 fsGroup 和 0440 让 node 能读取服务账号 JSON。
+          securityContext:
+            fsGroup: 1000
+          imagePullSecrets:
+            - name: zot-cred
           containers:
             - name: enrollment-funnel
               image: <与 uper-home-portal 部署相同的镜像>
@@ -40,7 +45,7 @@ spec:
             - name: bigquery
               secret:
                 secretName: uper-home-portal-bigquery
-                defaultMode: 0400
+                defaultMode: 0440
                 items:
                   - key: service-account.json
                     path: service-account.json

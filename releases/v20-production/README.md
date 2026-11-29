@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | 生产应用 | K8s `prod/uper-home-portal`，镜像 `…/uper-home-portal:20261108_112320_95eea57` | `release` 分支上获批提交的新镜像 |
 | 生产库 | `prod_uper_trial_home`，MySQL 8.0.30-txsql，`server_uuid=cecde16e-75f0-11f1-8aad-e09d73efcef6`，结构版本 1–18 | 版本 1–20，经营配置和凭证就绪 |
-| 数据来源 | 公司 test：`uper_trial_home_rebuild_20261127`（v20，运行 `95d347d`） | 只取获批的经营配置和凭证，不复制客户和流水 |
+| 数据来源 | 公司 test：`uper_trial_home_rebuild_20261127`（v20，2026-11-29 运行 `9cdc5a6`） | 只取获批的经营配置和凭证，不复制客户和流水 |
 
-生产库已有真实业务数据，本次只补充、不覆盖。客户、线索、会话、消息、任务、账号、通知队列等表在整个过程中都不应变化（第 4.11 步核对）。
+生产库已有真实业务数据，本次只补充、不覆盖。客户、线索、会话、消息、任务、账号、通知队列等表在整个过程中都不应变化（第 4 节第 10 步核对）。
 
 ### 已确认的范围（2026-11-29）
 
@@ -21,6 +21,27 @@
 - ② 投递方式按生产旧配置：群 `live`、个人 `live`、招生邮件 `disabled`。
 - 凭证从测试转移，用生产密钥环重新加密：AI（OpenAI、DeepSeek、Anthropic、MiniMax）、Lark 应用密钥、招生 SMTP 5 个账号。GA 和 Lark 群 Webhook 不转移（环境专用）；Meta 广告凭证也不转移，在生产后台单独核验录入（见 7.1）。DeepSeek 和 Lark 应用密钥两边共用且测试密钥已外泄，**先在供应商处更换、在测试后台核验后再转移**。
 
+### 全流程与完成标准
+
+| 阶段 | 内容 | 章节 | 授权 |
+| --- | --- | --- | --- |
+| 1 代码收口 | 候选提交通过全量检查，并按第 3 节在本地完整演练 | 第 1 节第 1.1 步、第 3 节 | 不需要（仅本地） |
+| 2 同步 GitHub | 把候选提交推送到 `uper-edu/uper-home-portal` 的 `main` | 第 1 节第 1.2 步 | 需要 |
+| 3 公司 test | 用同一提交发布公司 test，并做定向验收 | 第 1 节第 1.3 步 | 需要 |
+| 4 合入 `release` | 把 test 验收过的同一提交快进合入 `release` 并推送，得到 `RELEASE_COMMIT` | 第 1 节第 1.4 步 | 需要 |
+| 5 发布前准备 | 凭证轮换、生产密钥环、新版 Secret（先本地备份）、确认生产库连接、准备客户端 | 第 1 节第 2–6 步 | 需要 |
+| 6 私有输入 | 采集经营配置、转移凭证 | 第 2 节 | 需要 |
+| 7 停写窗口 | 缩容、备份、数据库升级与导入、对比、Jenkins 构建、部署 | 第 4 节 | 需要 |
+| 8 上线验收 | 第 5 节第 1–9 项 | 第 5 节 | 不需要 |
+| 9 开启 Lark | 写入 `lark_delivery:prod` 为 `true`，并核对 | 第 5 节第 10 步 | 需要 |
+| 10 配置待办 | 把 7.1 各项交给负责人 | 第 7 节 | 按项 |
+
+**发布完成标准**（全部满足才算本次发布结束，否则仍处于「发布中」）：
+
+1. `/api/version` 的前后端提交一致，并等于 `RELEASE_COMMIT`；第 5 节第 1–9 项全部通过。
+2. **生产 Lark 已开启**：`lark_delivery:prod` 为 `{"enabled":true}`，测试消息回执已送达。v20 的 Lark 在所有环境默认关闭，不执行第 5 节第 10 步，生产就收不到任何 Lark 通知。
+3. 7.1 每项都有负责人和预计完成时间；回退所需的数据库备份、旧镜像标签、旧 Secret 和本地备份都已登记。
+
 ### 目录内容
 
 | 文件 | 用途 |
@@ -30,6 +51,7 @@
 | [`scripts/prepare-business-import.mts`](scripts/prepare-business-import.mts) | 校验采集结果，生成绑定目标库的私有输入 |
 | [`scripts/credential-transfer.mjs`](scripts/credential-transfer.mjs) | 凭证转移：一次性密钥、来源导出、目标重新加密 |
 | [`scripts/prepare-credential-targets.mts`](scripts/prepare-credential-targets.mts) | 计算目标环境的凭证目标摘要 |
+| [`k8s/deployment-v20-patch.yaml`](k8s/deployment-v20-patch.yaml) | 生产 Deployment 变更：新镜像、新版运行配置 Secret、密钥环初始化复制与只读挂载（第 4 节第 11 步） |
 | [`k8s/enrollment-funnel-cronjob.yaml`](k8s/enrollment-funnel-cronjob.yaml) | 生产报名漏斗同步定时任务模板（生产配置确认后使用） |
 | [`sql/v20261129111720_existing_v20_business_import.sql`](sql/v20261129111720_existing_v20_business_import.sql) | 经营配置导入（正向／反向） |
 | [`sql/v20261129113110_integration_credential_import.sql`](sql/v20261129113110_integration_credential_import.sql) | 凭证导入（正向／反向） |
@@ -38,7 +60,7 @@
 
 ### 需要单独授权的动作
 
-以下每项各自需要明确授权，本文不构成授权：合并并推送 `release`；触发生产 Jenkins 构建；修改生产 K8s Secret、环境变量或挂载（新增环境变量还须按 `AGENTS.md` 逐项审批）；生产停写与缩容；在生产库执行任何 SQL；部署新镜像；开启报名服务；真实外发（邮件、Lark、GA）。
+以下每项各自需要明确授权，本文不构成授权：推送 GitHub `main`；发布公司 test；合并并推送 `release`；触发生产 Jenkins 构建；修改生产 K8s Secret、环境变量或挂载（新增环境变量还须按 `AGENTS.md` 逐项审批）；生产停写与缩容；在生产库执行任何 SQL；部署新镜像；开启报名服务；真实外发（邮件、Lark、GA）。
 
 ### 约定
 
@@ -57,13 +79,14 @@
 - 下文 `<发布目录>` 指存放本次私有文件的目录，例如 `.local-backups/release-v20/`。命令均在仓库根目录执行，已执行 `npm ci --ignore-scripts`。
 - `run-sql-step.mjs` 不加 `--execute` 时只打印将执行的文件和会话变量；加 `--execute --confirm-database <库名>` 才真正执行。成功的标志是退出码 0。
 - **Lark 外发开关（数据库配置，不用环境变量）。** 每次发 Lark 前读取 `portal_settings` 中 `lark_delivery:<PORTAL_ENV>` 的 `{"enabled": true|false}`，覆盖 worker 的群通知和个人通知、员工绑定确认通知，以及后台「发送测试消息」。关闭时通知任务记为 `simulated`（结果 `Lark delivery is switched off for this environment`），测试消息记为模拟，都不发出请求；开启时仍要渠道本身为 `live` 才发送。
-  - 没有这一行时，只有 `PORTAL_ENV=prod` 且 `PORTAL_DEPLOYMENT=production` 的生产部署真实发送；公司 test、本地 3000 和所有演练默认模拟。合成数据隔离运行始终模拟，不读这一行。
-  - 键带环境名：生产库副本恢复到 test 或本地后，读的是 `lark_delivery:test`／`lark_delivery:dev`，不会沿用生产的开启状态。
-  - 公司 test 部署含此开关的版本后，Lark 改为默认模拟。测试确需真实发送时，经授权写入 `lark_delivery:test` 为 `true`；演练期间不要写入，或写入 `false`。
+  - **默认关闭。** 没有这一行或值不是 `true` 时，所有环境（包括生产）都不发送；只有该环境的行明确为 `{"enabled":true}` 才真实发送。合成数据隔离运行始终模拟，不读这一行。
+  - 生产在第 5 节验收通过后才经授权开启（第 5 节第 10 步）。开启前产生的 Lark 通知记为模拟，不会补发。
+  - 键带环境名：生产库副本恢复到 test 或本地后，读的是 `lark_delivery:test`／`lark_delivery:dev`，不会沿用生产的开启状态。但以 `PORTAL_ENV=prod` 启动生产库副本时读的是 `lark_delivery:prod`；生产开启后再拉取的副本带有 `true`，启动前必须先在副本里改为 `false`。
+  - 公司 test 部署含此开关的版本后停止真实发送（2026-11-29 test 的群渠道和个人渠道均为 `live`，近 7 天实发 2 条）。测试确需真实发送时，经授权写入 `lark_delivery:test` 为 `true`；演练期间不要开启。
   - 修改即时生效，无需重启。修改属于在对应库执行 SQL，需要授权，由数据库客户端手动执行：
 
     ```sql
-    -- 关闭（例：生产临时停发）；开启把 false 改为 true；DELETE 这一行即恢复默认
+    -- 关闭（例：生产临时停发）；开启把 false 改为 true；DELETE 这一行即恢复默认（关闭）
     INSERT INTO portal_settings(id,value) VALUES('lark_delivery:prod',CAST('{"enabled":false}' AS JSON)) AS v
       ON DUPLICATE KEY UPDATE value=v.value;
     SELECT id,value FROM portal_settings WHERE LEFT(id,14)='lark_delivery:';
@@ -71,17 +94,38 @@
 
 ## 1. 发布前准备（窗口前数天）
 
-1. **锁定发布提交。** 确定发布范围（建议为公司 test 已验收的 `95d347d` 或之后获批的提交），对该提交执行全量检查并记录结果：
+1. **锁定发布提交，经 GitHub 和公司 test 进入 `release`。** 每一小步核对通过后再做下一步；推送 GitHub、发布公司 test、推送 `release` 各自需要授权。
 
-   ```sh
-   npm test
-   npm run lint
-   npm run build
-   git diff --check
-   npm run build:prod
-   ```
+   1. **代码收口（本地）。** 候选提交是包含本手册当前版本的 `main` 提交，工作树必须干净，用 `git rev-parse HEAD` 记录完整 SHA。对它执行全量检查：
 
-   经授权后合入 `release` 并推送，记录完整 40 位提交号。
+      ```sh
+      npm test
+      npm run lint
+      npm run build
+      npm run build:prod
+      git diff --check
+      ```
+
+      本机缺少 `.env.dev` 或 `.env.prod` 时，构建只读取其中的 `VITE_*`（示例模板里没有），可临时从 `.env.dev.example`／`.env.prod.example` 复制，检查完立即删除，不要写入真实凭证。可选：按第 3 节第 6 步补跑独立 MySQL 集成测试。随后按第 3 节在本地完整演练，全部符合后再进入下一步。
+
+   2. **同步 GitHub。** 确认 `git remote -v` 指向 `uper-edu/uper-home-portal` 后推送 `main`。
+
+   3. **公司 test 发布与定向验收。** 按公司 test 现有发布方式，用同一提交构建并发布；发布前记录回退版本（2026-11-29 为镜像 `home-api:20261129-015332`，提交 `9cdc5a6`）。定向核对：
+      - `/api/version` 为该提交，健康检查和登录正常。
+      - Lark：test 的群渠道和个人渠道都是 `live`，部署后默认停发（任务记为模拟）。测试如仍需真实发送，另行授权写入 `lark_delivery:test`。
+      - Meta 实花同步：凭证、定时同步和已有日报保持不变；在下一个同步时点（WIB 06:10、12:10、18:10、23:10）后出现新的成功同步。
+      - 销售大屏 `/sales` 仍可匿名访问，报名漏斗同步正常。
+
+   4. **合入 `release`。** 把 test 验收过的同一提交快进合入 `release` 并推送，生产只从这个提交构建：
+
+      ```sh
+      git fetch origin
+      git switch release && git merge --ff-only <候选提交>
+      git push origin release
+      git rev-parse HEAD   # 记为 RELEASE_COMMIT
+      ```
+
+      不能快进时停止，先查明 `release` 上多出的提交，不要生成未经 test 验收的合并提交。
 
 2. **处理已外泄的凭证和密码。**
    - 更换两台服务器的 root 密码，以及测试 MySQL 的 root 密码，各不相同。
@@ -137,6 +181,8 @@
    kubectl -n prod create secret generic uper-home-portal-prod-keyring \
      --from-file=prod-keyring.json=/root/uper-release-v20/prod-keyring.json
    ```
+
+   这份 Secret 不能直接挂到应用容器：应用以 node（uid 1000）运行，而密钥环读取会拒绝符号链接和带组权限的文件，K8s Secret 卷里的文件恰好是属主为 root 的符号链接。第 4 节第 11 步用 [`k8s/deployment-v20-patch.yaml`](k8s/deployment-v20-patch.yaml) 的初始化容器，把它复制到内存卷并设为 `0400` 后再只读挂载。
 
    - `UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED` 保持缺省（关闭），招生签核后再开。
    - 启动门禁核对值：`PORTAL_ENV=prod`、`PORTAL_DEPLOYMENT=production`、`PORTAL_PRODUCTION_READY=true`、`NODE_ENV=production`、`APP_ENV=production`、`PLATFORM_MODE=local`、`PORTAL_DATABASE_DRIVER=mysql`、`TRIAL_DATASET=synthetic`、`APP_URL` 和 `UPER_PORTAL_PUBLIC_ORIGIN` 均为 `https://uperedu.com`、`ACCESS_ALLOWED_ORIGINS` 只含三个获批域名、`MYSQL_TLS_MODE=disabled`、`ACCESS_TRUSTED_PROXIES` 为确切的私网代理地址。
@@ -235,17 +281,27 @@ ITEMS='ai/openai,ai/deepseek,ai/anthropic,ai/minimax,lark-app/default,smtp/admis
    - 经营配置：按第 2.1 节，把采集脚本的 `MYSQL_TRIAL_URL` 指向测试副本 `uper-crm-test-${TS}`、`PORTAL_ENV=test`，直接用 `node releases/v20-production/scripts/business-import-collect.mjs` 运行。输出的 `digest` 只取决于数据，测试副本与公司 test 一致时应与在 test 容器内采集的相同。
    - 凭证：本地另生成一个**演练专用**的 prod 密钥环（`active` 用 `r1` 之类，不要用正式密钥环），按第 2.2 节走一遍 keygen → export → seal，`UPER_TRANSFER_DATABASE` 填生产副本名。在容器外 export 时还要提供 `PORTAL_ENV=test`、指向测试副本的 `MYSQL_TRIAL_URL`、测试密钥环副本 `PORTAL_CREDENTIAL_KEYRING_FILE`，以及测试的 `LARK_APP_ID`、`LARK_TENANT_KEY`（测试库没有 `lark_application:test` 设置时从环境读取）。私有文件放在 Git 忽略的目录，演练后删除测试密钥环副本。
 
-4. **执行第 4 节第 3–10 步**（不涉及 K8s 的部分），每步后核对。若要启动连接副本的应用做浏览器验收，`PORTAL_DEPLOYMENT` 不要设为 `production`，Lark 开关即默认关闭；必须按生产部署模式启动时，先在副本写入 `lark_delivery:prod` 为 `false`（见第 0 节「约定」），`S compare` 时把这一行算作预期差异。`S` 函数里的 `--database` 和每步的 `--confirm-database` 都换成 `uper-crm-prod-${TS}`。本机没有 MySQL 客户端时，用 `--mysql` 指向转发到 MySQL 容器的包装脚本（例如 `exec docker exec -i mysql mysql "$@"`），`--defaults-file` 写容器内的路径。
+4. **执行第 4 节第 3–10 步**（不涉及 K8s 的部分），每步后核对。若要启动连接副本的应用做浏览器验收，先确认副本里没有 `lark_delivery:prod` 为 `true` 的行（Lark 默认关闭；生产开启后拉取的副本会带 `true`，须先改为 `false`，`S compare` 时把这一行算作预期差异），并且 `PORTAL_DEPLOYMENT` 不设为 `production`。`S` 函数里的 `--database` 和每步的 `--confirm-database` 都换成 `uper-crm-prod-${TS}`。本机没有 MySQL 客户端时，用 `--mysql` 指向转发到 MySQL 容器的包装脚本（例如 `exec docker exec -i mysql mysql "$@"`），`--defaults-file` 写容器内的路径。
 5. **重跑与撤销。** 经营配置和凭证各用同一输入重跑一次，确认零变更；再按第 6 节相反顺序撤销并回退，用 `S compare` 对比第 2 步的副本基线，除 `portal_audit` 新增审计外应无差异。
-6. **独立 MySQL 集成测试**（可选，夹具要求见 `tests/helpers/mysql.mjs`）：
+6. **独立 MySQL 集成测试**（可选；启动独立实例需先按 `AGENTS.md` 获得授权）。夹具要求经固定 socket `/private/tmp/uper-mysql-native-cleanup.sock`、以无密码 root 连接（见 `tests/helpers/mysql.mjs`）。本机没有原生 mysqld 时，可以这样准备：
+   - 用 `mysql:8.0.36` 起一个只监听 `127.0.0.1` 的一次性容器（`MYSQL_ALLOW_EMPTY_PASSWORD=yes`）；
+   - 在容器内用 python3 把一个 TCP 端口转发到 `/var/run/mysqld/mysqld.sock`，这样服务端看到的是本地 socket 连接，`@localhost` 账号能匹配；
+   - 在本机把上述 socket 转发到该端口；
+   - 用完删除容器和 socket。
+
+   然后执行：
 
    ```sh
-   MYSQL_NATIVE_TEST_ENV=/private/tmp/uper-mysql-native-cleanup.sock node --import tsx --test tests/businessImport.mysql.test.mjs
+   MYSQL_NATIVE_TEST_ENV=/private/tmp/uper-mysql-native-cleanup.sock npm test
    ```
+
+   **当前不能作为发布依据（2026-11-29 实测）。** 夹具仍用历史迁移 `cloud/mysql/migrate.mjs` 建库，只到版本 10，也没有初始数据；应用启动的只读核验要求 v20 结构和初始数据，所以这批测试会在准备阶段报 `Database not ready` 后挂起，备份类用例还需要本机 MySQL 客户端（`MYSQL_BIN_DIRECTORY`）。该问题从 11-26 启动核验改动起就存在，与本次发布改动无关；夹具改为按 `sql/` 手动增量建库之前，以第 2–5 步的副本演练和启动后的浏览器验收为准。
 
 7. 记录每步耗时，作为正式窗口时长依据。
 
 ## 4. 正式发布（停写窗口）
+
+时长参考：2026-11-29 本地演练（MySQL 8.4.8，生产库副本 11.8 MB）中，第 3–10 步数据库操作每步 0–2 秒，合计约 5 秒；回退全过程约 1 秒。窗口时长主要取决于备份、镜像构建和滚动发布。
 
 先定义一个 shell 函数（bash 和 zsh 都可用），后续命令都用 `S` 简写；在 Jenkins 主机执行时在函数里加 `--mysql <客户端路径>`：
 
@@ -310,27 +366,44 @@ S() { node releases/v20-production/scripts/run-sql-step.mjs "$@" --database prod
 
     只允许出现：28 张新表（`enrollment_*`、`crm_payment_analytics`、`integration_credentials`），以及 `trial_schema_versions`、`portal_audit`、`portal_settings`、`notification_channels`、`notification_rules`、`rule_versions`、`trial_campaigns`、`campaign_promotion_index`、`campaign_promotion_short_links`、`crm_courses`、`access_roles`、`cms_collections` 的变化。`portal_leads`、`conversations`、`messages`、`followup_tasks`、`crm_facts`、`crm_users`、`notification_jobs`、`notification_inbox`、`outbox`、`visitor_sessions`、`cms_media` 等任何其他表有变化就停止，按第 6 节处理。
 
-11. **部署新版（经授权）。** Jenkins 生产 Job 填 `RELEASE_COMMIT`（完整 SHA）构建并推送镜像。切换到第 1 节准备的新 Secret 和密钥环挂载，更新镜像，恢复副本数：
+11. **部署新版（经授权）。**
+    1. 在生产 Jenkins Job（`https://jenkins.vpn.uperedu.com/job/prod-frontend-uper-home-portal/`，需 VPN）用 `RELEASE_COMMIT`（40 位 SHA）构建并推送镜像，记录新标签。
+    2. 在 Jenkins 主机把 [`k8s/deployment-v20-patch.yaml`](k8s/deployment-v20-patch.yaml) 复制到 `/root/uper-release-v20/`，替换两处 `<新镜像>` 和 `<新版运行配置 Secret>`。先预览，核对无误后应用，再恢复副本数：
 
-    ```sh
-    kubectl -n prod set image deploy/uper-home-portal uper-home-portal=zot.internal.uperedu.com/prod-uper/uper-home-portal:<新标签>
-    kubectl -n prod scale deploy/uper-home-portal --replicas=1
-    kubectl -n prod rollout status deploy/uper-home-portal
-    ```
+       ```sh
+       F=/root/uper-release-v20/deployment-v20-patch.yaml
+       kubectl -n prod patch deploy uper-home-portal --type=strategic --patch-file $F --dry-run=server -o yaml \
+         | grep -nE 'image:|secretRef|name: uper-home-portal-prod|prepare-keyring|/run/uper|fsGroup'
+       kubectl -n prod patch deploy uper-home-portal --type=strategic --patch-file $F
+       kubectl -n prod scale deploy/uper-home-portal --replicas=1
+       kubectl -n prod rollout status deploy/uper-home-portal
+       kubectl -n prod exec deploy/uper-home-portal -c uper-home-portal -- stat -c '%u %a %F' /run/uper/prod-keyring.json
+       ```
 
-    新版启动只读核验数据库，不写库；核验失败会拒绝启动，此时保持停写并按日志处理。
+       最后一条应输出 `1000 400 regular file`。2026-11-29 已在 Jenkins 主机用 `kubectl patch --local` 把这份变更合并到线上 Deployment 的只读副本，核对过合并结果（镜像、Secret 引用、初始化容器、卷、`fsGroup`，原有 `zot-cred` 保留）；权限链也在本地模拟验证过。
+
+    新版启动时只读核验数据库，不写库；核验失败会拒绝启动，此时保持停写，按日志处理。
 
 ## 5. 上线验收
 
 1. `https://uperedu.com/api/health` 正常；`/api/version` 的前后端提交一致且为本次 `RELEASE_COMMIT`；日志没有启动错误。
 2. 用现有系统管理员登录，确认原有账号、角色、客户归属、线索和会话可正常查看。
 3. **系统管理 → 集成配置 → 环境就绪状态**：密钥环就绪。AI、Lark 应用、5 个 SMTP 账号显示「已配置」。在「AI 模型服务」用「测试当前配置」核对主备模型（主模型若仍是无凭证的旧模型，按需选择已核验模型后「测试并保存」）。
-4. **Lark → 应用与员工绑定**：App ID、租户和回调为生产值，现有员工绑定可读；群通知渠道为「Lark 群通知」。生产库没有 `lark_delivery:prod` 行（或值为 `{"enabled":true}`），即真实发送；经授权用「发送测试消息」核对，回执不应标记为模拟。
+4. **Lark → 应用与员工绑定**：App ID、租户和回调为生产值，现有员工绑定可读；群通知渠道为「Lark 群通知」。此时生产库没有 `lark_delivery:prod` 行，Lark 处于关闭状态，「发送测试消息」的回执应标记为模拟（开启见第 10 步）。
 5. **教务管理**：课程列表只有 4 门新课程（与测试一致），旧的 8 门已删除；12 个班型、39 个班次、18 位教师可见。给负责教务的员工分配 `academic_admin`。
 6. **官网首页**热门课程显示 HSK 4（不再有 4A、4B）。**销售大屏** `https://uperedu.com/sales`：未登录时出现员工登录；「CRM 管理者 + 财务」账号登录后显示大屏，其他账号提示无权查看。
 7. **系统管理 → 邮件配置**：5 个发件账号和 3 个发信池存在，招生邮件投递方式为「停用」。招生邮件「选用发信池」沿用测试配置，导入后是「Enrollment · Local」；开启正式 SMTP 前改为「Enrollment · Production」并保存（2026-11-29 本地浏览器验证发现）。
 8. 财务在「财务管理 → 报名收款账户」录入并核对生产收款账户。报名服务开启前，「收款核验」页显示「暂时无法读取课程报名订单」属预期：订单与核款接口只在报名服务开启后挂载。
 9. 报名服务（`UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED`）保持关闭，按[生产发布手册](../../docs/production-release-runbook.md#enrollment-production-signoff)完成招生签核后再开，正式 SMTP 投递也在签核后于后台开启。
+10. **开启生产 Lark（必做，经授权，前 9 项通过后）。** 不执行这一步，发布不算完成。在生产库执行，即时生效：
+
+    ```sql
+    INSERT INTO portal_settings(id,value) VALUES('lark_delivery:prod',CAST('{"enabled":true}' AS JSON)) AS v
+      ON DUPLICATE KEY UPDATE value=v.value;
+    SELECT id,value FROM portal_settings WHERE id='lark_delivery:prod';
+    ```
+
+    经授权在「Lark 群通知」用「发送测试消息」核对回执已送达、不再标记为模拟；之后新产生的业务通知真实发送。需要停发时把值改为 `false`。
 
 ## 6. 回退
 
@@ -343,7 +416,7 @@ S threads --direction reverse --execute --confirm-database prod_uper_trial_home
 S rollback --execute --confirm-database prod_uper_trial_home
 ```
 
-`rollback` 会删除 v20 新表，仅在新表为空且通过门禁时执行。完成后用第 4.3 步的基线对比，确认回到 v18，再把镜像和 Secret 切回旧值，恢复副本数。v18 不读取 `lark_delivery:*`，回退时这些行无需处理。
+`rollback` 会删除 v20 新表，仅在新表为空且通过门禁时执行。完成后用第 4.3 步的基线对比，确认回到 v18，再把镜像和 Secret 切回旧值，恢复副本数。已部署新版时，镜像、Secret 和挂载一起回到旧值：`kubectl -n prod rollout undo deploy/uper-home-portal`，或应用第 1 节第 4 步备份的部署 YAML。v18 不读取 `lark_delivery:*`，回退后按渠道模式照常发送，这些行无需处理。
 
 **新版已承接流量后出现问题**：不要直接回退数据库。先判断能否向前修复；必须回退时，由回退决策人批准，先登记切换后的新业务（报名、付款等）和对账安排，再决定从第 4.2 步的备份恢复。
 
@@ -363,6 +436,7 @@ S rollback --execute --confirm-database prod_uper_trial_home
 | [ ] 销售大屏 `/sales` | 测试免登录可看 | 生产需员工登录，且账号能看全部财务、运营、营销和跟进数据（现有角色为「CRM 管理者 + 财务」）；其他账号显示无权查看。如需大屏常驻，为显示设备准备专用账号并妥善保管 | 销售负责人、系统管理员 |
 | [ ] Meta 广告凭证 | 已配置（广告账户币种 IDR） | 在生产「集成配置 → Meta 广告 → 管理凭证」填写广告账户 ID 和只读 Access Token，「核验并保存」。凭证转移工具不含 Meta，不从测试复制密文；Token 不进聊天、工单或文档 | 系统管理员（Token 由市场提供） |
 | [ ] Meta 实花定时同步 | 已启用，有 11-22 起的日报 | 代码已支持生产，默认未启用。凭证保存后在「Meta 广告 → 实花同步」先「立即同步」（取最近 7 个完整 WIB 日），核对「经营看板 → 获客与转化 → Meta 广告实花」逐日金额后再「启用定时同步」（每天 06:10、12:10、18:10、23:10 WIB） | 系统管理员、市场核对 |
+| [ ] 开启生产 Lark 外发（必做） | 默认关闭，部署含开关的版本后停发 | 验收通过后按第 5 节第 10 步写入 `lark_delivery:prod` 为 `true` | 系统管理员（经授权） |
 | [ ] AI 主备模型 | 主 `claude-haiku-5-5`、备 `gpt-6.2-sol` | 如需与测试一致，在「集成配置 → AI 模型服务」选择后「测试并保存」 | 系统管理员 |
 | [ ] 经营看板月度 KPI | 已设 11、12 月目标 | 负责人在生产设定当月起的目标 | CRM 管理者 |
 | [ ] Lark 回调白名单 | 已配置测试回调 | Lark 开发者后台已发布版本包含 `https://uperedu.com/api/crm/lark/callback` | 系统管理员 |
