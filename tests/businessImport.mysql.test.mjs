@@ -15,8 +15,10 @@ import {credentialTargets} from '../releases/v20-production/scripts/prepare-cred
 import {openCredential} from '../server/portal/integrationCredentialCrypto.ts';
 import {randomBytes} from 'node:crypto';
 import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
-import {setupNativeTest} from './helpers/mysql.mjs';
+import {setupNativeTest, loginPathFlags} from './helpers/mysql.mjs';
 
+// Session gates raise their reason through JSON_EXTRACT; MySQL 8.0 (production) reports only the generic JSON error.
+const incorrectTarget=/Incorrect target|Invalid JSON text in argument 1 to function json_extract/;
 const paths=[
   'sql/v20261126182423_portal_v18_to_v20.sql',
   'sql/v20261126182717_reviewed_delivery_state.sql',
@@ -84,7 +86,7 @@ test('existing v20 business import: guarded forward, idempotent rerun, reverse a
     "@uper_group_mode='live', @uper_personal_mode='live', @uper_mail_mode='disabled', @uper_rollback_confirm='v20-to-v18'"+extra;
   async function run(script,{extra='',fail}={}){
     const routine=script.match(/CREATE PROCEDURE (uper_[a-z0-9_]+)\(\)/)?.[1];
-    const result=spawnSync(mysqlCli,['--defaults-file='+clientFile,'--no-login-paths','--protocol=SOCKET','--socket='+fixture.socket,
+    const result=spawnSync(mysqlCli,['--defaults-file='+clientFile,...loginPathFlags(mysqlCli),'--protocol=SOCKET','--socket='+fixture.socket,
       '--batch','--default-character-set=utf8mb4','--init-command='+init(extra),fixture.name],
       {input:script,encoding:'utf8',timeout:30_000,env:{PATH:process.env.PATH}});
     if(result.error)throw result.error;
@@ -116,9 +118,14 @@ test('existing v20 business import: guarded forward, idempotent rerun, reverse a
   await db.query("INSERT INTO cms_media(id,mime,content,uploaded_by,storage_type,cos_url,object_key,byte_size) VALUES(?, 'image/webp', NULL, 'system-initialization', 'cos', ?, ?, 10)",
     [mediaId,`https://uper-portal-public-20261104191752-1433456541.cos.ap-jakarta.myqcloud.com/cms/${mediaId}.webp`,`cms/${mediaId}.webp`]);
   await db.query("INSERT INTO cms_collections(name,items) VALUES('trendingPrograms','[{\"title\":\"HSK 4A Online Class\"}]') ON DUPLICATE KEY UPDATE items=VALUES(items)");
-  await db.query("DELETE FROM access_roles WHERE id='academic_admin'");
-  await db.query(`INSERT INTO crm_users(id,login_id,display_name,password_hash,roles,teams,active,login_key,access_revision)
-    VALUES('import-check','import-check','Import Check','unused','["sales"]','[]',1,'import-check',1)`);
+  // Production v18 holds the built-in roles its old startup created: every role except academic_admin, with crm_leader
+  // still lacking the dashboard KPI grant the import adds.
+  await db.query("DELETE FROM access_roles");
+  for(const id of Object.keys(access.roles).filter(id=>id!=='academic_admin'))
+    await db.query('INSERT INTO access_roles(id,config) VALUES(?,?)',[id,JSON.stringify(role(id))]);
+  // login_key is generated from login_id in every schema version.
+  await db.query(`INSERT INTO crm_users(id,login_id,display_name,password_hash,roles,teams,active,access_revision)
+    VALUES('import-check','import-check','Import Check','unused','["sales"]','[]',1,1)`);
   const campaign=systemCampaignDefaults('2020-01-01T00:00:00.000Z').find(row=>row.id==='social-bio');
   campaign.promotionLinks=campaign.promotionLinks.filter(({id})=>!id.startsWith('enroll-'));
   delete campaign.systemManaged;
@@ -130,14 +137,17 @@ test('existing v20 business import: guarded forward, idempotent rerun, reverse a
 
   const {sql:privateInput,digest}=buildBusinessImportSql(bundle(mediaId),fixture.name,'prod');
   const forward=privateInput+businessImport;
-  await run(forward,{extra:", @uper_import_direction='forward'",fail:/Complete the v18 to v20/});
+  // Before the v20 structure exists the private input already stops on its temporary copies of the v20 tables, ahead of
+  // the import's own version gate. Either way nothing is written.
+  await run(forward,{extra:", @uper_import_direction='forward'",fail:/Complete the v18 to v20|enrollment_classes' doesn't exist/});
+  assert.deepEqual(await snapshot(),v18);
   await run(schema);await run(delivery);await run(seed);
   const upgraded=await snapshot();
 
   // Wrong target bindings are refused before any write.
   await run(buildBusinessImportSql(bundle(mediaId),'other_database','prod').sql+businessImport,
-    {extra:", @uper_import_direction='forward'",fail:/Incorrect target/});
-  await run(forward,{extra:", @uper_environment='test', @uper_import_direction='forward'",fail:/Incorrect target/});
+    {extra:", @uper_import_direction='forward'",fail:incorrectTarget});
+  await run(forward,{extra:", @uper_environment='test', @uper_import_direction='forward'",fail:incorrectTarget});
   assert.deepEqual(await snapshot(),upgraded);
 
   // An edited preset course requires manual review.
