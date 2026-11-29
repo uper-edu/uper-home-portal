@@ -66,7 +66,7 @@ export function MetaAdsSyncPanel({lang,onBusyChange}:{lang:CrmLanguage;onBusyCha
         [t('Last result','Hasil terakhir','最近结果'),status?.state==='running'?t('Running','Berjalan','运行中'):status?.state==='failed'?messages.sync_failed:
           status?.state==='success'?t('Succeeded','Berhasil','成功'):t('Not run','Belum berjalan','尚未运行')],
       ]}/>
-      {!data.supported&&<p>{t('Scheduled sync is currently available only on local 3000.','Sinkronisasi terjadwal saat ini hanya tersedia di lokal 3000.','目前仅在本地 3000 开放定时同步。')}</p>}
+      {!data.supported&&<p>{t('Scheduled sync is available on local 3000 and company test only.','Sinkronisasi terjadwal hanya tersedia di lokal 3000 dan lingkungan uji perusahaan.','仅在本地 3000 和公司 test 开放定时同步。')}</p>}
       <p>{t('First run: seven complete WIB days. Later runs refresh the last three days and catch up missed days. No CRM conversion costs are calculated.',
         'Pertama: tujuh hari WIB lengkap. Berikutnya memperbarui tiga hari terakhir dan mengejar hari yang terlewat. Biaya konversi CRM tidak dihitung.',
         '首次同步最近 7 个完整 WIB 日；之后重取最近 3 天并补齐漏跑日期。不计算 CRM 转化成本。')}</p>

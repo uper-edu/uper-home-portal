@@ -1,31 +1,47 @@
 import {isLocalEnrollmentRuntime} from './enrollmentSimulation.ts';
 import {log} from '../logger.ts';
 import {syncMetaSpend} from './metaAdsSpend.ts';
+import {companyConfiguration} from '../companyTrial.ts';
 
-export const localMetaSyncSupported=()=>process.env.PORTAL_ENV==='dev'&&process.env.PORT==='3000'&&isLocalEnrollmentRuntime();
-export async function runLocalMetaSpendSync(scheduled=false){
-  if(!localMetaSyncSupported())throw Object.assign(Error('credential_meta_local_only'),{status:403});
+export function metaSpendRuntimeTarget(env:NodeJS.ProcessEnv=process.env,platform=process.platform){
+  const url=URL.parse(env.MYSQL_TRIAL_URL??'');
+  if(!url||url.protocol!=='mysql:')return null;
+  let database:string;
+  try{database=decodeURIComponent(url.pathname.slice(1));}catch{return null;}
+  if(env.PORTAL_ENV==='dev'&&env.PORT==='3000'&&database==='uper_local_crm'&&isLocalEnrollmentRuntime(env,platform))
+    return {environment:'dev' as const,database};
+  if(env.PORTAL_ENV==='test'&&/^uper_trial_[a-z0-9_]+$/.test(database)&&!env.PORTAL_ENROLLMENT_SIMULATION_DATABASE){
+    try{if(companyConfiguration(env))return {environment:'test' as const,database};}catch{return null;}
+  }
+  return null;
+}
+export const metaSyncSupported=()=>metaSpendRuntimeTarget()!==null;
+export async function runMetaSpendSync(scheduled=false){
+  const target=metaSpendRuntimeTarget();
+  if(!target)throw Object.assign(Error('credential_meta_runtime_unsupported'),{status:403});
+  const {environment,database}=target;
   const {pool,tx}=await import('./store.ts');
   const {nativePool}=await import('../../cloud/mysql/runtime.mjs');
   const {withLock}=await import('../../cloud/mysql/database.mjs');
   try{
-    const result=await syncMetaSpend({db:pool,transaction:tx,lock:work=>withLock(nativePool,'meta-ad-spend:dev:uper_local_crm',work,0)},'dev',{scheduled});
-    if(!result.skipped)log.info('meta.spend_sync',{environment:'dev',scheduled,...result});
+    const lockName='meta-ad-spend:'+environment+':'+database;
+    const result=await syncMetaSpend({db:pool,transaction:tx,lock:work=>withLock(nativePool,lockName,work,0)},environment,{scheduled});
+    if(!result.skipped)log.info('meta.spend_sync',{environment,scheduled,...result});
     return result;
   }catch(error){
     if((error as Error)?.message==='Resource is busy; retry with the same request ID')return {skipped:true,busy:true};
     // Do not log driver or provider messages, which may contain credential material.
-    log.warn('meta.spend_sync_failed',{environment:'dev',scheduled,error:'sync_unavailable'});
+    log.warn('meta.spend_sync_failed',{environment,scheduled,error:'sync_unavailable'});
     throw Object.assign(Error('credential_meta_sync_unavailable'),{status:503});
   }
 }
-export function startLocalMetaSpendSync(){
-  if(!localMetaSyncSupported())return null;
+export function startMetaSpendSync(){
+  if(!metaSyncSupported())return null;
   let pending:Promise<unknown>|undefined;
   // No immediate startup import, data backfill, settings write or provider request.
   const timer=setInterval(()=>{
     if(pending)return;
-    pending=runLocalMetaSpendSync(true).catch(()=>{}).finally(()=>{pending=undefined;});
+    pending=runMetaSpendSync(true).catch(()=>{}).finally(()=>{pending=undefined;});
   },60_000);
   timer.unref();
   return {async stop(){clearInterval(timer);await pending;}};

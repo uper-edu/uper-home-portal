@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {metaSpendRuntimeTarget,startMetaSpendSync} from '../server/portal/metaAdsSpendRuntime.ts';
+import {companyOrigin} from '../server/companyTrial.ts';
+const company:NodeJS.ProcessEnv={PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',NODE_ENV:'production',APP_ENV:'production',TRIAL_DATASET:'synthetic',PLATFORM_MODE:'local',PORTAL_DATABASE_DRIVER:'mysql',APP_URL:companyOrigin,PORTAL_PUBLIC_ORIGIN:companyOrigin,ACCESS_TRUSTED_PROXIES:'172.20.0.10',TRIAL_FRONTEND_DIRECTORY:'/app/web',MYSQL_CA_PEM:'placeholder',MYSQL_TRIAL_URL:'mysql://test:synthetic@mysql/uper_trial_rebuild',PORT:'8080'};
+const local:NodeJS.ProcessEnv={PORTAL_ENV:'dev',PORT:'3000',TRIAL_DATASET:'local-crm',PORTAL_LOCAL_CUTOVER:'true',MYSQL_TRIAL_SOCKET:'/private/tmp/uper-crm-mysql-local3000.sock',MYSQL_TRIAL_URL:'mysql://test:synthetic@localhost/uper_local_crm'};
+test('Meta sync explicitly supports company test and local, with separate environment/database targets',()=>{
+ assert.deepEqual(metaSpendRuntimeTarget(company),{environment:'test',database:'uper_trial_rebuild'});
+ assert.deepEqual(metaSpendRuntimeTarget(local),{environment:'dev',database:'uper_local_crm'});
+ const windows={...local,APP_ENV:'local',PORTAL_DEPLOYMENT:'local-dev',MYSQL_TRIAL_SOCKET:undefined,MYSQL_TRIAL_URL:'mysql://test:synthetic@127.0.0.1/uper_local_crm'};
+ assert.deepEqual(metaSpendRuntimeTarget(windows,'win32'),{environment:'dev',database:'uper_local_crm'});
+});
+test('Meta sync rejects production, rehearsal, remote development, invalid transport and wrong database targets',()=>{
+ for(const env of [
+  {...company,PORTAL_ENV:'prod'}, {...company,PORTAL_DEPLOYMENT:'production'},
+  {...company,PORTAL_ENROLLMENT_SIMULATION_DATABASE:'uper_trial_rebuild'},
+  {...company,PORTAL_MIGRATION_REHEARSAL:'true'}, {...company,PORTAL_FAULT_TEST:'true'},
+  {...company,MYSQL_TRIAL_URL:'mysql://test:synthetic@mysql/uper_local_crm'},
+  {...company,MYSQL_TRIAL_URL:'mysql://test:synthetic@mysql/prod_uper_trial_home'},
+  {...company,MYSQL_TRIAL_URL:'mysql://test:synthetic@mysql/%ZZ'},
+  {...company,ACCESS_TRUSTED_PROXIES:'0.0.0.0/0'}, {...company,APP_URL:'https://other.invalid'},
+  {...local,PORT:'3001'}, {...local,PORTAL_DEPLOYMENT:'remote-dev'},
+  {...local,MYSQL_TRIAL_URL:'mysql://test:synthetic@localhost/uper_trial_rebuild'},
+  {},
+ ])assert.equal(metaSpendRuntimeTarget(env),null);
+});
+test('company Meta timer registers only a deferred minute tick, never a startup provider request or database write',async t=>{
+ const old=process.env;process.env={...company};t.after(()=>{process.env=old;});
+ let unref=0,cleared=0,registered=0;
+ const timer={unref(){unref++;}};
+ t.mock.method(globalThis,'setInterval',(_tick:()=>void,ms:number)=>{assert.equal(ms,60000);registered++;return timer;});
+ t.mock.method(globalThis,'clearInterval',(value:unknown)=>{assert.equal(value,timer);cleared++;});
+ const runtime=startMetaSpendSync();assert.ok(runtime);assert.equal(registered,1);assert.equal(unref,1);
+ await runtime.stop();assert.equal(cleared,1);
+ process.env={...company,PORTAL_ENV:'prod'};assert.equal(startMetaSpendSync(),null);assert.equal(registered,1);
+});

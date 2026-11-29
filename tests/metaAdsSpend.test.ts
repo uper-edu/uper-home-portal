@@ -158,3 +158,31 @@ test('public wallboard projection does not expose private Meta account reports o
   const result=salesWallboardSnapshot({metaAds:{privateAccount:'must-not-appear'},upcoming:[],reservationOutcomes:{entries:[]}} as any);
   assert.equal('metaAds' in result,false);assert.equal(JSON.stringify(result).includes('must-not-appear'),false);
 });
+
+test('company test uses only its own encrypted credential and report namespace, with three-day replay and failed-run preservation',async t=>{
+ const directory=mkdtempSync(join(tmpdir(),'uper-meta-company-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const file=join(directory,'keyring');createPrivateFile(file,JSON.stringify({environment:'test',active:'test',keys:{test:randomBytes(32).toString('hex')}}));
+ const previous=process.env;process.env={...previous,PORTAL_ENV:'test',PORTAL_CREDENTIAL_KEYRING_FILE:file};t.after(()=>{process.env=previous;});
+ const slot=credentialSlot('meta-ads','default','test');
+ const active={...makeCredentialVersion(slot,metaAdsCredentialTarget(),{accountId,key:token}),metaAds:{accountId}};
+ const untouched={fixture:'existing local report'};
+ let saved=new Map<string,any>([['meta_ads_daily_v1:dev:2026-11-28:'+accountId,untouched],['meta_ads_sync_v1:test',{revision:1,enabled:true}]]);
+ const db:CredentialClient={async query(sql,p=[]){
+  if(sql.includes('SELECT state FROM integration_credentials')){assert.equal(p[0],'test');return {rows:[{state:{revision:1,managed:true,active}}]};}
+  if(sql.startsWith('SELECT value FROM portal_settings WHERE id='))return {rows:saved.has(p[0])?[{value:structuredClone(saved.get(p[0]))}]:[]};
+  if(sql.startsWith('INSERT INTO portal_settings')){assert.ok(String(p[0]).includes(':test'));saved.set(p[0],structuredClone(p[1]));}
+  return {rows:[]};
+ }};
+ const store={db,lock:async<T>(work:()=>Promise<T>)=>work(),transaction:async<T>(work:(c:CredentialClient)=>Promise<T>)=>{
+  const before=structuredClone(saved);try{return await work(db);}catch(error){saved=before;throw error;}
+ }};
+ const g=graphFixture();const options={clock:()=>now,request:g.request};
+ assert.equal((await syncMetaSpend(store,'test',{...options,scheduled:true}) as any).changedDays,7);
+ const replay=await syncMetaSpend(store,'test',options);assert.equal((replay as any).from,'2026-11-26');assert.equal((replay as any).changedDays,0);
+ const before=structuredClone([...saved].filter(([key])=>key.startsWith('meta_ads_daily_v1:')));
+ g.fail(true);assert.equal((await syncMetaSpend(store,'test',options) as any).error,'permission_denied');
+ assert.deepEqual([...saved].filter(([key])=>key.startsWith('meta_ads_daily_v1:')),before);
+ assert.deepEqual(saved.get('meta_ads_daily_v1:dev:2026-11-28:'+accountId),untouched);
+ assert.equal((await readMetaSyncStatus(db,'test')).through,'2026-11-28');
+});
