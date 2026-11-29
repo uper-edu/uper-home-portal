@@ -10,7 +10,7 @@ import { AdminContentNav } from '../admin/AdminContentNav';
 import {AdminSearchField} from '../admin/AdminSearchField';
 import type { EnrollmentClosureReason } from '../../utils/enrollmentOrderStatus';
 import { useEffect, useRef, useState } from 'react';
-import {MessageCircle,Plus,Settings} from 'lucide-react';
+import {BarChart3,MessageCircle,Plus,Settings} from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { containPaneKeys, revealRecord } from '../adminScroll';
 import { interestOption } from '../../utils/enrollmentInterestCopy';
@@ -25,6 +25,7 @@ import { canViewEnrollmentManagement, enrollmentManagementScopes, enrollmentClas
 import { CrmEnrollmentSupport } from './CrmEnrollmentResolution';
 import {CrmEnrollmentInsertion} from './CrmEnrollmentInsertion';
 import {CrmEnrollmentConsultation} from './CrmEnrollmentConsultation';
+import {CrmEnrollmentSalesAssistance} from './CrmEnrollmentSalesAssistance';
 import { AdminSingleSelect } from '../admin/AdminSingleSelect';
 import { AdminPageHeader } from '../admin/AdminPageHeader';
 import { AdminPageAction } from '../admin/AdminPageAction';
@@ -86,6 +87,7 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
   const scope=enrollmentManagementScopes(employee);
   const [addingTo,setAddingTo]=useState<string>();
   const [consultationOpen,setConsultationOpen]=useState(false);
+  const [salesAssistanceOpen,setSalesAssistanceOpen]=useState(false);
   const [addedTo,setAddedTo]=useState<string>();
   const authorizationKey=JSON.stringify([employee.id,employee.permissions,employee.grants,employee.scope,employee.active]);
   const [loaded,setLoaded]=useState<{data:Result;key:string}>();
@@ -344,6 +346,9 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
         {scope.followup&&<AdminPageAction icon={MessageCircle} aria-haspopup="dialog"
           label={t(['查找 WhatsApp 咨询','Find WhatsApp consultation','Cari konsultasi WhatsApp'])}
           onClick={()=>setConsultationOpen(true)}/>}
+        {!aftercare&&scope.operations&&<AdminPageAction icon={BarChart3} aria-haspopup="dialog"
+          label={t(['销售协助统计','Sales assistance report','Laporan pendampingan penjualan'])}
+          onClick={()=>setSalesAssistanceOpen(true)}/>}
         {scope.operations&&<AdminPageAction icon={Settings}
           label={t(['报名规则','Enrollment rules','Aturan pendaftaran'])}
           onClick={()=>onNavigate(enrollmentSettingsPath('enrollment-rules',{returnTo:(aftercare?aftercarePath:list)+classFilterQuery}))}/>}
@@ -358,6 +363,8 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
     {overviewHeader}
     {!classDetail&&scope.followup&&consultationOpen&&
       <CrmEnrollmentConsultation key={authorizationKey} lang={lang} light={isLight} onClose={()=>setConsultationOpen(false)}/>}
+    {!id&&!aftercare&&scope.operations&&salesAssistanceOpen&&
+      <CrmEnrollmentSalesAssistance key={authorizationKey} lang={lang} light={isLight} onClose={()=>setSalesAssistanceOpen(false)}/>}
     {!classDetail&&(!allowed||(aftercare?!canSupport:error==='403'||error==='401'))
       ?<AdminListState lang={lang} state="denied" message={issue}/>
       :aftercare?<CrmEnrollmentSupport key={authorizationKey} lang={lang} isLight={isLight} embedded refreshVersion={requestVersion} onRefreshingChange={setLoading}/>

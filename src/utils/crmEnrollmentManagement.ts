@@ -25,6 +25,18 @@ export type EnrollmentRosterEntry={
   customerId:string|null; opportunityId:string|null; owner:string|null; email?:string; phone?:string;
   closureReason?:EnrollmentClosureReason; dueAt:string|null; price?:number; received?:number; canVerify:boolean;
 };
+export type EnrollmentSalesAssistanceRow={
+  employeeId:string;
+  displayName:string;
+  applications:number;
+  fullyPaid:number;
+};
+export type EnrollmentOrderSalesAssistance={
+  displayName:string;
+  landingPath?:string;
+  promotionName?:string;
+  campaign?:string;
+};
 export const enrollmentClassManagementPath=(id:string)=>'/crm?tab=enrollment-management&classId='+encodeURIComponent(id);
 
 export function enrollmentRosterReturnPath(value:string|null,orderId:string|null){

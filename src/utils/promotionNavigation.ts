@@ -2,6 +2,7 @@ import evergreenLinks from '../data/evergreenPromotionLinks.json';
 
 export const metaAdParameters = ['meta_campaign_id', 'meta_adset_id', 'meta_ad_id'] as const;
 export const enrollmentConsultationParameter = 'consult_ref';
+export const enrollmentSalesReferenceParameter = 'sales_ref';
 export const enrollmentConsultationSurfaces = ['/link', '/enrollment', '/chat'] as const;
 export type EnrollmentConsultationSurface = typeof enrollmentConsultationSurfaces[number];
 export const promotionParameters = ['p', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', ...metaAdParameters, enrollmentConsultationParameter] as const;
@@ -50,7 +51,7 @@ export function promotionIdentity(params: URLSearchParams) {
 
 export function promotionJourneyUrl(target: string, input: URLSearchParams, entry?: PromotionEntryPoint) {
   const url = new URL(target, 'https://uperedu.com');
-  for (const key of promotionParameters) {
+  for (const key of [...promotionParameters,enrollmentSalesReferenceParameter]) {
     if (url.searchParams.has(key)) continue;
     for (const value of input.getAll(key)) url.searchParams.append(key, value);
   }

@@ -1,6 +1,7 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {promotionAttribution,resolvePromotion} from './attribution.ts';
-import { enrollmentConsultationParameter, enrollmentConsultationSurfaces, metaAdAttribution, promotionEntryPoint, promotionEvidenceKeys, promotionIdentity, promotionKindForMedium, type EnrollmentConsultationSurface } from '../../src/utils/promotionNavigation.ts';
+import type {EnrollmentOrderSalesAssistance,EnrollmentSalesAssistanceRow} from '../../src/utils/crmEnrollmentManagement.ts';
+import { enrollmentConsultationParameter, enrollmentConsultationSurfaces, enrollmentSalesReferenceParameter, metaAdAttribution, promotionEntryPoint, promotionEvidenceKeys, promotionIdentity, promotionKindForMedium, type EnrollmentConsultationSurface } from '../../src/utils/promotionNavigation.ts';
 
 type Client = { query:(sql:string,params?:unknown[])=>Promise<{rows:any[]}> };
 
@@ -41,8 +42,11 @@ async function enrollmentAttribution(c:Client, params:URLSearchParams) {
 }
 
 type OrderAttribution=Awaited<ReturnType<typeof enrollmentAttribution>>;
+type SalesAssistance={employeeId:string;displayName:string};
+type SalesLink=SalesAssistance&{reference:string};
 type ConsultationSource=Partial<OrderAttribution>&{
   verified:boolean; expiresAt:number; consultationSurface?:EnrollmentConsultationSurface;
+  salesLinks?:SalesLink[];
 };
 
 async function activeConsultation(c:Client,source:ConsultationSource|undefined,now:number,lock=false) {
@@ -97,12 +101,70 @@ export async function findEnrollmentConsultation(c:Client, input:unknown, now=Da
     campaign:source.campaign,source:source.source};
 }
 
+// The caller owns the transaction. Lock the consultation so concurrent copies keep every seller's link.
+export async function issueEnrollmentSalesLink(c:Client,reference:unknown,employee:{id:string;displayName?:string},now=Date.now()) {
+  if(typeof reference!=='string'||!referencePattern.test(reference))return null;
+  const {rows}=await c.query(`SELECT attribution FROM enrollment_record_attribution
+    WHERE kind='consultation' AND record_id=:p1 FOR UPDATE`,[reference]);
+  const source=await activeConsultation(c,rows[0]?.attribution,now,true);
+  if(!source)return null;
+  const links=source.salesLinks??[];
+  const existing=links.find(link=>link.employeeId===employee.id);
+  if(existing)return {salesReference:existing.reference};
+  const link={
+    reference:randomUUID(),
+    employeeId:employee.id,
+    displayName:employee.displayName?.trim()||employee.id,
+  };
+  await c.query(`UPDATE enrollment_record_attribution SET attribution=:p2
+    WHERE kind='consultation' AND record_id=:p1`,[reference,{...source,salesLinks:[...links,link]}]);
+  return {salesReference:link.reference};
+}
+
+function assistedAttribution(assisted:{reference:string;source:ConsultationSource},params:URLSearchParams,kind:string) {
+  const {expiresAt,salesLinks,...source}=assisted.source;
+  const refs=params.getAll(enrollmentSalesReferenceParameter);
+  const link=kind==='order'&&refs.length===1?salesLinks?.find(link=>link.reference===refs[0]):undefined;
+  return {...source,via:'whatsapp',consultationReference:assisted.reference,
+    ...(link&&{salesAssistance:{employeeId:link.employeeId,displayName:link.displayName}})};
+}
+
 export async function recordEnrollmentAttribution(c:Client, kind:string, id:string, query:unknown) {
   const params=promotionQuery(query);
   const assisted=await readConsultationReference(c,params,Date.now(),true);
   const attribution=assisted
-    ? {...assisted.source,expiresAt:undefined,via:'whatsapp',consultationReference:assisted.reference}
+    ? assistedAttribution(assisted,params,kind)
     : await enrollmentAttribution(c,params);
   await c.query(`INSERT INTO enrollment_record_attribution(kind,record_id,attribution)
     VALUES(:p1,:p2,:p3) ON DUPLICATE KEY UPDATE record_id=record_id`, [kind,id,attribution]);
+}
+
+export async function readEnrollmentOrderSalesAssistance(c:Client,id:string):Promise<EnrollmentOrderSalesAssistance|undefined> {
+  const {rows}=await c.query('SELECT attribution FROM enrollment_record_attribution WHERE kind=:p1 AND record_id=:p2',['order',id]);
+  const attribution=rows[0]?.attribution;
+  if(!attribution?.salesAssistance?.displayName)return;
+  return {
+    displayName:attribution.salesAssistance.displayName,
+    landingPath:attribution.landingPath,
+    promotionName:attribution.promotionName,
+    campaign:attribution.campaign,
+  };
+}
+
+export async function readEnrollmentSalesAssistanceReport(c:Client):Promise<EnrollmentSalesAssistanceRow[]> {
+  // Use the same recorded payment confirmation as the operations dashboard, including simulated mail.
+  const {rows}=await c.query(`SELECT employee_id AS employeeId,MAX(CASE WHEN name_rank=1 THEN employee_name END) AS displayName,
+    COUNT(*) AS applications,SUM(fully_paid) AS fullyPaid
+    FROM (
+      SELECT a.attribution->>'$.salesAssistance.employeeId' AS employee_id,
+        a.attribution->>'$.salesAssistance.displayName' AS employee_name,
+        ROW_NUMBER() OVER(PARTITION BY a.attribution->>'$.salesAssistance.employeeId' ORDER BY o.created_at DESC,o.id DESC) AS name_rank,
+        EXISTS(SELECT 1 FROM enrollment_notification_receipts n
+          WHERE n.subject_id=o.id AND n.channel='email'
+            AND n.kind IN ('payment_confirmed','payment_and_opening')) AS fully_paid
+      FROM enrollment_record_attribution a JOIN enrollment_orders o ON o.id=a.record_id
+      WHERE a.kind='order' AND JSON_TYPE(JSON_EXTRACT(a.attribution,'$.salesAssistance.employeeId'))='STRING'
+    ) ranked
+    GROUP BY employee_id ORDER BY fullyPaid DESC,applications DESC,employee_id`);
+  return rows.map(row=>({...row,applications:Number(row.applications),fullyPaid:Number(row.fullyPaid)}));
 }

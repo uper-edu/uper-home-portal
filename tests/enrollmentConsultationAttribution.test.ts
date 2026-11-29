@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createEnrollmentConsultation,findEnrollmentConsultation,recordEnrollmentAttribution} from '../server/portal/enrollmentAttribution';
+import {createEnrollmentConsultation,findEnrollmentConsultation,issueEnrollmentSalesLink,readEnrollmentOrderSalesAssistance,recordEnrollmentAttribution} from '../server/portal/enrollmentAttribution';
 import {metaAdAttribution,promotionJourneyUrl} from '../src/utils/promotionNavigation';
 import {enrollmentConsultationMessage} from '../src/utils/enrollmentConsultationCopy';
+import type {Express,Request,Response} from 'express';
 
 function database() {
   const rows=new Map<string,any>();
@@ -25,6 +26,11 @@ function database() {
       if(!rows.has(key))rows.set(key,value);
       return {rows:[]};
     }
+    if(sql.startsWith('UPDATE enrollment_record_attribution')){
+      assert.ok(rows.has('consultation:'+first));
+      rows.set('consultation:'+first,second);
+      return {rows:[]};
+    }
     if(sql.includes('record_id LIKE :p1')){
       const prefix='consultation:'+String(first).slice(0,-1);
       return {rows:[...rows].filter(([key])=>key.startsWith(prefix)).map(([key,attribution])=>({
@@ -33,6 +39,9 @@ function database() {
     }
     if(sql.includes("kind='consultation' AND record_id=:p1")){
       return {rows:[{attribution:rows.get('consultation:'+first)}]};
+    }
+    if(sql.includes('WHERE kind=:p1 AND record_id=:p2')){
+      return {rows:[{attribution:rows.get(first+':'+second)}]};
     }
     assert.fail('Unexpected query: '+sql);
   }};
@@ -47,6 +56,110 @@ test('Chat to course catalogue keeps Meta IDs as strings without replacing the o
     meta_campaign_id:'120000000000000003',meta_adset_id:'21',meta_ad_id:'22',
   });
   assert.deepEqual(metaAdAttribution(new URLSearchParams('meta_ad_id=22&meta_ad_id=23&meta_adset_id=%7B%7Badset.id%7D%7D')),{});
+});
+
+test('One consultation supports separate reusable sales links without changing the original ad group',async()=>{
+  const db=database();
+  const chat=await createEnrollmentConsultation(db,'p=paid-chat&meta_campaign_id=20&meta_adset_id=21&meta_ad_id=22','visitor');
+  const direct=await createEnrollmentConsultation(db,'p=paid-enrollment&meta_ad_id=23','visitor');
+  assert.ok(chat&&direct);
+  const consultation=await findEnrollmentConsultation(db,chat.code);
+  const other=await findEnrollmentConsultation(db,direct.code);
+  assert.ok(consultation&&other);
+  const alice={id:'alice',displayName:'Alice'};
+  const budi={id:'budi',displayName:'Budi'};
+  const first=await issueEnrollmentSalesLink(db,consultation.reference,alice);
+  const second=await issueEnrollmentSalesLink(db,consultation.reference,budi);
+  assert.ok(first&&second&&first.salesReference!==second.salesReference);
+  assert.deepEqual(await issueEnrollmentSalesLink(db,consultation.reference,alice),first);
+  assert.deepEqual(await findEnrollmentConsultation(db,chat.code),consultation);
+  assert.equal(await issueEnrollmentSalesLink(db,consultation.reference,budi,Date.now()+31*86400_000),null);
+  const source=(reference:string,salesRef:string)=>new URLSearchParams({consult_ref:reference,sales_ref:salesRef});
+  const destination=promotionJourneyUrl('/enrollment/apply',source(consultation.reference,second.salesReference));
+  await recordEnrollmentAttribution(db,'order','assisted',new URL(destination,'https://example.invalid').search);
+  await recordEnrollmentAttribution(db,'order','assisted',source(consultation.reference,first.salesReference).toString());
+  const order=db.rows.get('order:assisted');
+  assert.deepEqual(order.salesAssistance,{employeeId:'budi',displayName:'Budi'});
+  assert.deepEqual(order.metaAds,{meta_campaign_id:'20',meta_adset_id:'21',meta_ad_id:'22'});
+  assert.equal(order.promotionId,'paid-chat');
+  assert.equal(order.landingPath,'/chat');
+  assert.equal(order.evidence.some(({key}:{key:string})=>key==='sales_ref'),false);
+  assert.equal(order.salesLinks,undefined);
+  assert.deepEqual(await readEnrollmentOrderSalesAssistance(db,'assisted'),
+    {displayName:'Budi',landingPath:'/chat',promotionName:'Chat ads',campaign:'HSK 1–4'});
+  const cases=[
+    ['mismatched',source(other.reference,second.salesReference).toString(),'paid-enrollment'],
+    ['duplicate',source(consultation.reference,first.salesReference)+'&sales_ref='+second.salesReference,'paid-chat'],
+    ['sales-ref-only','p=paid-enrollment&sales_ref='+second.salesReference,'paid-enrollment'],
+    ['legacy','consult_ref='+consultation.reference,'paid-chat'],
+  ];
+  for(const [id,query,promotionId] of cases){
+    await recordEnrollmentAttribution(db,'order',id,query);
+    assert.equal(db.rows.get('order:'+id).promotionId,promotionId);
+    assert.equal(await readEnrollmentOrderSalesAssistance(db,id),undefined);
+  }
+  await recordEnrollmentAttribution(db,'waitlist','interested',source(consultation.reference,first.salesReference).toString());
+  assert.equal(db.rows.get('waitlist:interested').salesAssistance,undefined);
+});
+
+test('CRM issuance takes its sales identity from the session and the report requires all-record operations access',async()=>{
+  await import('./helpers/mockPortalDatabase.mjs');
+  const {mountEnrollmentApplication}=await import('../server/portal/enrollmentApplication.ts');
+  const {operationContext}=await import('../server/portal/operationContext.ts');
+  const previous=process.env;
+  try{
+    const host='sales.example.invalid';
+    process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',PORTAL_ENROLLMENT_SERVICE_ENABLED:'true',
+      UPER_PORTAL_PUBLIC_ORIGIN:'https://'+host};
+    type Handler=(q:Request,r:Response)=>Promise<unknown>;
+    const gets=new Map<string,Handler>(),posts=new Map<string,Handler>();
+    const app={get:(path:string,fn:Handler)=>gets.set(path,fn),post:(path:string,fn:Handler)=>posts.set(path,fn)} as unknown as Express;
+    let actor={id:'sales',displayName:'Consultant',teams:[],active:true,scope:'own' as 'own'|'all',permissions:['crm.read','crm.followup']};
+    mountEnrollmentApplication(app,{wrap:fn=>fn,staff:async(_q,permission)=>{
+      if(!actor.permissions.includes(permission))throw Object.assign(new Error('denied'),{status:403});
+      return actor;
+    },visitor:async()=>assert.fail('CRM route must not use a learner session')});
+    const db=database();
+    const unknown=await createEnrollmentConsultation(db,'','visitor',Date.now(),'/chat');
+    const consultation=await findEnrollmentConsultation(db,unknown?.code);
+    assert.ok(consultation);
+    const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args?:unknown[])=>{
+      if(sql.startsWith('SELECT employee_id AS employeeId')){
+        assert.match(sql,/EXISTS\(SELECT 1 FROM enrollment_notification_receipts/);
+        assert.match(sql,/payment_confirmed','payment_and_opening/);
+        return {rows:[{employeeId:'sales',displayName:'Consultant',applications:'3',fullyPaid:'2'}]};
+      }
+      return db.query(sql,args);
+    }};
+    let payload:any;
+    const res={set:()=>res,json:(data:unknown)=>{payload=data;}} as unknown as Response;
+    const request=(origin='https://'+host)=>({
+      body:{reference:consultation.reference,employeeId:'forged-name'},headers:{origin},protocol:'https',
+      get:(name:string)=>name==='host'?host:undefined,is:()=>true,
+    } as unknown as Request);
+    const issue=posts.get('/api/crm/enrollment/consultation/link')!;
+    const report=gets.get('/api/crm/enrollment/sales-assistance')!;
+    const call=(handler:Handler,q=request())=>operationContext.run(client,()=>handler(q,res));
+    await assert.rejects(call(issue,request('https://different.example.invalid')),{status:403});
+    const permissions=actor.permissions;
+    actor={...actor,permissions:['crm.read']};
+    await assert.rejects(call(issue),{status:403});
+    actor={...actor,permissions};
+    await call(issue);
+    assert.deepEqual(Object.keys(payload),['salesReference']);
+    await recordEnrollmentAttribution(db,'order','unknown','consult_ref='+consultation.reference+'&sales_ref='+payload.salesReference);
+    assert.equal(db.rows.get('order:unknown').salesAssistance.employeeId,'sales');
+    assert.equal(db.rows.get('order:unknown').promotionId,undefined);
+    assert.equal(db.rows.get('order:unknown').via,'whatsapp');
+    await assert.rejects(call(report),{status:403});
+    actor={...actor,permissions:[...permissions,'crm.operations.manage']};
+    await assert.rejects(call(report),{status:403});
+    actor={...actor,scope:'all'};
+    await call(report);
+    assert.deepEqual(payload,{rows:[{employeeId:'sales',displayName:'Consultant',applications:3,fullyPaid:2}]});
+  }finally{
+    process.env=previous;
+  }
 });
 
 test('No customer is needed to preserve separate landing groups through a sales-assisted booking',async()=>{

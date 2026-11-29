@@ -1808,9 +1808,16 @@
       "server/portal/enrollmentAttribution.ts"
     ]
   },
+  "SELECT attribution FROM enrollment_record_attribution\n    WHERE kind='consultation' AND record_id=:p1 FOR UPDATE": {
+    "sql": "SELECT attribution FROM enrollment_record_attribution\n    WHERE kind='consultation' AND record_id=:p1 FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentAttribution.ts"
+    ]
+  },
   "SELECT attribution FROM enrollment_record_attribution WHERE kind=:p1 AND record_id=:p2": {
     "sql": "SELECT attribution FROM enrollment_record_attribution WHERE kind=:p1 AND record_id=:p2",
     "sources": [
+      "server/portal/enrollmentAttribution.ts",
       "server/portal/enrollmentNotices.ts"
     ]
   },
@@ -2267,6 +2274,12 @@
     "sql": "SELECT email,revision,state,criteria FROM enrollment_demands WHERE id=:p1 FOR UPDATE",
     "sources": [
       "server/portal/enrollmentInterests.ts"
+    ]
+  },
+  "SELECT employee_id AS employeeId,MAX(CASE WHEN name_rank=1 THEN employee_name END) AS displayName,\n    COUNT(*) AS applications,SUM(fully_paid) AS fullyPaid\n    FROM (\n      SELECT a.attribution->>'$.salesAssistance.employeeId' AS employee_id,\n        a.attribution->>'$.salesAssistance.displayName' AS employee_name,\n        ROW_NUMBER() OVER(PARTITION BY a.attribution->>'$.salesAssistance.employeeId' ORDER BY o.created_at DESC,o.id DESC) AS name_rank,\n        EXISTS(SELECT 1 FROM enrollment_notification_receipts n\n          WHERE n.subject_id=o.id AND n.channel='email'\n            AND n.kind IN ('payment_confirmed','payment_and_opening')) AS fully_paid\n      FROM enrollment_record_attribution a JOIN enrollment_orders o ON o.id=a.record_id\n      WHERE a.kind='order' AND JSON_TYPE(JSON_EXTRACT(a.attribution,'$.salesAssistance.employeeId'))='STRING'\n    ) ranked\n    GROUP BY employee_id ORDER BY fullyPaid DESC,applications DESC,employee_id": {
+    "sql": "SELECT employee_id AS employeeId,MAX(CASE WHEN name_rank=1 THEN employee_name END) AS displayName,\n    COUNT(*) AS applications,SUM(fully_paid) AS fullyPaid\n    FROM (\n      SELECT a.attribution->>'$.salesAssistance.employeeId' AS employee_id,\n        a.attribution->>'$.salesAssistance.displayName' AS employee_name,\n        ROW_NUMBER() OVER(PARTITION BY a.attribution->>'$.salesAssistance.employeeId' ORDER BY o.created_at DESC,o.id DESC) AS name_rank,\n        EXISTS(SELECT 1 FROM enrollment_notification_receipts n\n          WHERE n.subject_id=o.id AND n.channel='email'\n            AND n.kind IN ('payment_confirmed','payment_and_opening')) AS fully_paid\n      FROM enrollment_record_attribution a JOIN enrollment_orders o ON o.id=a.record_id\n      WHERE a.kind='order' AND JSON_TYPE(JSON_EXTRACT(a.attribution,'$.salesAssistance.employeeId'))='STRING'\n    ) ranked\n    GROUP BY employee_id ORDER BY fullyPaid DESC,applications DESC,employee_id",
+    "sources": [
+      "server/portal/enrollmentAttribution.ts"
     ]
   },
   "SELECT event_key AS id,state,DATE_FORMAT(recorded_at,'%Y-%m-%dT%H:%i:%sZ') AS recordedAt\n    FROM enrollment_notification_receipts WHERE subject_id=:p1 AND channel='email' AND kind='assistance_confirmation'\n    ORDER BY recorded_at DESC,event_key DESC LIMIT 1": {
@@ -4687,6 +4700,12 @@
     "sql": "UPDATE enrollment_orders SET upload_id=NULL,upload_expires_at=NULL WHERE id=:p1",
     "sources": [
       "server/portal/enrollmentApplication.ts"
+    ]
+  },
+  "UPDATE enrollment_record_attribution SET attribution=:p2\n    WHERE kind='consultation' AND record_id=:p1": {
+    "sql": "UPDATE enrollment_record_attribution SET attribution=:p2\n    WHERE kind='consultation' AND record_id=:p1",
+    "sources": [
+      "server/portal/enrollmentAttribution.ts"
     ]
   },
   "UPDATE enrollment_transfer_invitations SET state='accepted' WHERE id=:p1": {

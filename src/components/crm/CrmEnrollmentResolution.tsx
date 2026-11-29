@@ -20,7 +20,7 @@ import { CrmDetailActions, CrmRecordFilters, CrmRecordRow, CrmRecordSearch, CrmR
 import { AdminSingleSelect } from '../admin/AdminSingleSelect';
 import { CrmListFilters, CrmListSearch, CrmListStatus, CrmListTable, enrollmentListTone, CrmListViews } from './CrmList';
 import { interestOption } from '../../utils/enrollmentInterestCopy';
-import { enrollmentClassManagementPath,type EnrollmentClassSummary } from '../../utils/crmEnrollmentManagement';
+import { enrollmentClassManagementPath,type EnrollmentClassSummary,type EnrollmentOrderSalesAssistance } from '../../utils/crmEnrollmentManagement';
 import {formatCrmEventTime,formatCrmOperatingTime,validateLocalInstant,viewerTimeZone} from '../../utils/crmOperatingTime';
 import { formatCurrency } from '../../utils/currency';
 import type { CrmLanguage } from '../../utils/crmLanguage';
@@ -36,6 +36,7 @@ type ServiceDetails={
   refundProgress:RefundDetails['progress']|null;
   refundPayments?:{amount:number;returned:number}[];
   creditIn?:number;creditOut?:number;canEnd?:boolean;canRefund?:boolean;
+  salesAssistance?:EnrollmentOrderSalesAssistance;
 };
 type SupportAction='refund'|'invite'|'end';
 type RefundDetails={
@@ -390,6 +391,20 @@ export function CrmEnrollmentSupport({lang,isLight,embedded=false,refreshVersion
           {!selected?<p role="status">{t('这笔订单已不在当前列表中。','This order is no longer in the current list.','Pesanan ini sudah tidak ada di daftar saat ini.')}</p>:<>
         {!editor&&error&&<p role="alert">{error}</p>}
         {detailError?<p role="alert">{detailError}</p>:!selectedDetails?<p role="status">{t('正在加载售后明细…','Loading after-sales details…','Memuat detail layanan…')}</p>:<>
+          {selectedDetails.salesAssistance&&<section>
+            <h2>{t('报名来源','Enrollment source','Sumber pendaftaran')}</h2>
+            <dl className="crm-opportunity-summary crm-aftercare-summary">
+              <div><dt>{t('协助销售','Assisting salesperson','Staf penjualan pendamping')}</dt>
+                <dd>{selectedDetails.salesAssistance.displayName} · WhatsApp</dd></div>
+              <div><dt>{t('推广来源','Promotion source','Sumber promosi')}</dt>
+                <dd>{selectedDetails.salesAssistance.promotionName??t('来源未知','Unknown source','Sumber tidak diketahui')}
+                  {selectedDetails.salesAssistance.campaign&&<small>{selectedDetails.salesAssistance.campaign}</small>}</dd></div>
+              {selectedDetails.salesAssistance.landingPath&&<div>
+                <dt>{t('初始落地页','Original landing page','Halaman tujuan awal')}</dt>
+                <dd>{selectedDetails.salesAssistance.landingPath==='/'?t('首页','Homepage','Beranda'):selectedDetails.salesAssistance.landingPath}</dd>
+              </div>}
+            </dl>
+          </section>}
           {(selectedDetails.invitations.length>0||selectedDetails.transferHistory.length>0)&&<section>
             <h2 ref={transferHeading} tabIndex={-1}>{t('转班记录','Transfer history','Riwayat pindah kelas')}</h2>
             {!!selectedDetails.transferHistory.length&&<ul className="crm-enrollment-detail-list">

@@ -17,6 +17,7 @@ import { readEnrollmentRules, readEnrollmentWorkCalendar } from './enrollmentRul
 import { workingDayDeadline } from '../../src/utils/workCalendar.ts';
 import { enrollmentRefundReceiptFunds } from './enrollmentPaymentCredits.ts';
 import { adjustPendingEnrollmentRefund, queueEnrollmentRefund } from './paymentAnalytics.ts';
+import { readEnrollmentOrderSalesAssistance } from './enrollmentAttribution.ts';
 
 type Client={query:(sql:string,params?:unknown[])=>Promise<{rows:any[]}>};
 type Handler=(q:Request,r:Response)=>Promise<unknown>;
@@ -253,11 +254,12 @@ export function mountEnrollmentResolution(app:Express,ctx:Context) {
         WHERE e.id IN (SELECT i.target_class_id FROM enrollment_transfer_invitations i WHERE i.order_id=:p1)
           OR e.id IN (SELECT x.source_class_id FROM enrollment_transfers x WHERE x.order_id=:p1)
           OR e.id IN (SELECT x.target_class_id FROM enrollment_transfers x WHERE x.order_id=:p1)`,[id])).rows;
-      if(!all)return {...aftercare,classes};
+      const salesAssistance=await readEnrollmentOrderSalesAssistance(c,id);
+      if(!all)return {...aftercare,classes,salesAssistance};
       const refund=await refundLedger(c,id);
       const receipts=(await c.query(`SELECT amount,settled_at AS settledAt FROM enrollment_receipts
         WHERE order_id=:p1 ORDER BY settled_at,reference`,[id])).rows.map(row=>({amount:Number(row.amount),settledAt:row.settledAt}));
-      return {...aftercare,classes,receipts,refundProgress:refund?.progress??null,
+      return {...aftercare,classes,salesAssistance,receipts,refundProgress:refund?.progress??null,
         refundPayments:refund?.installments.map(row=>({amount:row.amount,returned:row.returned}))??[],
         creditIn:Number(order.data.creditIn??0),creditOut:Number(order.data.creditOut??0),
         canEnd:endable.includes(order.state),canRefund:Number(order.received)>0&&!['refunding','refunded'].includes(order.state)};

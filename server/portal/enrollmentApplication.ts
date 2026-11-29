@@ -30,7 +30,7 @@ import { saveSimpleSalesWorkflow } from './simpleSalesWorkflow.ts';
 import { isEnrollmentProofAmount,proofTransferDetails } from './enrollmentProofTotals.ts';
 import {enrollmentFinanceEvidence,enrollmentLearnerPayment,enrollmentPaymentPaused,enrollmentProofGroupId,enrollmentReceiptProofId,readEnrollmentLearnerPaymentRows,withEnrollmentReceiptProofLinks} from './enrollmentLearnerPayments.ts';
 import {readEnrollmentFinanceProgress,readEnrollmentFinanceWorklist} from './enrollmentFinanceWorklist.ts';
-import {createEnrollmentConsultation, findEnrollmentConsultation, recordEnrollmentAttribution} from './enrollmentAttribution.ts';
+import {createEnrollmentConsultation, findEnrollmentConsultation, issueEnrollmentSalesLink, readEnrollmentSalesAssistanceReport, recordEnrollmentAttribution} from './enrollmentAttribution.ts';
 import { latestAssistanceMail, orderNotice, proofNotices, retryAssistanceMail, sendAssistanceMail, startEnrollmentWeeklySimulation } from './enrollmentNotices.ts';
 
 import { applyEnrollmentPaymentCredits, lockEnrollmentFunds, updateEnrollmentPayment } from './enrollmentPaymentCredits.ts';
@@ -39,6 +39,7 @@ import { enrollmentAssistanceLink, enrollmentEmailWhatsAppDestination, enrollmen
 import { lockEnrollmentEmail } from './enrollmentEmailAccess.ts';
 import { hasConfiguredEnrollmentBank,mountEnrollmentBank,readEnrollmentBank,readEnrollmentReceivingAccounts } from './enrollmentBank.ts';
 import {enrollmentReceivingAccountMaxLength} from '../../src/utils/enrollmentBank.ts';
+import {enrollmentManagementScopes} from '../../src/utils/crmEnrollmentManagement.ts';
 
 type Route = (q: Request, r: Response) => Promise<unknown>;
 type Client = { query: (sql: string, args?: unknown[]) => Promise<{ rows: any[] }> };
@@ -232,11 +233,21 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     r.set('Cache-Control','no-store').json(await enrollTx(c=>enrollmentReadiness(c)));
   }));
   mountEnrollmentCrm(app,{wrap,staff,transact:enrollTx,saveProgress:saveSimpleSalesWorkflow,servicing:policy.servicing});
-  app.get('/api/crm/enrollment/consultation',wrap(async(q,r)=>{
+  const consultationStaff=async(q:Request)=>{
     const actor=await staff(q,'crm.followup');
-    if(!actor.permissions.includes('crm.read')) invalid('enrollment_support_forbidden',403);
+    if(!enrollmentManagementScopes(actor).followup)invalid('enrollment_support_forbidden',403);
+    return actor;
+  };
+  app.get('/api/crm/enrollment/consultation',wrap(async(q,r)=>{
+    await consultationStaff(q);
     const result=await enrollTx(c=>findEnrollmentConsultation(c,q.query.code));
     r.set('Cache-Control','no-store').json({consultation:result});
+  }));
+  app.get('/api/crm/enrollment/sales-assistance',wrap(async(q,r)=>{
+    const actor=await staff(q,'crm.operations.manage');
+    if(!enrollmentManagementScopes(actor).operations)invalid('enrollment_support_forbidden',403);
+    const rows=await enrollTx(readEnrollmentSalesAssistanceReport);
+    r.set('Cache-Control','no-store').json({rows});
   }));
   if (!policy.servicing) return;
 
@@ -245,6 +256,12 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     r.set('Cache-Control', 'no-store');
     return handler(q, r);
   }));
+  post('/api/crm/enrollment/consultation/link',async(q,r)=>{
+    const actor=await consultationStaff(q);
+    const link=await enrollTx(c=>issueEnrollmentSalesLink(c,q.body?.reference,actor));
+    if(!link)invalid('enrollment_consultation_not_found',404);
+    r.json(link);
+  });
   post(base+'/consultation',async(q,r)=>{
     const owner=await visitor(q,r);
     const result=await enrollTx(c=>createEnrollmentConsultation(c,q.body?.source,owner.id,Date.now(),q.body?.surface));
