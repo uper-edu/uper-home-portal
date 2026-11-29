@@ -30,6 +30,7 @@
 | [`scripts/prepare-business-import.mts`](scripts/prepare-business-import.mts) | 校验采集结果，生成绑定目标库的私有输入 |
 | [`scripts/credential-transfer.mjs`](scripts/credential-transfer.mjs) | 凭证转移：一次性密钥、来源导出、目标重新加密 |
 | [`scripts/prepare-credential-targets.mts`](scripts/prepare-credential-targets.mts) | 计算目标环境的凭证目标摘要 |
+| [`k8s/enrollment-funnel-cronjob.yaml`](k8s/enrollment-funnel-cronjob.yaml) | 生产报名漏斗同步定时任务模板（生产配置确认后使用） |
 | [`sql/v20261129111720_existing_v20_business_import.sql`](sql/v20261129111720_existing_v20_business_import.sql) | 经营配置导入（正向／反向） |
 | [`sql/v20261129113110_integration_credential_import.sql`](sql/v20261129113110_integration_credential_import.sql) | 凭证导入（正向／反向） |
 
@@ -41,6 +42,7 @@
 
 ### 约定
 
+- **删除前必须本地备份。** 任何环境变量、K8s Secret 或部署配置，在删除、替换或切换到新版本之前，先按第 1 节第 4 步的命令完整导出到本地私有目录，核对每份 Secret 的键数与集群一致后才能继续。备份含明文凭证，按凭证保管：权限 `0600`、目录 `0700`、放在 Git 忽略的 `.local-backups/`，不进 Git、聊天或日志；回退期结束后按保管要求归档或销毁。
 - 私有文件（教师照片与费率、凭证密文、密钥环、一次性私钥、数据库连接）一律放在仓库外或 Git 忽略的 `.local-backups/`，权限 `0600`，目录 `0700`，不进聊天、日志或文档。
 - 数据库连接写在仅本人可读的 MySQL 选项文件里（`--defaults-file`），不在命令行上写密码：
 
@@ -54,6 +56,18 @@
 
 - 下文 `<发布目录>` 指存放本次私有文件的目录，例如 `.local-backups/release-v20/`。命令均在仓库根目录执行，已执行 `npm ci --ignore-scripts`。
 - `run-sql-step.mjs` 不加 `--execute` 时只打印将执行的文件和会话变量；加 `--execute --confirm-database <库名>` 才真正执行。成功的标志是退出码 0。
+- **Lark 外发开关（数据库配置，不用环境变量）。** 每次发 Lark 前读取 `portal_settings` 中 `lark_delivery:<PORTAL_ENV>` 的 `{"enabled": true|false}`，覆盖 worker 的群通知和个人通知、员工绑定确认通知，以及后台「发送测试消息」。关闭时通知任务记为 `simulated`（结果 `Lark delivery is switched off for this environment`），测试消息记为模拟，都不发出请求；开启时仍要渠道本身为 `live` 才发送。
+  - 没有这一行时，只有 `PORTAL_ENV=prod` 且 `PORTAL_DEPLOYMENT=production` 的生产部署真实发送；公司 test、本地 3000 和所有演练默认模拟。合成数据隔离运行始终模拟，不读这一行。
+  - 键带环境名：生产库副本恢复到 test 或本地后，读的是 `lark_delivery:test`／`lark_delivery:dev`，不会沿用生产的开启状态。
+  - 公司 test 部署含此开关的版本后，Lark 改为默认模拟。测试确需真实发送时，经授权写入 `lark_delivery:test` 为 `true`；演练期间不要写入，或写入 `false`。
+  - 修改即时生效，无需重启。修改属于在对应库执行 SQL，需要授权，由数据库客户端手动执行：
+
+    ```sql
+    -- 关闭（例：生产临时停发）；开启把 false 改为 true；DELETE 这一行即恢复默认
+    INSERT INTO portal_settings(id,value) VALUES('lark_delivery:prod',CAST('{"enabled":false}' AS JSON)) AS v
+      ON DUPLICATE KEY UPDATE value=v.value;
+    SELECT id,value FROM portal_settings WHERE LEFT(id,14)='lark_delivery:';
+    ```
 
 ## 1. 发布前准备（窗口前数天）
 
@@ -82,19 +96,51 @@
      > /root/uper-release-v20/prod-keyring.json
    ```
 
-4. **准备新版运行配置（经授权、按 `AGENTS.md` 审批新增变量后）。** 以现有 Secret `uper-home-portal-prod-env-20261126-lark-personal` 为基础新建一版，不改旧版，回退时直接切回：
-   - 新增 `UPER_PORTAL_PUBLIC_ORIGIN=https://uperedu.com`（新版不再读取 `ACCESS_PUBLIC_ORIGIN`）。
-   - 新增 `UPER_PORTAL_CREDENTIAL_KEYRING_FILE=/run/uper/prod-keyring.json`，并把密钥环做成独立 Secret，以只读方式挂载到该路径：
+4. **准备新版运行配置（经授权、按 `AGENTS.md` 审批新增变量后）。** 以现有 Secret `uper-home-portal-prod-env-20261126-lark-personal` 为基础新建一版，不改旧版，回退时直接切回。
 
-     ```sh
-     kubectl -n prod create secret generic uper-home-portal-prod-keyring \
-       --from-file=prod-keyring.json=/root/uper-release-v20/prod-keyring.json
-     ```
+   **先做本地备份**（本机执行；只输出文件名和键数，不显示值）：
 
-   - 删除 `ACCESS_OPERATION_KEY`；`PORTAL_WORKER_ENABLED` 新版不再读取，可删除。
-   - 保留 `UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED` 缺省（关闭），签核后再开。
-   - 逐项核对新版启动门禁要求的键：`PORTAL_ENV=prod`、`PORTAL_DEPLOYMENT=production`、`PORTAL_PRODUCTION_READY=true`、`NODE_ENV=production`、`APP_ENV=production`、`PLATFORM_MODE=local`、`TRIAL_DATASET=synthetic`、`APP_URL` 和 `UPER_PORTAL_PUBLIC_ORIGIN` 为 `https://uperedu.com`、`ACCESS_ALLOWED_ORIGINS`、`MYSQL_TLS_MODE=disabled`、`ACCESS_TRUSTED_PROXIES`。
-   - 旧的 `DEEPSEEK_API_KEY`、`LARK_APP_SECRET`、`PORTAL_COS_*`、`LARK_GROUP_CRM`、`PORTAL_GA_*` 暂时保留作兜底；数据库托管后应用优先读数据库，上线验收后再逐项删除。
+   ```sh
+   umask 077
+   B=.local-backups/release-v20/k8s-backup-$(date +%Y%m%d%H%M%S) && mkdir -p "$B"
+   for s in $(ssh root@43.157.207.46 "kubectl -n prod get secret -o name | grep uper-home-portal"); do
+     ssh root@43.157.207.46 "kubectl -n prod get $s -o yaml" > "$B/${s#secret/}.yaml"
+   done
+   ssh root@43.157.207.46 "kubectl -n prod get deploy uper-home-portal -o yaml" > "$B/deployment-uper-home-portal.yaml"
+   ssh root@43.157.207.46 "kubectl -n prod get secret | grep uper-home-portal"   # 集群里每份 Secret 的 DATA 键数
+   for f in "$B"/uper-home-portal*.yaml; do
+     echo "$(basename "$f"): $(node -e 'const t=require("fs").readFileSync(process.argv[1],"utf8");const m=t.split(/\n(?=\S)/).find(b=>b.startsWith("data:"));console.log(m?m.split("\n").filter(l=>/^  \S/.test(l)).length:0)' "$f") 个键"
+   done
+   ```
+
+   每份备份的键数必须与集群显示的 DATA 数一致。恢复时去掉备份文件 `metadata` 里的 `resourceVersion`、`uid`、`creationTimestamp` 后执行 `kubectl -n prod apply -f <文件>`。下表按 2026-11-29 生产 Pod 的实际变量逐项核对过新代码的读取情况：
+
+   | 处理 | 变量 | 说明 |
+   | --- | --- | --- |
+   | **新增** | `UPER_PORTAL_PUBLIC_ORIGIN=https://uperedu.com` | 新版启动门禁必需，缺少则拒绝启动 |
+   | **新增** | `UPER_PORTAL_CREDENTIAL_KEYRING_FILE=/run/uper/prod-keyring.json` | 生产密钥环路径，配合下方 Secret 只读挂载 |
+   | 删除 | `ACCESS_OPERATION_KEY` | 已退役，新代码不引用 |
+   | 删除 | `ACCESS_PUBLIC_ORIGIN` | 新代码不再读取，由 `UPER_PORTAL_PUBLIC_ORIGIN` 取代 |
+   | 删除 | `PORTAL_WORKER_ENABLED` | 已退役，加载时被忽略；生产方式下 worker 随应用启动 |
+   | 删除 | `LARK_TEST_GROUP` | 新代码不引用，是遗留的测试群 Webhook |
+   | 删除 | `PORTAL_NOTIFICATION_MODE`、`LARK_PERSONAL_DELIVERY_ENABLED` | 只用于核定 ② 的投递方式；② 已把模式写入数据库，运行时不再读取 |
+   | 删除 | `ACCESS_ALLOW_TEST_PASSWORDS` | 缺省即为 false；门禁只拒绝 `true` |
+   | 删除 | `PORTAL_COS_BUCKET`、`PORTAL_COS_REGION`、`PORTAL_COS_PREFIX` | 值与代码内置目标一致，删除后行为不变 |
+   | 验收后删除 | `DEEPSEEK_API_KEY`、`LARK_APP_ID`、`LARK_APP_SECRET` | 凭证导入后由数据库托管、Lark 应用设置写入 `lark_application:prod`；测试与生产 App ID 已核对一致。上线验收通过前保留作回退兜底 |
+   | 迁移后删除 | `LARK_GROUP_CRM` | 「Lark 群通知」的 Webhook 仍来自此变量。先在「集成配置 → Lark → 群通知」核对并保存、确认群消息正常，再删除 |
+   | 迁移后删除 | `PORTAL_COS_SECRET_ID`、`PORTAL_COS_SECRET_KEY` | 先在「集成配置 → 对象存储」走候选、核验、启用，并验证 CMS 新图片上传，再删除 |
+   | 保留 | `APP_ENV`、`APP_URL`、`NODE_ENV`、`PLATFORM_MODE`、`PORT`、`PORTAL_ENV`、`PORTAL_DEPLOYMENT`、`PORTAL_PRODUCTION_READY`、`PORTAL_DATABASE_DRIVER`、`PORTAL_ENV_SOURCE`、`PORTAL_PACKAGE_ENV`、`TRIAL_DATASET`、`TRIAL_FRONTEND_DIRECTORY`、`MYSQL_TRIAL_URL`、`MYSQL_TLS_MODE`、`ACCESS_ALLOWED_ORIGINS`、`ACCESS_TRUSTED_PROXIES` | 新版必需 |
+
+   密钥环做成独立 Secret，以只读方式挂载到 `/run/uper/prod-keyring.json`：
+
+   ```sh
+   kubectl -n prod create secret generic uper-home-portal-prod-keyring \
+     --from-file=prod-keyring.json=/root/uper-release-v20/prod-keyring.json
+   ```
+
+   - `UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED` 保持缺省（关闭），招生签核后再开。
+   - 启动门禁核对值：`PORTAL_ENV=prod`、`PORTAL_DEPLOYMENT=production`、`PORTAL_PRODUCTION_READY=true`、`NODE_ENV=production`、`APP_ENV=production`、`PLATFORM_MODE=local`、`PORTAL_DATABASE_DRIVER=mysql`、`TRIAL_DATASET=synthetic`、`APP_URL` 和 `UPER_PORTAL_PUBLIC_ORIGIN` 均为 `https://uperedu.com`、`ACCESS_ALLOWED_ORIGINS` 只含三个获批域名、`MYSQL_TLS_MODE=disabled`、`ACCESS_TRUSTED_PROXIES` 为确切的私网代理地址。
+   - `KUBERNETES_*`、`NACOS_*`、`UPER_*_SVC_*` 由 K8s 服务发现自动注入，应用不读取，不在 Secret 里处理。如需去掉，可在部署里设置 `enableServiceLinks: false`，先确认同命名空间的其他服务不依赖。
 
 5. **确认生产库连接对象。** 截图里的 `10.105.0.30` 与应用实际连接的 `10.20.0.9` 不同，两者都能从 Jenkins 主机连通。用将要执行 SQL 的连接查询，`server_uuid` 必须是 `cecde16e-75f0-11f1-8aad-e09d73efcef6`、库名是 `prod_uper_trial_home`，否则停止：
 
@@ -189,7 +235,7 @@ ITEMS='ai/openai,ai/deepseek,ai/anthropic,ai/minimax,lark-app/default,smtp/admis
    - 经营配置：按第 2.1 节，把采集脚本的 `MYSQL_TRIAL_URL` 指向测试副本 `uper-crm-test-${TS}`、`PORTAL_ENV=test`，直接用 `node releases/v20-production/scripts/business-import-collect.mjs` 运行。输出的 `digest` 只取决于数据，测试副本与公司 test 一致时应与在 test 容器内采集的相同。
    - 凭证：本地另生成一个**演练专用**的 prod 密钥环（`active` 用 `r1` 之类，不要用正式密钥环），按第 2.2 节走一遍 keygen → export → seal，`UPER_TRANSFER_DATABASE` 填生产副本名。在容器外 export 时还要提供 `PORTAL_ENV=test`、指向测试副本的 `MYSQL_TRIAL_URL`、测试密钥环副本 `PORTAL_CREDENTIAL_KEYRING_FILE`，以及测试的 `LARK_APP_ID`、`LARK_TENANT_KEY`（测试库没有 `lark_application:test` 设置时从环境读取）。私有文件放在 Git 忽略的目录，演练后删除测试密钥环副本。
 
-4. **执行第 4 节第 3–10 步**（不涉及 K8s 的部分），每步后核对。`S` 函数里的 `--database` 和每步的 `--confirm-database` 都换成 `uper-crm-prod-${TS}`。本机没有 MySQL 客户端时，用 `--mysql` 指向转发到 MySQL 容器的包装脚本（例如 `exec docker exec -i mysql mysql "$@"`），`--defaults-file` 写容器内的路径。
+4. **执行第 4 节第 3–10 步**（不涉及 K8s 的部分），每步后核对。若要启动连接副本的应用做浏览器验收，`PORTAL_DEPLOYMENT` 不要设为 `production`，Lark 开关即默认关闭；必须按生产部署模式启动时，先在副本写入 `lark_delivery:prod` 为 `false`（见第 0 节「约定」），`S compare` 时把这一行算作预期差异。`S` 函数里的 `--database` 和每步的 `--confirm-database` 都换成 `uper-crm-prod-${TS}`。本机没有 MySQL 客户端时，用 `--mysql` 指向转发到 MySQL 容器的包装脚本（例如 `exec docker exec -i mysql mysql "$@"`），`--defaults-file` 写容器内的路径。
 5. **重跑与撤销。** 经营配置和凭证各用同一输入重跑一次，确认零变更；再按第 6 节相反顺序撤销并回退，用 `S compare` 对比第 2 步的副本基线，除 `portal_audit` 新增审计外应无差异。
 6. **独立 MySQL 集成测试**（可选，夹具要求见 `tests/helpers/mysql.mjs`）：
 
@@ -279,11 +325,11 @@ S() { node releases/v20-production/scripts/run-sql-step.mjs "$@" --database prod
 1. `https://uperedu.com/api/health` 正常；`/api/version` 的前后端提交一致且为本次 `RELEASE_COMMIT`；日志没有启动错误。
 2. 用现有系统管理员登录，确认原有账号、角色、客户归属、线索和会话可正常查看。
 3. **系统管理 → 集成配置 → 环境就绪状态**：密钥环就绪。AI、Lark 应用、5 个 SMTP 账号显示「已配置」。在「AI 模型服务」用「测试当前配置」核对主备模型（主模型若仍是无凭证的旧模型，按需选择已核验模型后「测试并保存」）。
-4. **Lark → 应用与员工绑定**：App ID、租户和回调为生产值，现有员工绑定可读；群通知渠道为「Lark 群通知」。
+4. **Lark → 应用与员工绑定**：App ID、租户和回调为生产值，现有员工绑定可读；群通知渠道为「Lark 群通知」。生产库没有 `lark_delivery:prod` 行（或值为 `{"enabled":true}`），即真实发送；经授权用「发送测试消息」核对，回执不应标记为模拟。
 5. **教务管理**：课程列表只有 4 门新课程（与测试一致），旧的 8 门已删除；12 个班型、39 个班次、18 位教师可见。给负责教务的员工分配 `academic_admin`。
-6. **官网首页**热门课程显示 HSK 4（不再有 4A、4B）。
-7. **系统管理 → 邮件配置**：5 个发件账号和 3 个发信池存在，招生邮件投递方式为「停用」。
-8. 财务在「财务管理 → 报名收款账户」录入并核对生产收款账户。
+6. **官网首页**热门课程显示 HSK 4（不再有 4A、4B）。**销售大屏** `https://uperedu.com/sales`：未登录时出现员工登录；「CRM 管理者 + 财务」账号登录后显示大屏，其他账号提示无权查看。
+7. **系统管理 → 邮件配置**：5 个发件账号和 3 个发信池存在，招生邮件投递方式为「停用」。招生邮件「选用发信池」沿用测试配置，导入后是「Enrollment · Local」；开启正式 SMTP 前改为「Enrollment · Production」并保存（2026-11-29 本地浏览器验证发现）。
+8. 财务在「财务管理 → 报名收款账户」录入并核对生产收款账户。报名服务开启前，「收款核验」页显示「暂时无法读取课程报名订单」属预期：订单与核款接口只在报名服务开启后挂载。
 9. 报名服务（`UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED`）保持关闭，按[生产发布手册](../../docs/production-release-runbook.md#enrollment-production-signoff)完成招生签核后再开，正式 SMTP 投递也在签核后于后台开启。
 
 ## 6. 回退
@@ -297,14 +343,37 @@ S threads --direction reverse --execute --confirm-database prod_uper_trial_home
 S rollback --execute --confirm-database prod_uper_trial_home
 ```
 
-`rollback` 会删除 v20 新表，仅在新表为空且通过门禁时执行。完成后用第 4.3 步的基线对比，确认回到 v18，再把镜像和 Secret 切回旧值，恢复副本数。
+`rollback` 会删除 v20 新表，仅在新表为空且通过门禁时执行。完成后用第 4.3 步的基线对比，确认回到 v18，再把镜像和 Secret 切回旧值，恢复副本数。v18 不读取 `lark_delivery:*`，回退时这些行无需处理。
 
 **新版已承接流量后出现问题**：不要直接回退数据库。先判断能否向前修复；必须回退时，由回退决策人批准，先登记切换后的新业务（报名、付款等）和对账安排，再决定从第 4.2 步的备份恢复。
 
 ## 7. 上线后待办
 
+### 7.1 生产配置待办（功能与测试环境对齐所需，均需生产的正确配置）
+
+生产部署与测试相同的完整代码，但以下功能要在生产配置正确后才与测试一致。每项由对应负责人提供生产值并在授权后配置，完成后在此打勾。
+
+| 待办 | 测试现状 | 生产需要的正确配置 | 负责人 |
+| --- | --- | --- | --- |
+| [ ] 报名服务 | 已开启 | 招生签核后把 `UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED` 设为 `true`（已有变量，非新增）；开启后学员报名、查单、补交凭证、财务核款和退款可用 | 运营、财务签核，运维配置 |
+| [ ] 招生邮件 | 正式 SMTP | 「招生邮件 → 选用发信池」改为「Enrollment · Production」，核对发件账号额度后，获批再切到正式 SMTP | 系统管理员 |
+| [ ] 收款账户 | 已配置 | 财务在「财务管理 → 报名收款账户」录入生产收款银行、账号和户名 | 财务 |
+| [ ] GA 付款／退款事件外发 | 已配置衡量 ID 和 API Secret | 生产数据流 `G-SZCY9WLK8X` 的 Measurement Protocol API Secret 在「集成配置 → Google Analytics」配置；获批后再开启 CRM 事件外发 | 市场／运维 |
+| [ ] 报名漏斗同步（GA4 → BigQuery） | 测试主机每 2 小时同步 | 代码已支持生产，但生产导出配置留空，未配置前同步会明确报错且不写库。需确认：生产 GA4 属性 `543450253` 已开启 BigQuery 导出、导出项目 ID、首个完整数据日（WIB），填入 `server/portal/operationsDashboardEnrollmentFunnelSync.ts` 的 `prod` 配置并随版本发布；只读服务账号 `uper-enrollment-funnel@<项目>.iam.gserviceaccount.com` 的 JSON 存为 Secret `uper-home-portal-bigquery`；按 [`k8s/enrollment-funnel-cronjob.yaml`](k8s/enrollment-funnel-cronjob.yaml) 建定时任务 | 市场／运维，开发填配置 |
+| [ ] 销售大屏 `/sales` | 测试免登录可看 | 生产需员工登录，且账号能看全部财务、运营、营销和跟进数据（现有角色为「CRM 管理者 + 财务」）；其他账号显示无权查看。如需大屏常驻，为显示设备准备专用账号并妥善保管 | 销售负责人、系统管理员 |
+| [ ] AI 主备模型 | 主 `claude-haiku-5-5`、备 `gpt-6.2-sol` | 如需与测试一致，在「集成配置 → AI 模型服务」选择后「测试并保存」 | 系统管理员 |
+| [ ] 经营看板月度 KPI | 已设 11、12 月目标 | 负责人在生产设定当月起的目标 | CRM 管理者 |
+| [ ] Lark 回调白名单 | 已配置测试回调 | Lark 开发者后台已发布版本包含 `https://uperedu.com/api/crm/lark/callback` | 系统管理员 |
+| [ ] Lark 群 Webhook、COS 凭证迁入后台 | 已由后台托管 | 在后台保存后删除 `LARK_GROUP_CRM`、`PORTAL_COS_SECRET_*`（见第 1 节第 4 步） | 系统管理员 |
+| [ ] 教务角色分配 | 已分配 | 给负责教务的员工分配 `academic_admin` | 系统管理员 |
+
+### 7.2 其他待办
+
+
+- **环境变量（第 1 节第 4 步表中「验收后」「迁移后」两类）：** 每一轮删除前都先按第 1 节第 4 步再做一次本地备份并核对键数。上线验收通过后删除 `DEEPSEEK_API_KEY`、`LARK_APP_ID`、`LARK_APP_SECRET`；Lark 群 Webhook 和 COS 凭证在后台迁移并验证后，删除 `LARK_GROUP_CRM`、`PORTAL_COS_SECRET_ID`、`PORTAL_COS_SECRET_KEY`。每次都新建一版 Secret，切换后核对 `/api/health` 和对应功能。
+- **旧 Secret：** 删除前确认本地已有它们的完整备份且键数一致。回退期结束后删除 `uper-home-portal-prod-env`、`…-20261102-domains`、`…-20261126-lark`，以及保存初始密码的 `uper-home-portal-initial-passwords`；`…-20261126-lark-personal` 留到确认不再回退为止。
+- **生产测试残留（另行评审后清理，不混入本次窗口）：** 10 条 `TEST_*` 通知规则（均已停用、无通知任务）和 2 个 `TEST_*` 通知渠道；推广活动「【线上回归测试】雅加达每月宣传日公开课」「Test 123」；5 条测试线索 `20261126-004`～`008` 及其会话、任务、事实、表单和站内通知（需列明编号的清理 SQL，先在演练副本验证）；停用 `Tester` 账号。
 - 两个个人 Gmail 发件账号（`hui.risker@gmail.com`、`w20759@gmail.com`）随本次迁移，之后替换为公司邮箱。
-- 上线验收通过后，逐项删除生产环境变量里已由数据库托管的旧凭证；测试环境更换已外泄的测试密钥环（新增版本并轮换）。
-- 清理生产中 2026-10-20 测试遗留的 10 条 `TEST_*` 通知规则和 2 个 `TEST_*` 通知渠道（另行评审）。
+- 测试环境更换已外泄的测试密钥环（新增版本并轮换）。
 - 生产主 AI 模型 `gpt-6.1-sol` 此前没有 OpenAI 凭证，上线后核对主备是否正常。
 - 私有文件（`<发布目录>`、Jenkins 主机 `/root/uper-release-v20/`）在验收和回退期结束后按保管要求归档或销毁；生产密钥环保留并单独备份。
