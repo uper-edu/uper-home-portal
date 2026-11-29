@@ -1,0 +1,46 @@
+# 生产报名漏斗同步（GA4 BigQuery → 经营看板）定时任务模板。
+# 前置（见 README 第 7.1 节）：生产 GA4 属性 543450253 已开启 BigQuery 导出；导出项目 ID 和首个完整 WIB 日
+# 已填入 server/portal/operationsDashboardEnrollmentFunnelSync.ts 的 prod 配置并随版本发布；只读服务账号
+# uper-enrollment-funnel@<项目>.iam.gserviceaccount.com 的 JSON 已存为 Secret。未配置时任务会以
+# "BigQuery export is not configured for prod" 失败，不写库。
+# 应用前替换 <…> 占位，并按现有 uper-home-portal 部署补齐镜像拉取凭证等集群约定；创建与修改均需授权。
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: uper-home-portal-enrollment-funnel
+  namespace: prod
+spec:
+  # 与公司 test 相同：雅加达时间 12–22 点每两小时第 5 分钟。集群不支持 timeZone 时改用 UTC "5 5,7,9,11,13,15 * * *"。
+  schedule: "5 12,14,16,18,20,22 * * *"
+  timeZone: "Asia/Jakarta"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 120
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: enrollment-funnel
+              image: <与 uper-home-portal 部署相同的镜像>
+              envFrom:
+                - secretRef:
+                    name: <新版运行配置 Secret>
+              command: ["sh", "-ec"]
+              args:
+                - exec node runtime/cloud/company-trial/sync-enrollment-funnel.mjs --database prod_uper_trial_home < /run/uper/bigquery/service-account.json
+              volumeMounts:
+                - name: bigquery
+                  mountPath: /run/uper/bigquery
+                  readOnly: true
+          volumes:
+            - name: bigquery
+              secret:
+                secretName: uper-home-portal-bigquery
+                defaultMode: 0400
+                items:
+                  - key: service-account.json
+                    path: service-account.json

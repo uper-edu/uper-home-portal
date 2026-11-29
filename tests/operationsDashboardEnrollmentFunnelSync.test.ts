@@ -97,3 +97,17 @@ test('UPER Local imports the latest eligible day and revisits changed revisions'
   assert.deepEqual((await h.run()).synced,['2026-11-26']);
   assert.equal(h.saved.get('2026-11-26')?.sourceRevision,'first/updated');
 });
+
+test('production funnel sync stays unavailable until its BigQuery export is configured, and ships in the production package',async()=>{
+  const {enrollmentFunnelExport}=await import('../server/portal/operationsDashboardEnrollmentFunnelSync.ts');
+  assert.deepEqual(enrollmentFunnelExport('test'),{project:testFunnelProject,firstFullWibDate:'2026-11-27',dataset:'analytics_561827503'});
+  assert.equal(enrollmentFunnelExport('dev').firstFullWibDate,'2026-11-26');
+  assert.throws(()=>enrollmentFunnelExport('prod'),/BigQuery export is not configured for prod/);
+  assert.throws(()=>testEnrollmentFunnelBigQuery('fake-token','SELECT 1',fetch,'prod'),/not configured for prod/);
+  const {readFileSync}=await import('node:fs');
+  const packaging=readFileSync(new URL('../scripts/package-portal.mjs',import.meta.url),'utf8');
+  assert.match(packaging,/target==='test'\|\|target==='prod'\)entryPoints\.push\('cloud\/company-trial\/sync-enrollment-funnel\.mjs'\)/);
+  const entry=readFileSync(new URL('../cloud/company-trial/sync-enrollment-funnel.mjs',import.meta.url),'utf8');
+  assert.match(entry,/environment==='prod'&&process\.env\.PORTAL_DEPLOYMENT==='production'&&\/\^prod_uper_trial_/);
+  assert.match(entry,/client_email!=='uper-enrollment-funnel@'\+project\+'\.iam\.gserviceaccount\.com'/);
+});
