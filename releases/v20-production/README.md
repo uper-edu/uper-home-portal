@@ -384,7 +384,7 @@ S() { node releases/v20-production/scripts/run-sql-step.mjs "$@" --database prod
     只允许出现：28 张新表（`enrollment_*`、`crm_payment_analytics`、`integration_credentials`），以及 `trial_schema_versions`、`portal_audit`、`portal_settings`、`notification_channels`、`notification_rules`、`rule_versions`、`trial_campaigns`、`campaign_promotion_index`、`campaign_promotion_short_links`、`crm_courses`、`access_roles`、`cms_collections` 的变化。`portal_leads`、`conversations`、`messages`、`followup_tasks`、`crm_facts`、`crm_users`、`notification_jobs`、`notification_inbox`、`outbox`、`visitor_sessions`、`cms_media` 等任何其他表有变化就停止，按第 6 节处理。
 
 11. **部署新版（经授权）。**
-    1. 在生产 Jenkins Job（`https://jenkins.vpn.uperedu.com/job/prod-frontend-uper-home-portal/`，需 VPN）用 `RELEASE_COMMIT`（40 位 SHA）构建并推送镜像，记录新标签。
+    1. 在生产 Jenkins Job（`https://jenkins.vpn.uperedu.com/job/prod-frontend-uper-home-portal/`，需 VPN）构建并推送镜像，记录新标签。该 Job 没有 `RELEASE_COMMIT` 参数，构建的是远端 `release` 最新提交，构建前核对它等于 `RELEASE_COMMIT`；推送后会自动把新镜像滚动到生产，所以第 2 步的运行配置 Secret 须在构建前先建好。
     2. 在 Jenkins 主机把 [`k8s/deployment-v20-patch.yaml`](k8s/deployment-v20-patch.yaml) 复制到 `/root/uper-release-v20/`，替换两处 `<新镜像>` 和 `<新版运行配置 Secret>`。先预览，核对无误后应用，再恢复副本数：
 
        ```sh

@@ -13,7 +13,7 @@
 
 ## 1. 发布前准备
 
-1. 锁定获批提交和范围。确认实际 Jenkins Job 使用仓库生产流水线，填写 `RELEASE_COMMIT`（已批准的完整 40 位 release SHA）；缺失或检出不匹配时不得构建或推镜像。审查手工 SQL、只读启动门禁和历史数据影响，参见[手工数据库升级](operations/manual-database-startup.md)。涉及 Enrollment 时，销售与财务核对新报名、凭证、核款、退款和商机的验收证据。已上线的旧款项按原记录核对。
+1. 锁定获批提交和范围。生产 Jenkins Job 与仓库 [`.jenkins-pipeline.groovy`](../.jenkins-pipeline.groovy) 一致：构建 `release` 分支当前最新提交，测试、打包、推送镜像后**自动** `kubectl set image` 滚动更新并做就绪检查，没有提交号参数。因此触发构建前须确认远端 `release` 最新提交就是已批准的 40 位 SHA，且手工 SQL 和新版运行配置已就绪；构建即发布，不得在准备完成前触发。审查手工 SQL、只读启动门禁和历史数据影响，参见[手工数据库升级](operations/manual-database-startup.md)。涉及 Enrollment 时，销售与财务核对新报名、凭证、核款、退款和商机的验收证据。已上线的旧款项按原记录核对。
 2. 对最终待同步版本完成 `npm test`、`npm run lint`、`npm run build` 和 `git diff --check`。另执行 `npm run build:prod` 生成正式制品，记录提交、构建编号和校验值。保留上一版制品。
 3. 按正式环境部署方式核对域名、代理、TLS、数据库和运行配置。已有私有配置只补缺项，保留现有值及有意留空项。凭证和解密密钥保存在正式私有配置及受控备份中。
 4. 备份数据库、运行配置和凭证解密所需密钥，记录恢复证据。对照允许变更范围记录账号权限、客户归属、报名、实收和退款余额及队列基线。涉及结构和数据变更时，先在获准的隔离环境验证升级及回退。

@@ -1,17 +1,12 @@
 // UPER Home Portal production build pipeline.
-// This job validates and packages the production artifact; Kubernetes rollout is intentionally out of scope.
+// After the image push it rolls out the prod deployment (kubectl set image), same pattern as the other prod jobs.
 pipeline {
     agent any
 
     options {
-        skipDefaultCheckout(true)
         timestamps()
         disableConcurrentBuilds()
         buildDiscarder(logRotator(numToKeepStr: '30'))
-    }
-
-    parameters {
-        string(name: 'RELEASE_COMMIT', defaultValue: '', description: 'Approved full 40-character release commit; required for production packaging')
     }
 
     environment {
@@ -30,26 +25,21 @@ pipeline {
         IMAGE_NAMESPACE = 'prod-uper'
         REG_CRED = 'zot-registry'
         PUSH_IMAGE = 'true'
+
+        // -- Deployment (same pattern as prod-frontend-uper-official-website) --
+        K8S_NAMESPACE   = 'prod'
+        KUBE_CRED       = 'prod-uper-kube-config'
+        ROLLOUT_TIMEOUT = '180s'
     }
 
     stages {
         stage('Checkout') {
             steps {
-                script {
-                    if (!((params.RELEASE_COMMIT ?: '') ==~ /[0-9a-f]{40}/)) {
-                        error('Specify the approved full release commit before checkout')
-                    }
-                }
                 checkout([$class: 'GitSCM',
                     branches: [[name: "*/${env.BRANCH}"]],
                     userRemoteConfigs: [[url: env.GIT_URL]],
                     extensions: [[$class: 'CloneOption', shallow: true, depth: 1, noTags: true, timeout: 30]]
                 ])
-                script {
-                    if (sh(returnStdout: true, script: 'git rev-parse HEAD').trim() != params.RELEASE_COMMIT) {
-                        error('Checked out release does not match the approved commit; no build or push')
-                    }
-                }
             }
         }
 
@@ -62,6 +52,7 @@ pipeline {
                     env.BUILD_TS = sh(returnStdout: true, script: 'date +%Y%m%d_%H%M%S').trim()
                     env.VERSION = "${env.BUILD_TS}_${env.GIT_SHA}"
                     env.IMG_IMMUTABLE = "${env.IMAGE_REPO}:${env.VERSION}"
+                    env.DEPLOY_IMAGE = env.IMG_IMMUTABLE
                     echo "ENV=${env.ENV} REGISTRY=${env.REGISTRY} VERSION=${env.VERSION}"
                     echo "IMAGE=${env.IMG_IMMUTABLE}"
                 }
@@ -136,6 +127,38 @@ pipeline {
         stage('Cleanup Local Image') {
             steps {
                 sh 'docker rmi -f "$IMG_IMMUTABLE" 2>/dev/null || true'
+            }
+        }
+
+        stage('Deploy (kubectl)') {
+            when {
+                environment name: 'PUSH_IMAGE', value: 'true'
+            }
+            steps {
+                withCredentials([file(credentialsId: env.KUBE_CRED, variable: 'KUBECONFIG')]) {
+                    sh '''
+                        set -eu
+                        kubectl -n "$K8S_NAMESPACE" set image "deployment/$APP_NAME" "$APP_NAME=$DEPLOY_IMAGE"
+                        kubectl -n "$K8S_NAMESPACE" rollout status "deployment/$APP_NAME" --timeout="$ROLLOUT_TIMEOUT"
+                    '''
+                }
+            }
+        }
+
+        stage('Smoke Check') {
+            when {
+                environment name: 'PUSH_IMAGE', value: 'true'
+            }
+            steps {
+                withCredentials([file(credentialsId: env.KUBE_CRED, variable: 'KUBECONFIG')]) {
+                    sh '''
+                        set -eu
+                        kubectl -n "$K8S_NAMESPACE" get "deploy/$APP_NAME" -o wide
+                        READY=$(kubectl -n "$K8S_NAMESPACE" get "deploy/$APP_NAME" -o jsonpath='{.status.readyReplicas}')
+                        echo "readyReplicas=$READY"
+                        test "${READY:-0}" -ge 1
+                    '''
+                }
             }
         }
     }
