@@ -1,3 +1,5 @@
+import {readEnrollmentRules} from './enrollmentRules.ts';
+import {closedEnrollmentChatInstruction,publicEnrollmentHistory} from './chatEnrollmentOfferings.ts';
 import {mysqlConnectionLimit} from '../../cloud/mysql/database.mjs';
 import {chatAdmission} from './chatAdmission.ts';
 import {assessmentWorkspaceReply,chatWorkspaceEntry,type ChatWorkspaceEntry} from '../../src/utils/chatWorkspaceAction.ts';
@@ -219,22 +221,27 @@ export function mountChat(app: Express) {
             "SELECT role,content,metadata,request_id,created_at FROM messages WHERE conversation_id=:p1 AND status IN ('saved','completed') ORDER BY sequence DESC LIMIT 40",
             [conv.id],
           );
+        const enrollmentEnabled=(await readEnrollmentRules(db)).enrollmentEnabled;
         const recentMessages=historyResult.rows.reverse();
-        const rawHistory=recentMessages.map(({role,content})=>({role,content}));
-        const formattedHistory=formatConsultationHistory(recentMessages,{enrollmentManaged:true,preservePlainWithoutMetadata:true});
+        // Retain stored history unchanged. Closed consultations do not feed old
+        // batch cards or their accompanying prose back to the model.
+        const consultationHistory=publicEnrollmentHistory(recentMessages,enrollmentEnabled);
+        const rawHistory=consultationHistory.map(({role,content})=>({role,content}));
+        const formattedHistory=formatConsultationHistory(consultationHistory,{enrollmentManaged:true,preservePlainWithoutMetadata:true});
         const newestMessages=[...recentMessages].reverse();
         const learnerTexts=rawHistory.filter(message=>message.role==='user').map(message=>message.content);
         const latestUserAt=introduction?undefined:recentMessages.find(message=>message.role==='user'&&message.request_id===messageId)?.created_at;
         const messageAt=(latestUserAt instanceof Date?latestUserAt:crmInstant(latestUserAt))?.getTime();
         const previousAssistant=newestMessages.find(message=>message.role==='assistant');
-        const previousPriceAction=previousAssistant?.metadata?.enrollment as EnrollmentGuideAction|undefined;
+        const previousPriceAction=(enrollmentEnabled||previousAssistant?.metadata?.enrollment?.intakePaused===true
+          ?previousAssistant?.metadata?.enrollment:undefined) as EnrollmentGuideAction|undefined;
         const quotedOptions=previousTuition(previousPriceAction).map(({id,level,format,actual,periods,minutes,unitPriced})=>
           ({id,level,format,actual,periods,minutes,unitPriced}));
         const previousDeferral=newestMessages.find(message=>message.role==='assistant'&&
           Object.hasOwn(message.metadata??{},'recommendationDeferral'))?.metadata.recommendationDeferral as DeferredRecommendation|undefined;
-        const previousActions=newestMessages.filter(message=>
+        const previousActions=enrollmentEnabled?newestMessages.filter(message=>
           message.role==='assistant'&&message.metadata?.enrollment?.rows?.length)
-          .map(message=>message.metadata.enrollment as EnrollmentGuideAction);
+          .map(message=>message.metadata.enrollment as EnrollmentGuideAction):[];
         const previousRecommendation=previousActions.find(action=>!action.inspection)?.rows??previousActions[0]?.rows;
         const previousPair=previousActions.find(action=>!action.inspection&&action.rows?.length===2)?.rows??
           previousActions.find(action=>action.rows?.length===2)?.rows??[];
@@ -242,7 +249,7 @@ export function mountChat(app: Express) {
         const referenceContext=(previousRecommendation??[]).map((row,index)=>({
           id:row.id,position:index+1,level:row.level,format:row.format,period:row.period,batchNumber:row.batchNumber,firstLesson:row.firstLesson,
         }));
-        const currentEnrollmentContext = enrollmentContext?.kind==='class' ? {
+        const currentEnrollmentContext = !enrollmentEnabled?undefined:enrollmentContext?.kind==='class' ? {
           ...enrollmentContext,
           publicClass: await readPublicEnrollmentClassReference(db,enrollmentContext.classId).catch(()=>null),
         } : enrollmentContext;
@@ -338,6 +345,7 @@ export function mountChat(app: Express) {
                       "\nYou are an AI assistant. This chat sends no messages to advisors and makes no bookings. For any advisor contact or delivery-status request, use the advisor action and reply rules above. Include format:'one-on-one' when the learner wants to discuss private lessons with a person. On a follow-up, keep the known level, period and format; use null only to clear a preference the learner explicitly withdrew. Do not mention internal extraction, queues or processing contracts to the customer. Never impersonate an employee.",
                   },
                   ...history,
+                  ...(!enrollmentEnabled?[{role:"system",content:closedEnrollmentChatInstruction}]:[]),
                   {role:"system",content:
                     'Both Chat surfaces can open assessment and learning details directly from a button below the reply. Point to that button in the prose. When the learner asks for an assessment link, how to start, resume or retake it, where to view their own result, or how to add or update learning details, return workspaceAction as assessment, assessment_result, or learning_profile respectively. The interface renders the correct button based on current state. Do not invent URLs, claim anything was opened or saved, assume a result exists, or require registration before assessment. The placement assessment suggests a learning starting point. Learning details are optional. If the learner asks for a personalized recommendation and several relevant preferences are still unknown, you may offer learning_profile and explain which missing details would improve the recommendation. They can also tell you directly in chat. If one clarification is enough, ask it in chat. If you can already answer or recommend a class, do so without offering the form. For a workspace action return catalogue and enrollment as null and use no suggested prompts. Omit workspaceAction for unrelated requests.'},
                   {role:"system",content:
@@ -452,7 +460,7 @@ export function mountChat(app: Express) {
                 :assessmentEnrollmentSelection(selectionIntent,previousConstraints,assessmentGuidance.level,timing.completed&&previousConstraints?previousDeferral?.limit??1:undefined)
               :currentSelection;
             const held=timing.acknowledge||Boolean(timing.waiting&&proposed?.kind==='recommend');
-            const priorPrice=!introduction&&proposed?.question==='quoted_price_unit'
+            const priorPrice=!!previousPriceAction&&!introduction&&proposed?.question==='quoted_price_unit'
               ?previousTuitionFollowUp(previousPriceAction,proposed,learnerMessage,replyLang)
               :undefined;
             const subjectChanged=criteria?.subjectChanged===true&&hasConsultationEvidence(criteria.evidence,learnerMessage);

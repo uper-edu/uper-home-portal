@@ -92,7 +92,8 @@ test('assistance OTP uses the bound recipient and existing resend, expiry and ve
       protocol:'https',get:(name:string)=>name==='host'?host:undefined,is:()=>true,
     } as unknown as Request,response));
     await post('request',{language:'zh'});
-    assert.deepEqual(result,{challengeId});
+    assert.equal(result.challengeId,challengeId);
+    assert.ok(result.resendAfterMs>58000&&result.resendAfterMs<=60000);
     const letters=await readdir(mailbox);
     assert.deepEqual(letters,[challengeId+'.json']);
     const message=JSON.parse(await readFile(join(mailbox,letters[0]),'utf8'));
@@ -289,6 +290,7 @@ test('live intake requires bank and OTP readiness while serving existing orders'
   const {enrollmentReadiness}=await import('../server/portal/enrollmentApplication.ts');
   const bank={name:'Bank',accountName:'UPER',accountNumber:'12345678'};
   const client=(configured:boolean)=>({query:async(sql:string)=>{
+      if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
     if(sql.includes('enrollment_mail_configuration'))return {rows:[]};
     assert.match(sql,/enrollment_bank/);
     return {rows:configured?[{value:{bank,revision:1}}]:[]};
@@ -313,6 +315,7 @@ test('readiness uses a single saved mail configuration per call',async()=>{
   try {
     let mailReads=0;
     const client={query:async(sql:string)=>{
+      if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
       if(sql.includes('enrollment_mail_configuration')){
         mailReads++;
         return {rows:[{revision:0,config:{delivery:{mode:'smtp',generation:'fixture'}}}]};
@@ -351,6 +354,7 @@ test('seat reservation checks and stores the same bank settings with one mail co
   const beforeInsert=Error('Fixture stops at the write boundary');
   let mode='smtp',hasBank=true,mailReads=0,bankReads=0,insertAttempts=0;
   const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args:unknown[])=>{
+    if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
     if(sql.includes('enrollment_mail_configuration')){
       mailReads++;
       return {rows:[{revision:1,config:{delivery:{mode,generation:'fixture'},accounts:[sender],selectedPool:'fixture',

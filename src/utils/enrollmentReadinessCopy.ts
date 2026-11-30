@@ -11,6 +11,7 @@ export const enrollmentCodeRequestErrors = {
 } satisfies Record<string,[string,string,string]>;
 
 const messages = {
+  enrollment_closed: ['课程报名暂未开放。','Course enrollment is not open yet.','Pendaftaran kursus belum dibuka.'],
   service_disabled: ['报名服务暂未开放。','Enrollment service is currently unavailable.','Layanan pendaftaran belum tersedia.'],
   bank_required: ['收款资料尚未就绪，暂时无法接受新报名。','New applications are unavailable until payment details are ready.','Pendaftaran baru belum tersedia karena informasi pembayaran belum siap.'],
   mail_required: ['验证码邮件暂不可用，暂时无法接受新报名。','New applications are unavailable because verification email is not ready.','Pendaftaran baru belum tersedia karena email verifikasi belum siap.'],

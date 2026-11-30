@@ -168,7 +168,10 @@ async function readEnrollmentIntake(c:Client,policy?:ReturnType<typeof enrollmen
   const mail=policy?undefined:await enrollmentMailReadiness(c);
   policy??=enrollmentServicePolicy(process.env,mail?.mode);
   const bank=includeBank||!policy.simulation?await readEnrollmentBank(c):undefined;
-  const reasons:string[]=[];
+  // Keep the shared settings lock until a new-intake transaction commits,
+  // so a completed close cannot race a later seat reservation.
+  const {enrollmentEnabled}=await readEnrollmentRules(c,true);
+  const reasons:string[]=enrollmentEnabled?[]:['enrollment_closed'];
   if(!policy.simulation){
     if(!bank||!hasConfiguredEnrollmentBank(bank))reasons.push('bank_required');
     if(!await (mail??await enrollmentMailReadiness(c)).smtpReady())reasons.push('mail_required');
@@ -364,7 +367,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const suppliedEmail=assisted?undefined:contact(q.body.email);
     const id = randomUUID();
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    const pending=await measureEnrollmentPhase(r,'transaction',()=>enrollTx(async (c: Client) => {
+    const {resendDeadline,pending}=await measureEnrollmentPhase(r,'transaction',()=>enrollTx(async (c: Client) => {
       const email=suppliedEmail??await readAssistanceEmail(c,q.body);
       const {delivery,configured}=await enrollmentMailDeliveryState(c);
       const local=enrollmentMailbox(delivery.mode);
@@ -379,12 +382,14 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       await c.query(`UPDATE enrollment_email_challenges SET challenge_id=:p1,digest=:p2,attempts=0,used=FALSE,locked_until=NULL,
         expires_at=TIMESTAMPADD(MINUTE,:p4,UTC_TIMESTAMP(6)),resend_at=TIMESTAMPADD(SECOND,:p5,UTC_TIMESTAMP(6)) WHERE email=:p3`,
       [id, otpHash(id, code), email,emailCodeMinutes,emailResendSeconds]);
+      const resendDeadline=performance.now()+emailResendSeconds*1000;
       const message=renderEnrollmentEmail(!assisted&&q.body.purpose==='mine'?'otp_mine':'otp_apply',{
         language:q.body.language,code,codeMinutes:emailCodeMinutes,
       });
-      if(configured)return {message,delivery,email};
+      if(configured)return {resendDeadline,pending:{message,delivery,email}};
       if(!local)invalid('enrollment_email_unavailable',503);
       await local.deliver(id,email,code,message);
+      return {resendDeadline};
     }));
     if(pending){
       const {email}=pending;
@@ -397,7 +402,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         invalid('enrollment_email_unavailable',503);
       }
     }
-    r.json({ challengeId: id });
+    r.json({challengeId:id,resendAfterMs:Math.max(0,Math.ceil(resendDeadline-performance.now()))});
   };
   post(base + '/email/request',requestEmailCode());
   post(base + '/assistance/email/request',requestEmailCode(true));
@@ -959,8 +964,11 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const time = typeof transferredAt === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(transferredAt) ? new Date(transferredAt) : null;
     if(typeof bankReference!=='string'||!bankReference.trim()||bankReference.length>120||
       typeof requestId!=='string'||!uuid.test(requestId)||
-      (linking?!proofId:(!Number.isSafeInteger(amount)||amount<1||amount>1_000_000_000||
-        !time||!Number.isFinite(time.getTime())||time.getTime()>Date.now())))invalid('enrollment_invalid_receipt');
+      (linking?!proofId:(!Number.isSafeInteger(amount)||amount<1||amount>1_000_000_000)))invalid('enrollment_invalid_receipt');
+    if(!linking){
+      if(!time||!Number.isFinite(time.getTime()))invalid('enrollment_invalid_receipt_time');
+      if(time.getTime()>Date.now())invalid('enrollment_receipt_time_future');
+    }
     const id = String(q.params.id);
     const result = await measureEnrollmentPhase(r,'transaction',()=>moneyTx((c: Client) => operation(c, actor.id, q.body,
       { leadId: 'enrollment:' + id, kind: 'enrollment.receipt', authorize: () => financeActor(q) }, async () => {

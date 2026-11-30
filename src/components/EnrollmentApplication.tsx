@@ -13,6 +13,7 @@ import {getStudentContext} from '../services/studentProfileStorage';
 import {enrollmentCodeRequestErrors,enrollmentReadinessMessage} from '../utils/enrollmentReadinessCopy';
 import {enrollmentDemandPrefill} from '../utils/enrollmentGuidance';
 import {useEnrollmentPhoneField} from './useEnrollmentPhoneField';
+import {useEnrollmentCodeResend} from './useEnrollmentCodeResend';
 import type {EnrollmentIntakeTools} from './EnrollmentIntake';
 import { enrollmentCopy, enrollmentInstant, enrollmentClassTitle,enrollmentFixedLessonDuration,enrollmentPrivateLessonTitle, enrollmentScheduleLabel, enrollmentTeacherLabel } from '../utils/enrollmentCatalog';
 import { allowsEnrollmentProof, enrollmentOrderTone, enrollmentStatuses } from '../utils/enrollmentOrderStatus';
@@ -63,7 +64,7 @@ type InterestRecord = { kind: 'waitlist' | 'demands'; id: string };
 
 type LearnerDraft={email?:string;name?:string;phone?:string};
 type ContactDraft=LearnerDraft & {forAnother?:boolean;priority?:boolean;personal?:LearnerDraft;delegate?:LearnerDraft;applicationRequestId?:string};
-type ApplicationEmailDraft = {email:string; verifying:boolean; challengeId?:string; sendId?:string};
+type ApplicationEmailDraft = {email:string; verifying:boolean; challengeId?:string; sendId?:string; resendAt?:number};
 const enrollmentCodeReceivedEvent='uper:enrollment-code-received';
 const emptyRecordClasses: ReadonlyMap<string,PublicEnrollmentClass> = new Map();
 const paymentClassFallbackDelayMs = 300;
@@ -245,6 +246,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     if(draft&&draft.email===email.trim().toLowerCase())return draft;
   });
   const [challenge,setChallenge] = useState(savedEmailDraft?.challengeId);
+  const [resendAt,setResendAt] = useState(savedEmailDraft?.resendAt);
+  const resendCountdown=useEnrollmentCodeResend(resendAt,language);
   const [code,setCode] = useState('');
   const [verificationStep,setVerificationStep] = useState(savedEmailDraft?.verifying??false);
   const [sendingCode,setSendingCode] = useState(false);
@@ -263,7 +266,10 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   useEffect(()=>{
     function readConfirmedCode(){
       const saved=readEnrollmentDraft<ApplicationEmailDraft>(owner,emailDraftKey);
-      if(saved?.email===currentEmail&&saved.challengeId&&!saved.sendId)setChallenge(saved.challengeId);
+      if(saved?.email===currentEmail&&saved.challengeId&&!saved.sendId){
+        setChallenge(saved.challengeId);
+        setResendAt(saved.resendAt);
+      }
     }
     // The sender may belong to an earlier mount of this same form.
     window.addEventListener(enrollmentCodeReceivedEvent,readConfirmedCode);
@@ -341,7 +347,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     writeEnrollmentDraft(owner,proofTransferKey,next.amount||next.reference||next.transferId?{email,...next}:undefined);
   }
   function persistEmailStep(verifying:boolean, challengeId?:string, sendId?:string) {
-    writeEnrollmentDraft<ApplicationEmailDraft>(owner,emailDraftKey,{email:currentEmail,verifying,challengeId,sendId});
+    writeEnrollmentDraft<ApplicationEmailDraft>(owner,emailDraftKey,{email:currentEmail,verifying,challengeId,sendId,resendAt:challengeId?resendAt:undefined});
   }
   function invalidateEmailConfirmation() {
     emailCheck.current++;
@@ -466,6 +472,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   function requireEmailVerification() {
     invalidateEmailConfirmation();
     setChallenge(undefined);
+    setResendAt(undefined);
     setCode('');
     clearPrivateRecords();
     if(applicationClass){setVerificationStep(true);persistEmailStep(true);}
@@ -831,18 +838,20 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     finally { release(); }
   }
   async function requestCode() {
+    if(resendAt&&resendAt>Date.now())return;
     const sendId=createBrowserUuid();
     const currentSend=()=>readEnrollmentDraft<ApplicationEmailDraft>(owner,emailDraftKey)?.sendId===sendId;
     persistEmailStep(!!applicationClass,challenge,sendId);
     setSendingCode(true);
     try {
-      const challengeId=await requestEnrollmentEmailCode(email,language,!classId&&!demandOnly?'mine':'apply');
+      const sent=await requestEnrollmentEmailCode(email,language,!classId&&!demandOnly?'mine':'apply');
       // Another visit to the same form may have changed the address or sent a newer code.
       if(!currentSend())return;
-      setChallenge(challengeId);
+      setChallenge(sent.challengeId);
+      setResendAt(sent.resendAt);
       // Clear an unchanged code from an older challenge, even when the new message arrives first.
       if(challenge)setCode(current=>current===code?'':current);
-      persistEmailStep(!!applicationClass,challengeId);
+      writeEnrollmentDraft<ApplicationEmailDraft>(owner,emailDraftKey,{email:currentEmail,verifying:!!applicationClass,...sent});
       window.dispatchEvent(new Event(enrollmentCodeReceivedEvent));
     } catch (cause) {
       if(currentSend())throw cause;
@@ -1000,6 +1009,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   function editEmail(value: string) {
     setEmail(value);
     setChallenge(undefined);
+    setResendAt(undefined);
     writeEnrollmentDraft(owner,emailDraftKey);
     setCode('');
     setError('');
@@ -1319,9 +1329,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   }
   const status = order && t(order.restored ? ['已恢复原班报名','Enrollment restored','Pendaftaran dipulihkan'] : enrollmentStatuses[order.status]);
   const emailLabel=t(['电子邮箱','Email address','Alamat email']);
-  const sendLabel=t(sendingCode?['正在发送…','Sending…','Mengirim…']:
+  const sendLabel=!sendingCode&&resendCountdown.waiting?resendCountdown.label:t(sendingCode?['正在发送…','Sending…','Mengirim…']:
     challenge?['重发验证码','Resend code','Kirim ulang kode']:['发送验证码','Send code','Kirim kode']);
-  const verifiedHint=t(['验证码已发出，请查收邮件。','Code sent. Check your inbox.','Kode dikirim. Periksa kotak masuk Anda.']);
   const learnerLabel=t(['学员姓名','Learner name','Nama siswa']);
   const phoneLabel=t(['WhatsApp／手机号','WhatsApp or phone','WhatsApp atau nomor HP']);
   const awaitingCode = !emailConfirmed && (!challenge || code.length!==6);
@@ -1332,12 +1341,14 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         <input id="enrollment-verification-code" type="text" autoComplete="one-time-code" inputMode="numeric"
           pattern="[0-9]{6}" required value={code} onChange={event=>setCode(enrollmentCodeInput(event.currentTarget.value,code))}
           placeholder={t(['输入 6 位验证码','Enter 6-digit code','Masukkan kode 6 digit'])}/>
-        <button type="button" className="enrollment-quiet" disabled={busy} onClick={()=>{
+        <button type="button" className="enrollment-quiet" disabled={busy||resendCountdown.waiting} onClick={()=>{
           if (!enteredEmailField.current || enteredEmailField.current.reportValidity()) void sendCode();
         }}>{sendLabel}</button>
       </div>
       {sendingCode && <p className="enrollment-code-feedback" role="status">{t(['正在发送验证码…','Sending your verification code…','Mengirim kode verifikasi…'])}</p>}
-      {!sendingCode && challenge && !error && <p className="enrollment-code-feedback" role="status">{verifiedHint}</p>}
+      {!sendingCode && challenge && code.length<6 && !error && <p className="enrollment-code-feedback enrollment-code-sent" role="status">
+        <CircleCheck size={15} aria-hidden="true"/>{t(['验证码已发送','Verification code sent','Kode verifikasi terkirim'])}
+      </p>}
       {applicationClass && verificationStep && !sendingCode && !challenge && !error &&
         <p className="enrollment-code-feedback" role="status">{t([
           '尚未确认验证码已发出。可点击「发送验证码」继续。',
@@ -2056,7 +2067,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       <label>{t(['电子邮箱','Email','Email'])}<input type="email" autoComplete="email" required value={email} disabled={busy} onChange={event=>editEmail(event.target.value)}/></label>
       {challenge && <label>{t(['六位验证码','Six-digit code','Kode enam digit'])}<input autoComplete="one-time-code" required pattern="[0-9]{6}" inputMode="numeric" value={code} onChange={event=>setCode(event.target.value)}/></label>}
       <button className="enrollment-action" type="submit" disabled={busy}>{t(challenge?['验证','Verify','Verifikasi']:['发送验证码','Send code','Kirim kode'])}</button>
-      {challenge && <button type="button" disabled={busy} onClick={()=>void sendCode()}>{t(['重发验证码','Resend code','Kirim ulang'])}</button>}
+      {challenge && <button type="button" disabled={busy||resendCountdown.waiting} onClick={()=>void sendCode()}>{sendLabel}</button>}
     </form> : payment ? null
     : record ? interestsReadFailed ? interestsNotice
       : waitlistDetail ? renderWaitlistDetail(waitlistDetail)

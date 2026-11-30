@@ -50,6 +50,7 @@ test('migration and CRM mode changes apply immediately and cannot replay old que
       return {rows:[{revision,config:structuredClone(config)}]};
     }
     if(sql.includes(' AS blocked,locked_until'))return {rows:[{blocked:0,locked:0}]};
+    if(sql.includes("WHERE id='enrollment_rules'"))return {rows:[{value:{emailResendSeconds:37}}]};
     if(sql.startsWith('UPDATE enrollment_mail_configuration')){
       if(sql.includes('revision=revision+1'))revision++;
       else migrationWrites++;
@@ -126,13 +127,15 @@ test('migration and CRM mode changes apply immediately and cannot replay old que
     revision=0;
     const readsBeforeCode=configurationReads;
     let challengeId='';
+    let resendAfterMs=0;
     await handlers.get('post /api/enrollment/email/request')!(
       {body:{email:learner,language:'en',purpose:'apply'},headers:{origin:'http://localhost:3000'},protocol:'http',get:()=> 'localhost:3000',is:()=>true},
-      {set(){return this;},json:(value:{challengeId:string})=>{challengeId=value.challengeId;}},
+      {set(){return this;},json:(value:{challengeId:string;resendAfterMs:number})=>({challengeId,resendAfterMs}=value)},
     );
     revision=previousRevision;
     assert.equal(configurationReads-readsBeforeCode,1);
     assert.ok(challengeId);
+    assert.ok(resendAfterMs>35000&&resendAfterMs<=37000);
     const delivered=JSON.parse(await fs.readFile(path.join(directory,challengeId+'.json'),'utf8'));
     assert.equal(delivered.email,learner);
     assert.match(delivered.code,/^[0-9]{6}$/);
