@@ -75,6 +75,9 @@ pipeline {
                     if [ ! -f .env.prod ]; then
                         cp .env.prod.example .env.prod
                     fi
+                    if [ ! -f .env.dev ]; then
+                        cp .env.dev.example .env.dev
+                    fi
                     mkdir -p .local-backups/ci-private-tmp
                     restore_workspace_permissions() {
                         chown -R "$(id -u):$(id -g)" "$WORKSPACE/.local-backups" "$WORKSPACE/node_modules" "$WORKSPACE/build" 2>/dev/null || true
