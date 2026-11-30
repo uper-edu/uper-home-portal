@@ -15,7 +15,7 @@
 ### 已确认的范围（2026-11-29）
 
 - 课程：导入测试的 4 门 New Concept Chinese 课程；删除生产 8 门从未编辑、从未被引用的 `hsk_standard_v1` 预置课程，课程目录与测试完全一致（删除前快照保存在导入标记里，可反向恢复；每门课写一条 `course.delete` 审计）。
-- 班次 39 个、班型 12 个、教师 18 人（含照片、简历和费率）、报名规则全部导入。收款账户不导入，由财务在生产后台录入。
+- 班次 39 个、班型 12 个、教师 18 人（含照片、简历和费率）、报名规则全部导入（测试导出中没有「开放课程报名」项，导入后公开报名保持关闭）。收款账户不导入，由财务在生产后台录入。
 - 新增 `academic_admin`（教务管理员）角色；`crm_leader` 补 `crm.dashboard.kpi.manage`。
 - 首页热门课程（CMS `trendingPrograms`）换成测试版本；其余 CMS、通知规则、SLA、AI 主备、推广活动保留生产现有。
 - ② 投递方式按生产旧配置：群 `live`、个人 `live`、招生邮件 `disabled`。
@@ -111,11 +111,12 @@
 
    2. **同步 GitHub。** 确认 `git remote -v` 指向 `uper-edu/uper-home-portal` 后推送 `main`。
 
-   3. **公司 test 发布与定向验收。** 按公司 test 现有发布方式，用同一提交构建并发布；发布前记录回退版本（2026-11-29 为镜像 `home-api:20261129-015332`，提交 `9cdc5a6`）。定向核对：
+   3. **公司 test 发布与定向验收。** 按公司 test 现有发布方式，用同一提交构建并发布；发布前记录回退版本（2026-11-30 复核为镜像 `home-api:20261129-204330`，已含 `7cbb6a4` 的公开报名开关）。定向核对：
       - `/api/version` 为该提交，健康检查和登录正常。
       - Lark：test 的群渠道和个人渠道都是 `live`，部署后默认停发（任务记为模拟）。测试如仍需真实发送，另行授权写入 `lark_delivery:test`。
       - Meta 实花同步：凭证、定时同步和已有日报保持不变；在下一个同步时点（WIB 06:10、12:10、18:10、23:10）后出现新的成功同步。
       - 销售大屏 `/sales` 仍可匿名访问，报名漏斗同步正常。
+      - 「销售运营 → 销售与报名规则 → 报名规则」的「开放课程报名」保持发布前状态（2026-11-30 为关闭）。
 
    4. **合入 `release`。** 把 test 验收过的同一提交快进合入 `release` 并推送，生产只从这个提交构建：
 
@@ -409,7 +410,7 @@ S() { node releases/v20-production/scripts/run-sql-step.mjs "$@" --database prod
 6. **官网首页**热门课程显示 HSK 4（不再有 4A、4B）。**销售大屏** `https://uperedu.com/sales`：未登录时出现员工登录；「CRM 管理者 + 财务」账号登录后显示大屏，其他账号提示无权查看。
 7. **系统管理 → 邮件配置**：5 个发件账号和 3 个发信池存在，招生邮件投递方式为「停用」。招生邮件「选用发信池」沿用测试配置，导入后是「Enrollment · Local」；开启正式 SMTP 前改为「Enrollment · Production」并保存（2026-11-29 本地浏览器验证发现）。
 8. 财务在「财务管理 → 报名收款账户」录入并核对生产收款账户。报名服务开启前，「收款核验」页显示「暂时无法读取课程报名订单」属预期：订单与核款接口只在报名服务开启后挂载。
-9. 报名服务（`UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED`）保持关闭，按[生产发布手册](../../docs/production-release-runbook.md#enrollment-production-signoff)完成招生签核后再开，正式 SMTP 投递也在签核后于后台开启。
+9. 报名服务（`UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED`）保持关闭，「销售运营 → 销售与报名规则 → 报名规则」的「开放课程报名」显示「已关闭」，官网报名页不展示班次。两者都按[生产发布手册](../../docs/production-release-runbook.md#enrollment-production-signoff)完成招生签核后再开，正式 SMTP 投递也在签核后于后台开启。
 10. **开启生产 Lark（必做，经授权，前 9 项通过后）。** 不执行这一步，发布不算完成。在生产库执行，即时生效：
 
     ```sql
@@ -443,7 +444,7 @@ S rollback --execute --confirm-database prod_uper_trial_home
 
 | 待办 | 测试现状 | 生产需要的正确配置 | 负责人 |
 | --- | --- | --- | --- |
-| [ ] 报名服务 | 已开启 | 招生签核后把 `UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED` 设为 `true`（已有变量，非新增）；开启后学员报名、查单、补交凭证、财务核款和退款可用 | 运营、财务签核，运维配置 |
+| [ ] 报名服务 | 服务已开启；「开放课程报名」2026-11-30 为关闭 | 招生签核后把 `UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED` 设为 `true`（已有变量，非新增），开启后学员查单、补交凭证、财务核款和退款可用；再由管理员在「销售运营 → 销售与报名规则 → 报名规则」勾选「开放课程报名」并保存（存数据库，默认关闭），官网才展示班次并接受新报名 | 运营、财务签核，运维配置，管理员开报名 |
 | [ ] 招生邮件 | 正式 SMTP | 「招生邮件 → 选用发信池」改为「Enrollment · Production」，核对发件账号额度后，获批再切到正式 SMTP | 系统管理员 |
 | [ ] 收款账户 | 已配置 | 财务在「财务管理 → 报名收款账户」录入生产收款银行、账号和户名 | 财务 |
 | [ ] GA 付款／退款事件外发 | 已配置衡量 ID 和 API Secret | 生产数据流 `G-SZCY9WLK8X` 的 Measurement Protocol API Secret 在「集成配置 → Google Analytics」配置；获批后再开启 CRM 事件外发 | 市场／运维 |
