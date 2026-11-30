@@ -20,10 +20,10 @@ test('the same visitor can resume an in-flight code send without sending another
   for(const [i,finish] of pending.entries())finish(Response.json({challengeId:'challenge-'+i}));
   const ids=await Promise.all([sent,resumed,otherAddress,otherPurpose]);
   assert.equal(requests,3);
-  assert.deepEqual(ids,['challenge-0','challenge-0','challenge-1','challenge-2']);
+  assert.deepEqual(ids.map(response=>response.challengeId),['challenge-0','challenge-0','challenge-1','challenge-2']);
   const resend=requestEnrollmentEmailCode('learner@example.invalid','zh','apply');
   pending.at(-1)!(Response.json({challengeId:'new-challenge'}));
-  assert.equal(await resend,'new-challenge');
+  assert.deepEqual(await resend,{challengeId:'new-challenge'});
   assert.equal(fetcher.mock.callCount(),4);
 });
 
@@ -392,8 +392,11 @@ test('email code requests preserve throttling and require a confirmed challenge 
   await assert.rejects(send(),{message:'enrollment_email_unavailable',status:503});
   request.mock.mockImplementation(async()=>Response.json({}));
   await assert.rejects(send(),/enrollment_code_send_unconfirmed/);
-  request.mock.mockImplementation(async()=>Response.json({challengeId:'confirmed-fixture'}));
-  assert.equal(await send(),'confirmed-fixture');
+  const before=Date.now();
+  request.mock.mockImplementation(async()=>Response.json({challengeId:'confirmed-fixture',resendAfterMs:45000}));
+  const {challengeId,resendAt}=await send();
+  assert.equal(challengeId,'confirmed-fixture');
+  assert.ok(resendAt&&resendAt>=before+45000&&resendAt<=Date.now()+45000);
   assert.equal(request.mock.callCount(),7);
 });
 

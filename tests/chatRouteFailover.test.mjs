@@ -71,8 +71,9 @@ function sse(content, done = true) {
 function mountFixture(t, bothFail = false, providers) {
   const priorHistory=[],messages=[],attempts=[],events=[],logs=[],calls=[],sqlTrace=[];
   const fixture = {
-    events,logs,providers,released:0,checkouts:0,sequence:0,referenceReads:[],poolReads:[],
+    events,logs,providers,released:0,checkouts:0,sequence:0,referenceReads:[],poolReads:[],enrollmentEnabled:true,
     async query(sql,args = []) {
+      if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:fixture.enrollmentEnabled}}]};
       if (sql.startsWith('SELECT GET_LOCK')) return {rows:[{acquired:fixture.busy?0:1}]};
       if (sql.startsWith('SELECT * FROM messages')) return {rows:messages.filter(row=>row.requestId===args[1])};
       if (sql.startsWith('SELECT role,content,metadata')) {
@@ -392,4 +393,24 @@ test('Chat route queues excess turns before checkout and drops an abandoned requ
   assert.equal(fixture.checkouts,slots+1);
   assert.equal(fixture.released,slots+1);
   assert.equal(messages.filter(row=>row.requestId==='turn-'+slots).length,0);
+});
+
+test('closed enrollment suppresses historical schedules and model class recommendations while retaining servicing',async t=>{
+  const {fixture,send,priorHistory}=mountFixture(t);
+  fixture.enrollmentEnabled=false;
+  priorHistory.push({role:'assistant',content:'OLD SCHEDULE: 2037-01-03 at 15:00',status:'completed',sequence:'1',
+    metadata:{enrollment:{kind:'class',rows:[{id:classId,...classData}]}}});
+  const result=await send({messageId:'closed-turn',enrollmentContext:{kind:'class',classId}});
+  const final=result.packets.at(-1);
+  assert.equal(final.status,'completed');
+  assert.equal(final.enrollment.kind,'paused');
+  assert.deepEqual(final.enrollment.readinessReasons,['enrollment_closed']);
+  assert.equal(final.enrollment.recordsAvailable,true);
+  assert.equal(final.enrollment.rows,undefined);
+  assert.doesNotMatch(final.reply,/2037|15:00|875,000/);
+  assert.match(final.reply,/not open/);
+  assert.deepEqual(fixture.referenceReads,[]);
+  assert.doesNotMatch(JSON.stringify(fixture.modelHistory),/OLD SCHEDULE|2037-01-03|fixture-weekend/);
+  assert.match(JSON.stringify(fixture.modelHistory),/Course enrollment is CLOSED/);
+  assert.equal(priorHistory[0].content,'OLD SCHEDULE: 2037-01-03 at 15:00');
 });

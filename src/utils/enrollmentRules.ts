@@ -1,4 +1,5 @@
 export const enrollmentRuleDefaults = {
+  enrollmentEnabled:false,
   paymentHours:24,
   replyHours:48,
   firstReviewBusinessDays:1,

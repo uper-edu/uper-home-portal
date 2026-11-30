@@ -12,9 +12,10 @@ import {maskEnrollmentEmail} from '../utils/enrollmentEmailIdentity';
 import {useEnrollmentJourneyState} from './EnrollmentJourneyLink';
 import {EnrollmentRecordSummary} from './EnrollmentRecordLayout';
 import {EnrollmentEmailIdentity} from './EnrollmentEmailIdentity';
+import {useEnrollmentCodeResend} from './useEnrollmentCodeResend';
 
 type Offer={classId:string;quote:EnrollmentClassIdentity & {level:string;firstLesson:string;schedule:string;price:number;period:string;format:string};name?:string;phone?:string;email?:string;maskedEmail?:string;orderId?:string};
-type AssistanceCodeDraft={challengeId:string};
+type AssistanceCodeDraft={challengeId:string;resendAt?:number};
 type VerificationReadback='verified'|'unknown';
 function previewReadError(cause:Error&{status?:number}) {
   if(cause.message==='enrollment_verification_required'||(cause.status&&cause.status<500&&cause.status!==408))return cause;
@@ -36,10 +37,13 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
   const [params]=useSearchParams();
   const journeyState=useEnrollmentJourneyState();
   const [offer,setOffer]=useState<Offer>();
-  const [challenge,setChallenge]=useState(()=>{
+  const [savedCode]=useState(()=>{
     const saved=codeDraftKey&&readEnrollmentDraft<AssistanceCodeDraft>(owner,codeDraftKey);
-    return saved&&typeof saved.challengeId==='string'?saved.challengeId:'';
+    if(saved&&typeof saved.challengeId==='string')return saved;
   });
+  const [challenge,setChallenge]=useState(savedCode?.challengeId??'');
+  const [resendAt,setResendAt]=useState(savedCode?.resendAt);
+  const resendCountdown=useEnrollmentCodeResend(resendAt,language);
   const [code,setCode]=useState('');
   const [previewPending,setPreviewPending]=useState<VerificationReadback>();
   const [previewRetry,setPreviewRetry]=useState(0);
@@ -52,8 +56,8 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
   const mounted=useRef(false);
   useEffect(()=>{
     // Rewrite older drafts without the address. The application now identifies the recipient.
-    if(codeDraftKey&&challenge)writeEnrollmentDraft<AssistanceCodeDraft>(owner,codeDraftKey,{challengeId:challenge});
-  },[codeDraftKey,owner,challenge]);
+    if(codeDraftKey&&challenge)writeEnrollmentDraft<AssistanceCodeDraft>(owner,codeDraftKey,{challengeId:challenge,resendAt});
+  },[codeDraftKey,owner,challenge,resendAt]);
   useLayoutEffect(()=>{
     mounted.current=true;
     return ()=>{mounted.current=false;};
@@ -69,7 +73,7 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
   const continueToPayment=useEffectEvent(payment);
   function clearCodeDraft(){
     if(codeDraftKey)writeEnrollmentDraft(owner,codeDraftKey);
-    setChallenge('');setCode('');
+    setChallenge('');setResendAt(undefined);setCode('');
   }
   function removeVerifiedDetails(){
     setOffer(current=>current&&{classId:current.classId,quote:current.quote,
@@ -237,12 +241,13 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
           t('邮箱验证结果待确认。','Email verification is unconfirmed.','Hasil verifikasi email belum pasti.')}</p>
         <button type="submit" className="enrollment-primary" disabled={busy}>{t('重新读取报名资料','Reload enrollment details','Muat ulang detail pendaftaran')}</button>
       </div>:<div className="enrollment-journey-actions">
-        <button type="button" className={challenge?'enrollment-quiet':'enrollment-primary'} disabled={busy||!offer.maskedEmail} onClick={()=>void run(async()=>{
-          const challengeId=await requestAssistanceEmailCode(lookup,language);
+        <button type="button" className={challenge?'enrollment-quiet':'enrollment-primary'} disabled={busy||!offer.maskedEmail||resendCountdown.waiting} onClick={()=>void run(async()=>{
+          const sent=await requestAssistanceEmailCode(lookup,language);
           if(!isCurrent())return;
-          setChallenge(challengeId);
+          setChallenge(sent.challengeId);
+          setResendAt(sent.resendAt);
           setCode(current=>current===code?'':current);
-        })}>{challenge?t('重新发送验证码','Resend code','Kirim ulang kode'):
+        })}>{resendCountdown.waiting?resendCountdown.label:challenge?t('重发验证码','Resend code','Kirim ulang kode'):
           t('发送验证码到报名邮箱','Send code to enrollment email','Kirim kode ke email pendaftaran')}</button>
         {challenge&&<button type="submit" className="enrollment-primary" disabled={busy||code.length!==6}>{t('验证邮箱','Verify email','Verifikasi email')}</button>}
       </div>}

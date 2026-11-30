@@ -6,6 +6,7 @@ import {agreementTime} from '../src/utils/crmProgressDetails';
 import {presentAgreement} from '../src/utils/crmAgreementPresentation';
 import {prepareTaskInput} from '../src/utils/crmTaskInput';
 import {prepareProgressDraft} from '../src/utils/crmProgressDraft';
+import {parseActualReceiptTime} from '../src/utils/crmPaymentPresentation';
 const zone='America/Vancouver';
 test('UTC database instants render locally with date rollover and no suffix',()=>{
  assert.equal(crmInstant('2026-10-28 01:00:00')!.toISOString(),'2026-10-28T01:00:00.000Z');
@@ -36,4 +37,15 @@ test('DST gaps and repeated times are rejected, normal winter time is preserved'
  assert.throws(()=>campaignStoredSchedule('2026-03-08','02:30','America/New_York'));
  assert.throws(()=>campaignStoredSchedule('2026-11-01','01:30','America/New_York'));
  assert.deepEqual(campaignStoredSchedule('2026-11-02','09:00','America/New_York'),{date:'2026-11-02',time:'21:00'});
+});
+test('receipt entry distinguishes incomplete time, a future receipt, and a valid elapsed minute',()=>{
+ const receiptZone='America/New_York';
+ const now=Date.parse('2026-11-30T00:06:30Z');
+ assert.deepEqual(parseActualReceiptTime('',receiptZone,now),{issue:'date'});
+ assert.deepEqual(parseActualReceiptTime('2026-11-29T:00',receiptZone,now),{issue:'hour'});
+ assert.deepEqual(parseActualReceiptTime('2026-11-29T19:',receiptZone,now),{issue:'minute'});
+ assert.deepEqual(parseActualReceiptTime('2026-11-29T19:60',receiptZone,now),{issue:'invalid'});
+ assert.deepEqual(parseActualReceiptTime('2026-11-30T09:00',receiptZone,now),{issue:'future'});
+ assert.deepEqual(parseActualReceiptTime('2026-11-29T19:06',receiptZone,now),{instant:new Date('2026-11-30T00:06:00Z')});
+ assert.deepEqual(parseActualReceiptTime('2026-11-01T01:30',receiptZone,now),{issue:'ambiguous'});
 });

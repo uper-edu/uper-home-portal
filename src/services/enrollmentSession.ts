@@ -215,10 +215,11 @@ export async function signOutEnrollmentEmail(email:string) {
   notifyEmailSessionChange();
 }
 
-const pendingCodeSends = new Map<string,Promise<string>>();
+type EmailCodeRequest = {challengeId:string;resendAt?:number};
+const pendingCodeSends = new Map<string,Promise<EmailCodeRequest>>();
 type AssistanceLookup = {applicationId:string} | {token:string};
 
-export function requestEnrollmentEmailCode(email:string,language:string,purpose:'mine'|'apply'):Promise<string> {
+export function requestEnrollmentEmailCode(email:string,language:string,purpose:'mine'|'apply') {
   return requestEmailCode('/api/enrollment/email/request',[email.trim().toLowerCase(),purpose],{email,language,purpose});
 }
 
@@ -231,7 +232,7 @@ export async function verifyAssistanceEmailCode(lookup:AssistanceLookup,challeng
   if(result?.verified!==true)throw Error('enrollment_email_verification_unconfirmed');
 }
 
-function requestEmailCode(path:string,identity:unknown,body:object):Promise<string> {
+function requestEmailCode(path:string,identity:unknown,body:object):Promise<EmailCodeRequest> {
   const key=JSON.stringify([visitorScope(),path,identity]);
   const existing=pendingCodeSends.get(key);
   if(existing)return existing;
@@ -240,11 +241,15 @@ function requestEmailCode(path:string,identity:unknown,body:object):Promise<stri
   return response;
 }
 
-async function sendEnrollmentEmailCode(path:string,body:object):Promise<string> {
+async function sendEnrollmentEmailCode(path:string,body:object):Promise<EmailCodeRequest> {
   if(globalThis.navigator?.onLine===false)throw Error('enrollment_code_offline');
   try {
     const result=await enrollmentPost(path,body,undefined,AbortSignal.timeout(60000));
-    if(typeof result?.challengeId==='string'&&result.challengeId)return result.challengeId;
+    if(typeof result?.challengeId==='string'&&result.challengeId){
+      const {challengeId,resendAfterMs}=result;
+      if(Number.isSafeInteger(resendAfterMs)&&resendAfterMs>0)return {challengeId,resendAt:Date.now()+resendAfterMs};
+      return {challengeId};
+    }
   } catch(error) {
     const cause=error as Error&{status?:number};
     const status=cause.status;

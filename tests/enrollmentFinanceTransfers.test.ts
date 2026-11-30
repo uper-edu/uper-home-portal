@@ -182,6 +182,12 @@ test('the finance routes can locate a proofless order and link existing receipts
     assert.equal(lookup.orders[0].status,'awaiting_payment');
     assert.equal(lookup.orders[0].proofs.length,0);
     await assert.rejects(invoke('GET','',{query:{order:'not-an-order',bankLookup:'1'}}),{message:'enrollment_invalid_order_number'});
+    const timeFixture={amount:1,reference:'TIME-VALIDATION',receivingAccount:'Fixture',requestId:id};
+    await assert.rejects(invoke('POST','/:id/receipts',{body:{...timeFixture,transferredAt:'invalid'}}),
+      {status:400,message:'enrollment_invalid_receipt_time'});
+    await assert.rejects(invoke('POST','/:id/receipts',{body:{...timeFixture,transferredAt:'2099-01-01T00:00:00Z'}}),
+      {status:400,message:'enrollment_receipt_time_future'});
+    assert.equal(inserted,0);
     const link={existingReference:receipt.reference,proofId:secondId,requestId:id};
     await assert.rejects(invoke('POST','/:id/receipts',{body:{...link,existingReference:'WRONG'}}),{status:409});
     const saved=await invoke('POST','/:id/receipts',{body:link});

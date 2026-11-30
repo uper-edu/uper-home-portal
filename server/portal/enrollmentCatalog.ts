@@ -1,3 +1,4 @@
+import {publicEnrollmentEnabledSql} from './enrollmentOpeningSql.ts';
 import {academicManagePermission} from '../../src/utils/accessControl.ts';
 import {enrollmentTimeZone,isEnrollmentClassTimeZone} from '../../src/utils/enrollmentDateFormat.ts';
 import {classRecruitmentOpen,classOpeningMidnight} from './enrollmentClassTimeSql.ts';
@@ -56,7 +57,7 @@ export async function readPublicEnrollmentClasses(c: Parameters<Parameters<typeo
       FROM enrollment_classes e
       JOIN crm_courses c ON c.id=e.course_id
       LEFT JOIN enrollment_class_openings g ON g.class_id=e.id
-      WHERE e.state='published' AND ${classRecruitmentOpen('e.')} AND LEAST(e.enrollment_closes_at, ${classOpeningMidnight('e.')})>UTC_TIMESTAMP(6)
+      WHERE ${publicEnrollmentEnabledSql} AND e.state='published' AND ${classRecruitmentOpen('e.')} AND LEAST(e.enrollment_closes_at, ${classOpeningMidnight('e.')})>UTC_TIMESTAMP(6)
         AND JSON_EXTRACT(c.value,'$.active')=true
         AND (:p1 IS NULL OR e.id IN (:p2))
       ORDER BY e.first_lesson_at,e.id
@@ -80,7 +81,7 @@ export async function readPublicEnrollmentClassReference(c: Parameters<Parameter
   const row = (await c.query(`
     SELECT e.data
     FROM enrollment_classes e JOIN crm_courses c ON c.id=e.course_id
-    WHERE e.id=:p1 AND e.state='published' AND ${classRecruitmentOpen('e.')}
+    WHERE ${publicEnrollmentEnabledSql} AND e.id=:p1 AND e.state='published' AND ${classRecruitmentOpen('e.')}
       AND LEAST(e.enrollment_closes_at, ${classOpeningMidnight('e.')})>UTC_TIMESTAMP(6)
       AND JSON_EXTRACT(c.value,'$.active')=true
   `, [classId])).rows[0] as {data: EnrollmentClassConfig} | undefined;
@@ -94,7 +95,7 @@ export async function readPublicEnrollmentAppointments(c: Parameters<Parameters<
     SELECT t.value AS template, c.value AS course
     FROM portal_settings t JOIN crm_courses c ON c.id=t.value->>'$.courseId'
       AND CAST(c.id AS BINARY)=CAST(t.value->>'$.courseId' AS BINARY)
-    WHERE t.id LIKE :p1 AND JSON_TYPE(t.value->'$.courseId')='STRING'
+    WHERE ${publicEnrollmentEnabledSql} AND t.id LIKE :p1 AND JSON_TYPE(t.value->'$.courseId')='STRING'
       AND CAST(t.value->>'$.format' AS BINARY)='one-on-one'
       AND (:p2 IS NULL OR t.id=:p2)
     ORDER BY t.id

@@ -1,7 +1,7 @@
 import {enrollmentPaymentPath} from '../../utils/financeNavigation';
 import {AdminDateField} from '../admin/AdminDateField';
 import {AdminListPagination} from '../admin/AdminList';
-import {paymentWorkspaceLabel} from '../../utils/crmPaymentPresentation';
+import {parseActualReceiptTime,paymentWorkspaceLabel,type ActualReceiptTimeIssue} from '../../utils/crmPaymentPresentation';
 import {AdminRecordBack} from '../admin/AdminRecordHeader';
 import {AdminRecordEntry,AdminRowAction} from '../admin/AdminListControl';
 import {AdminPageAction} from '../admin/AdminPageAction';
@@ -20,13 +20,22 @@ import {CrmOrderOperationFeedback,useCrmOrderOperation} from './CrmOrderOperatio
 import { CrmEnrollmentRefund } from './CrmEnrollmentResolution';
 import { enrollmentRosterReturnPath } from '../../utils/crmEnrollmentManagement';
 import { enrollmentOpportunityReturnPath } from '../../utils/crmEnrollmentOpportunityRoute';
-import { formatCrmEventTime,validateLocalInstant,viewerTimeZone } from '../../utils/crmOperatingTime';
-import { AdminField,AdminForm,AdminRequiredNote } from '../AdminForm';
+import {formatCrmEventTime,formatCrmOperatingTime,viewerTimeZone} from '../../utils/crmOperatingTime';
+import {AdminField,AdminForm,AdminRequiredNote,firstMissingAdminField} from '../AdminForm';
 import {enrollmentReceivingAccountMaxLength,type EnrollmentReceivingAccount} from '../../utils/enrollmentBank';
 import { AdminFormFeedback,AdminFormSection,AdminFormSummary,AdminSavedReadError } from '../AdminFormLayout';
 import { AdminDisclosure } from '../admin/AdminDisclosure';
 import { CrmEnrollmentReviewDeadline } from './CrmEnrollmentReviewDeadline';
 import type {EnrollmentFinanceProgress,EnrollmentFinanceTransfer} from '../../utils/enrollmentLearnerPayments';
+
+const receiptTimeMessages:Record<ActualReceiptTimeIssue,readonly [string,string,string]>={
+  date:['请选择到账日期。','Select the receipt date.','Pilih tanggal dana diterima.'],
+  hour:['请选择到账小时。','Select the receipt hour.','Pilih jam dana diterima.'],
+  minute:['请选择到账分钟。','Select the receipt minute.','Pilih menit dana diterima.'],
+  invalid:['请选择有效的到账日期和时间。','Select a valid receipt date and time.','Pilih tanggal dan waktu penerimaan yang valid.'],
+  ambiguous:['这个当地时间出现了两次。请选择明确的到账时间。','This local time occurs twice. Select an unambiguous receipt time.','Waktu lokal ini muncul dua kali. Pilih waktu penerimaan yang jelas.'],
+  future:['实际到账时间不能晚于当前时间，请核对银行流水。','The receipt time cannot be in the future. Check the bank statement.','Waktu penerimaan tidak boleh di masa depan. Periksa mutasi bank.'],
+};
 
 type Receipt = {reference:string;amount:number;account:string|null;settledAt:string};
 type PaymentCredit = {id:string;orderId:string;direction:'in'|'out';reference:string;amount:number;appliedAt:string};
@@ -113,10 +122,13 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
   const [error,setError]=useState('');
   const [details,setDetails]=useState<{id:string;row?:RecordRow}>();
   const [detailError,setDetailError]=useState('');
+  const [receiptTimeIssue,setReceiptTimeIssue]=useState<ActualReceiptTimeIssue>();
+  const [receiptClock,setReceiptClock]=useState(Date.now);
   const [selected,setSelected]=useState<string>();
   const receiptTrigger=useRef<HTMLButtonElement>(null);
   const receiptHeading=useRef<HTMLHeadingElement>(null);
   const receiptError=useRef<HTMLParagraphElement>(null);
+  const receiptTimeField=useRef<HTMLDivElement>(null);
   const lookupInput=useRef<HTMLInputElement>(null);
   const bankOrderSummary=useRef<HTMLDivElement>(null);
   const lookupFormId=useId();
@@ -127,7 +139,7 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
   const [receivingAccountChoice,setReceivingAccountChoice]=useState('');
   const [manualReceivingAccount,setManualReceivingAccount]=useState('');
   const cancelReceipt=()=>{
-    receiptOperation.clear();setSelected(undefined);setDirty(false);setDetailError('');
+    receiptOperation.clear();setSelected(undefined);setDirty(false);setDetailError('');setReceiptTimeIssue(undefined);
     requestAnimationFrame(()=>receiptTrigger.current?.focus({preventScroll:true}));
   };
   const [requestId,setRequestId]=useState('');
@@ -214,6 +226,10 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
     else closeOrder(destination);
   };
   const afterWrite=()=>{setDirty(false);setSavedDetailRead(orderId);setSavedListRead(true);setRefresh(value=>value+1);onQueueChanged();};
+  const flagReceiptTime=(issue:ActualReceiptTimeIssue)=>{
+    setDetailError('');setReceiptTimeIssue(issue);
+    requestAnimationFrame(()=>receiptTimeField.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+  };
   const receiptOutcome=async(result:ReturnType<typeof receiptOperation.submit>)=>{
     const outcome=await result;
     if(outcome?.state==='saved'){
@@ -221,6 +237,11 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
       setSelected(undefined);afterWrite();
     }else if(outcome?.state==='rejected'){
       setRequestId(crypto.randomUUID());
+      if(outcome.code==='enrollment_receipt_time_future'||outcome.code==='enrollment_invalid_receipt_time'){
+        const issue=outcome.code==='enrollment_receipt_time_future'?'future':'invalid';
+        flagReceiptTime(issue);
+        return;
+      }
       setDetailError(outcome.code==='enrollment_duplicate_receipt'
         ? t('这笔流水已登记。','This bank reference has already been recorded.','Referensi bank sudah dicatat.')
         : outcome.code==='enrollment_receiving_account_required'
@@ -267,11 +288,27 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
   const refunding=Boolean(row&&['refunding','refunded'].includes(row.status));
   const canRecord=!!row&&!refunding&&(bankLookup?!manualSaved:!!reviewTransfer&&reviewTransfer.verifiedAmount===undefined);
   const editingReceipt=!!row&&!refunding&&!recoveringReceipt&&selected===row.id;
+  const receiptZone=viewerTimeZone();
+  const latestReceiptLocal=editingReceipt&&!existingReceiptChoice
+    ? formatCrmOperatingTime(new Date(receiptClock).toISOString(),receiptZone).slice(0,16).replace(' ','T') : undefined;
+  useEffect(()=>{
+    if(!editingReceipt||existingReceiptChoice)return;
+    let timer:number;
+    const tick=()=>{
+      window.clearTimeout(timer);
+      const now=Date.now();
+      setReceiptClock(now);
+      timer=window.setTimeout(tick,60_000-now%60_000);
+    };
+    tick();
+    window.addEventListener('focus',tick);
+    return ()=>{window.clearTimeout(timer);window.removeEventListener('focus',tick);};
+  },[editingReceipt,existingReceiptChoice]);
   const startReceipt=(id:string=crypto.randomUUID())=>{
     if(!row||!canRecord)return;
     setSelected(row.id);setReceivingAccountChoice('');setManualReceivingAccount('');setExistingReceiptChoice('');
     if(!bankLookup)setReviewTransferId(reviewTransfer?.id);
-    setRequestId(id);setDetailError('');setSavedDetailRead(null);
+    setRequestId(id);setDetailError('');setReceiptTimeIssue(undefined);setReceiptClock(Date.now());setSavedDetailRead(null);
   };
   useLayoutEffect(()=>{
     if(editingReceipt)receiptHeading.current?.focus();
@@ -483,7 +520,15 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
       refunding ? bankLookup
         ?<p>{t('退款中的订单无法登记银行来款。请在退款记录中核对。','Bank receipts cannot be recorded on an order in the refund workflow. Check the refund records.','Dana masuk tidak dapat dicatat pada pesanan dalam proses pengembalian. Periksa riwayat pengembalian.')}</p>
         :<CrmEnrollmentRefund id={row.id} lang={lang} isLight={isLight} onUpdate={afterWrite} onBusyChange={setRefundBusy} onDraftChange={()=>setDirty(true)}/> :
-      editingReceipt&&<AdminForm id={receiptFormId} lang={lang} className="crm-form-layout crm-enrollment-receipt-form" onSubmit={async (event:React.FormEvent<HTMLFormElement>) => {
+      editingReceipt&&<AdminForm id={receiptFormId} lang={lang} className="crm-form-layout crm-enrollment-receipt-form"
+        onSubmitCapture={(event:React.FormEvent<HTMLFormElement>)=>{
+          if(busy||receiptOperation.pending||existingReceiptChoice)return;
+          const missing=firstMissingAdminField(event.currentTarget);
+          if(missing&&!receiptTimeField.current?.contains(missing))return;
+          const time=new FormData(event.currentTarget).get('time');
+          const parsed=parseActualReceiptTime(String(time??''));
+          if('issue' in parsed){event.preventDefault();flagReceiptTime(parsed.issue);}
+        }} onSubmit={async (event:React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (busy||receiptOperation.pending) return;
         if(!canRecord){
@@ -504,17 +549,11 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
             :t('请选择实际收款账户。','Select the actual receiving account.','Pilih rekening penerima aktual.'));
           return;
         }
-        const localTime=String(form.get('time'));
-        const instant=new Date(localTime);
-        try{
-          validateLocalInstant(localTime,instant,viewerTimeZone());
-        }catch{
-          setDetailError(t('请核对实际到账日期和时间。','Check the actual receipt date and time.','Periksa tanggal dan waktu dana diterima.'));
-          return;
-        }
-        setDetailError('');setDirty(true);
+        const parsed=parseActualReceiptTime(String(form.get('time')??''));
+        if('issue' in parsed){flagReceiptTime(parsed.issue);return;}
+        setDetailError('');setReceiptTimeIssue(undefined);setDirty(true);
         await receiptOutcome(receiptOperation.submit('receipts',row.id,{amount:Number(form.get('amount')),reference:form.get('reference'),
-          receivingAccount,transferredAt:instant.toISOString(),requestId,
+          receivingAccount,transferredAt:parsed.instant.toISOString(),requestId,
           ...(!bankLookup&&reviewTransfer?{proofId:reviewTransfer.id}:{})}));
       }}>
         <h3 ref={receiptHeading} tabIndex={-1} data-admin-form-title>{recordReceiptLabel} <AdminRequiredNote lang={lang} inline/></h3>
@@ -526,7 +565,7 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
           <label>{t('银行来款来源','Receipt source','Sumber penerimaan')}</label>
           <AdminSingleSelect controlId={existingReceiptControlId} lang={lang} isLight={isLight}
             label={t('银行来款来源','Receipt source','Sumber penerimaan')} value={existingReceiptChoice||'new'}
-            onChange={value=>{setExistingReceiptChoice(value==='new'?'':value);setDirty(true);setDetailError('');}}
+            onChange={value=>{setExistingReceiptChoice(value==='new'?'':value);setDirty(true);setDetailError('');setReceiptTimeIssue(undefined);}}
             options={[{value:'new',label:t('登记新流水','Record a new receipt','Catat transaksi baru')},
               ...unmatchedReceipts.map(receipt=>({value:receipt.reference,label:[
                 t('关联已登记流水','Link an existing receipt','Tautkan transaksi tercatat'),receipt.reference,
@@ -550,8 +589,16 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
             value={manualReceivingAccount} onChange={event=>setManualReceivingAccount(event.currentTarget.value)}/>
         </AdminField>}
         <AdminField>{t('实收金额（Rp）','Verified amount (Rp)','Nominal terverifikasi (Rp)')}<input className="admin-text-input" name="amount" type="number" min="1" step="1" required/></AdminField>
-        <AdminDateField name="time" lang={lang} withTime required onChange={()=>setDirty(true)}
-          label={t('实际到账时间','Actual receipt time','Waktu dana diterima')}/>
+        <div ref={receiptTimeField}>
+          <AdminDateField name="time" lang={lang} withTime required latest={latestReceiptLocal} onChange={value=>{
+            setDirty(true);
+            const parsed=parseActualReceiptTime(value,receiptZone);
+            const issue='issue' in parsed?parsed.issue:undefined;
+            if(receiptTimeIssue||issue==='future')setReceiptTimeIssue(issue);
+          }} error={receiptTimeIssue?t(...receiptTimeMessages[receiptTimeIssue]):undefined}
+            errorPart={receiptTimeIssue==='date'||receiptTimeIssue==='hour'||receiptTimeIssue==='minute'?receiptTimeIssue:undefined}
+            label={t('实际到账时间','Actual receipt time','Waktu dana diterima')}/>
+        </div>
         </fieldset>
         </fieldset>
       </AdminForm>}

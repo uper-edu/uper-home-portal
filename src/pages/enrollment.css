@@ -649,7 +649,9 @@
 .enrollment-code-input input::placeholder { color: var(--enrollment-muted); opacity: 1; }
 .enrollment-code-input input:focus-visible { outline-offset: -2px; }
 .enrollment-code-input button { min-height: 44px; padding-inline: 10px; font-size: 13px; }
-.enrollment-code-feedback { margin-top: -6px; font-size: 13px; }
+.enrollment-code-feedback { margin: 3px 0 0; font-size: 13px; line-height: 1.4; }
+.enrollment-code-sent { display: flex; align-items: center; gap: 6px; }
+.enrollment-code-sent svg { flex: none; color: var(--enrollment-accent); }
 .enrollment-form-error { color: #a62923; margin-bottom: 12px; }
 .enrollment-journey-actions { display: grid; gap: 8px; margin-top: 4px; justify-items: end; }
 .enrollment-journey-actions p { color: var(--enrollment-muted); font-size: 13px; }

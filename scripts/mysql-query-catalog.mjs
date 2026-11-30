@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import { validateSql } from "../cloud/mysql/sql.mjs";
 import {classFirstLessonLocal,classOpeningMidnight,classRecruitmentOpen,classPaymentClock} from '../server/portal/enrollmentClassTimeSql.ts';
+import {publicEnrollmentEnabledSql} from '../server/portal/enrollmentOpeningSql.ts';
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const sources = fs
@@ -27,6 +28,10 @@ function staticSql(node) {
   if (!ts.isTemplateExpression(node)) return;
   let sql = node.head.text;
   for (const {expression, literal} of node.templateSpans) {
+    if(ts.isIdentifier(expression)&&expression.text==='publicEnrollmentEnabledSql'){
+      sql+=publicEnrollmentEnabledSql+literal.text;
+      continue;
+    }
     if (!ts.isCallExpression(expression) || !ts.isIdentifier(expression.expression)) return;
     const name = expression.expression.text;
     if (!Object.hasOwn(classTimeSql,name) || expression.arguments.length > 1) return;

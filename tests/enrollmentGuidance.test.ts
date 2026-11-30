@@ -649,6 +649,7 @@ test('a browse intent that asks to apply verifies intake before giving applicati
   const scoped={...broad,level:'HSK 1',period:'weekend',format:'standard'};
   const run=async(intent:unknown,rows:PublicEnrollmentClass[],references:string[]=[])=>{
     const result=await chatEnrollmentAction({query:async(sql,args)=>{
+      if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
       if(sql.includes('enrollment_mail_configuration'))return {rows:[{revision:1,config:{accounts:[],delivery:{mode:'simulation',generation:'fixture'}}}]};
       assert.match(sql,/FROM enrollment_classes e/);
       assert.deepEqual(args,[references.length?1:null,references,1,0]);
@@ -674,6 +675,7 @@ test('a browse intent that asks to apply verifies intake before giving applicati
     const tuitionIntent={kind:'quote',question:'matching_tuition',level:'HSK 1'};
     const quoteReads:string[]=[];
     const quote=await chatEnrollmentAction({query:async(sql)=>{
+      if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
       quoteReads.push(sql);
       assert.match(sql,/FROM enrollment_classes e/);
       const group=sample({weeklySchedule:{days:[6],start:'15:00',lessons:1}});
@@ -692,6 +694,7 @@ test('a browse intent that asks to apply verifies intake before giving applicati
     }
     assert.equal((await run(tuitionIntent,[])).kind,'demand');
     const closedQuote=await chatEnrollmentAction({query:async(sql)=>{
+      if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
       assert.match(sql,/enrollment_classes|enrollment_bank|enrollment_mail_configuration/);
       return {rows:[]};
     }},tuitionIntent,false,false);
@@ -713,6 +716,7 @@ test('a browse intent that asks to apply verifies intake before giving applicati
     assert.equal(failure?.kind,'unavailable');
     assert.match(enrollmentReply(failure!,'zh'),/^暂时无法确认现在能否报名/);
     const paused=await chatEnrollmentAction({query:async(sql)=>{
+      if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
       assert.match(sql,/enrollment_bank|enrollment_mail_configuration/);return {rows:[]};
     }},broad,false,false);
     assert.equal(paused?.kind,'paused');
@@ -723,6 +727,7 @@ test('a browse intent that asks to apply verifies intake before giving applicati
     const readRecords=async()=>{
       const calls:string[]=[];
       const result=await chatEnrollmentAction({query:async(sql)=>{
+      if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
         calls.push(sql);
         throw Error('Mail or payment configuration is unavailable');
       }},recordsIntent,false,false);
@@ -750,6 +755,7 @@ test('explicit Chat inspection scopes the availability lookup and keeps referenc
   const {chatEnrollmentAction}=await import('../server/portal/chatEnrollment');
   const ids=['second-class','first-class'];
   const result=await chatEnrollmentAction({query:async(sql,args)=>{
+      if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
     assert.match(sql,/e.id IN \(:p2\)/);
     assert.deepEqual(args,[1,ids,1,0]);
     return {rows:[{id:ids[1],data:{...sample(),capacity:15},opened:0,seats:2},
@@ -789,6 +795,7 @@ test('mixed tuition quotes skip availability reads and retain group totals and p
   const group=sample();
   const lookups:string[]=[];
   const result=await chatEnrollmentAction({query:async(sql,args)=>{
+      if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
     if(sql.includes('FROM enrollment_classes e')){
       lookups.push('classes');
       assert.deepEqual(args,[null,[],0,0]);

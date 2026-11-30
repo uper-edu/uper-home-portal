@@ -1,3 +1,5 @@
+import {readEnrollmentRules} from './enrollmentRules.ts';
+import {readEnrollmentCourseOffers} from './chatEnrollmentOfferings.ts';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel} from '../../src/utils/enrollmentDateFormat.ts';
 import {enrollmentReadinessMessage} from '../../src/utils/enrollmentReadinessCopy.ts';
 import { readPublicEnrollmentAppointments, readPublicEnrollmentClasses } from './enrollmentCatalog.ts';
@@ -129,6 +131,21 @@ export async function chatEnrollmentAction(
   }
   if(!asksToApply&&kind==='browse')return matchEnrollmentGuidance(intent,[]);
   try{
+    if(kind==='quote'&&question==='matching_tuition'&&(intent.needsReview||intent.invalidLevel))
+      return {kind:'unavailable',level,period,format,question};
+    if(['quote','appointment','inspect','specifications','viewing'].includes(kind)&&!(await readEnrollmentRules(c)).enrollmentEnabled){
+      if(kind!=='quote'&&kind!=='appointment')return {kind:'paused',level,format,
+        readinessReasons:['enrollment_closed'],recordsAvailable:enrollmentServicePolicy().servicing};
+      const formats=intent.quoteFormats.length?intent.quoteFormats:format?[format]:kind==='appointment'?['one-on-one']:[];
+      const levels=intent.quoteLevels.length?intent.quoteLevels:level?[level]:[];
+      const quotes=(await readEnrollmentCourseOffers(c)).filter(row=>
+        (!levels.length||levels.some(requested=>enrollmentLevelMatches(requested,row.level)))&&
+        (!formats.length||formats.includes(row.format)));
+      return {kind:'quote',level,format,quotes,requestedPeriods:intent.requestedPeriods,intakePaused:true,
+        readinessReasons:['enrollment_closed'],detailFields:['price'],quoteMissing:!quotes.length||
+          levels.some(requested=>!quotes.some(row=>enrollmentLevelMatches(requested,row.level)))||
+          formats.some(requested=>!quotes.some(row=>row.format===requested))};
+    }
     if(kind==='viewing'){
       const filters=matchEnrollmentGuidance(intent,[]);
       const refs=intent.referenceIds.filter(id=>knownReferences.includes(id));
@@ -350,6 +367,14 @@ export function enrollmentReply(action:EnrollmentGuideAction,lang:EnrollmentGuid
       t(`平均每节约 ${amount(unit)}`,`about ${amount(unit)}/period on average`,`rata-rata sekitar ${amount(unit)}/jam pelajaran`);
     return `- ${name} · ${quantity} · ${actual}${standard} · ${perPeriod}`;
   }).join('\n');
+  if(action.readinessReasons?.includes('enrollment_closed'))return [
+    enrollmentReadinessMessage('enrollment_closed',lang),
+    t('暂不提供具体班次的开课日期和上课时间。可以先了解课程、班型和价格。',
+      'Specific class dates and schedules are not available yet. You can still explore courses, class types and prices.',
+      'Tanggal mulai dan jadwal kelas tertentu belum tersedia. Anda tetap dapat mempelajari kursus, jenis kelas, dan harga.'),
+    action.quotes?.length?quoted(action.quotes):'',
+    action.quoteMissing?missing:'',
+  ].filter(Boolean).join('\n\n');
   const appointment=t('一对一由 UPER 顾问约课，不能直接选固定班报名。打开下方入口，告诉我们你方便的日期和时间，再和顾问确认上课安排及购买节数。',
     'Private lessons are arranged individually with a UPER advisor. Use the link below to share your availability and confirm the schedule and number of periods.',
     'Kelas privat dijadwalkan secara individual bersama tim UPER. Buka tautan di bawah untuk menyampaikan waktu yang tersedia dan mengonfirmasi jadwal serta jumlah jam pelajaran.');

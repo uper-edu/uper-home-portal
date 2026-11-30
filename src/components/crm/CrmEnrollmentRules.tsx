@@ -78,7 +78,7 @@ export function CrmEnrollmentRules({lang,isLight,active,onDraftChange,secondaryA
     setFeedback(undefined);
     try {
       const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({requestId,revision:saved.revision,...Object.fromEntries(enrollmentRuleFields.map(key=>[key,Number(draft[key])]))})});
+        body:JSON.stringify({requestId,revision:saved.revision,...Object.fromEntries(enrollmentRuleFields.map(key=>[key,key==='enrollmentEnabled'?draft[key]==='true':Number(draft[key])]))})});
       if(response.status===409) {setFeedback('conflict');return;}
       if(response.status>=500) throw Error();
       if(!response.ok) {setFeedback('save-error');return;}
@@ -130,6 +130,7 @@ export function CrmEnrollmentRules({lang,isLight,active,onDraftChange,secondaryA
       {saved&&showSaved&&<div role="status">
         <strong>{t('Latest saved values','Nilai terakhir yang disimpan','最新已保存值')}</strong>
         <ul>
+          <li>{t('Open course enrollment','Buka pendaftaran kursus','开放课程报名')} · {saved.enrollmentEnabled?t('On','Aktif','已开启'):t('Off','Nonaktif','已关闭')}</li>
           <li>{t('Payment deadline (hours)','Batas pembayaran (jam)','付款期限（小时）')} · {saved.paymentHours}</li>
           <li>{t('Transfer reply deadline (hours)','Batas jawaban pindah kelas (jam)','转班邀请答复期限（小时）')} · {saved.replyHours}</li>
           <li>{t('First payment review (working days)','Pemeriksaan pembayaran pertama (hari kerja)','财务首轮核验期限（工作日）')} · {saved.firstReviewBusinessDays}</li>
@@ -137,6 +138,17 @@ export function CrmEnrollmentRules({lang,isLight,active,onDraftChange,secondaryA
           {enrollmentEmailRuleFields.map(key=><li key={key}>{t(...emailRuleLabels[key])} · {saved[key]}</li>)}
         </ul>
       </div>}
+      {saved&&<AdminFormSection variant="subgroup" title={t('Course enrollment','Pendaftaran kursus','课程报名')}>
+        <AdminField>
+          <input name="enrollmentEnabled" type="checkbox" checked={draft.enrollmentEnabled==='true'} disabled={controlsDisabled}
+            aria-describedby={fieldHelp+'-enrollment'} onChange={event=>setDraft({...draft,enrollmentEnabled:String(event.target.checked)})}/>
+          <span>{t('Open course enrollment','Buka pendaftaran kursus','开放课程报名')}</span>
+        </AdminField>
+        <p className="crm-work-muted" id={fieldHelp+'-enrollment'}>{t(
+            'Off by default. When off, Enrollment shows no classes and new applications are unavailable. Chat can explain prices, class types and course content, but cannot offer class schedules. Existing orders remain available.',
+            'Nonaktif secara bawaan. Saat nonaktif, Enrollment tidak menampilkan kelas dan pendaftaran baru ditutup. Chat tetap dapat menjelaskan harga, jenis kelas, dan materi, tetapi tidak menawarkan jadwal kelas. Pesanan yang sudah ada tetap dapat diakses.',
+            '默认关闭。关闭后，报名页不展示课次、不接受新报名；Chat 可介绍价格、班型和课程内容，不提供具体班次时间。已有订单仍可查询和处理。')}</p>
+      </AdminFormSection>}
       {saved&&<div className="crm-form-grid" data-admin-grid>
         <AdminField required>{t('Payment deadline (hours)','Batas pembayaran (jam)','付款期限（小时）')}
           <input name="paymentHours" aria-describedby={fieldHelp+'-payment'} type="number" min="1" step="1" value={draft.paymentHours} disabled={controlsDisabled} onChange={e=>setDraft({...draft,paymentHours:e.target.value})}/>
