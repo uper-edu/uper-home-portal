@@ -384,6 +384,7 @@ export function EnrollmentMailWorkspace({lang,isLight,canManageInfrastructure,ca
   const poolRecipientLimitLabel=t('每日收件人数上限','Daily unique recipient limit','Batas penerima unik harian');
   const poolRecipientUsageLabel=t('今日收件人数','Recipients today','Penerima hari ini');
   const poolUsageLabel=t('今日占用','Used today','Terpakai hari ini');
+  const poolMessageCountLabel=t('今日发件数量','Emails today','Jumlah email hari ini');
   const strategyLabel=t('发件账号选择策略','Sender selection strategy','Strategi pemilihan pengirim');
   const priorityLabel=t('优先级','Priority','Prioritas');
   const poolMembersLabel=t('池内账号','Pool members','Anggota pool');
@@ -399,6 +400,10 @@ export function EnrollmentMailWorkspace({lang,isLight,canManageInfrastructure,ca
   const strategyName=(strategy:MailPool['strategy'])=>strategyOptions.find(option=>option.value===strategy)?.label;
   const unlimited=t('不限','Unlimited','Tanpa batas');
   const poolLimit=(pool:MailPool)=>pool.dailyLimit??unlimited;
+  const poolAccountTotals=(pool:MailPool)=>(config?.accounts??[])
+    .filter(account=>pool.members.includes(account.address))
+    .reduce((total,account)=>({used:total.used+(activeView?.usage[account.address]?.daily??0),
+      limit:total.limit+account.daily}),{used:0,limit:0});
   const poolRecipientLimit=(pool:MailPool)=>pool.dailyRecipientLimit??unlimited;
   const poolLimitError=t(`请输入 1–${mailPoolDailyLimitMax} 的整数，或留空。`,
     `Enter a whole number from 1 to ${mailPoolDailyLimitMax}, or leave blank.`,
@@ -525,23 +530,33 @@ export function EnrollmentMailWorkspace({lang,isLight,canManageInfrastructure,ca
       </article>
     </div>}
     {allowed&&config&&activeView&&!isDetail&&<div className="enrollment-mail-sections">
-      {poolView&&!isDetail&&
+      {poolView&&!isDetail&&<>
       <AdminListTable label={t('发信池列表','Sending pools','Daftar pool pengiriman')} busy={loading} headers={[
         t('发信池','Sending pool','Pool pengiriman'),t('状态','Status','Status'),t('账号数量','Account count','Jumlah akun'),
-        poolUsageLabel,poolLimitLabel,poolRecipientUsageLabel,strategyLabel,
+        poolMessageCountLabel,poolRecipientUsageLabel,strategyLabel,
         t('操作','Actions','Tindakan'),
       ]}>
-        {(config.pools??[]).map(pool=><tr key={pool.id}>
+        {(config.pools??[]).map(pool=>{
+          const totals=poolAccountTotals(pool);
+          return <tr key={pool.id}>
           <td><AdminRecordEntry {...recordEntry(pool.id)}>{pool.name}</AdminRecordEntry></td>
           <td><AdminStatus active={pool.enabled}>{pool.enabled?t('已启用','Enabled','Aktif'):word('disabled')}</AdminStatus></td>
           <td>{pool.members.length}</td>
-          <td>{activeView.poolUsage[pool.id]??0}</td>
-          <td>{poolLimit(pool)}</td>
+          <td>
+            {totals.used} / {totals.limit}
+            {pool.dailyLimit!==null&&<div className="crm-work-muted">{t('池级额度占用','Pool quota usage','Pemakaian kuota pool')} · {activeView.poolUsage[pool.id]??0} / {pool.dailyLimit}</div>}
+          </td>
           <td>{activeView.poolRecipientUsage?.[pool.id]??0} / {poolRecipientLimit(pool)}</td>
           <td>{strategyName(pool.strategy)}</td>
           <td><AdminRowAction onClick={()=>edit({pool})}>{t('编辑','Edit','Edit')}</AdminRowAction></td>
-        </tr>)}
-      </AdminListTable>}
+        </tr>})}
+      </AdminListTable>
+      <AdminDisclosure heading={t('统计口径','How counts are calculated','Cara penghitungan')}>
+        <p>{t('分子为当前池内所有邮箱今日额度占用之和，包含 SMTP 已接收、模拟发送、处理中和结果未知；分母为这些邮箱的每日发信上限之和（含停用账号），不代表剩余额度。同一邮箱加入多个池时，会分别计入各池汇总，请勿将各池数字相加。池级上限和收件人数上限仍独立生效。',
+          'The first number sums today’s quota usage across all current pool members, including SMTP-accepted, simulated, pending and unknown outcomes. The second sums their daily sending limits, including disabled accounts; it is not remaining capacity. An account in multiple pools contributes to each total, so do not add pool totals together. Pool and recipient limits still apply separately.',
+          'Angka pertama menjumlahkan pemakaian kuota hari ini dari semua anggota pool saat ini, termasuk email yang diterima SMTP, simulasi, masih diproses, dan hasil belum pasti. Angka kedua menjumlahkan batas pengiriman harian mereka, termasuk akun nonaktif, bukan sisa kuota. Akun di beberapa pool dihitung pada setiap pool, jadi jangan menjumlahkan total antar-pool. Batas pool dan penerima tetap berlaku terpisah.')}</p>
+      </AdminDisclosure>
+      </>}
       {!poolView&&!isDetail&&<AdminFormSection title={t('发件账号','Sending accounts','Akun pengirim')}>
         {config.accounts.length===0?<AdminListState lang={lang} state="empty"/>:
           <AdminListTable label={t('发件账号','Sending accounts','Akun pengirim')} headers={[
