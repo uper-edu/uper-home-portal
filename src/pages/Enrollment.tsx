@@ -474,7 +474,7 @@ export default function Enrollment() {
   }
   const consultCatalog = !previewToken && !fromChat && <Link data-enrollment-consult="catalog"
     className="enrollment-catalog-advice" to={chatPath} onClick={event=>startConsultation(event)}>
-    {enrollmentCopy(language,['选课咨询','Class advice','Konsultasi kelas'])}<ChevronRight size={16} aria-hidden="true"/></Link>;
+    <MessageCircle size={16} aria-hidden="true"/>{enrollmentCopy(language,['选课咨询','Class advice','Konsultasi kelas'])}<ChevronRight size={16} aria-hidden="true"/></Link>;
   const whatsappProps={surface:'/enrollment' as const,language,source:params.toString()};
   const whatsappLabel=enrollmentCopy(language,['WhatsApp 咨询','Ask on WhatsApp','Tanya via WhatsApp']);
   function prepareEnrollmentNavigation(event:ReactMouseEvent<HTMLAnchorElement>,appointmentSnapshot?:Parameters<typeof preloadEnrollmentNavigation>[1]) {
