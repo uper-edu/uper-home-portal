@@ -378,6 +378,7 @@
   font-weight: 650;
   background: #fff;
 }
+.chat-advisor-button[data-advisor-availability=available] { border-color: #d4e2dd; }
 .chat-advisor-button svg { flex: none; }
 .chat-advisor-button .chat-welcome-action-label { min-width: 0; }
 .chat-advisor-button .chat-welcome-action-caption {
