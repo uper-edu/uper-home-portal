@@ -47,20 +47,20 @@ function periodsOverlap(first?:TeacherServicePeriod,second?:TeacherServicePeriod
   return !first||!second||first.from<=second.to&&second.from<=first.to;
 }
 
-type TargetRow={id:string;level:string;format:DashboardTeachingFormat;teacher:string|null;first_lesson:string|null;batch_number:string|null;
+type TargetRow={class_data?:{firstLesson?:string;timeZone?:TeacherSettlementTarget['timeZone'];teacherType?:'local'|'foreign'};id:string;level:string;format:DashboardTeachingFormat;teacher:string|null;first_lesson:string|null;batch_number:string|null;
   period:string|null;minutes:string|null;teacher_id:string|null};
 function target(kind:TeacherSettlementKind,row:TargetRow):TeacherSettlementTarget|null{
   if(!dashboardLevels.some(level=>level===row.level)||!dashboardTeachingFormats.includes(row.format)||
     (kind==='appointment')!==(row.format==='one-on-one'))return null;
   return {kind,referenceId:row.id,level:row.level,format:row.format,teacher:row.teacher??'',
-    firstLesson:row.first_lesson??'',batchNumber:Number(row.batch_number)||0,period:row.period??undefined,
+    firstLesson:row.class_data?.firstLesson??row.first_lesson??'',timeZone:row.class_data?.timeZone,teacherType:row.class_data?.teacherType,batchNumber:Number(row.batch_number)||0,period:row.period??undefined,
     minutes:Number(row.minutes)||0,...(row.teacher_id?{teacherId:row.teacher_id}:{})};
 }
 export async function teacherSettlementTargets(db:Client,kind:TeacherSettlementKind,search:string,exact=false){
   if((kind!=='class'&&kind!=='appointment')||search.length>100)invalid('teacher_settlement_invalid');
   const flags=[search,Number(exact)];
   const {rows}=kind==='class'
-    ?await db.query(`SELECT id, data->>'$.level' AS level, data->>'$.format' AS format, data->>'$.teacher' AS teacher,
+    ?await db.query(`SELECT id, data AS class_data,data->>'$.level' AS level, data->>'$.format' AS format, data->>'$.teacher' AS teacher,
         DATE_FORMAT(first_lesson_at + INTERVAL 7 HOUR,'%Y-%m-%d') AS first_lesson, data->>'$.batchNumber' AS batch_number,
         data->>'$.period' AS period,data->>'$.minutes' AS minutes,data->>'$.teacherId' AS teacher_id
       FROM enrollment_classes WHERE state IN ('published','cancelled') AND data->>'$.format' IN ('standard','small')

@@ -3,7 +3,7 @@ import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import {EnrollmentDetailFields,EnrollmentPriceSaving,EnrollmentStatusBadge} from './EnrollmentRecordLayout';
 import {Link} from 'react-router-dom';
 import type {MouseEventHandler} from 'react';
-import {BookOpen,CalendarDays,ChevronRight,Clock3} from 'lucide-react';
+import {ChevronRight} from 'lucide-react';
 import {formatCurrency} from '../utils/currency';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel} from '../utils/enrollmentDateFormat';
 import {enrollmentCopy,enrollmentClassSizeText,enrollmentClassTitle,enrollmentInstant,enrollmentScheduleLabel,enrollmentTeacherLabel,enrollmentWeeklyScheduleGroups,type PublicEnrollmentClass} from '../utils/enrollmentCatalog';
@@ -30,8 +30,6 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
 }){
  const t=(zh:string,en:string,id:string)=>enrollmentCopy(language,[zh,en,id]);
  const dateValue=enrollmentInstant(row.firstLesson,row.timeZone);
- const date=dateValue?enrollmentDateFormatter(language,'day',row.timeZone).format(dateValue).replaceAll(' ','\u00a0'):'';
- const dateLabel=date?(row.opened?t(date+'开课','Starts '+date,'Mulai '+date):t('首课 '+date,'First session '+date,'Pertemuan pertama '+date)):t('首课待确认','Start date pending','Tanggal mulai belum dikonfirmasi');
  const size=enrollmentClassSizeText(row.classSize,language);
  const periods=row.sessions&&row.sessions>0?row.sessions:undefined;
  const title=enrollmentClassTitle(row,language);
@@ -52,7 +50,6 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
    row.opened?t('已成班','Confirmed','Dikonfirmasi'):t('报名中','Open for applications','Pendaftaran dibuka');
  const state=checkingIntake?'pending':(chatPresentation&&intakeStatus==='paused')||(!intakeStatus&&row.availability==='full')
    ? 'full' : row.opened||(chatPresentation&&row.availability==='available')?'confirmed':'pending';
- const statusText=chatPresentation&&row.price&&availableText?availableText:status+(availableText&&(!chatPresentation||row.price)?' · '+availableText:'');
  const teacher=enrollmentTeacherLabel(row.teacherType,language);
  const publicStatus=row.price&&availableText||status;
  const publicTone=row.price&&availableText
@@ -102,30 +99,19 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
    </div>;
  }
  return <article className={`enrollment-class-card${chatPresentation?' enrollment-class-card--chat':''}`}>
-   {chatPresentation?<div className="chat-class-heading">{heading}<span className="enrollment-status" data-state={state}>{statusText}</span></div>:heading}
-   {chatPresentation&&<p><CalendarDays size={15} aria-hidden="true"/>{[dateLabel,enrollmentTeacherLabel(row.teacherType,language)].filter(Boolean).join(' · ')}</p>}
-   {chatPresentation&&<p className="enrollment-schedule"><Clock3 size={15} aria-hidden="true"/><ChatClassSchedule row={row} language={language} withZone/></p>}
-   {chatPresentation&&<p><BookOpen size={15} aria-hidden="true"/>{[
-     size,
-     periods&&t(periods+' 节',periods+' periods',periods+' jam pelajaran'),
-     t('每节 '+row.minutes+' 分钟',row.minutes+' min each',row.minutes+' menit per jam pelajaran'),
-   ].filter(Boolean).join(' · ')}</p>}
-   {!chatPresentation&&<>
-     {teacher&&<p className="enrollment-teacher"><EnrollmentTeacherLabel teacherType={row.teacherType} language={language} label={teacher}/></p>}
-     <p className="enrollment-schedule">{schedule}</p>
-     <div className="enrollment-catalog-facts"><p>{dateLabel}</p><span className="enrollment-status" data-state={publicTone}>{publicStatus}</span></div>
-     <p>{[size,lessonCount,duration].filter(Boolean).join(' · ')}</p>
-   </>}
+   {heading}
+   {teacher&&<p className="enrollment-teacher"><EnrollmentTeacherLabel teacherType={row.teacherType} language={language} label={teacher}/></p>}
+   <p className="enrollment-schedule">{schedule}</p>
+   <p>{[lessonCount,duration].filter(Boolean).join(' · ')}</p>
+   <div className="enrollment-catalog-facts"><p>{size}</p><span className="enrollment-status" data-state={publicTone}>{publicStatus}</span></div>
    <div className="enrollment-class-bottom">
-     <div className="enrollment-prices">{row.price>0?<><strong><span className={chatPresentation?'chat-value':undefined}>{formatCurrency(row.price,language)}</span>{chatPresentation&&<small>{t('实付总价','Total tuition','Total biaya')}</small>}</strong>
-       {!!row.standardPrice&&(chatPresentation||row.standardPrice>row.price)&&<small>
-         <span className={chatPresentation?undefined:'sr-only'}>{t('标准价','Standard price','Harga standar')}{' '}</span>
-         <del className={chatPresentation?'chat-value':'enrollment-reference-price'}>{formatCurrency(row.standardPrice,language)}</del>
-       </small>}
-       {!chatPresentation&&<EnrollmentPriceSaving amount={row.price} standardPrice={row.standardPrice} language={language}/>}
-       {chatPresentation&&periods&&<small><span className={chatPresentation?'chat-value':undefined}>{formatCurrency(Math.round(row.price/periods),language)}</span>{t('／节',' / period',' / jam pelajaran')}</small>}</>:<strong>{t('报价待确认','Quote pending','Harga belum dikonfirmasi')}</strong>}</div>
+     <div className="enrollment-prices"><strong>{row.price>0?formatCurrency(row.price,language):t('报价待确认','Quote pending','Harga belum dikonfirmasi')}</strong></div>
      {primaryLink&&<Link className={chatPresentation?`chat-enrollment-next${chatPrimaryAction&&actionLink?' chat-enrollment-next--primary':''}`:'enrollment-primary'} to={primaryLink} state={navigationState} onClick={onNavigate}>{primaryLabel}</Link>}
    </div>
+   {!!row.standardPrice&&row.price>0&&row.standardPrice>row.price&&<div className="enrollment-class-saving">
+     <del className="enrollment-reference-price"><span className="sr-only">{t('标准价','Standard price','Harga standar')} </span>{formatCurrency(row.standardPrice,language)}</del>
+     <EnrollmentPriceSaving amount={row.price} standardPrice={row.standardPrice} language={language}/>
+   </div>}
    {showDetails&&<section aria-label={t('课程介绍','Course details','Rincian kursus')}>
      {[[t('学习成果','Learning outcomes','Hasil belajar'),row.learningOutcomes],[t('内容与教材','Content and materials','Materi dan buku'),row.material],[t('练习资源','Practice resources','Sumber latihan'),row.resources],[t('授课教师','Teacher','Pengajar'),row.teacher?.trim()]].filter(([,value])=>value).map(([label,value])=><details key={label}><summary>{label}</summary><p>{value}</p></details>)}
    </section>}

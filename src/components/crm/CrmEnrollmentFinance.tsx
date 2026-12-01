@@ -1,3 +1,5 @@
+import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
+import {enrollmentClassTitle,enrollmentClassStartLabel,type EnrollmentClassIdentity} from '../../utils/enrollmentCatalog';
 import {enrollmentPaymentPath} from '../../utils/financeNavigation';
 import {AdminDateField} from '../admin/AdminDateField';
 import {AdminListPagination} from '../admin/AdminList';
@@ -39,7 +41,7 @@ const receiptTimeMessages:Record<ActualReceiptTimeIssue,readonly [string,string,
 
 type Receipt = {reference:string;amount:number;account:string|null;settledAt:string};
 type PaymentCredit = {id:string;orderId:string;direction:'in'|'out';reference:string;amount:number;appliedAt:string};
-type WorkOrder = { id:string; name:string; price:number; received:number; status:string; level:string; format:string; period:string; firstLessonAt:string; hasProof:boolean; proofAt?:string; reviewDueAt?:string;
+type WorkOrder = EnrollmentClassIdentity & {teacherType?:'local'|'foreign'; id:string; name:string; price:number; received:number; status:string; level:string; format:string; period:string; firstLessonAt:string; hasProof:boolean; proofAt?:string; reviewDueAt?:string;
   transfer?:{id:string;amount?:number;proofCount:number};progress?:EnrollmentFinanceProgress };
 type Worklist = { orders:WorkOrder[]; total:number; page:number; pageSize:number };
 type FinanceProof = {id:string;mime?:string;submittedAt?:string;transfer?:{amount?:number;reference?:string}|null};
@@ -259,7 +261,7 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
     {value:'refund',label:t('退款记录','Refund records','Riwayat pengembalian')},
     {value:'closed',label:t('已关闭订单','Closed orders','Pesanan ditutup')},
   ];
-  const className=(row:WorkOrder|RecordRow)=>[row.level,interestOption(lang,row.period),interestOption(lang,row.format)].filter(Boolean).join(' · ');
+  const className=(row:WorkOrder|RecordRow)=>enrollmentClassTitle(row,lang);
   const statusLabel=(state:string)=>enrollmentStatuses[state]?enrollmentCopy(lang,enrollmentStatuses[state]):
     state==='recovered'?t('已恢复报名','Enrollment restored','Pendaftaran dipulihkan'):state;
   const row=details?.id===orderId?details?.row:undefined;
@@ -377,7 +379,7 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
           <td><AdminRecordEntry onClick={()=>open(order.id,order.transfer?.id)}
             aria-label={t('查看核款订单','View payment order','Lihat pesanan pembayaran')+' · '+order.name+' · '+order.id.slice(0,8)}>{order.name}</AdminRecordEntry>
             <small title={order.id}>{t('订单','Order','Pesanan')} · {order.id.slice(0,8)}</small></td>
-          <td><strong>{className(order)}</strong><small>{formatCrmEventTime(order.firstLessonAt).slice(0,16)}</small></td>
+          <td><strong>{className(order)}</strong><EnrollmentTeacherLabel teacherType={order.teacherType} language={lang}/><small>{enrollmentClassStartLabel(order,lang)}</small></td>
           <td className="crm-list-number">{formatCurrency(order.price,lang)}</td>
           <td className="crm-list-number" data-finance-tone={order.received>0?'success':undefined}>{formatCurrency(order.received,lang)}</td>
           <td className="crm-list-number" data-finance-tone={outstanding!==null&&outstanding>0?'warning':undefined}>
@@ -455,6 +457,8 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
         <AdminFormSummary title={t('核对报名订单','Confirm enrollment order','Periksa pesanan pendaftaran')} fields={[
           [t('学员姓名','Learner name','Nama siswa'),row.name],
           [t('班次','Class','Kelas'),className(row)],
+          [t('授课教师','Teacher','Pengajar'),row.teacherType&&<EnrollmentTeacherLabel teacherType={row.teacherType} language={lang}/>],
+          [t('首课时间','First class','Pertemuan pertama'),enrollmentClassStartLabel(row,lang)],
           [t('报名编号','Order number','Nomor pendaftaran'),row.id,'wide'],
           [t('核款状态','Payment status','Status pembayaran'),<CrmListStatus tone={enrollmentListTone(row.status)}>{statusLabel(row.status)}</CrmListStatus>],
           [t('应收','Amount due','Tagihan'),formatCurrency(row.price,lang)],
@@ -463,6 +467,9 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
             formatCurrency(Math.abs(row.price-row.received),lang)],
         ]}/>
       </div>:<dl className="crm-opportunity-summary crm-enrollment-finance-summary">
+        <div><dt>{t('班次','Class','Kelas')}</dt><dd>{className(row)}</dd></div>
+        <div><dt>{t('授课教师','Teacher','Pengajar')}</dt><dd><EnrollmentTeacherLabel teacherType={row.teacherType} language={lang}/></dd></div>
+        <div><dt>{t('首课时间','First class','Pertemuan pertama')}</dt><dd>{enrollmentClassStartLabel(row,lang)}</dd></div>
         <div><dt>{t('报名编号','Order number','Nomor pendaftaran')}</dt><dd>{row.id}</dd></div>
         <div><dt>{t('核款状态','Payment status','Status pembayaran')}</dt><dd>{statusLabel(row.status)}</dd></div>
         <div><dt>{t('应收','Amount due','Tagihan')}</dt><dd>{formatCurrency(row.price,lang)}</dd></div>

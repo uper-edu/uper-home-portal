@@ -7,7 +7,7 @@ import { enrollmentReadiness } from './enrollmentApplication.ts';
 import { enrollmentServicePolicy } from './enrollmentRuntime.ts';
 import { formatCurrency } from '../../src/utils/currency.ts';
 import {
-  enrollmentClassSizeText, enrollmentClassTitle, enrollmentInstant, enrollmentTeacherLabel, enrollmentWeeklyScheduleText, enrollmentWeekdays,
+  enrollmentClassSizeText, enrollmentClassTitle, enrollmentCourseTitle, enrollmentInstant, enrollmentTeacherLabel, enrollmentWeeklyScheduleText, enrollmentWeekdays,
 } from '../../src/utils/enrollmentCatalog.ts';
 import {
   enrollmentAppointmentRequested, enrollmentClassComparison, enrollmentClassMatchesTiming, enrollmentFirstDateMatches, enrollmentGuideRows, enrollmentGuideText, enrollmentLevelMatches, enrollmentPreferenceScheduleText, enrollmentScheduleConflict, matchEnrollmentGuidance,
@@ -68,7 +68,7 @@ export function enrollmentQuoteRows(
     (!formats.length||formats.includes(row.format));
   const classQuotes=classes.filter(row=>qualifies(row)&&(!intent.period||row.period===intent.period)&&
     (!intent.referenceIds.length||intent.referenceIds.includes(row.id))&&enrollmentClassMatchesTiming(intent,row))
-    .map(row=>({id:row.id,level:row.level,format:row.format,period:row.period,batchNumber:row.batchNumber,
+    .map(row=>({id:row.id,level:row.level,format:row.format,period:row.period,batchNumber:row.batchNumber,firstLesson:row.firstLesson,timeZone:row.timeZone,teacherType:row.teacherType,
       periods:row.sessions,minutes:row.minutes,actual:row.price,standard:row.standardPrice,unitPriced:false,classSize:row.classSize}));
   const privateQuotes:EnrollmentQuote[]=appointments.map(row=>({
     id:row.id,level:row.level,format:'one-on-one',course:row.course,teacherType:row.teacherType,
@@ -454,7 +454,7 @@ export function enrollmentReply(action:EnrollmentGuideAction,lang:EnrollmentGuid
       const shared=action.sharedComparison&&sharedEnrollmentComparison(action);
       if(shared){
         const {level,format}=shared.rows[0];
-        const title=enrollmentClassTitle({level,format},lang);
+        const title=enrollmentCourseTitle({level,format},lang);
         const matches=!action.inspection||action.scheduleConfirmed;
         return [matches?t(`有两期 ${title} 符合你的选班条件。`,`Two ${title} options match your preferences.`,`Ada dua pilihan ${title} yang sesuai dengan preferensi Anda.`):
           t(`可以比较这两期 ${title}。`,`You can compare these two ${title} options.`,`Anda bisa membandingkan dua pilihan ${title} ini.`),
@@ -482,7 +482,7 @@ export function enrollmentReply(action:EnrollmentGuideAction,lang:EnrollmentGuid
         }
       }
       const sameClassType=first&&rows.every(row=>row.level===first.level&&row.format===first.format&&row.period===first.period);
-      const option=sameClassType&&!action.inspection?enrollmentClassTitle({...first,batchNumber:undefined},lang):'';
+      const option=sameClassType&&!action.inspection?enrollmentCourseTitle(first,lang):'';
       const recommendation=option&&budget?t(`按你的预算，可以先看 ${option}。下方班次的实付总价在 ${budget} 以内。`,
         `For your budget, I’d start with ${option}. The tuition shown below is within ${budget}.`,
         `Untuk anggaran Anda, saya sarankan mulai dari ${option}. Biaya kursus di bawah ini masih dalam anggaran ${budget}.`):

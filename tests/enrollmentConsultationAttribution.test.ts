@@ -276,7 +276,7 @@ test('Prefill distinguishes each entry and uses the class time zone',()=>{
   assert.match(enrollmentConsultationMessage('zh',{kind:'catalog',filters:[]}),/时间和学费/);
   assert.match(enrollmentConsultationMessage('zh',{kind:'catalog',filters:['HSK 2','周末','小班']}),/HSK 2 · 周末 · 小班/);
   assert.match(enrollmentConsultationMessage('zh',{kind:'class',row:{level:'HSK 2',period:'weekend',batchNumber:2,
-    firstLesson:'2031-01-03T19:00',timeZone:'Africa/Lagos'}}),/第 2 期.*19:00 WAT/);
+    firstLesson:'2031-01-03T19:00',timeZone:'Africa/Lagos'}}),/HSK2 · 1月3日.*2031年1月3日 19:00 WAT/);
   assert.match(enrollmentConsultationMessage('zh',{kind:'chat',followingUp:true}),/AI 顾问聊过/);
   assert.match(enrollmentConsultationMessage('zh',{kind:'chat',followingUp:false}),/帮我选一门/);
 });

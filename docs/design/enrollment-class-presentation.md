@@ -1,0 +1,23 @@
+# 班次名称与辅助信息
+
+具体班次显示名统一由 `enrollmentClassTitle` 生成：级别、班型、首课月日。例如 `HSK1 · 标准班 · 12月3日` / `HSK1 · Standard · 3 Dec`。标题不含教师、时段类别、时钟或 Batch。课程名、模板名、班次 ID、内部 Batch 分配和业务规则保持原有含义。
+
+短标题不随当前年份变化。完整年份、时间和班次时区在详情、订单、通知及选择项中呈现；同日多班使用 `enrollmentClassOptionLabel` 的完整日期时间配合课表选择，关联仍使用 ID，不能根据显示名去重。无首课日期的历史记录只显示已知级别和班型，不能编造日期或教师类型。通用班型报价使用 `enrollmentCourseTitle`，不带某个代表班次的日期。
+
+公开选课与 Chat 卡片顺序：短标题；独立教师标识；完整周课表；课次与每节时长；人数与余位同一行；价格与操作同一行；原价与优惠同一行。中国外教 / Chinese Teacher 用蓝色标识；其他教师信息独立于标题。窄屏标题保持一行，课表可自然折行。具体日期按班次时区呈现，普通 CRM 事件仍按使用者当地时间。
+
+## 覆盖范围
+
+| 链路 | 入口和实现 | 验证重点 |
+| --- | --- | --- |
+| 公开选课、预览和详情 | Enrollment / EnrollmentClassPreview | 三语、窄屏、余位状态、人数和费用、完整周课表 |
+| 报名及协助报名 | EnrollmentApplication / EnrollmentAssistance / enrollmentApplication | 本人和代填、报价快照、缺字段、不改变建单和归因 |
+| 付款与我的报名 | EnrollmentPayment / EnrollmentOrderResult / EnrollmentApplication | 待付、凭证、部分到账、成功、已截止班次保留班型 |
+| 候补、需求匹配、转班与退款 | EnrollmentOrderAftercare / enrollmentInterests / enrollmentResolution | 同日多班、跨年、原班与目标班时区、权限与拒绝 |
+| Chat 卡片、比较和文字引用 | ChatEnrollmentGuide / chatEnrollment / enrollmentCatalog | 总开关关闭时不泄露班次、保留历史 Batch 引用解析 |
+| 教务与 CRM | CrmEnrollmentClasses / Management / Assistance / ContactLink / Opportunities | 标题、独立教师、搜索、选择项、报名截止排序和状态 |
+| 财务、售后、通知详情 | CrmEnrollmentFinance / Resolution / NoticeTarget | 完整班次时间、班型、教师标识、原有权限与金额 |
+| 看板与教师结算 | CrmOperationsDashboard / CrmTeacherSettlements / salesWallboard | 班次时区、日期、独立教师、结算规则不变 |
+| 新通知 | enrollmentEmail / Notices / TransferOffers / enrollmentConsultationCopy | 原班与目标班、三语、HTML 转义、WhatsApp 预填、Lark 文本 |
+
+不迁移、不回填历史数据，不重写已生成的邮件或通知，不重放外发。开发验证在本地 3000；截图区分真实页面与合成模板。完整自动化检查及相关系统流程验收分别报告，不能互相替代；没有实测的平台与范围明确标注。

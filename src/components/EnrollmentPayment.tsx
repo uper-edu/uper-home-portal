@@ -1,8 +1,9 @@
+import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import {EnrollmentClassSummaryHeading,EnrollmentStatusBadge} from './EnrollmentRecordLayout';
 import {enrollmentOrderTone,type EnrollmentClosureReason} from '../utils/enrollmentOrderStatus';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Clock3, Copy, Landmark, Upload } from 'lucide-react';
-import { enrollmentInstant, enrollmentTeacherLabel, enrollmentClassTitle, enrollmentScheduleLabel, type PublicEnrollmentClass } from '../utils/enrollmentCatalog';
+import { enrollmentInstant, enrollmentClassTitle, enrollmentScheduleLabel, type PublicEnrollmentClass } from '../utils/enrollmentCatalog';
 import { formatCurrency } from '../utils/currency';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel,type EnrollmentClassTimeZone} from '../utils/enrollmentDateFormat';
 import type {AftercareCourse} from '../utils/enrollmentAftercare';
@@ -103,7 +104,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
     return () => window.clearTimeout(id);
   }, [copied, copyFailed]);
 
-  const dayFormat = enrollmentDateFormatter(language,'shortDay',timeZone);
+  const dayFormat = enrollmentDateFormatter(language,'dateTime',timeZone);
   const minutes = Math.max(0, Math.ceil((deadline.valueOf() - serverNow) / paymentMinuteMs));
   const hours = Math.floor(minutes / 60);
   const shortMinutes = minutes % 60;
@@ -116,7 +117,6 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
   const start = classStart ? dayFormat.format(classStart) : '';
   const title = cohort && enrollmentClassTitle(cohort,language);
   const classMeta = [
-    enrollmentTeacherLabel(cohort?.teacherType,language),
     start&&(cohort?.opened?t(start+'开课','Starts '+start,'Mulai '+start):t('首课 '+start,'First session '+start,'Pertemuan pertama '+start)),
   ].filter(Boolean).join(' · ');
   const statusTone = enrollmentOrderTone(order.status,{restored:order.restored,classCancelled:existingTransferOnly,needsAction:order.status==='partial'&&hasBalance});
@@ -161,7 +161,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
     <div className="enrollment-payment-summary">
       <EnrollmentClassSummaryHeading title={title||status} status={title&&!classMeta?status:undefined} tone={statusTone}/>
       {classMeta&&<div className="enrollment-payment-class-meta">
-        <p>{classMeta}</p>
+        <p><EnrollmentTeacherLabel teacherType={cohort?.teacherType} language={language}/></p><p>{classMeta} {enrollmentTimeZoneLabel(timeZone)}</p>
         {title&&status&&<EnrollmentStatusBadge status={status} tone={statusTone}/>}
       </div>}
       {schedule&&<p>{schedule}</p>}

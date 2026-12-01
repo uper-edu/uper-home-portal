@@ -600,7 +600,7 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
     ]}>
       {visibleClasses.map(({row,deadline,deadlineCapped,firstSession,schedule,teacherType,teacherDetail}) => <tr key={row.id}>
         <td>{enrollmentClassTitle(row,lang)}{(teacherType||teacherDetail)&&<><br/><small>
-          {teacherType}{teacherType&&teacherDetail&&' · '}
+          {teacherType&&<AdminStatus tone={row.teacherType==='foreign'?'info':'neutral'} showDot={false} emphasis={row.teacherType==='foreign'}>{teacherType}</AdminStatus>}{teacherType&&teacherDetail&&' · '}
           {row.teacherId?teacherDetail:<AdminStatus tone="danger" showDot={false}>{teacherDetail}</AdminStatus>}
         </small></>}</td><td>{firstSession}{schedule&&<><br/>{schedule.replace(/ (?:WIB|WAT)$/u,'')}</>}</td>
         <td>{deadline}{deadlineCapped&&<><br/><small>{t(['Capped at the first session day’s midnight','Dibatasi tengah malam hari pertemuan pertama','最晚截至首课当天零点'])}</small></>}</td>

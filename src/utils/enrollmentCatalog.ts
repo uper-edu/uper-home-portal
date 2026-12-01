@@ -1,4 +1,4 @@
-import {enrollmentTimeZone, enrollmentTimeZoneLabel, enrollmentWallClockInstant, isEnrollmentClassTimeZone, type EnrollmentClassTimeZone} from './enrollmentDateFormat';
+import {enrollmentDateFormatter, enrollmentTimeZone, enrollmentTimeZoneLabel, enrollmentWallClockInstant, isEnrollmentClassTimeZone, type EnrollmentClassTimeZone} from './enrollmentDateFormat';
 import type {EnrollmentCourseIntroduction} from './enrollmentCourseIntroduction';
 
 export const enrollmentLevels = ['HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 4A', 'HSK 4B'] as const;
@@ -245,21 +245,47 @@ export function enrollmentScheduleLabel(row:Partial<Pick<PublicEnrollmentClass,'
   return localized || row.schedule || '';
 }
 
-/** One title contract for the catalog, CRM, applications and order details. */
-export type EnrollmentClassIdentity = {level?:string;format?:string;period?:string;batchNumber?:number};
+/** Display names never replace the stable class ID or internal batch number.
+ * Short dates are intentionally independent of the current year. Full dates beside
+ * the title disambiguate years and same-day classes without renaming old messages.
+ */
+export type EnrollmentClassIdentity = {
+  level?:string;format?:string;period?:string;batchNumber?:number;
+  firstLesson?:string;firstLessonAt?:string;timeZone?:EnrollmentClassTimeZone;
+};
+export function enrollmentClassStart(row:EnrollmentClassIdentity):Date|null {
+  if(row.timeZone!==undefined&&!isEnrollmentClassTimeZone(row.timeZone))return null;
+  const wall=enrollmentWallClockInstant(row.firstLesson,row.timeZone);
+  if(wall)return wall;
+  // UTC/offset timestamps come from administrative projections, never interpret a
+  // timezone-free clock as UTC (or in the browser's local timezone).
+  const instant=row.firstLessonAt??row.firstLesson;
+  if(typeof instant!=='string'||!/(?:Z|[+-]\d{2}:\d{2})$/.test(instant))return null;
+  const date=new Date(instant);
+  return Number.isFinite(date.valueOf())?date:null;
+}
+export function enrollmentCourseTitle(row:Pick<EnrollmentClassIdentity,'level'|'format'>,language:'zh'|'en'|'id') {
+  const formats:Record<string,string>={
+    zh:{standard:'标准班',small:'小班'},en:{standard:'Standard',small:'Small Group'},
+    id:{standard:'Standar',small:'Kelas Kecil'},
+  }[language];
+  return [row.level?.replace(/^HSK\s+(?=\d)/,'HSK'),row.format&&formats[row.format]].filter(Boolean).join(' · ');
+}
 export function enrollmentClassTitle(row:EnrollmentClassIdentity,language:'zh'|'en'|'id') {
-  const labels={
-    zh:{standard:'标准班',small:'小班',weekend:'周末班','weekday-evening':'工作日晚班',mixed:'工作日与周末'},
-    en:{standard:'Standard Class',small:'Small Group',weekend:'Weekend','weekday-evening':'Weekday Evening',mixed:'Weekday & Weekend'},
-    id:{standard:'Kelas Standar',small:'Kelas Kecil',weekend:'Akhir Pekan','weekday-evening':'Malam Hari Kerja',mixed:'Hari Kerja & Akhir Pekan'},
-  }[language] as Record<string,string>;
-  const batch=row.batchNumber&&Number.isSafeInteger(row.batchNumber)&&row.batchNumber>0
-    ? {zh:`第 ${row.batchNumber} 期`,en:`Batch ${row.batchNumber}`,id:`Angkatan ${row.batchNumber}`}[language]:'';
-  return [row.level,row.format&&labels[row.format],row.period&&labels[row.period],batch].filter(Boolean).join(' · ');
+  const first=enrollmentClassStart(row);
+  return [enrollmentCourseTitle(row,language),first&&enrollmentDateFormatter(language,'shortDay',row.timeZone).format(first)].filter(Boolean).join(' · ');
+}
+export function enrollmentClassStartLabel(row:EnrollmentClassIdentity,language:'zh'|'en'|'id') {
+  const first=enrollmentClassStart(row);
+  return first?enrollmentDateFormatter(language,'dateTime',row.timeZone).format(first)+' '+enrollmentTimeZoneLabel(row.timeZone):'';
+}
+/** Selectors and transfer choices must distinguish same-day and cross-year classes. */
+export function enrollmentClassOptionLabel(row:EnrollmentClassIdentity,language:'zh'|'en'|'id') {
+  return [enrollmentCourseTitle(row,language),enrollmentClassStartLabel(row,language)].filter(Boolean).join(' · ');
 }
 export function enrollmentTeacherLabel(type:'local'|'foreign'|undefined,language:'zh'|'en'|'id') {
   if(!type)return '';
-  return {zh:{local:'本土教师',foreign:'中国外教'},en:{local:'Indonesian Teacher',foreign:'Teacher from China'},id:{local:'Pengajar Lokal',foreign:'Pengajar dari Tiongkok'}}[language][type];
+  return {zh:{local:'本土教师',foreign:'中国外教'},en:{local:'Indonesian Teacher',foreign:'Chinese Teacher'},id:{local:'Pengajar Lokal',foreign:'Pengajar dari Tiongkok'}}[language][type];
 }
 
 export function enrollmentPrivateLessonTitle(level:string,language:'zh'|'en'|'id') {

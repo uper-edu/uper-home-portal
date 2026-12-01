@@ -527,7 +527,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
           invalid('enrollment_class_unavailable',409);
         await expireSeats(c,classId);
         if(await takenSeats(c,classId)>=cohort.data.capacity)invalid('enrollment_class_full',409);
-        const id=randomUUID(),{timeZone,firstLesson,schedule,weeklySchedule,minutes,price,period,format}=cohort.data;
+        const id=randomUUID(),{timeZone,teacherType,sessions,firstLesson,schedule,weeklySchedule,minutes,price,period,format}=cohort.data;
         const digest=token===undefined?sha(id):assistanceToken(token);
         const attribution=await captureEnrollmentAssistedAttribution(c,customer,opportunityId,actor);
         await c.query(`UPDATE enrollment_assisted_applications SET expires_at=UTC_TIMESTAMP(6)
@@ -535,7 +535,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         await c.query(`INSERT INTO enrollment_assisted_applications(id,token_digest,opportunity_id,customer_id,class_id,class_revision,
           actor,email,data,expires_at,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,UTC_TIMESTAMP(6)+INTERVAL 24 HOUR,UTC_TIMESTAMP(6))`,
           [id,digest,opportunityId,customer.id,classId,cohort.revision,actor.id,email,
-            {name,phone,attribution,quote:{level,timeZone,firstLesson,schedule,weeklySchedule,minutes,price,period,format},termsVersion:1,lang:['zh','en','id'].includes(lang)?lang:'en'}]);
+            {name,phone,attribution,quote:{level,timeZone,teacherType,sessions,firstLesson,schedule,weeklySchedule,minutes,price,period,format},termsVersion:1,lang:['zh','en','id'].includes(lang)?lang:'en'}]);
         const expiry=(await c.query("SELECT DATE_FORMAT(expires_at,'%Y-%m-%dT%H:%i:%sZ') AS expiresAt FROM enrollment_assisted_applications WHERE id=:p1",[id])).rows[0];
         return {id,expiresAt:expiry.expiresAt,attribution,lang:['zh','en','id'].includes(lang)?lang:'en'};
       });
@@ -710,7 +710,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       const paymentRows=await readEnrollmentLearnerPaymentRows(c,rows.filter(row=>['proof_review','partial'].includes(row.state)).map(row=>row.id));
       const orders=rows.map(row => {
         const {payment}=enrollmentLearnerPayment(row,row.class_state,withEnrollmentReceiptProofLinks(paymentRows.get(row.id),row.data?.learnerReceiptProofLinks));
-        return { ...view(row,row.class_state), level: row.class_data.level, firstLesson: row.class_data.firstLesson,
+        return { ...view(row,row.class_state), level: row.class_data.level,format:row.class_data.format,teacherType:row.class_data.teacherType,schedule:row.class_data.schedule,weeklySchedule:row.class_data.weeklySchedule,minutes:row.class_data.minutes,sessions:row.class_data.sessions, firstLesson: row.class_data.firstLesson,
           classCancelled:row.class_state==='cancelled',updatedAt:row.updated_at_iso,payment,
           needsPayment:['transfer','top_up','support'].includes(payment.action),
           invitation:row.invitation_id?{id:row.invitation_id,deadline:row.invitation_deadline,timeZone:row.invitation_time_zone??undefined}:undefined };
@@ -847,7 +847,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
           filtered.created_at DESC,filtered.id) AS position
         FROM (
           SELECT o.id,o.state,o.price,o.received,o.created_at,o.data->>'$.name' AS name,e.state AS class_state,
-            e.data->>'$.level' AS level,e.data->>'$.format' AS format,e.data->>'$.period' AS period,
+            e.data->>'$.level' AS level,e.data->>'$.format' AS format,e.data->>'$.period' AS period,e.data->>'$.firstLesson' AS firstLesson,e.data->>'$.timeZone' AS timeZone,e.data->>'$.teacherType' AS teacherType,
             e.first_lesson_at AS firstLessonAt,
             latest_proof.created_at IS NOT NULL AS has_proof,
             DATE_FORMAT(latest_proof.created_at,'%Y-%m-%dT%H:%i:%sZ') AS proof_at,
@@ -879,7 +879,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         id:row.id,state:row.state,learnerReceiptProofLinks:row.receipt_proof_links?JSON.parse(row.receipt_proof_links):undefined,
       }))):undefined;
       return {orders:rows.map(row=>({id:row.id,name:row.name,price:Number(row.price),received:Number(row.received),
-        level:row.level,format:row.format,period:row.period,firstLessonAt:row.firstLessonAt,
+        level:row.level,format:row.format,period:row.period,firstLesson:row.firstLesson,timeZone:row.timeZone,teacherType:row.teacherType,firstLessonAt:row.firstLessonAt,
         status:enrollmentOrderStatus(row.state,row.class_state),hasProof:Number(row.has_proof)===1,
         proofAt:row.proof_at,reviewDueAt:row.review_due,progress:progress?.get(row.id)})),
         page:actualPage,pageSize,total:Number(rows[0]?.total??0)};
@@ -894,7 +894,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     if(bankLookup&&!uuid.test(orderId))invalid('enrollment_invalid_order_number');
     const orders = await enrollTx(async (c: Client) => {
       const rows=(await c.query(`SELECT o.*,e.state AS class_state,e.first_lesson_at AS firstLessonAt,
-        e.data->>'$.level' AS level,e.data->>'$.format' AS format,e.data->>'$.period' AS period,
+        e.data->>'$.level' AS level,e.data->>'$.format' AS format,e.data->>'$.period' AS period,e.data->>'$.firstLesson' AS firstLesson,e.data->>'$.timeZone' AS timeZone,e.data->>'$.teacherType' AS teacherType,
         EXISTS(SELECT 1 FROM enrollment_class_openings g WHERE g.class_id=o.class_id) AS opened,
         latest_proof.id AS proof_id,latest_proof.mime AS proof_mime
       FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id
@@ -942,7 +942,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         }));
         return {...view(row,row.class_state),name:row.data.name,opened:Number(row.opened)===1,
           proofId:row.proof_id,proofMime:row.proof_mime,proofs,receivingAccounts,receipts,credits:creditsByOrder.get(row.id)??[],
-          learnerTransfers,unmatchedReferences:evidence?.unmatchedReferences,level:row.level,format:row.format,period:row.period,firstLessonAt:row.firstLessonAt};
+          learnerTransfers,unmatchedReferences:evidence?.unmatchedReferences,level:row.level,format:row.format,period:row.period,firstLesson:row.firstLesson,timeZone:row.timeZone,teacherType:row.teacherType,firstLessonAt:row.firstLessonAt};
       });
     });
     r.set('Cache-Control', 'no-store').json({ orders });

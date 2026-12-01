@@ -1,3 +1,5 @@
+import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
+import {enrollmentClassTitle,enrollmentClassStartLabel,type EnrollmentClassIdentity} from '../../utils/enrollmentCatalog';
 import {CrmEnrollmentAttribution} from './CrmEnrollmentAttribution';
 import {enrollmentPaymentPath} from '../../utils/financeNavigation';
 import {AdminRefreshAction} from '../admin/AdminRefreshAction';
@@ -44,7 +46,7 @@ import type { OpportunitySource } from '../../utils/crmOpportunitySources';
 type Copy = readonly [string,string,string];
 type CourseRecord = {
   id:string; kind:'order'|'waitlist'|'demand'; opportunityId:string|null; state:string; createdAt?:string|null;
-  class:{id?:string;level:string;firstLesson:string;schedule:string;opened:boolean}|null;
+  class:EnrollmentClassIdentity & {id?:string;level:string;firstLesson:string;schedule:string;opened:boolean;teacherType?:'local'|'foreign'}|null;
   criteria:{level:string;period:string;format:string;notes:string}|null;
   price:number|null;received:number|null;learnerName?:string|null;paymentDueAt?:string|null;firstReviewDueAt?:string|null;
   attribution?:{entry:string;via?:string;source?:string;campaign?:string;campaignId?:string;promotionId?:string;promotionName?:string;verified:boolean}|null;
@@ -347,7 +349,7 @@ function CourseRecords({ records, link, lang, emails, targetRecord, paymentHref,
       const recordedAt=crmInstant(raw)?.toISOString();
       return <li key={row.kind+row.id} id={link?undefined:'enrollment-record-'+row.id}>
       <div className="crm-opportunity-record-heading">
-        <div><strong>{t(lang,row.appointment?['一对一约课','One-to-one request','Permintaan kelas privat']:kinds[row.kind])}{row.class&&<> · {row.class.id?<a className="crm-work-link" href={enrollmentClassManagementPath(row.class.id)}>{row.class.level}</a>:row.class.level}</>}</strong> <span>{row.appointment&&row.state==='active'
+        <div><strong>{t(lang,row.appointment?['一对一约课','One-to-one request','Permintaan kelas privat']:kinds[row.kind])}{row.class&&<> · {row.class.id?<a className="crm-work-link" href={enrollmentClassManagementPath(row.class.id)}>{enrollmentClassTitle(row.class,lang)}</a>:enrollmentClassTitle(row.class,lang)}</>}</strong> <span>{row.appointment&&row.state==='active'
           ?t(lang,row.appointment.confirmation?['约课已确认','Lessons confirmed','Jadwal dikonfirmasi']:['待约课','Schedule pending','Menunggu jadwal'])
           :states[row.state]?t(lang,states[row.state]):row.state}</span></div>
         {paymentHref&&row.kind==='order'&&requiresPaymentReview(row)&&<AdminRowAction href={paymentHref(row)}>
@@ -357,7 +359,7 @@ function CourseRecords({ records, link, lang, emails, targetRecord, paymentHref,
         ?<time dateTime={recordedAt}>{formatCrmEventTime(recordedAt).slice(0,16)}</time>
         :raw?t(lang,['时间待核对','Time needs review','Waktu perlu diperiksa']):
           t(lang,['未记录时间','Time not recorded','Waktu belum tercatat'])} · {row.id}</div>
-      {row.class&&<p>{row.class.firstLesson.replace('T',' ')} WIB · {row.class.schedule}{row.class.opened?' · '+t(lang,['已确认开班','Class confirmed','Kelas dikonfirmasi']):''}</p>}
+      {row.class&&<p><EnrollmentTeacherLabel teacherType={row.class.teacherType} language={lang}/> {enrollmentClassStartLabel(row.class,lang)} · {row.class.schedule}{row.class.opened?' · '+t(lang,['已确认开班','Class confirmed','Kelas dikonfirmasi']):''}</p>}
       {row.criteria&&<p>{[row.criteria.level,row.criteria.period,row.criteria.format].map(value=>interestOption(lang,value)).join(' · ')}{row.criteria.notes?' — '+row.criteria.notes:''}</p>}
       {row.appointment?.confirmation&&<p>{row.appointment.confirmation.teacher} · {formatCrmEventTime(row.appointment.confirmation.firstLessonAt).slice(0,16)}{row.appointment.confirmation.schedule?' · '+row.appointment.confirmation.schedule:''}</p>}
       {onConfirmLesson&&row.appointment&&!row.appointment.confirmation&&row.state==='active'&&

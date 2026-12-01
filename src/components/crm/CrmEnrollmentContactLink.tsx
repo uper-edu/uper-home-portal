@@ -3,7 +3,7 @@ import {AdminDisclosure} from '../admin/AdminDisclosure';
 import {AdminRowAction} from '../admin/AdminListControl';
 import {AdminListState} from '../admin/AdminList';
 import {AdminFormGrid} from '../AdminFormLayout';
-import {enrollmentClassTitle,enrollmentFormats,enrollmentLevels,enrollmentPeriods,type PublicEnrollmentClass} from '../../utils/enrollmentCatalog';
+import {enrollmentClassOptionLabel,enrollmentFormats,enrollmentLevels,enrollmentPeriods,type PublicEnrollmentClass} from '../../utils/enrollmentCatalog';
 import {enrollmentGuideHref,enrollmentGuideText,type EnrollmentGuideAction,type EnrollmentGuideLanguage} from '../../utils/enrollmentGuidance';
 import {interestOption} from '../../utils/enrollmentInterestCopy';
 import {AdminSingleSelect} from '../admin/AdminSingleSelect';
@@ -59,7 +59,7 @@ export function CrmEnrollmentContactLink({lang,language,isLight,disabled,onInser
         ],value=>setKind(value as typeof kind))}</label>
         {kind==='class'?<label>{t('班次','Class','Kelas')}{select(t('班次','Class','Kelas'),classId,[
           {value:'',label:t('选择班次','Select a class','Pilih kelas')},
-          ...data.classes.map(row=>({value:row.id,label:enrollmentClassTitle(row,lang)})),
+          ...data.classes.map(row=>({value:row.id,label:enrollmentClassOptionLabel(row,lang)})),
         ],setClassId)}</label>:<>
           <label>{t('级别','Level','Level')}{select(t('级别','Level','Level'),level,optional(t('不限','Any','Semua'),enrollmentLevels),setLevel)}</label>
           <label>{t('上课时段','Time slot','Waktu kelas')}{select(t('上课时段','Time slot','Waktu kelas'),period,optional(t('不限','Any','Semua'),enrollmentPeriods),setPeriod)}</label>

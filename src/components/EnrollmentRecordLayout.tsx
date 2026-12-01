@@ -1,6 +1,7 @@
+import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import {EnrollmentClassName} from './EnrollmentClassName';
 import {useLayoutEffect,useRef,type ReactNode} from 'react';
-import {enrollmentCopy,enrollmentFixedLessonDuration,enrollmentInstant,enrollmentTeacherLabel} from '../utils/enrollmentCatalog';
+import {enrollmentCopy,enrollmentClassStartLabel,enrollmentFixedLessonDuration,enrollmentInstant} from '../utils/enrollmentCatalog';
 import type {InterestLanguage} from '../utils/enrollmentInterestCopy';
 import type {EnrollmentOrder} from './EnrollmentPayment';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel,type EnrollmentClassTimeZone} from '../utils/enrollmentDateFormat';
@@ -33,13 +34,16 @@ export function EnrollmentClassSummaryHeading({title,status,tone='pending',annou
   </div>;
 }
 
-export function EnrollmentIntakeSummary({title,detail,amount,label,language}:{
-  title:string;detail:string;amount:number;label:string;language:InterestLanguage;
+export function EnrollmentIntakeSummary({title,detail,amount,label,language,teacherType,firstLesson,timeZone,sessions,minutes}:{
+  title:string;detail:string;amount:number;label:string;language:InterestLanguage;teacherType?:'local'|'foreign';firstLesson?:string;timeZone?:EnrollmentClassTimeZone;sessions?:number;minutes?:number;
 }) {
   return <>
     <div className="enrollment-payment-summary">
       <h2 className="enrollment-class-heading"><EnrollmentClassName title={title}/></h2>
+      {teacherType&&<p><EnrollmentTeacherLabel teacherType={teacherType} language={language}/></p>}
+      {firstLesson&&<p>{enrollmentClassStartLabel({firstLesson,timeZone},language)}</p>}
       <p>{detail}</p>
+      {!!sessions&&!!minutes&&<p>{enrollmentFixedLessonDuration(sessions,minutes,language)}</p>}
     </div>
     <p className="enrollment-tuition">{label} <strong>{formatCurrency(amount,language)}</strong></p>
   </>;
@@ -163,7 +167,7 @@ export function EnrollmentRecordSummary({title,status,tone='pending',schedule,te
     {statusSection&&status&&<EnrollmentRecordStatus label={statusLabel} status={status} tone={tone}
       fields={statusSection.fields} description={statusSection.description}/>}
     <EnrollmentDetailFields heading={courseHeading} fields={[
-      [t(['授课教师','Teacher','Pengajar']),enrollmentTeacherLabel(teacherType,language)],
+      [t(['授课教师','Teacher','Pengajar']),teacherType&&<EnrollmentTeacherLabel teacherType={teacherType} language={language}/>],
       [t(['首课时间','First class','Pertemuan pertama']),firstDate&&<time dateTime={firstDate.toISOString()}>
         {enrollmentDateFormatter(language,'dateTime',timeZone).format(firstDate)} {enrollmentTimeZoneLabel(timeZone)}
       </time>],

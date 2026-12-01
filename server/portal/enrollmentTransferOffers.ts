@@ -28,7 +28,7 @@ export async function createEnrollmentTransferInvitation(c:Client,orderId:string
   if(!expiry) return null;
   await reconcileWaitlist(c,target,await takenSeats(c,target.id));
   await orderNotice(c,'transfer_invitation',orderId,invitationId,{
-    targetClass:target.data.level,targetFormat:target.data.format,targetPeriod:target.data.period,
+    targetClass:target.data.level,targetTeacherType:target.data.teacherType,targetSessions:target.data.sessions,targetFormat:target.data.format,targetPeriod:target.data.period,
     targetTimeZone:target.data.timeZone,targetFirstLesson:target.data.firstLesson,targetSchedule:target.data.schedule,
     targetWeeklySchedule:target.data.weeklySchedule,targetMinutes:target.data.minutes,replyBy:expiry.replyBy,
   });

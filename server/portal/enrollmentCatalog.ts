@@ -95,8 +95,8 @@ export async function readPublicEnrollmentClassReference(c: Parameters<Parameter
       AND JSON_EXTRACT(c.value,'$.active')=true
   `, [classId])).rows[0] as {data: EnrollmentClassConfig} | undefined;
   if (!row) return null;
-  const {level, period, format, batchNumber} = row.data;
-  return {level, period, format, batchNumber};
+  const {level, period, format, batchNumber,firstLesson,timeZone,teacherType} = row.data;
+  return {level, period, format, batchNumber,firstLesson,timeZone,teacherType};
 }
 
 export async function readPublicEnrollmentAppointments(c: Parameters<Parameters<typeof tx>[0]>[0], appointmentId?:string) {

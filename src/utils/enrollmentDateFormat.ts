@@ -27,7 +27,7 @@ const options = {
   shortDay: {month:'short',day:'numeric'},
   shortDayWithYear: {year:'numeric',month:'short',day:'numeric'},
   time: {hour:'2-digit',minute:'2-digit',hourCycle:'h23'},
-  dateTime: {dateStyle:'medium',timeStyle:'short'},
+  dateTime: {dateStyle:'medium',timeStyle:'short',hourCycle:'h23'},
 } as const satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
@@ -36,7 +36,7 @@ export function enrollmentDateFormatter(language:keyof typeof locales, format:ke
   const key = `${language}:${format}:${timeZone}`;
   let formatter = dateFormats.get(key);
   if (!formatter) {
-    const locale = format==='dateTime' && language!=='zh' ? language : locales[language];
+    const locale = locales[language];
     formatter = new Intl.DateTimeFormat(locale,{...options[format],timeZone});
     dateFormats.set(key,formatter);
   }

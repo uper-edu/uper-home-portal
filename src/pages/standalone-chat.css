@@ -117,7 +117,7 @@
   padding: 11px 16px;
   border-radius: 0 0 12px 12px;
   background: var(--chat-reply-option);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
 }
 .standalone-chat-flow .enrollment-class-card--chat .enrollment-prices strong { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; color: #134b3e; font-size: 21px; }
@@ -609,15 +609,10 @@
 .standalone-chat-flow [data-chat-message=assistant] [data-chat-message-body] { max-width: 610px; }
 .standalone-chat-flow [data-chat-message=assistant]:has(.chat-assessment-summary) > div:last-child { width: min(100%, 594px); }
 .standalone-chat-flow [data-chat-message-body]:has(.chat-assessment-summary), .standalone-chat-flow [data-chat-bubble]:has(.chat-assessment-summary) { width: 100%; }
-.standalone-chat-flow .enrollment-class-card--chat .chat-class-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
-.standalone-chat-flow .enrollment-class-card--chat .chat-class-heading .enrollment-status { max-width: 42%; margin: 0; white-space: normal; flex-shrink: 0; }
-.standalone-chat-flow .enrollment-class-card--chat .chat-class-heading h2 { min-width: 0; }
-.standalone-chat-flow .enrollment-class-card--chat .chat-class-heading h2 a { justify-content: flex-start; }
-.standalone-chat-flow .enrollment-class-card--chat > p { display: flex; align-items: center; gap: 7px; }
-.standalone-chat-flow .enrollment-class-card--chat > p > svg { flex: none; color: #437b6b; }
-@container chat-class-card (max-width: 355px) {
-  .standalone-chat-flow .enrollment-class-card--chat .chat-class-heading { flex-direction: column; gap: 4px; }
-  .standalone-chat-flow .enrollment-class-card--chat .chat-class-heading .enrollment-status { max-width: 100%; }
+.standalone-chat-flow .enrollment-class-card--chat .enrollment-class-saving { padding-bottom:12px; }
+@media(max-width:359px) {
+ .standalone-chat-flow .enrollment-class-card--chat .enrollment-prices strong { font-size:18px; }
+ .standalone-chat-flow .enrollment-class-card--chat .chat-enrollment-next { font-size:12px; padding:8px; }
 }
 
 .chat-workspace-loading {

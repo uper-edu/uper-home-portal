@@ -50,7 +50,7 @@ export type EnrollmentGuideAction={
   requestedLevel?:string;
 };
 export type EnrollmentQuote={
-  id:string;level:string;format:string;period?:string;batchNumber?:number;
+  id:string;level:string;format:string;period?:string;batchNumber?:number;firstLesson?:string;timeZone?:PublicEnrollmentClass['timeZone'];
   periods:number;minutes:number;actual:number;standard?:number;unitPriced:boolean;
   course?:string;teacherType?:'local'|'foreign';
   classSize?:PublicEnrollmentClass['classSize'];

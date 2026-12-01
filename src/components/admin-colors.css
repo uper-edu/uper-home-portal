@@ -38,3 +38,8 @@
 [data-admin-workspace] :is(.bg-primary-500,.bg-primary-600,.bg-primary-700).text-white :is(.text-primary-500,.text-primary-600,.text-primary-700){color:inherit}
 /* Read-only metadata is readable secondary text, never a disabled-control colour. */
 [data-admin-workspace] :is(.text-slate-400,.text-slate-500,.text-gray-400,.text-gray-500){color:var(--admin-muted)}
+
+[data-admin-workspace] .enrollment-teacher-foreign { color:var(--admin-info);background:var(--admin-info-bg);border:1px solid var(--admin-info-border); }
+[data-admin-workspace] .enrollment-teacher-local { color:var(--admin-muted);background:var(--admin-surface); }
+
+[data-admin-workspace] :is(.enrollment-teacher-foreign,.enrollment-teacher-local) { display:inline-block;padding:2px 7px;border-radius:5px;font-size:12px;font-weight:650; }

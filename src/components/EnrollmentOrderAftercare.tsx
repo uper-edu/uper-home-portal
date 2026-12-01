@@ -1,3 +1,4 @@
+import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel,type EnrollmentClassTimeZone} from '../utils/enrollmentDateFormat';
 import {EnrollmentClassName} from './EnrollmentClassName';
 import { useState } from 'react';
@@ -73,22 +74,16 @@ export function EnrollmentOrderAftercare({
   const viewTransfers = t(['查看可转班次','View available classes','Lihat kelas pengganti']);
   const requestRefund = t(['申请退款','Request a refund','Ajukan pengembalian dana']);
 
-  function courseTitle(value?: Course, fallback?: Course, expected = false) {
+  function courseTitle(value?: Course, fallback?: Course) {
     if (!value) return t(['报名编号','Order number','Nomor pendaftaran'])+' · '+order.id;
-    if(value.period||fallback?.period)return enrollmentClassTitle({...fallback,...value},language);
-    const date=enrollmentInstant(value.firstLesson,value.timeZone);
-    const day=date?enrollmentDateFormatter(language,'day',value.timeZone).format(date):'';
-    const format = value.format ?? fallback?.format;
-    const dayLabel = day && t(expected
-      ? ['首课 '+day,'First session '+day,'Pertemuan pertama '+day] : [day+'开课','Starts '+day,'Mulai '+day]);
-    return [value.level ?? fallback?.level,format && interestOption(language,format),dayLabel].filter(Boolean).join(' · ');
+    return enrollmentClassTitle({...fallback,...value},language);
   }
 
   const invitationDeadline=(date:Date,timeZone?:EnrollmentClassTimeZone)=>Number.isFinite(date.valueOf())?
     enrollmentDateFormatter(language,'shortDay',timeZone).format(date)+' '+
     enrollmentDateFormatter(language,'time',timeZone).format(date)+' '+enrollmentTimeZoneLabel(timeZone):'';
   const classCard = (value?: Course, label?: string, isOriginal = false, status?: string, tone:'pending'|'confirmed'|'full'='full') =>
-    <EnrollmentRecordSummary language={language} teacherType={value?.teacherType??course?.teacherType} firstLesson={value?.firstLesson} timeZone={value?.timeZone??(isOriginal?order.timeZone:undefined)} title={courseTitle(value,course,value?.opened===false || (isOriginal&&closed))}
+    <EnrollmentRecordSummary language={language} teacherType={value?.teacherType??course?.teacherType} firstLesson={value?.firstLesson} timeZone={value?.timeZone??(isOriginal?order.timeZone:undefined)} title={courseTitle(value,course)}
       schedule={enrollmentScheduleLabel(value,language)} sessions={value?.sessions} minutes={value?.minutes}
       statusSection={enrollmentDetail&&!view?{kind:'enrollment'}:undefined}
       status={status??(isOriginal&&closed?originalClosed:undefined)} tone={tone}>
@@ -224,7 +219,8 @@ export function EnrollmentOrderAftercare({
       {transfers.map(row=>{
         const option = catalog.get(row.id);
         return <article key={row.id} className="enrollment-record enrollment-transfer-card">
-          <h2 className="enrollment-class-heading"><EnrollmentClassName title={courseTitle(row,course,option?.opened===false)}/></h2>
+          <h2 className="enrollment-class-heading"><EnrollmentClassName title={courseTitle(row,course)}/></h2>
+          <p><EnrollmentTeacherLabel teacherType={row.teacherType??option?.teacherType} language={language}/></p>
           {option&&<p>{t([option.sessions+' 次课 · 每次 '+option.minutes+' 分钟',option.sessions+' sessions · '+option.minutes+' min each',option.sessions+' sesi · '+option.minutes+' menit per sesi'])}</p>}
           <p>{enrollmentScheduleLabel(row,language)}</p>
           <p><span className="enrollment-status" data-state="confirmed">{t(['可转班','Available for transfer','Tersedia untuk pindah kelas'])}</span></p>

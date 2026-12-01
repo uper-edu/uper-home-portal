@@ -1,3 +1,4 @@
+import {enrollmentClassTitle,enrollmentTeacherLabel} from '../../src/utils/enrollmentCatalog.ts';
 import {enrollmentTimeZone,enrollmentTimeZoneLabel} from '../../src/utils/enrollmentDateFormat.ts';
 import {classPaymentClock} from './enrollmentClassTimeSql.ts';
 import {createHash} from 'node:crypto';
@@ -36,7 +37,7 @@ export async function sendAssistanceMail(c:Client,offer:any,attempt:string){
   const local=enrollmentMailbox(mode);
   const {id,email,data,expiresAt}=offer;
   const content={salutation:data.name,language:data.lang,class:data.quote.level,format:data.quote.format,period:data.quote.period,timeZone:data.quote.timeZone,firstLesson:data.quote.firstLesson,
-    schedule:data.quote.schedule,weeklySchedule:data.quote.weeklySchedule,minutes:data.quote.minutes,
+    schedule:data.quote.schedule,weeklySchedule:data.quote.weeklySchedule,minutes:data.quote.minutes,teacherType:data.quote.teacherType,sessions:data.quote.sessions,
     price:data.quote.price,deadline:expiresAt,url:enrollmentAssistancePath(id,data.lang)};
   const message=renderEnrollmentEmail('assistance_confirmation',{...content,assistanceId:id});
   if((mode==='smtp'||local)&&mailState.configured){
@@ -71,30 +72,31 @@ export async function orderNotice(c:Client,kind:Notice,orderId:string,discrimina
   const content={
     salutation:row.data.name, language, orderId, orderState:row.state,
     class:row.class_data.level,format:row.class_data.format,period:row.class_data.period,timeZone:row.class_data.timeZone,firstLesson:row.class_data.firstLesson,schedule:row.class_data.schedule,
-    weeklySchedule:row.class_data.weeklySchedule,minutes:row.class_data.minutes,
+    weeklySchedule:row.class_data.weeklySchedule,minutes:row.class_data.minutes,teacherType:row.class_data.teacherType,sessions:row.class_data.sessions,
     deadline:row.deadline,...facts,url:enrollmentOrderEmailPath(kind,language,orderId,discriminator),
   };
   await record(c,'email:'+kind+':'+orderId+':'+discriminator,'email',kind,orderId,{
     recipient:row.email,...content,...renderEnrollmentEmail(kind,content),
   });
+  return row.class_data;
 }
 export async function interestNotice(c:Client,kind:'waitlist_vacancy'|'demand_match',interestId:string,email:string,cohort:{id:string;data:any},cycle:number) {
   const type=kind==='waitlist_vacancy'?'waitlist':'demand';
   const attribution=(await c.query('SELECT attribution FROM enrollment_record_attribution WHERE kind=:p1 AND record_id=:p2',[type,interestId])).rows[0]?.attribution;
   const language=attribution?.lang??'en';
   const content={language,classId:cohort.id,class:cohort.data.level,format:cohort.data.format,period:cohort.data.period,timeZone:cohort.data.timeZone,firstLesson:cohort.data.firstLesson,schedule:cohort.data.schedule,
-    weeklySchedule:cohort.data.weeklySchedule,minutes:cohort.data.minutes,price:cohort.data.price,
+    weeklySchedule:cohort.data.weeklySchedule,minutes:cohort.data.minutes,teacherType:cohort.data.teacherType,sessions:cohort.data.sessions,price:cohort.data.price,
     url:'/enrollment/'+encodeURIComponent(cohort.id)+'?'+new URLSearchParams({lang:language})};
   await record(c,'email:'+kind+':'+interestId+':'+cohort.id+':'+cycle,'email',kind,interestId,{
     recipient:email,...content,...renderEnrollmentEmail(kind,content),
   });
 }
 export async function proofNotices(c:Client,orderId:string,classId:string,digest:string,level:string) {
-  await orderNotice(c,'proof_received',orderId,digest);
+  const classData=await orderNotice(c,'proof_received',orderId,digest);
   await record(c,'lark:proof:'+orderId+':'+digest,'lark','proof_received',orderId,{
     title:'学员已提交转账记录 · 待财务核实',level,orderId,classId,verified:false,
     ...enrollmentCard('payment',orderId,'学员已提交转账记录 · 待财务核实',{
-      班次:level,报名编号:orderId,提交时间:new Date().toISOString(),核款状态:'待财务核实',
+      班次:classData?enrollmentClassTitle(classData,'zh'):level,...(classData?.teacherType?{授课教师:enrollmentTeacherLabel(classData.teacherType,'zh')}:{}),报名编号:orderId,提交时间:new Date().toISOString(),核款状态:'待财务核实',
     }),
   });
 }
@@ -113,7 +115,7 @@ export async function classOpeningNotices(c:Client,cohort:any) {
     paid:Number(totals.paid), minimumPaid:cohort.data.minimumPaid, capacity:cohort.data.capacity,
     verifiedReceipts:Number(totals.received), waiting:Number(totals.waiting), pending:pendingParticipants,pendingAmount,pendingUnknownCount,
     ...enrollmentCard('class',cohort.id,'已确认开班',{
-      班次:cohort.data.level,首课时间:cohort.data.firstLesson.replace('T',' ')+' '+enrollmentTimeZoneLabel(cohort.data.timeZone),
+      班次:enrollmentClassTitle(cohort.data,'zh'),...(cohort.data.teacherType?{授课教师:enrollmentTeacherLabel(cohort.data.teacherType,'zh')}:{}),首课时间:cohort.data.firstLesson.replace('T',' ')+' '+enrollmentTimeZoneLabel(cohort.data.timeZone),
       足额到账:Number(totals.paid)+' / '+cohort.data.minimumPaid,招生上限:cohort.data.capacity,
       核实实收:cardMoney(Number(totals.received)),待核实人数:pendingParticipants,
       待核实金额:pendingMoney(pendingAmount,pendingUnknownCount),待付款人数:Number(totals.waiting),

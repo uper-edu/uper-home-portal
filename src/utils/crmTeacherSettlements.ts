@@ -1,8 +1,9 @@
+import type {EnrollmentClassIdentity} from './enrollmentCatalog';
 import type {DashboardTeachingFormat} from './crmOperationsDashboard';
 import type {FacultyCurrency} from './crmFaculty';
 
 export type TeacherSettlementKind='class'|'appointment';
-export type TeacherSettlementTarget={
+export type TeacherSettlementTarget=EnrollmentClassIdentity&{teacherType?:'local'|'foreign';
   kind:TeacherSettlementKind;referenceId:string;level:string;format:DashboardTeachingFormat;
   teacher:string;firstLesson:string;batchNumber:number;period?:string;minutes:number;teacherId?:string;
 };

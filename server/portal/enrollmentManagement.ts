@@ -62,7 +62,7 @@ export async function readEnrollmentManagementSummaries(c:Client,actor:Employee,
       const accepting=Number(row.accepting)===1;
       const status=row.state==='cancelled'?'cancelled':Number(row.opened)===1?'opened':accepting?'recruiting':'closed';
       cohort={id:row.id,batchNumber:row.data.batchNumber,teacherType:row.data.teacherType,level:row.data.level,format:row.data.format,period:row.data.period,schedule:row.data.schedule,
-        timeZone:row.data.timeZone,firstLessonAt:row.first_lesson_at,capacity:row.data.capacity,minimumPaid:row.data.minimumPaid,status,accepting,
+        timeZone:row.data.timeZone,firstLesson:row.data.firstLesson,firstLessonAt:row.first_lesson_at,capacity:row.data.capacity,minimumPaid:row.data.minimumPaid,status,accepting,
         counts:{awaiting_payment:0,proof_review:0,partial:0,paid:0,held:0,waiting:0,history:0},occupied:0,available:0};
       classes.set(row.id,cohort);
     }

@@ -1,6 +1,6 @@
 import {Link,useLocation,useNavigate} from 'react-router-dom';
 import {useEffect,useRef,useState,type MouseEvent} from 'react';
-import {enrollmentClassLookupLimit,enrollmentClassTitle,enrollmentInstant,type PublicEnrollmentClass} from '../utils/enrollmentCatalog';
+import {enrollmentClassLookupLimit,enrollmentClassTitle,enrollmentClassOptionLabel,enrollmentInstant,type PublicEnrollmentClass} from '../utils/enrollmentCatalog';
 import {ChatClassSchedule,EnrollmentClassPreview} from './EnrollmentClassPreview';
 import {enrollmentAppointmentRequested,enrollmentGuideHref,enrollmentGuideText,type sharedEnrollmentComparison,type EnrollmentGuideAction,type EnrollmentGuideLanguage} from '../utils/enrollmentGuidance';
 import {trackEvent} from '../utils/analytics';
@@ -179,11 +179,10 @@ export function ChatEnrollmentGuide({action,language,entry,origin,anchor,compari
         {comparison.rows.map(row=>{
           const starts=enrollmentInstant(row.firstLesson,row.timeZone)!;
           const date=dateFormat.format(starts);
-          const firstSession=showFirstTime?`${date} ${row.firstLesson.slice(11)} ${zoneLabel}`:date;
           return <Link key={row.id} to={classHref(row.id)} className="chat-class-option" onClick={onClick}
-            aria-label={t(`查看第 ${row.batchNumber} 期，首课 ${firstSession}`,`View batch ${row.batchNumber}, first session ${firstSession}`,`Lihat angkatan ${row.batchNumber}, kelas pertama ${firstSession}`)}>
+            aria-label={t(`查看 ${enrollmentClassOptionLabel(row,lang)}`,`View ${enrollmentClassOptionLabel(row,lang)}`,`Lihat ${enrollmentClassOptionLabel(row,lang)}`)}>
             <span className="chat-class-option-info">
-              <span>{t(`第 ${row.batchNumber} 期首课`,`Batch ${row.batchNumber} · First session`,`Angkatan ${row.batchNumber} · Kelas pertama`)}</span>
+              <span>{enrollmentClassTitle(row,lang)}</span>
               <time dateTime={starts.toISOString()}><strong className="chat-value">{date}</strong>{showFirstTime&&<small className="chat-value">{row.firstLesson.slice(11)} {zoneLabel}</small>}</time>
             </span>
             <span className="chat-class-option-action">{t('查看','View','Lihat')}</span>
@@ -204,16 +203,12 @@ export function ChatEnrollmentGuide({action,language,entry,origin,anchor,compari
     })}
   </div>;
   if(rows?.length){
-    const showBatch=rows.length>1&&new Set(rows.map(row=>row.batchNumber)).size===rows.length&&
-      rows.every(row=>row.level===rows[0].level&&row.format===rows[0].format&&row.period===rows[0].period&&
-        Number.isSafeInteger(row.batchNumber)&&Number(row.batchNumber)>0);
-    const shortTitle=(row:typeof rows[number])=>enrollmentClassTitle({...row,period:undefined},lang);
+    const shortTitle=(row:typeof rows[number])=>enrollmentClassTitle(row,lang);
     const distinctShortTitles=new Set(rows.map(shortTitle)).size===rows.length;
     return <div className="chat-class-links">{rows.filter(row=>linkOnly?.includes(row.id)).map(row=>{
       const title=enrollmentClassTitle(row,lang);
-      const target=distinctShortTitles?shortTitle(row):title;
+      const target=distinctShortTitles?shortTitle(row):enrollmentClassOptionLabel(row,lang);
       const label=rows.length===1?t('查看班次','View class','Lihat kelas'):
-        showBatch?t(`查看第 ${row.batchNumber} 期`,`View batch ${row.batchNumber}`,`Lihat angkatan ${row.batchNumber}`):
         t(`查看 ${target}`,`View ${target}`,`Lihat ${target}`);
       return <Link key={row.id} className="chat-enrollment-next" to={classHref(row.id)}
         aria-label={label.includes(title)?undefined:`${label} · ${title}`} onClick={onClick}>{label}</Link>;

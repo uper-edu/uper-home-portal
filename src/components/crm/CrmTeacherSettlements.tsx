@@ -1,3 +1,5 @@
+import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
+import {enrollmentClassOptionLabel} from '../../utils/enrollmentCatalog';
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {Pencil,Plus,Users} from 'lucide-react';
 import {AdminField,AdminForm} from '../AdminForm';
@@ -77,7 +79,7 @@ const word=(lang:CrmLanguage,key:keyof typeof copy)=>copy[key][lang==='zh'?0:lan
 
 function targetTitle(target:TeacherSettlementTarget,lang:CrmLanguage){
   const title=target.kind==='class'?enrollmentClassTitle(target,lang):enrollmentPrivateLessonTitle(target.level,lang);
-  return [title,target.firstLesson].filter(Boolean).join(' · ');
+  return target.kind==='class'?enrollmentClassOptionLabel(target,lang):[title,target.firstLesson].filter(Boolean).join(' · ');
 }
 
 export function CrmTeacherSettlements({lang,isLight,asOf,refresh,filter,onFaculty}:{
@@ -148,7 +150,7 @@ export function CrmTeacherSettlements({lang,isLight,asOf,refresh,filter,onFacult
           {label:t('amount'),numeric:true},t('actions')]}>
         {visible.flatMap(record=>record.lines.map((line,index)=><tr key={record.number+':'+index}>
           {index===0&&<th rowSpan={record.lines.length}>{record.number}</th>}
-          <td>{targetTitle(line.target,lang)}{line.service&&<div>{line.service.from}–{line.service.to}</div>}</td><td>{line.target.teacher}</td>
+          <td>{targetTitle(line.target,lang)}{line.service&&<div>{line.service.from}–{line.service.to}</div>}</td><td>{line.target.teacher} <EnrollmentTeacherLabel teacherType={line.target.teacherType} language={lang}/></td>
           <td className="crm-list-number">{line.lessons}</td>
           <td className="crm-list-number">{line.rate?.kind==='monthly'?'—':line.rate?.kind==='lesson'
             ?line.rate.currency+' '+facultyAmount(line.rate.amountMinor,line.rate.currency):money(line.lessonFee)}</td>
@@ -335,7 +337,7 @@ function SettlementLine({line,lang,isLight,disabled,onChange,onQuote}:{
         {status!=='ready'?<AdminListState compact lang={lang} state={status} onRetry={()=>setReload(value=>value+1)}/>:
           !options.length&&<p>{t('emptyTargets')}</p>}
       </AdminField>
-      <AdminStaticField label={t('teacher')} value={line.target?.teacher}/>
+      <AdminStaticField label={t('teacher')} value={<>{line.target?.teacher} <EnrollmentTeacherLabel teacherType={line.target?.teacherType} language={lang}/></>}/>
       {line.target&&!line.target.teacher&&<AdminFormFeedback state="error" lang={lang}>{t('teacherMissing')}</AdminFormFeedback>}
       {duration&&<AdminStaticField label={t('duration')} value={duration}/>}
       <AdminField required>{t('lessons')}<input className="admin-text-input" required type="number" min={1} max={10000} step={1}

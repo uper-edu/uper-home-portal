@@ -5,7 +5,7 @@ import {enrollmentFinanceEvidence,readEnrollmentLearnerPaymentRows,withEnrollmen
 type Client={query:(sql:string,args?:unknown[])=>Promise<{rows:any[]}>};
 type Candidate={
   id:string;class_id:string;state:string;class_state:string;name:string;price:number;received:number;
-  level:string;format:string;period:string;firstLessonAt:string;
+  level:string;format:string;period:string;firstLessonAt:string;firstLesson?:string;timeZone?:string;teacherType?:string;
   data:{firstProofAvailableAt?:string;firstReviewDueAt?:string;learnerReceiptProofLinks?:unknown};
 };
 
@@ -31,7 +31,7 @@ export async function readEnrollmentFinanceProgress(c:Client,orders:{
 async function readPendingEnrollmentTransfers(c:Client,search:string) {
   // Canonical roots bound the lookup. The shared evidence matcher resolves legacy aliases and supplements.
   const candidates:Candidate[]=(await c.query(`SELECT o.id,o.class_id,o.state,o.price,o.received,o.data,o.data->>'$.name' AS name,
-      e.state AS class_state,e.data->>'$.level' AS level,e.data->>'$.format' AS format,e.data->>'$.period' AS period,
+      e.state AS class_state,e.data->>'$.level' AS level,e.data->>'$.format' AS format,e.data->>'$.period' AS period,e.data->>'$.firstLesson' AS firstLesson,e.data->>'$.timeZone' AS timeZone,e.data->>'$.teacherType' AS teacherType,
       e.first_lesson_at AS firstLessonAt
     FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id
     WHERE o.state NOT IN ('refunding','refunded') AND EXISTS (
@@ -57,7 +57,7 @@ async function readPendingEnrollmentTransfers(c:Client,search:string) {
         const reviewDueAt=transfer.submittedAt===order.data.firstProofAvailableAt?order.data.firstReviewDueAt:undefined;
         queue.push({
           id:order.id,classId:order.class_id,name:order.name,price:Number(order.price),received:Number(order.received),
-          level:order.level,format:order.format,period:order.period,firstLessonAt:order.firstLessonAt,
+          level:order.level,format:order.format,period:order.period,firstLesson:order.firstLesson,timeZone:order.timeZone,teacherType:order.teacherType,firstLessonAt:order.firstLessonAt,
           status:enrollmentOrderStatus(order.state,order.class_state),hasProof:true,proofAt:transfer.submittedAt,reviewDueAt,
           transfer:{id:transfer.id,amount:transfer.amount,proofCount:transfer.proofCount},
         });

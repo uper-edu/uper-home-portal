@@ -229,7 +229,7 @@ test('Chat publishes only the validated backup reply and preserves class guidanc
   assert.equal(final.done,true);
   assert.equal(final.status,'completed');
   assert.equal(final.modelUsed,'deepseek-v4-pro');
-  assert.match(final.reply,/HSK 1/);
+  assert.match(final.reply,/HSK1/);
   assert.match(final.reply,/875,000/);
   assert.equal(packets.at(-2).chunk,final.reply);
   assert.deepEqual(final.enrollment.rows.map(row=>row.id),[classId]);
@@ -333,7 +333,7 @@ test('Chat class context reads only the referenced public class', async t => {
   await send({enrollmentContext:{kind:'class',classId}});
   assert.deepEqual(fixture.referenceReads,[[classId]]);
   assert.ok(fixture.modelInstruction.includes(JSON.stringify({kind:'class',classId,publicClass:{
-    level:classData.level,period:classData.period,format:classData.format,batchNumber:classData.batchNumber,
+    level:classData.level,period:classData.period,format:classData.format,batchNumber:classData.batchNumber,firstLesson:classData.firstLesson,timeZone:classData.timeZone,teacherType:classData.teacherType,
   }})));
 });
 

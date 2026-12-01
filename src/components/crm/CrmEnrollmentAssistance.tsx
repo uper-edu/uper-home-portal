@@ -1,3 +1,5 @@
+import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
+import {enrollmentClassOptionLabel,type EnrollmentClassIdentity} from '../../utils/enrollmentCatalog';
 import {CrmEnrollmentAttribution} from './CrmEnrollmentAttribution';
 import type {EnrollmentAssistedAttribution} from '../../utils/enrollmentAssistedAttribution';
 import {useEnrollmentPhoneField} from '../useEnrollmentPhoneField';
@@ -11,7 +13,6 @@ import {enrollmentPost} from '../../services/enrollmentSession';
 import {CrmOperationLayer} from './CrmOperationLayer';
 import { AdminDiscardDialog } from '../admin/AdminDiscardDialog';
 import {AdminSingleSelect} from '../admin/AdminSingleSelect';
-import {interestOption} from '../../utils/enrollmentInterestCopy';
 import {formatCrmEventTime} from '../../utils/crmOperatingTime';
 import {formatCurrency} from '../../utils/currency';
 import type {CrmLanguage} from '../../utils/crmLanguage';
@@ -162,9 +163,9 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
           <AdminField required>{t('班次','Class','Kelas')}
             <AdminSingleSelect required lang={lang} isLight={isLight} label={t('班次','Class','Kelas')} value={classId}
               onChange={value=>{setClassId(value);setDirty(true);}} options={(classes??[]).map(row=>({value:row.id,
-                label:[row.level,interestOption(lang,row.period),interestOption(lang,row.format),row.firstLesson.replace('T',' ')+' WIB'].join(' · ')}))}/>
+                label:enrollmentClassOptionLabel(row,lang)}))}/>
           </AdminField>
-          {chosen&&<p>{chosen.schedule} · {formatCurrency(chosen.price,lang)}</p>}
+          {chosen&&<p><EnrollmentTeacherLabel teacherType={chosen.teacherType} language={lang}/> {chosen.schedule} · {formatCurrency(chosen.price,lang)}</p>}
           <AdminField required>{t('学员姓名','Learner name','Nama siswa')}<input name="name" defaultValue={customerName} maxLength={120} required/></AdminField>
           <AdminFormGrid>
             <AdminField required>{t('电子邮箱','Email address','Alamat email')}<input name="email" defaultValue={contacts.email} type="email" maxLength={254} required/></AdminField>

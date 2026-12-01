@@ -18,7 +18,7 @@ export type PrivateLessonRegistration = {
   confirmation?:{firstLessonAt:string;teacher:string;schedule:string;teacherId?:string};
 };
 
-type MatchedClass = {id:string;level:string;firstLesson:string;timeZone?:EnrollmentClassTimeZone};
+type MatchedClass = {id:string;level:string;format?:string;teacherType?:'local'|'foreign';firstLesson:string;timeZone?:EnrollmentClassTimeZone};
 const waitlistStates = ['waiting','converted','withdrawn','closed'] as const;
 export type WaitlistState = typeof waitlistStates[number];
 type WaitlistItem = MatchedClass & {

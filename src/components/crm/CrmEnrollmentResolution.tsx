@@ -1,3 +1,5 @@
+import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
+import {enrollmentClassTitle,enrollmentClassOptionLabel,enrollmentClassStartLabel,type EnrollmentClassIdentity} from '../../utils/enrollmentCatalog';
 import {CrmEnrollmentAttribution} from './CrmEnrollmentAttribution';
 import type {EnrollmentAssistedAttribution} from '../../utils/enrollmentAssistedAttribution';
 import {AdminDateField} from '../admin/AdminDateField';
@@ -27,9 +29,9 @@ import {formatCrmEventTime,formatCrmOperatingTime,validateLocalInstant,viewerTim
 import { formatCurrency } from '../../utils/currency';
 import type { CrmLanguage } from '../../utils/crmLanguage';
 
-type ServiceOrder={id:string;classId:string;name:string;level:string;format:PublicEnrollmentClass['format'];opened:boolean;canInvite:boolean;transferred:boolean;received:number;priorityRequested:boolean;period:string;schedule:string;firstLessonAt:string;status:string;replyBy?:string;closureReason?:EnrollmentClosureReason};
+type ServiceOrder=EnrollmentClassIdentity&{teacherType?:'local'|'foreign';id:string;classId:string;name:string;level:string;format:PublicEnrollmentClass['format'];opened:boolean;canInvite:boolean;transferred:boolean;received:number;priorityRequested:boolean;period:string;schedule:string;firstLessonAt:string;status:string;replyBy?:string;closureReason?:EnrollmentClosureReason};
 type SupportFilter=''|'ready_to_invite'|'awaiting_reply'|'refunding'|'refunded';
-type OrderClass=Pick<ServiceOrder,'level'|'period'|'format'|'firstLessonAt'>;
+type OrderClass=Pick<ServiceOrder,'level'|'period'|'format'|'firstLessonAt'|'firstLesson'|'timeZone'|'teacherType'>;
 type ServiceDetails={
   classes:(OrderClass&{id:string})[];
   invitations:{id:string;targetClassId:string;expiresAt:string;state:string}[];
@@ -226,8 +228,8 @@ export function CrmEnrollmentSupport({lang,isLight,embedded=false,refreshVersion
       : t('操作被拒绝，请核对订单状态和填写内容。','Action rejected. Review the order and your input.','Tindakan ditolak. Periksa pesanan dan isian.'));
   };
   const selected=selectedOrder;
-  const className=(row:OrderClass)=>[row.level,[row.period,row.format].filter(Boolean).map(value=>interestOption(lang,value)).join(lang==='zh'?'':' ')].join(' · ');
-  const classSchedule=(row:ServiceOrder)=>[row.firstLessonAt?t('首课','First session','Pertemuan pertama')+' '+formatCrmEventTime(row.firstLessonAt).slice(0,16):'',row.schedule].filter(Boolean).join(' · ');
+  const className=(row:OrderClass)=>enrollmentClassTitle(row,lang);
+  const classSchedule=(row:ServiceOrder)=>[enrollmentClassStartLabel(row,lang),row.schedule].filter(Boolean).join(' · ');
   const status=(row:ServiceOrder)=>{
     const copy=hasRefund(row)?t('已退出报名','Enrollment withdrawn','Pendaftaran dihentikan'):row.closureReason==='learner_cancelled'
       ?t('已取消报名','Enrollment canceled','Pendaftaran dibatalkan')
@@ -278,14 +280,14 @@ export function CrmEnrollmentSupport({lang,isLight,embedded=false,refreshVersion
   };
   const knownClass=(id:string)=>{
     const record=selectedDetails?.classes.find(row=>row.id===id);
-    return record?className(record)+' · '+formatCrmEventTime(record.firstLessonAt).slice(0,16):id;
+    return record?enrollmentClassOptionLabel(record,lang):id;
   };
   const currency=(value:number)=>formatCurrency(value,lang);
   const orderFilters=(sidebar:boolean)=><>
         <AdminSingleSelect lang={lang} isLight={isLight} label={t('班次','Class','Kelas')} value={classFilter}
           onChange={value=>{setClassFilter(value);setOffset(0);}}
           options={[{value:'',label:t('全部班次','All classes','Semua kelas')},...classOptions.map(row=>({
-            value:row.id,label:[row.level,interestOption(lang,row.period),interestOption(lang,row.format),formatCrmEventTime(row.firstLessonAt).slice(0,16)].filter(Boolean).join(' · '),
+            value:row.id,label:enrollmentClassOptionLabel(row,lang),
           }))]}/>
         <AdminSingleSelect lang={lang} isLight={isLight} label={t('报名状态','Enrollment status','Status pendaftaran')} value={progressFilter}
           onChange={value=>{setProgressFilter(value);setOffset(0);}} options={recordStatusOptions}/>
@@ -324,7 +326,7 @@ export function CrmEnrollmentSupport({lang,isLight,embedded=false,refreshVersion
         <td><AdminRecordEntry id={'aftercare-order-'+row.id} onClick={()=>openDetail(row)}
           aria-label={t('查看报名订单','View enrollment order','Lihat pesanan pendaftaran')+' · '+row.name+' · '+orderShort(row)}>{row.name}</AdminRecordEntry>
           <small title={row.id}>{t('订单','Order','Pesanan')} · {orderShort(row)}</small></td>
-        <td className="crm-enrollment-class-cell"><strong>{className(row)}</strong><small>{formatCrmEventTime(row.firstLessonAt).slice(0,16)}</small></td>
+        <td className="crm-enrollment-class-cell"><strong>{className(row)}</strong><EnrollmentTeacherLabel teacherType={row.teacherType} language={lang}/><small>{enrollmentClassStartLabel(row,lang)}</small></td>
         <td>{status(row)}</td><td>{aftercareStatus(row)}</td>
         <td className="crm-list-number">{currency(row.received)}</td>
         <td>{inviteReady(row)
@@ -384,7 +386,7 @@ export function CrmEnrollmentSupport({lang,isLight,embedded=false,refreshVersion
         {selected&&<div className="crm-panel-next">
           <dl className="crm-opportunity-summary crm-aftercare-summary">
             <div><dt>{t('当前班次','Current class','Kelas saat ini')}</dt><dd><a className="crm-work-link" href={enrollmentClassManagementPath(selected.classId)}>{className(selected)}</a>
-              <small>{classSchedule(selected)}</small></dd></div>
+              <EnrollmentTeacherLabel teacherType={selected.teacherType} language={lang}/><small>{classSchedule(selected)}</small></dd></div>
             {originalClassId&&<div><dt>{t('原班','Original class','Kelas asal')}</dt><dd>{knownClass(originalClassId)}</dd></div>}
             <div><dt>{t('已核实实收','Verified receipts','Dana terverifikasi')}</dt><dd>{currency(selected.received)}</dd></div>
           </dl>
@@ -494,7 +496,7 @@ export function CrmEnrollmentSupport({lang,isLight,embedded=false,refreshVersion
         {editor.mode==='invite'?<><AdminField required>{t('目标班次','Target class','Kelas tujuan')}
           <AdminSingleSelect lang={lang} isLight={isLight} required label={t('目标班次','Target class','Kelas tujuan')} value={targetId}
             options={classes.filter(row=>row.id!==editor.order.classId&&row.level===editor.order.level&&row.format===editor.order.format&&row.availability!=='full')
-              .map(row=>({value:row.id,label:row.level+' · '+row.firstLesson.replace('T',' ')+' WIB'}))}
+              .map(row=>({value:row.id,label:enrollmentClassOptionLabel(row,lang)}))}
             onChange={value=>{setTargetId(value);setDirty(true);}}/></AdminField>
           <p>{t('答复期限按报名规则计算，最晚到目标班次的报名截止时间。','The reply deadline follows the enrollment rules and ends no later than the target class’s enrollment cutoff.','Batas jawaban mengikuti aturan pendaftaran dan paling lambat saat pendaftaran kelas tujuan ditutup.')}</p>
         </>:editor.mode==='end'?<>

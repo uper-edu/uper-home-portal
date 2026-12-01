@@ -231,7 +231,7 @@ export function mountEnrollmentResolution(app:Express,ctx:Context) {
         statusFilter,
         scope===undefined?100:pageSize,offset,quickFilter])).rows);
     const orders=rows.map(o=>({id:o.id,classId:o.class_id,name:o.data.name,received:Number(o.received),opened:Number(o.opened)===1,
-      level:o.class_data.level,format:o.class_data.format,period:o.class_data.period,schedule:o.class_data.schedule,
+      level:o.class_data.level,format:o.class_data.format,period:o.class_data.period,teacherType:o.class_data.teacherType,timeZone:o.class_data.timeZone,firstLesson:o.class_data.firstLesson,schedule:o.class_data.schedule,
       firstLessonAt:o.first_lesson_at,status:enrollmentOrderStatus(o.state,o.class_state),replyBy:o.reply_by,transferred:Number(o.transferred)===1,
       closureReason:enrollmentClosureReason(o.state,o.data?.closureReason),canInvite:canSelectTransfer(o,{state:o.class_state}),
       priorityRequested:o.data.priority===true,canEnd:all&&endable.includes(o.state),
@@ -250,7 +250,7 @@ export function mountEnrollmentResolution(app:Express,ctx:Context) {
       }
       const aftercare=await enrollmentAftercareStatus(c,id,false);
       const classes=(await c.query(`SELECT e.id,e.data->>'$.level' AS level,e.data->>'$.format' AS format,
-          e.data->>'$.period' AS period,e.first_lesson_at AS firstLessonAt
+          e.data->>'$.period' AS period,e.data->>'$.firstLesson' AS firstLesson,e.data->>'$.timeZone' AS timeZone,e.data->>'$.teacherType' AS teacherType,e.first_lesson_at AS firstLessonAt
         FROM enrollment_classes e
         WHERE e.id IN (SELECT i.target_class_id FROM enrollment_transfer_invitations i WHERE i.order_id=:p1)
           OR e.id IN (SELECT x.source_class_id FROM enrollment_transfers x WHERE x.order_id=:p1)

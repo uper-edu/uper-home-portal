@@ -320,18 +320,18 @@ test('time slots match all scheduled weekdays, including mixed day selections',(
 });
 
 
-test('automatic titles use class type, time slot and immutable batch in all three languages',()=>{
+test('dated display titles omit internal batches and time categories in all three languages',()=>{
   const row={...sample,batchNumber:3,teacherType:'local' as const};
-  assert.equal(enrollmentClassTitle(row,'zh'),'HSK 1 · 标准班 · 周末班 · 第 3 期');
-  assert.equal(enrollmentClassTitle(row,'en'),'HSK 1 · Standard Class · Weekend · Batch 3');
-  assert.equal(enrollmentClassTitle(row,'id'),'HSK 1 · Kelas Standar · Akhir Pekan · Angkatan 3');
+  assert.equal(enrollmentClassTitle(row,'zh'),'HSK1 · 标准班 · 12月19日');
+  assert.equal(enrollmentClassTitle(row,'en'),'HSK1 · Standard · 19 Dec');
+  assert.equal(enrollmentClassTitle(row,'id'),'HSK1 · Standar · 19 Des');
   assert.equal(enrollmentTeacherLabel('local','en'),'Indonesian Teacher');
   assert.equal(enrollmentTeacherLabel('local','id'),'Pengajar Lokal');
   assert.equal(enrollmentTeacherLabel('foreign','zh'),'中国外教');
-  assert.equal(enrollmentTeacherLabel('foreign','en'),'Teacher from China');
+  assert.equal(enrollmentTeacherLabel('foreign','en'),'Chinese Teacher');
   assert.equal(enrollmentTeacherLabel('foreign','id'),'Pengajar dari Tiongkok');
-  assert.equal(enrollmentClassTitle({...row,period:'weekday-evening'},'en'),'HSK 1 · Standard Class · Weekday Evening · Batch 3');
-  assert.equal(enrollmentClassTitle({...row,batchNumber:undefined},'zh'),'HSK 1 · 标准班 · 周末班');
+  assert.equal(enrollmentClassTitle({...row,period:'weekday-evening'},'en'),'HSK1 · Standard · 19 Dec');
+  assert.equal(enrollmentClassTitle({...row,batchNumber:undefined},'zh'),'HSK1 · 标准班 · 12月19日');
   const view=publicEnrollmentClass({...row,id:'demo',state:'published',revision:1});
   assert.equal(view.batchNumber,3);
   assert.equal(view.teacherType,'local');

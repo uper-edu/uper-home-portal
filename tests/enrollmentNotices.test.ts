@@ -146,16 +146,16 @@ test('each email template renders localized HTML and plain text and escapes save
       assert.ok(opening);
       assert.doesNotMatch(opening,/HSK 1|123456|WIB/);
       const openingPosition=email.html.indexOf(opening.replaceAll('&','&amp;').replaceAll("'",'&#39;'));
-      assert.ok(openingPosition>=0&&openingPosition<email.html.indexOf(otp?'123456':'HSK 1'));
+      assert.ok(openingPosition>=0&&openingPosition<email.html.indexOf(otp?'123456':'HSK1'));
       assert.equal(supportMessage.includes('QA-123'),!otp);
-      assert.equal(supportMessage.includes('HSK 1'),!otp);
+      assert.equal(supportMessage.includes('HSK1'),!otp);
       assert.equal(email.html.includes('123456'),otp);
       assert.equal(email.html.includes('/enrollment/mine?lang='),!otp);
-      assert.equal(email.html.includes('HSK 1'),!otp);
+      assert.equal(email.html.includes('HSK1'),!otp);
       assert.equal(email.text.includes('Sat & Sun'),hasSchedule);
       assert.equal(email.text.split('Best regards,')[0].split('Salam hormat,')[0].split('谢谢！')[0].includes('WIB'),hasSchedule);
       assert.ok(email.text.includes(['谢谢！','Best regards,','Salam hormat,'][index]+'\n'));
-      assert.ok(email.html.includes(['标准班','Standard class','Kelas standar'][index])===!otp);
+      assert.ok(email.html.includes(['标准班','Standard','Standar'][index])===!otp);
     }
   }
 });
@@ -219,9 +219,9 @@ test('transfer email distinguishes both classes and omits an absent date or name
     format:'standard',period:'weekend',targetClass:'HSK 1',targetFormat:'small',targetPeriod:'weekday-evening',
     targetFirstLesson:'2026-12-19T15:00',targetSchedule:'Mon and Wed',replyBy:'2026-12-16T10:00:00Z'});
   assert.match(email.text,/Hello,/);
-  assert.match(email.text,/Original class · HSK 1 · Standard class · Weekend/);
+  assert.match(email.text,/Original class · HSK1 · Standard/);
   assert.doesNotMatch(email.text,/Originally scheduled first class/);
-  assert.match(email.text,/New class · HSK 1 · Small group · Weekday evening/);
+  assert.match(email.text,/New class · HSK1 · Small Group · 19 Dec/);
   assert.match(email.text,/New first session[^\n]*15:00[^\n]*WIB/);
   assert.match(email.text,/New class weekly schedule · Mon and Wed/);
   assert.match(email.text,/Reply deadline[^\n]*17:00[^\n]*WIB/);

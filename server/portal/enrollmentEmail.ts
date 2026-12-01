@@ -1,5 +1,5 @@
 import {enrollmentTimeZone,enrollmentTimeZoneLabel,enrollmentWallClockInstant,type EnrollmentClassTimeZone} from '../../src/utils/enrollmentDateFormat.ts';
-import {enrollmentWeeklyScheduleText,type EnrollmentWeeklySchedule} from '../../src/utils/enrollmentCatalog.ts';
+import {enrollmentClassTitle,enrollmentTeacherLabel,enrollmentFixedLessonDuration,enrollmentWeeklyScheduleText,type EnrollmentWeeklySchedule} from '../../src/utils/enrollmentCatalog.ts';
 import { enrollmentRuleDefaults } from '../../src/utils/enrollmentRules.ts';
 import { formatCurrency } from '../../src/utils/currency.ts';
 import { enrollmentAssistancePath, enrollmentPreviewOrigin } from '../../src/utils/enrollmentAssistance.ts';
@@ -53,6 +53,7 @@ export function enrollmentOrderEmailPath(kind:EnrollmentEmailKind,language:strin
 }
 type Facts = {language:unknown; salutation?:string; class?:string; firstLesson?:string; schedule?:string; code?:string; codeMinutes?:number;
   deadline?:string; url?:string; assistanceId?:string; orderId?:string; price?:number; received?:number; expected?:number; refunded?:number;
+  teacherType?:'local'|'foreign';sessions?:number;targetTeacherType?:'local'|'foreign';targetSessions?:number;
   format?:string; period?:string; installment?:number; targetClass?:string; targetFirstLesson?:string;
   weeklySchedule?:EnrollmentWeeklySchedule; minutes?:number;
   timeZone?:EnrollmentClassTimeZone; targetTimeZone?:EnrollmentClassTimeZone;
@@ -82,12 +83,7 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
     ).format(parsed)+' '+enrollmentTimeZoneLabel(timeZone);
   };
   const detail=(label:Copy,value?:string)=>value?.trim()?tr(label)+' · '+value.trim():'';
-  const classIdentity=(level?:string,format?:string,period?:string)=>[
-    level?.trim(),
-    format==='standard'?tr(['标准班','Standard class','Kelas standar']):format==='small'?tr(['小班','Small group','Kelas kecil']):'',
-    period==='mixed'?tr(['工作日与周末','Weekdays & weekends','Hari kerja & akhir pekan']):period==='weekend'?tr(['周末','Weekend','Akhir pekan']):period==='weekday-evening'?tr(['工作日晚课','Weekday evening','Malam hari kerja']):'',
-  ].filter(Boolean).join(' · ');
-  const className=classIdentity(facts.class,facts.format,facts.period);
+  const className=enrollmentClassTitle({level:facts.class,format:facts.format,firstLesson:facts.firstLesson,timeZone:facts.timeZone},language);
   const name=facts.salutation?.replace(/\s+/g,' ').trim();
   const greeting=name?tr([name+'，您好！','Dear '+name+',','Halo '+name+',']):tr(['您好！','Hello,','Halo,']);
   const actions:Partial<Record<EnrollmentEmailKind,Copy>>={
@@ -105,7 +101,7 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
     ?tr(['退款核算已完成','Refund assessment completed','Perhitungan pengembalian dana selesai'])
     :tr(enrollmentEmailSubjects[kind]);
   const brandedTopic='UPER · '+topic;
-  const subject=brandedTopic+(!otp&&facts.class?.trim()?' · '+facts.class.trim():'');
+  const subject=brandedTopic+(!otp&&className?' · '+className:'');
   const firstClassLabel:Copy=kind==='class_cancelled'||kind==='transfer_invitation'
     ?['原定首课','Original first session','Jadwal awal pertemuan pertama']
     :['计划首课','Scheduled first session','Jadwal pertemuan pertama'];
@@ -113,8 +109,10 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
   const targetSchedule=enrollmentWeeklyScheduleText(facts.targetWeeklySchedule,facts.targetMinutes??45,language,facts.targetTimeZone)||facts.targetSchedule;
   const classDetails=otp?[]:[
     detail(kind==='transfer_invitation'?['原班次','Original class','Kelas asal']:['班次','Class','Kelas'],className),
+    detail(['授课教师','Teacher','Pengajar'],enrollmentTeacherLabel(facts.teacherType,language)),
     detail(firstClassLabel,when(facts.firstLesson)),
     detail(['每周课表','Weekly schedule','Jadwal mingguan'],schedule),
+    detail(['课时安排','Lesson duration','Durasi pelajaran'],facts.sessions&&facts.minutes?enrollmentFixedLessonDuration(facts.sessions,facts.minutes,language):undefined),
   ];
   const cancellation=facts.orderState==='paid'||facts.orderState==='recovered'
     ? tr(['可继续等待、查看可转班次，或联系销售客服申请退款。','You can keep waiting, review class transfer options, or contact support to request a refund.','Anda dapat tetap menunggu, melihat opsi pindah kelas, atau menghubungi layanan pelanggan untuk mengajukan pengembalian dana.'])
@@ -189,6 +187,7 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
     payment_confirmed:[
       detail(['已核实到账','Verified payment','Pembayaran terverifikasi'],amount(facts.received)),
       detail(['班次','Class','Kelas'],className),
+      detail(['授课教师','Teacher','Pengajar'],enrollmentTeacherLabel(facts.teacherType,language)),
       tr(['UPER 团队会在首课前联系您，确认具体上课安排。',
         'The UPER team will contact you before your first session to confirm your class arrangements.',
         'Tim UPER akan menghubungi Anda sebelum pertemuan pertama untuk mengonfirmasi jadwal dan pengaturan kelas.']),
@@ -196,10 +195,12 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
     class_cancelled:[cancellation,...classDetails],
     transfer_invitation:[
       detail(['答复截止','Reply deadline','Batas waktu menjawab'],when(facts.replyBy,facts.targetTimeZone??facts.timeZone)),
-      detail(['可转入班次','New class','Kelas baru'],classIdentity(facts.targetClass,facts.targetFormat,facts.targetPeriod)),
+      detail(['可转入班次','New class','Kelas baru'],enrollmentClassTitle({level:facts.targetClass,format:facts.targetFormat,firstLesson:facts.targetFirstLesson,timeZone:facts.targetTimeZone},language)),
+      detail(['新班教师','New class teacher','Pengajar kelas baru'],enrollmentTeacherLabel(facts.targetTeacherType,language)),
       detail(['新班首课','New first session','Pertemuan pertama kelas baru'],when(facts.targetFirstLesson,facts.targetTimeZone??enrollmentTimeZone)),
       detail(['新班每周课表','New class weekly schedule','Jadwal mingguan kelas baru'],targetSchedule),
       detail(['原班次','Original class','Kelas asal'],className),
+      detail(['原班教师','Original teacher','Pengajar kelas asal'],enrollmentTeacherLabel(facts.teacherType,language)),
       detail(['原定首课','Original first session','Jadwal awal pertemuan pertama'],when(facts.firstLesson)),
       ...(schedule!==targetSchedule?[detail(['原班每周课表','Original weekly schedule','Jadwal mingguan kelas asal'],schedule)]:[]),
       tr(['如接受转班，原班已付金额将转入新班。',
@@ -260,6 +261,11 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
   const opening=tr(intro[kind]);
   const text=[greeting,opening,code,...paragraphs,url? action+' '+url:'',closing+'\n'+signing,...foot.map(([label,link])=>label+' '+link)].filter(Boolean).join('\n\n');
   const footer=foot.length?`<p style="border-top:1px solid #dbe7e3;padding-top:12px;font-size:13px">${foot.map(([label,link])=>`<a style="color:#08776a" href="${escape(link)}">${escape(label)}</a>`).join(' &nbsp;·&nbsp; ')}</p>`:'';
-  const html=`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;background:#f2f7f6;color:#17263d;font:16px/1.55 Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 12px"><table role="presentation" width="100%" style="max-width:580px;background:#fff;border:1px solid #dbe7e3;border-radius:16px"><tr><td style="padding:26px"><p style="color:#08776a;font-size:20px;font-weight:bold;margin:0">UPER Education</p><p style="margin:20px 0 14px">${escape(greeting)}</p><p>${escape(opening)}</p>${code?`<p style="font-size:30px;letter-spacing:5px;font-weight:bold">${escape(code)}</p>`:''}${paragraphs.map(p=>`<p>${escape(p)}</p>`).join('')}${url?`<p style="margin:26px 0"><a href="${escape(url)}" style="display:inline-block;padding:11px 18px;background:#08776a;color:#fff;border-radius:8px;text-decoration:none">${escape(action)}</a></p>`:''}<p>${escape(closing)}<br>${escape(signing)}</p>${footer}</td></tr></table></td></tr></table></body></html>`;
+  const foreignTeacherRows=new Set([
+    facts.teacherType==='foreign'&&detail(['授课教师','Teacher','Pengajar'],enrollmentTeacherLabel('foreign',language)),
+    facts.teacherType==='foreign'&&detail(['原班教师','Original teacher','Pengajar kelas asal'],enrollmentTeacherLabel('foreign',language)),
+    facts.targetTeacherType==='foreign'&&detail(['新班教师','New class teacher','Pengajar kelas baru'],enrollmentTeacherLabel('foreign',language)),
+  ].filter(Boolean));
+  const html=`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;background:#f2f7f6;color:#17263d;font:16px/1.55 Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 12px"><table role="presentation" width="100%" style="max-width:580px;background:#fff;border:1px solid #dbe7e3;border-radius:16px"><tr><td style="padding:26px"><p style="color:#08776a;font-size:20px;font-weight:bold;margin:0">UPER Education</p><p style="margin:20px 0 14px">${escape(greeting)}</p><p>${escape(opening)}</p>${code?`<p style="font-size:30px;letter-spacing:5px;font-weight:bold">${escape(code)}</p>`:''}${paragraphs.map(p=>`<p${foreignTeacherRows.has(p)?' style="color:#284982;background:#eaf0fc;border-radius:5px;padding:4px 8px"':''}>${escape(p)}</p>`).join('')}${url?`<p style="margin:26px 0"><a href="${escape(url)}" style="display:inline-block;padding:11px 18px;background:#08776a;color:#fff;border-radius:8px;text-decoration:none">${escape(action)}</a></p>`:''}<p>${escape(closing)}<br>${escape(signing)}</p>${footer}</td></tr></table></td></tr></table></body></html>`;
   return {subject,html,text,language};
 }

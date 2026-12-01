@@ -4,7 +4,7 @@ import type {DashboardAdSpend,DashboardAdSpendRow,DashboardEnrollmentFunnel,Dash
 export const salesWallboardPath='/sales';
 export const salesWallboardApi='/api/sales/wallboard';
 
-export type WallboardClass=Pick<EnrollmentClassSummary,'id'|'level'|'format'|'period'|'batchNumber'|'firstLessonAt'|
+export type WallboardClass=Pick<EnrollmentClassSummary,'id'|'level'|'format'|'period'|'batchNumber'|'firstLessonAt'|'teacherType'|'timeZone'|'firstLesson'|
   'capacity'|'minimumPaid'|'status'|'accepting'|'occupied'|'available'>&{
   counts:Pick<EnrollmentClassSummary['counts'],'paid'|'waiting'>;
 };
@@ -27,8 +27,8 @@ export function salesWallboardSnapshot(data:DashboardSnapshot):SalesWallboardSna
   const funnel=wallboard?.enrollmentFunnel;
   return {asOf,period,traffic,current,compare,today,sources,compareSources,latestEntries,contributions,cash,demand,followup,
     reservationOutcomes:{entries:data.reservationOutcomes.entries},
-    upcoming:data.upcoming.map(({id,level,format,period,batchNumber,firstLessonAt,capacity,minimumPaid,status,accepting,occupied,available,counts})=>
-      ({id,level,format,period,batchNumber,firstLessonAt,capacity,minimumPaid,status,accepting,occupied,available,
+    upcoming:data.upcoming.map(({id,level,format,period,batchNumber,firstLessonAt,teacherType,timeZone,firstLesson,capacity,minimumPaid,status,accepting,occupied,available,counts})=>
+      ({id,level,format,period,batchNumber,firstLessonAt,teacherType,timeZone,firstLesson,capacity,minimumPaid,status,accepting,occupied,available,
         counts:{paid:counts.paid,waiting:counts.waiting}})),
     wallboard:wallboard&&{
       priorDay:wallboard.priorDay,dailyPaid:wallboard.dailyPaid,traffic:wallboard.traffic,channels:wallboard.channels,kpiPlan:wallboard.kpiPlan,

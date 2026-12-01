@@ -1,3 +1,5 @@
+import {enrollmentClassStartLabel} from '../../utils/enrollmentCatalog';
+import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
 import {enrollmentPaymentPath,enrollmentVerificationPath as financePath} from '../../utils/financeNavigation';
 import {lazy,Suspense,useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {ArrowUpRight,Maximize,Minimize,SlidersHorizontal} from 'lucide-react';
@@ -206,12 +208,12 @@ function Upcoming({rows,t,lang,limited,onNavigate,pendingByClass,publicLayout=fa
       const ready=t(row.status==='opened'?'openingDone':'openingGoal');
       if(publicLayout){
         const first=crmInstant(row.firstLessonAt);
-        const wib=formatWib(row.firstLessonAt);
+        const wib=enrollmentClassStartLabel(row,lang);
         return <li key={row.id}>
           <div className="ops-dash-tv-class-priority">
             <div className="ops-dash-tv-first-class">
               <span>{t('classStart')}</span>
-              {first?<time dateTime={first.toISOString()} title={wib+' WIB'}>{wib.slice(0,16)} WIB</time>:
+              {first?<time dateTime={first.toISOString()} title={wib}>{wib}</time>:
                 <span>{t('tvMissingData')}</span>}
             </div>
             <span className="ops-dash-tag" data-tone={gap?'warning':'success'}>
@@ -219,7 +221,7 @@ function Upcoming({rows,t,lang,limited,onNavigate,pendingByClass,publicLayout=fa
             </span>
           </div>
           <p className="ops-dash-class-meta">
-            <strong>{title}</strong>
+            <strong>{title}</strong><EnrollmentTeacherLabel teacherType={row.teacherType} language={lang}/>
             {pending!==undefined&&<small>{t('tvClassPending')} · {pending}</small>}
           </p>
           <Capacity row={row} t={t}/>
@@ -233,7 +235,7 @@ function Upcoming({rows,t,lang,limited,onNavigate,pendingByClass,publicLayout=fa
           </span>
         </div>
         <p className="ops-dash-subvalue ops-dash-class-meta">
-          <span>{t('classStart')} · {formatWib(row.firstLessonAt)} WIB</span>
+          <span>{t('classStart')} · {enrollmentClassStartLabel(row,lang)}</span><EnrollmentTeacherLabel teacherType={row.teacherType} language={lang}/>
           {pending!==undefined&&<span>{t('tvClassPending')} · {pending}</span>}
         </p>
         <Capacity row={row} t={t}/>

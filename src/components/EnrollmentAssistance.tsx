@@ -15,7 +15,7 @@ import {EnrollmentEmailIdentity} from './EnrollmentEmailIdentity';
 import {useEnrollmentCodeResend} from './useEnrollmentCodeResend';
 import {enrollmentCodeSentCopy} from '../utils/enrollmentSpamCopy';
 
-type Offer={classId:string;quote:EnrollmentClassIdentity & {level:string;firstLesson:string;schedule:string;price:number;period:string;format:string};name?:string;phone?:string;email?:string;maskedEmail?:string;orderId?:string};
+type Offer={classId:string;quote:EnrollmentClassIdentity & {level:string;firstLesson:string;schedule:string;price:number;period:string;format:string;teacherType?:'local'|'foreign';sessions?:number;minutes?:number};name?:string;phone?:string;email?:string;maskedEmail?:string;orderId?:string};
 type AssistanceCodeDraft={challengeId:string;resendAt?:number};
 type VerificationReadback='verified'|'unknown';
 function previewReadError(cause:Error&{status?:number}) {
@@ -220,7 +220,7 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
     {!offer&&error==='enrollment_assistance_read_failed'&&<button type="button" className="enrollment-quiet" onClick={()=>{
       setError('');setPreviewRetry(count=>count+1);
     }}>{t('重新读取报名资料','Reload enrollment details','Muat ulang detail pendaftaran')}</button>}
-    {offer&&<><EnrollmentRecordSummary language={language} title={enrollmentClassTitle(offer.quote,language)} schedule={offer.quote.schedule} firstLesson={offer.quote.firstLesson}>
+    {offer&&<><EnrollmentRecordSummary language={language} title={enrollmentClassTitle(offer.quote,language)} schedule={offer.quote.schedule} firstLesson={offer.quote.firstLesson} timeZone={offer.quote.timeZone} teacherType={offer.quote.teacherType} sessions={offer.quote.sessions} minutes={offer.quote.minutes}>
       <p><strong className="enrollment-main-amount">{formatCurrency(offer.quote.price,language)}</strong></p>
       <Link target="_blank" rel="noopener noreferrer" to={'/enrollment/'+encodeURIComponent(offer.classId)+'?view=rules&lang='+language}>
         {t('查看开班与退款说明','Class opening and refund policy','Ketentuan pembukaan kelas dan pengembalian dana')}</Link>

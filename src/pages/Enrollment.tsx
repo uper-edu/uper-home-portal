@@ -632,7 +632,7 @@ export default function Enrollment() {
   if (application && selected && !params.has('order') && accepting && selected.price>0) {
     const details = waitlistPath ?? detailsPath(selected.id);
     const applicationProps={classId:selected.id,language,returnAction:backChat,applicationClass:{
-        title: enrollmentClassTitle(selected,language),
+        title: enrollmentClassTitle(selected,language),teacherType:selected.teacherType,firstLesson:selected.firstLesson,timeZone:selected.timeZone,sessions:selected.sessions,minutes:selected.minutes,
         schedule: enrollmentScheduleLabel(selected,language),
         price: selected.price,
         detailsPath: details,

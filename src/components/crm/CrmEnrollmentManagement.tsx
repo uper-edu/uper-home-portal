@@ -1,3 +1,4 @@
+import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
 import {enrollmentPaymentPath} from '../../utils/financeNavigation';
 import {enrollmentTimeZoneLabel} from '../../utils/enrollmentDateFormat';
 import {enrollmentClassTitle,enrollmentCopy} from '../../utils/enrollmentCatalog';
@@ -394,7 +395,7 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
               t(['操作','Actions','Tindakan']),
             ]}>
             {visibleClasses.map(row=><tr key={row.id} data-class-id={row.id}>
-              <td className="crm-enrollment-class-cell"><AdminRecordEntry className="crm-enrollment-name" href={classDetailPath(row.id,page)} onClick={event=>rememberClass(event,row.id)}>{classTitle(row)}</AdminRecordEntry>
+              <td className="crm-enrollment-class-cell"><AdminRecordEntry className="crm-enrollment-name" href={classDetailPath(row.id,page)} onClick={event=>rememberClass(event,row.id)}>{classTitle(row)}</AdminRecordEntry><EnrollmentTeacherLabel teacherType={row.teacherType} language={lang}/>
                 <small>{firstLesson(row)}{row.schedule?' · '+row.schedule:''}</small></td>
               <td>{enrollmentProgress(row)}</td>
               <td>{seatProgress(row)}</td>
@@ -442,7 +443,7 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
           </CrmRecordSidebar>
           <div className="crm-detail-panel crm-enrollment-detail-panel" hidden={recordLayout.listOnly}>
             <AdminRecordHeader back={recordLayout.headerBack} title={<CrmRecordTitle title={cohort?classTitle(cohort):t(['班次详情','Class details','Detail kelas'])}
-                status={cohort&&statusBadge(cohort)} meta={cohort&&[firstLesson(cohort),cohort.schedule].filter(Boolean).join(' · ')}/>}
+                status={cohort&&statusBadge(cohort)} meta={cohort&&<><EnrollmentTeacherLabel teacherType={cohort.teacherType} language={lang}/> {[firstLesson(cohort),cohort.schedule].filter(Boolean).join(' · ')}</>}/>}
               actions={<CrmDetailActions label={t(['班次操作','Class actions','Tindakan kelas'])}
                 primary={scope.operations&&!!cohort?.insertionPrice&&<AdminPageAction icon={Plus} variant="primary" aria-haspopup="dialog"
                   label={t(['插班','Add learner','Tambah siswa ke kelas'])} onClick={()=>{setAddedTo(undefined);setAddingTo(cohort.id);}}/>}

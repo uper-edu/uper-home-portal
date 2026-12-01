@@ -241,7 +241,7 @@ export function mountEnrollmentInterests(app: Express, ctx: Context) {
           phoneDisplay:enrollmentPhoneDisplay(criteria.phone),
         };
         enriched.push({id:demand.id,criteria,state:demand.state,revision:demand.revision,updatedAt:demand.updatedAt,appointment:publicAppointment,
-          matches:matched.map(v=>({id:v.id,level:v.data.level,timeZone:v.data.timeZone,firstLesson:v.data.firstLesson}))});
+          matches:matched.map(v=>({id:v.id,level:v.data.level,format:v.data.format,teacherType:v.data.teacherType,timeZone:v.data.timeZone,firstLesson:v.data.firstLesson}))});
       }
       const activity=waiting.length||demands.length?(await c.query(`SELECT e.kind,e.interest_id,
         DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt
@@ -261,7 +261,7 @@ export function mountEnrollmentInterests(app: Express, ctx: Context) {
           const latest=latestWaitlist.get(w.id) ?? w;
           const state=latest.state;
           return {id:w.id,classId:w.class_id,learnerName:w.learner_name,state,orderId:latest.order_id,available:state==='waiting'&&current?.available,updatedAt:mostRecent(latest,'vacancy'),
-            level:current?.cohort.data.level,timeZone:current?.cohort.data.timeZone,firstLesson:current?.cohort.data.firstLesson};
+            level:current?.cohort.data.level,format:current?.cohort.data.format,teacherType:current?.cohort.data.teacherType,timeZone:current?.cohort.data.timeZone,firstLesson:current?.cohort.data.firstLesson};
         }),
         demands:enriched.map(row=>({...row,updatedAt:mostRecent(row,'match')})),
       };

@@ -1,3 +1,6 @@
+import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
+import type {ReactNode} from 'react';
+import {enrollmentClassTitle,enrollmentClassStartLabel,type EnrollmentClassIdentity} from '../../utils/enrollmentCatalog';
 import {enrollmentPaymentPath} from '../../utils/financeNavigation';
 import { useEffect, useState } from 'react';
 import { AdminPageHeader } from '../admin/AdminPageHeader';
@@ -10,8 +13,8 @@ import {enrollmentStatuses} from '../../utils/enrollmentOrderStatus';
 type Summary={received:number;waiting:number;pending:number;pendingAmount:number|null;pendingUnknownCount?:number};
 type Target =
   | ({type:'report';weekStart:string;endDate:string;enrolled:number;opened:number;refunded:number}&Summary)
-  | ({type:'class';id:string;level:string;firstLesson:string;schedule:string;paid:number;minimumPaid:number;capacity:number}&Summary)
-  | {type:'payment';id:string;level:string;price:number;received:number;state:string;proofAt:string};
+  | (EnrollmentClassIdentity&{teacherType?:'local'|'foreign';type:'class';id:string;level:string;firstLesson:string;schedule:string;paid:number;minimumPaid:number;capacity:number}&Summary)
+  | (EnrollmentClassIdentity & {teacherType?:'local'|'foreign';type:'payment';id:string;level:string;price:number;received:number;state:string;proofAt:string});
 
 export function CrmEnrollmentNoticeTarget({lang}:{lang:CrmLanguage}) {
   const t=(zh:string,en:string,id:string)=>enrollmentCopy(lang,[zh,en,id]);
@@ -35,10 +38,10 @@ export function CrmEnrollmentNoticeTarget({lang}:{lang:CrmLanguage}) {
     type==='payment'?t('报名核款记录','Enrollment payment verification','Verifikasi pembayaran pendaftaran'):
     t('课程报名经营周报','Enrollment weekly operations report','Laporan mingguan pendaftaran');
   const money=(value:number|null)=>value===null?t('金额未知','Amount unknown','Jumlah belum diketahui'):formatCurrency(value,lang);
-  const pairs:(readonly [string,string|number])[]=[];
+  const pairs:(readonly [string,ReactNode])[]=[];
   if(data?.type==='class'){
-    pairs.push([t('班次','Class','Kelas'),data.level],[t('课表','Schedule','Jadwal'),data.schedule],
-      [t('首课','First session','Pertemuan pertama'),data.firstLesson.replace('T',' ')+' WIB'],
+    pairs.push([t('班次','Class','Kelas'),enrollmentClassTitle(data,lang)],[t('授课教师','Teacher','Pengajar'),<EnrollmentTeacherLabel teacherType={data.teacherType} language={lang}/>],[t('课表','Schedule','Jadwal'),data.schedule],
+      [t('首课','First session','Pertemuan pertama'),enrollmentClassStartLabel(data,lang)],
       [t('足额到账／开班门槛','Fully paid / minimum','Lunas / batas minimum'),data.paid+' / '+data.minimumPaid],
       [t('招生上限','Capacity','Kapasitas'),data.capacity]);
   } else if(data?.type==='report'){
@@ -48,7 +51,7 @@ export function CrmEnrollmentNoticeTarget({lang}:{lang:CrmLanguage}) {
       [t('已发出退款','Refunds sent','Pengembalian dikirim'),money(data.refunded)]);
   } else if(data?.type==='payment'){
     pairs.push([t('报名编号','Enrollment reference','Nomor pendaftaran'),data.id],
-      [t('班次','Class','Kelas'),data.level],[t('应付学费','Amount due','Jumlah tagihan'),money(data.price)],
+      [t('班次','Class','Kelas'),enrollmentClassTitle(data,lang)],[t('授课教师','Teacher','Pengajar'),<EnrollmentTeacherLabel teacherType={data.teacherType} language={lang}/>],[t('应付学费','Amount due','Jumlah tagihan'),money(data.price)],
       [t('凭证提交时间','Proof submission time','Waktu pengiriman bukti'),new Intl.DateTimeFormat(crmLocale(lang),{dateStyle:'medium',timeStyle:'short'}).format(new Date(data.proofAt))],
       [t('核款状态','Verification status','Status verifikasi'),enrollmentStatuses[data.state]?enrollmentCopy(lang,enrollmentStatuses[data.state]):data.state]);
   }

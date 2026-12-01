@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createElement as h} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {MemoryRouter} from 'react-router-dom';
+import {stubCss} from './helpers/moduleStubs.mjs';
+const css=stubCss();
+const {EnrollmentClassPreview}=await import('../src/components/EnrollmentClassPreview.tsx');
+const {EnrollmentIntakeSummary}=await import('../src/components/EnrollmentRecordLayout.tsx');
+const row={level:'HSK 3',format:'standard',period:'mixed',batchNumber:6,teacherType:'foreign',firstLesson:'2026-12-18T19:00',timeZone:'Asia/Jakarta',minutes:45,sessions:42,schedule:'Fri 19:00–20:30 / Sat 15:00–16:30 WIB',opened:false,price:4158000,standardPrice:5040000,availability:'available',classSize:{usualMinimum:10,maximum:15}};
+const plain=html=>html.replace(/<[^>]*>/g,'').replaceAll('&amp;','&');
+
+test('catalog and Chat cards share the dated title, independent teacher and information hierarchy',()=>{
+ for(const language of ['zh','en','id'])for(const chatPresentation of [false,true]){
+  const html=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row,language,chatPresentation,titleLink:'/enrollment/class-id',actionLink:'/enrollment/class-id?apply=1'})));
+  const heading=html.match(/<h2[\s\S]*?<\/h2>/)[0];
+  assert.doesNotMatch(plain(heading),/Batch|第 6 期|Angkatan|Teacher|教师|Pengajar|mixed|Weekday/);
+  assert.match(html,/enrollment-teacher-foreign/);
+  assert.ok(html.indexOf('enrollment-teacher-foreign')<html.indexOf('enrollment-schedule'));
+  const countText={zh:'42 节',en:'42 periods',id:'42 jam pelajaran'}[language];
+  assert.ok(html.indexOf(countText)<html.indexOf('enrollment-catalog-facts'));
+  assert.match(html,/<div class="enrollment-catalog-facts">[\s\S]*?<p>10–15[\s\S]*?<span class="enrollment-status"/);
+  assert.ok(html.indexOf('enrollment-class-bottom')<html.indexOf('enrollment-class-saving'));
+  assert.match(html,chatPresentation?/href="\/enrollment\/class-id\?apply=1"/:/href="\/enrollment\/class-id"/);
+  assert.match(plain(html),/4[,.]158[,.]000/);
+ }
+});
+
+test('full, limited, paused and unavailable states retain correct status and do not invent an offer',()=>{
+ for(const [availability,tone] of [['full','full'],['limited','pending'],['available','confirmed']]){
+  const html=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row:{...row,availability},language:'en'})));
+  assert.match(html,new RegExp('data-state="'+tone+'"'));
+ }
+ const paused=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row,language:'en',intakeStatus:'paused',titleLink:'/enrollment/class-id'})));
+ assert.match(paused,/Applications unavailable/);assert.doesNotMatch(paused,/Seats available|apply=1/);
+ const unavailable=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row:{...row,price:0},language:'en'})));
+ assert.match(unavailable,/Quote pending/);assert.doesNotMatch(unavailable,/enrollment-class-saving|Seats available/);
+});
+
+test('application summary preserves full year, class time zone, teacher badge and duration',()=>{
+ const html=renderToStaticMarkup(h(EnrollmentIntakeSummary,{title:'HSK3 · Standard · 18 Dec',detail:row.schedule,amount:row.price,label:'Class tuition',language:'en',teacherType:'foreign',firstLesson:row.firstLesson,timeZone:row.timeZone,sessions:42,minutes:45}));
+ assert.match(plain(html),/18 Dec 2026, 19:00 WIB/);assert.match(html,/enrollment-teacher-foreign/);assert.match(plain(html),/42 lessons · 45 min each/);
+});
+test.after(()=>css.deregister());

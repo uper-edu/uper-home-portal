@@ -247,7 +247,7 @@ export function mountChat(app: Express) {
           previousActions.find(action=>action.rows?.length===2)?.rows??[];
         const pairIds=previousPair.map(row=>row.id);
         const referenceContext=(previousRecommendation??[]).map((row,index)=>({
-          id:row.id,position:index+1,level:row.level,format:row.format,period:row.period,batchNumber:row.batchNumber,firstLesson:row.firstLesson,
+          id:row.id,position:index+1,level:row.level,format:row.format,period:row.period,batchNumber:row.batchNumber,firstLesson:row.firstLesson,timeZone:row.timeZone,teacherType:row.teacherType,
         }));
         const currentEnrollmentContext = !enrollmentEnabled?undefined:enrollmentContext?.kind==='class' ? {
           ...enrollmentContext,

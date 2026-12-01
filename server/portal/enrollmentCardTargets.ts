@@ -31,7 +31,7 @@ export function mountEnrollmentCardTargets(app:Express,wrap:Wrap,staff:Staff,fin
           JOIN enrollment_notification_receipts p ON p.event_key=CONCAT('lark:class:',b.id) WHERE b.id=:p1`,[id])).rows[0];
         if(!cohort) invalid('enrollment_notice_target_not_found',404);
         const {paid,minimumPaid,capacity,verifiedReceipts,waiting,pending,pendingAmount,pendingUnknownCount}=cohort.payload;
-        return {type,id,level:cohort.data.level,timeZone:cohort.data.timeZone,firstLesson:cohort.data.firstLesson,schedule:cohort.data.schedule,
+        return {type,id,level:cohort.data.level,format:cohort.data.format,teacherType:cohort.data.teacherType,timeZone:cohort.data.timeZone,firstLesson:cohort.data.firstLesson,schedule:cohort.data.schedule,
           paid,minimumPaid,capacity,received:verifiedReceipts,waiting,pending,pendingAmount,pendingUnknownCount};
       }
       const order=(await c.query(`SELECT o.id,o.state,o.price,o.received,b.state AS class_state,b.data AS class_data,
@@ -40,7 +40,7 @@ export function mountEnrollmentCardTargets(app:Express,wrap:Wrap,staff:Staff,fin
         JOIN (SELECT order_id,MIN(created_at) AS first_proof FROM enrollment_proofs WHERE order_id=:p1 GROUP BY order_id) p
         ON p.order_id=o.id WHERE o.id=:p1`,[id])).rows[0];
       if(!order) invalid('enrollment_notice_target_not_found',404);
-      return {type,id,level:order.class_data.level,price:Number(order.price),received:Number(order.received),state:enrollmentOrderStatus(order.state,order.class_state),proofAt:order.proofAt};
+      return {type,id,level:order.class_data.level,format:order.class_data.format,firstLesson:order.class_data.firstLesson,timeZone:order.class_data.timeZone,teacherType:order.class_data.teacherType,price:Number(order.price),received:Number(order.received),state:enrollmentOrderStatus(order.state,order.class_state),proofAt:order.proofAt};
     });
     r.set('Cache-Control','no-store').json(result);
   }));

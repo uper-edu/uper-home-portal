@@ -450,7 +450,7 @@ test('a matching class answers the schedule and budget in text before relying on
   assert.match(enrollmentReply(schedule,'id'),/Jum 19:00–20:30 \/ Sab 15:00–16:30 WIB/);
   const budget=matchEnrollmentGuidance(normalized({maximumTotal:1000000}),[sample(),sample({id:'over-budget',price:1100000})]);
   assert.deepEqual(budget.rows?.map(row=>row.id),['fixture-a']);
-  assert.match(enrollmentReply(budget,'zh'),/^.*可以先看 HSK 1.*标准班.*Rp 1,000,000 以内[\s\S]*实付总价 Rp 920,000/);
+  assert.match(enrollmentReply(budget,'zh'),/^.*可以先看 HSK1.*标准班.*Rp 1,000,000 以内[\s\S]*实付总价 Rp 920,000/);
   assert.match(enrollmentReply({...budget,question:'starting_point'},'zh'),/^按你的预算.*标准班.*Rp 1,000,000/);
 });
 
@@ -496,14 +496,14 @@ test('identical class facts are stated once and first dates and differences stay
   const reply=enrollmentReply(same,'zh');
   assert.equal(reply.split('15:00–15:45').length-1,1);
   assert.equal(reply.split('Rp 920,000').length-1,1);
-  assert.match(reply,/第 1 期.*2026-12-19/);
-  assert.match(reply,/第 2 期.*2027-01-02/);
+  assert.match(reply,/12月19日.*2026-12-19/);
+  assert.match(reply,/1月2日.*2027-01-02/);
   assert.deepEqual(same.rows?.map(row=>row.id),['fixture-a','fixture-b']);
   const different=matchEnrollmentGuidance(normalized({fields:['weekly','price','first']}),[first,{
     ...second,price:1000000,weeklySchedule:{days:[6,7],start:'16:00',lessons:1},
   }]);
-  assert.match(enrollmentReply(different,'zh'),/第 1 期.*15:00–15:45.*Rp 920,000/);
-  assert.match(enrollmentReply(different,'zh'),/第 2 期.*16:00–16:45.*Rp 1,000,000/);
+  assert.match(enrollmentReply(different,'zh'),/12月19日.*15:00–15:45.*Rp 920,000/);
+  assert.match(enrollmentReply(different,'zh'),/1月2日.*16:00–16:45.*Rp 1,000,000/);
 });
 
 test('clarifying the price unit does not repeat tuition unless the learner requests the amount',async()=>{
@@ -622,7 +622,7 @@ test('class comparisons represent each level before limiting cards and name miss
   assert.deepEqual(rows.map(row=>row.id),['fixture-a','level-2','level-3']);
   assert.deepEqual(missingClassLevels,['HSK 4']);
   assert.match(enrollmentReply({kind:'class',rows:enrollmentGuideRows(rows,levels.length),missingClassLevels,detailFields:['materials']},'zh'),
-    /HSK 3[\s\S]*HSK 4 目前没有符合这些条件/);
+    /HSK3[\s\S]*HSK 4 目前没有符合这些条件/);
   assert.match(enrollmentReply({kind:'unavailable',missingClassLevels:levels},'zh'),/HSK 1、HSK 2、HSK 3、HSK 4 目前没有/);
 });
 
