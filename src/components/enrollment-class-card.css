@@ -147,5 +147,5 @@
 .enrollment-card-heading { display:flex; align-items:baseline; gap:8px; min-width:0; }
 .enrollment-card-heading h2 { flex:1; min-width:0; margin:0; }
 .enrollment-card-heading > .enrollment-teacher-foreign { flex:none; white-space:nowrap; }
-.enrollment-class-card:not(.enrollment-appointment-card) .enrollment-card-heading:has(.enrollment-teacher-foreign) .enrollment-card-title { white-space:normal; }
+.enrollment-class-card:not(.enrollment-appointment-card) .enrollment-card-heading:has(.enrollment-teacher-foreign) .enrollment-card-title { display:flex; flex-wrap:wrap; white-space:normal; }
 .enrollment-class-card:not(.enrollment-appointment-card) .enrollment-card-heading .enrollment-title-part { white-space:nowrap; }
