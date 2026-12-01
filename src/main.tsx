@@ -13,11 +13,10 @@ if (typeof Object.hasOwn !== 'function') {
   });
 }
 
-// Initialize default preferences at startup (Indonesian, Modern Professional, Classic Mint) safely
+// Initialize appearance defaults without overwriting the saved interface language
 try {
   if (typeof window !== 'undefined' && !safeStorage.getItem('uper-pref-init-v2')) {
     safeStorage.setItem('uper-pref-init-v2', 'true');
-    safeStorage.setItem('i18nextLng', 'id');
     safeStorage.setItem('uper-design-style', 'default');
     safeStorage.setItem('uper-color-theme', 'teal');
   }

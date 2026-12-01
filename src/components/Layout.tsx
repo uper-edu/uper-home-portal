@@ -149,8 +149,7 @@ const Navbar = ({ onOpenAppearance, onOpenCourseAdvice, learnerPreview, navbarRe
   const navigateLanguage = useNavigate();
   const switchLanguage = (code: string) => {
     const url = new URL(window.location.href);
-    if (code === "id" && !(enrollmentSection && url.searchParams.has('p'))) url.searchParams.delete("lang");
-    else url.searchParams.set("lang", code);
+    url.searchParams.set("lang", code);
     url.searchParams.delete("lng");
     navigateLanguage(url.pathname + url.search + url.hash, {replace:true});
     i18n.changeLanguage(code);

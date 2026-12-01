@@ -4,12 +4,12 @@ import type { Express } from "express";
 import {
   cleanPath,
   isPrivatePath,
-  normalizeSiteLanguage,
   resolveMetadata,
   robotsFor,
   publicContentMetadata,
   type Metadata,
 } from "../src/utils/siteMetadata.ts";
+import {resolveSiteLanguage} from '../src/utils/siteLanguagePreference.ts';
 const esc = (s: string) =>
   s.replace(
     /[&<>"']/g,
@@ -91,14 +91,8 @@ export function mountMetadataHtml(app: Express, directory: string, db: any) {
         .map((v) => v.trim())
         .find((v) => v.startsWith(cookieName))
         ?.slice(cookieName.length);
-      const lang = normalizeSiteLanguage(
-        typeof q.query.lang === "string"
-          ? q.query.lang
-          : ["en", "id", "zh"].includes(preference || "")
-            ? preference
-            : admin
-              ? "en"
-              : "id",
+      const lang = resolveSiteLanguage(
+        new URLSearchParams(typeof q.query.lang==='string'?{lang:q.query.lang}:{}).toString(),preference,
       );
       let options: Parameters<typeof resolveMetadata>[2] =
         route.toLowerCase() === "/crm" &&

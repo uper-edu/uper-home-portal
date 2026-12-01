@@ -25,7 +25,7 @@ export function siteMap() {
               )
               .join("") +
             '<xhtml:link rel="alternate" hreflang="x-default" href="' +
-            publicUrl(path, "id") +
+            publicUrl(path, "en") +
             '"/></url>',
         ),
       )

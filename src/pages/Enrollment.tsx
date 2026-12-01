@@ -13,7 +13,6 @@ import { ArrowLeft, ArrowUpRight, CalendarDays, ChevronRight, MessageCircle, Min
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { normalizeSiteLanguage } from '../utils/siteMetadata';
-import { watchPromotionLanguage } from '../utils/promotionLookup';
 import { formatCurrency } from '../utils/currency';
 import { type EnrollmentClassIdentity, type PublicEnrollmentClass } from '../utils/enrollmentCatalog';
 import { PublicSingleSelect } from '../components/PublicSingleSelect';
@@ -196,12 +195,6 @@ export default function Enrollment() {
   const failed=!!catalogKey&&failedKey===catalogKey;
   const readinessFailed=needsReadiness&&availability?.accepting===false&&availability.reasons.includes('check_failed');
   const browsingCatalog=!!catalogUrl&&readinessUrl===intakeReadinessUrl&&!application&&!formRoute;
-  useEffect(()=>{
-    if (!browsingCatalog || params.has('lang')) return;
-    return watchPromotionLanguage(params,language=>{
-      if (!new URLSearchParams(window.location.search).has('lang')) void i18n.changeLanguage(language);
-    });
-  },[browsingCatalog,params,i18n]);
   const catalogCurrent=!!catalog&&loadedCatalog?.revision===reload;
   const readinessCurrent=!!availability&&loadedAvailability?.revision===readinessReload;
   const intakeAccepting=browsingCatalog&&!readinessCurrent ? undefined : availability?.accepting;

@@ -9,9 +9,9 @@ export const metadataWords = (words: Words, lang: SiteLanguage) =>
 export const normalizeSiteLanguage = (value?: string | null): SiteLanguage =>
   /^zh(?:-|$)/i.test(value || "")
     ? "zh"
-    : /^en(?:-|$)/i.test(value || "")
-      ? "en"
-      : "id";
+    : /^id(?:-|$)/i.test(value || "")
+      ? "id"
+      : "en";
 export const publicPages: Record<string, { title: Words; description: Words }> =
   {
     "/": {
@@ -256,7 +256,7 @@ export interface Metadata {
 }
 export function publicUrl(path: string, lang: SiteLanguage, translated = true) {
   const u = new URL(cleanPath(path), SITE_ORIGIN);
-  if (translated && lang !== "id") u.searchParams.set("lang", lang);
+  if (translated) u.searchParams.set("lang", lang);
   return u.href;
 }
 export function safeMetadataText(value: unknown, max = 250) {
@@ -428,7 +428,7 @@ export function resolveMetadata(
     indexable && !dynamic
       ? [
           ...languageCodes.map((l) => ({ lang: l, href: publicUrl(path, l) })),
-          { lang: "x-default", href: publicUrl(path, "id") },
+          { lang: "x-default", href: publicUrl(path, "en") },
         ]
       : [];
   const schema: object[] = indexable

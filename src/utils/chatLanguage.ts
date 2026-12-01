@@ -1,7 +1,7 @@
-export function chatLanguage(preferred?:string,search=''): 'en'|'id'|'zh' {
- const requested=new URLSearchParams(search).get('lang');
- if(requested==='en'||requested==='id'||requested==='zh')return requested;
- return preferred==='id'||preferred==='zh'?preferred:'en';
+import {resolveSiteLanguage} from './siteLanguagePreference';
+import type {SiteLanguage} from './siteMetadata';
+export function chatLanguage(preferred?:string,search='',promotion?:SiteLanguage):SiteLanguage {
+ return resolveSiteLanguage(search,preferred,promotion);
 }
 
 

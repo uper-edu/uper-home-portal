@@ -1,9 +1,8 @@
-import {watchPromotionLanguage} from '../utils/promotionLookup';
 import {promotionEntryUrl,promotionJourneyUrl} from '../utils/promotionNavigation';
 import {isPlainLinkClick} from '../utils/chatJourneyNavigation';
 import {trackEvent} from '../utils/analytics';
 import {preloadEnrollmentNavigation} from '../services/enrollmentClassDetails';
-import { useEffect, useState, type ComponentProps, type MouseEvent } from "react";
+import { useState, type ComponentProps, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   FileText,
@@ -96,12 +95,6 @@ export default function LinkHub() {
     : i18n.language.startsWith("id")
       ? "id"
       : "en";
-  useEffect(() => {
-    if (params.has('lang')) return;
-    return watchPromotionLanguage(params,language=>{
-      if (!new URLSearchParams(window.location.search).has('lang')) void i18n.changeLanguage(language);
-    });
-  }, [params, i18n]);
   const t = words[lang];
   const homeUrl = promotionJourneyUrl("/", params);
   const enrollmentUrl = promotionEntryUrl('/enrollment',params,lang,'linkhub');

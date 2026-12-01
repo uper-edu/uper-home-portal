@@ -18,6 +18,8 @@ import {
   type Metadata,
 } from "../utils/siteMetadata";
 import { readAdminLanguage } from "../utils/adminLanguagePreference";
+import {requestedSiteLanguage} from '../utils/siteLanguagePreference';
+import {watchPromotionLanguage} from '../utils/promotionLookup';
 import { promotionIdentity } from "../utils/promotionNavigation";
 type Entry = { path: string; priority: number; meta: Metadata };
 const Registry = createContext<
@@ -168,8 +170,8 @@ export function RouteMetadata() {
   useEffect(() => {
     if (isPrivatePath(location.pathname)) return;
     const search = new URLSearchParams(location.search),
-      explicit = search.get("lang");
-    if (explicit && ["id", "en", "zh"].includes(explicit)) {
+      explicit = requestedSiteLanguage(location.search);
+    if (explicit) {
       if (
         normalizeSiteLanguage(i18n.resolvedLanguage || i18n.language) !==
         explicit
@@ -177,12 +179,14 @@ export function RouteMetadata() {
         void i18n.changeLanguage(explicit);
     } else {
       const {p,invalid}=promotionIdentity(search);
-      // These entry pages resolve the promotion language after rendering.
-      if (!search.has('lang') && p && !invalid && /^\/(?:link\/?|chat\/?|enrollment(?:\/.*)?)$/i.test(location.pathname)) return;
+      // Resolve verified promotion language before adding a language to the URL.
+      if (p && !invalid) return watchPromotionLanguage(search,language=>{
+        if (!requestedSiteLanguage(window.location.search)) void i18n.changeLanguage(language);
+      });
       const lang = normalizeSiteLanguage(
         i18n.resolvedLanguage || i18n.language,
       );
-      if (lang !== "id") {
+      if (search.get("lang") !== lang) {
         search.set("lang", lang);
         navigate(
           {

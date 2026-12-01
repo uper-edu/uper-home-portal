@@ -41,4 +41,22 @@ test('language detection and switching work when browser preference writes fail'
   await i18n.changeLanguage('id');
   assert.equal(values.get('i18nextLng'), 'id');
   assert.deepEqual(writes, ['i18nextLng', 'i18nextLng', 'i18nextLng']);
+  values.delete('i18nextLng');
+  await i18n.changeLanguage();
+  assert.equal(i18n.language,'en');
+  assert.equal(values.get('i18nextLng'),'en');
+  browser.location.search='?lang=unsupported';
+  values.set('i18nextLng','zh');
+  await i18n.changeLanguage();
+  assert.equal(i18n.language,'zh');
+  browser.location.search='?lang=id';
+  await i18n.changeLanguage();
+  assert.equal(i18n.language,'id');
+  browser.location.search='';
+  const read=browser.localStorage.getItem;
+  browser.localStorage.getItem=()=>{throw new DOMException('Fixture storage blocked','SecurityError')};
+  await i18n.changeLanguage();
+  assert.equal(i18n.language,'en');
+  browser.localStorage.getItem=read;
+
 });

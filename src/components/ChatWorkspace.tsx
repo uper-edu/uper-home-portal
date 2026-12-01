@@ -6,6 +6,7 @@ import {watchPromotionLanguage} from '../utils/promotionLookup';
 import {linkHubReturnUrl,promotionIdentity,promotionParameters} from '../utils/promotionNavigation';
 import {trackEvent} from '../utils/analytics';
 import {chatLanguage} from '../utils/chatLanguage';
+import {requestedSiteLanguage,readSiteLanguagePreference,saveSiteLanguagePreference} from '../utils/siteLanguagePreference';
 import {subscribeVisitorScope,visitorScope} from '../services/visitorScope';
 import {PageMetadata} from './PageMetadata';
 import { safeHskResult } from "../data/hskReportHistory";
@@ -164,8 +165,9 @@ export default function ChatWorkspace({
   const pageRef = useRef<HTMLDivElement>(null);
   const focusComposerAfterSubmit=useRef(false);
   const [isTyping, setIsTyping] = useState(false);
+  const promotionLanguage=useRef<'en'|'id'|'zh'|undefined>(undefined);
   const [{language:lang}, setChatLanguage] = useState(()=>({
-    language:chatLanguage(initialContext?.preferredLanguage ?? initialLanguage,window.location.search),
+    language:chatLanguage(initialContext?.preferredLanguage ?? initialLanguage ?? readSiteLanguagePreference(),window.location.search),
     selected:false,
   }));
 
@@ -289,10 +291,12 @@ export default function ChatWorkspace({
   useEffect(() => {
     if (embedded && !new URLSearchParams(window.location.search).has('p')) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.has('lang')) return;
+    if (requestedSiteLanguage(params.toString())) return;
     return watchPromotionLanguage(params,language=>{
-      if (!new URLSearchParams(window.location.search).has('lang'))
+      if (!requestedSiteLanguage(window.location.search)) {
+        promotionLanguage.current=language;
         setChatLanguage(current=>current.selected||current.language===language?current:{language,selected:false});
+      }
     });
   }, []);
 
@@ -301,6 +305,7 @@ export default function ChatWorkspace({
     url.searchParams.set('lang', language);
     if (presentation === 'page' || presentation === 'expanded') window.history.replaceState(window.history.state, '', url);
     setChatLanguage({language,selected:true});
+    saveSiteLanguagePreference(language);
     saveStudentContext({ preferredLanguage: language });
   };
 
@@ -367,8 +372,8 @@ export default function ChatWorkspace({
   useEffect(() => {
     const unsubscribe = subscribeStudentContext((ctx) => {
       setProfile(ctx?.leadProfile || null);
-      const language=ctx?.preferredLanguage;
-      if(language)setChatLanguage(current=>current.language===language?current:{...current,language});
+      const language=chatLanguage(ctx?.preferredLanguage??readSiteLanguagePreference(),window.location.search,promotionLanguage.current);
+      setChatLanguage(current=>current.language===language?current:{...current,language});
       if (ctx?.assessment?.result) {
         const owned=safeHskResult(ctx.assessment.result,ctx.preferredLanguage??'en');
         if (owned) setAssessment(owned);

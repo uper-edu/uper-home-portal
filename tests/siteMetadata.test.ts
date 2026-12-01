@@ -28,7 +28,7 @@ for (const lang of ["en", "id", "zh"] as const) {
       assert.equal(m.alternates.length, 4);
       const u = new URL(m.canonical!);
       assert.equal(u.pathname, path);
-      assert.equal(u.searchParams.get("lang"), lang === "id" ? null : lang);
+      assert.equal(u.searchParams.get("lang"), lang);
       assert.ok(!titles.has(m.title));
       titles.add(m.title);
       assert.ok(m.description.length > 20);
@@ -216,6 +216,15 @@ test("Initial HTTP responses enforce private indexing policy, language, dynamic 
       headers: { Cookie: "uper_admin_ui_lang=zh" },
     });
     assert.match(await preferred.text(), /用户管理 \| 系统管理 \| UPER/);
+
+    for(const route of ['/','/enrollment','/chat']){
+      const fresh=await fetch(base+route,{headers:{'Accept-Language':'id-ID,zh;q=0.9'}});
+      assert.match(await fresh.text(),/<html lang="en">/);
+      const saved=await fetch(base+route,{headers:{Cookie:'uper_public_ui_lang=id'}});
+      assert.match(await saved.text(),/<html lang="id">/);
+      const explicit=await fetch(base+route+'?lang=zh',{headers:{Cookie:'uper_public_ui_lang=id'}});
+      assert.match(await explicit.text(),/<html lang="zh-CN">/);
+    }
     const defaultAdmin = await fetch(base + "/system");
     assert.match(
       await defaultAdmin.text(),
