@@ -434,8 +434,9 @@
 .standalone-chat-page [data-chat-composer] > div { max-width: 684px; }
 .standalone-chat-page [data-chat-composer] textarea { background: #f8fbfa; border-color: #a8c5ba; }
 .standalone-chat-page [data-chat-composer] textarea::placeholder { color: #52706a; }
-.standalone-chat-page [data-chat-composer] form > button { background: var(--chat-accent); border-radius: 11px; }
-.standalone-chat-page [data-chat-composer] form > button:disabled { background: #e2efea; color: #58766d; }
+.standalone-chat-page [data-chat-composer] form > button { background: var(--chat-accent); color: #fff; border: 1px solid transparent; border-radius: 11px; }
+.standalone-chat-page [data-chat-composer] form > button:not(:disabled):hover { background: var(--chat-accent-hover); }
+.standalone-chat-page [data-chat-composer] form > button:disabled { background: #cfe5dc; color: #356356; border-color: #a6caba; opacity: 1; }
 .chat-welcome-composer { text-align: start; }
 .standalone-chat-page[data-chat-presentation=page] .chat-welcome-composer [data-chat-composer] {
   padding: 0;
