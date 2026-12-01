@@ -474,7 +474,7 @@ export default function Enrollment() {
   }
   const consultCatalog = !previewToken && !fromChat && <Link data-enrollment-consult="catalog"
     className="enrollment-outline enrollment-consult-action" to={chatPath} onClick={event=>startConsultation(event)}>
-    <MessageCircle size={16} aria-hidden="true"/>{enrollmentCopy(language,['AI 咨询','Ask AI','Tanya AI'])}</Link>;
+    {enrollmentCopy(language,['AI 咨询','Ask AI','Tanya AI'])}</Link>;
   const consultationFilters=[
     level?level.split(',').map(key=>'HSK '+key).join(' · '):'',
     period==='weekday-evening'||period==='weekend'||period==='mixed'?t(period):'',
@@ -724,14 +724,14 @@ export default function Enrollment() {
     {hubPath && <Link className="enrollment-back" to={hubPath}><ArrowLeft size={15} aria-hidden="true"/>{t('backLinkHub')}</Link>}
     <header className="enrollment-title-row enrollment-catalog-title">
       <h1>{t('title')}</h1>
-      {servicing && <Link className="enrollment-outline enrollment-catalog-mine" to={minePath} state={chatReturnState} onClick={prepareEnrollmentNavigation}>{t('mine')}<ChevronRight size={16} aria-hidden="true"/></Link>}
+      {servicing && <Link className="enrollment-catalog-mine" to={minePath} state={chatReturnState} onClick={prepareEnrollmentNavigation}>{t('mine')}<ChevronRight size={16} aria-hidden="true"/></Link>}
       <p className="enrollment-subtitle">{t('online')}</p>
-      {(consultCatalog || servicing) && <div className="enrollment-title-actions">
+      {(consultCatalog || servicing) && <div className="enrollment-title-actions enrollment-catalog-help">
+        <span>{enrollmentCopy(language,['需要选课帮助？','Need help choosing?','Perlu bantuan?'])}</span>
         {consultCatalog}
         {!previewToken&&<EnrollmentWhatsAppLink {...whatsappProps} className="enrollment-outline enrollment-consult-action"
           message={enrollmentConsultationMessage(language,{kind:'catalog',filters:consultationFilters})}>
-          <SocialProfileIcon platform="whatsapp" className="size-4"/>
-          {whatsappLabel}
+          <span aria-label={whatsappLabel}>WhatsApp</span>
         </EnrollmentWhatsAppLink>}
       </div>}
     </header>
