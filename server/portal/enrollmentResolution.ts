@@ -1,3 +1,4 @@
+import {readEnrollmentAssistedAttribution} from './enrollmentAssistedAttribution.ts';
 import {classOpeningMidnight,classFirstLessonLocal} from './enrollmentClassTimeSql.ts';
 import type { Express, Request, Response } from 'express';
 import type { Employee } from './identity.ts';
@@ -255,11 +256,12 @@ export function mountEnrollmentResolution(app:Express,ctx:Context) {
           OR e.id IN (SELECT x.source_class_id FROM enrollment_transfers x WHERE x.order_id=:p1)
           OR e.id IN (SELECT x.target_class_id FROM enrollment_transfers x WHERE x.order_id=:p1)`,[id])).rows;
       const salesAssistance=await readEnrollmentOrderSalesAssistance(c,id);
-      if(!all)return {...aftercare,classes,salesAssistance};
+      const assistedAttribution=await readEnrollmentAssistedAttribution(c,id);
+      if(!all)return {...aftercare,classes,salesAssistance,assistedAttribution};
       const refund=await refundLedger(c,id);
       const receipts=(await c.query(`SELECT amount,settled_at AS settledAt FROM enrollment_receipts
         WHERE order_id=:p1 ORDER BY settled_at,reference`,[id])).rows.map(row=>({amount:Number(row.amount),settledAt:row.settledAt}));
-      return {...aftercare,classes,salesAssistance,receipts,refundProgress:refund?.progress??null,
+      return {...aftercare,classes,salesAssistance,assistedAttribution,receipts,refundProgress:refund?.progress??null,
         refundPayments:refund?.installments.map(row=>({amount:row.amount,returned:row.returned}))??[],
         creditIn:Number(order.data.creditIn??0),creditOut:Number(order.data.creditOut??0),
         canEnd:endable.includes(order.state),canRefund:Number(order.received)>0&&!['refunding','refunded'].includes(order.state)};

@@ -1,3 +1,5 @@
+import {CrmEnrollmentAttribution} from './CrmEnrollmentAttribution';
+import type {EnrollmentAssistedAttribution} from '../../utils/enrollmentAssistedAttribution';
 import {AdminDateField} from '../admin/AdminDateField';
 import {AdminRefreshAction} from '../admin/AdminRefreshAction';
 import {AdminRecordHeader} from '../admin/AdminRecordHeader';
@@ -37,6 +39,7 @@ type ServiceDetails={
   refundPayments?:{amount:number;returned:number}[];
   creditIn?:number;creditOut?:number;canEnd?:boolean;canRefund?:boolean;
   salesAssistance?:EnrollmentOrderSalesAssistance;
+  assistedAttribution?:EnrollmentAssistedAttribution;
 };
 type SupportAction='refund'|'invite'|'end';
 type RefundDetails={
@@ -391,6 +394,10 @@ export function CrmEnrollmentSupport({lang,isLight,embedded=false,refreshVersion
           {!selected?<p role="status">{t('这笔订单已不在当前列表中。','This order is no longer in the current list.','Pesanan ini sudah tidak ada di daftar saat ini.')}</p>:<>
         {!editor&&error&&<p role="alert">{error}</p>}
         {detailError?<p role="alert">{detailError}</p>:!selectedDetails?<p role="status">{t('正在加载售后明细…','Loading after-sales details…','Memuat detail layanan…')}</p>:<>
+          {selectedDetails.assistedAttribution&&<section>
+            <h2>{t('报名归因','Enrollment attribution','Atribusi pendaftaran')}</h2>
+            <CrmEnrollmentAttribution snapshot={selectedDetails.assistedAttribution} lang={lang}/>
+          </section>}
           {selectedDetails.salesAssistance&&<section>
             <h2>{t('报名来源','Enrollment source','Sumber pendaftaran')}</h2>
             <dl className="crm-opportunity-summary crm-aftercare-summary">

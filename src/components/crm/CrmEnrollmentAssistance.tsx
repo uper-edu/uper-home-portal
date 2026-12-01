@@ -1,3 +1,5 @@
+import {CrmEnrollmentAttribution} from './CrmEnrollmentAttribution';
+import type {EnrollmentAssistedAttribution} from '../../utils/enrollmentAssistedAttribution';
 import {useEnrollmentPhoneField} from '../useEnrollmentPhoneField';
 import * as phoneValidation from '../../utils/contactPhone';
 import {AdminCopyAction} from '../admin/AdminRecordActions';
@@ -15,7 +17,7 @@ import {formatCurrency} from '../../utils/currency';
 import type {CrmLanguage} from '../../utils/crmLanguage';
 import {canRetryEnrollmentAssistanceMail,type EnrollmentAssistanceMail} from '../../utils/enrollmentAssistance';
 
-export type AssistanceResult={id:string;expiresAt:string;lang:string;confirmationUrl?:string;mail?:EnrollmentAssistanceMail};
+export type AssistanceResult={id:string;expiresAt:string;lang:string;confirmationUrl?:string;mail?:EnrollmentAssistanceMail;attribution?:EnrollmentAssistedAttribution};
 const mailLabels={
   simulated:['确认邮件已模拟发送','Confirmation email simulated','Email konfirmasi disimulasikan'],
   accepted:['SMTP 已接收确认邮件，无需重发。','SMTP accepted the confirmation email. No resend needed.','Email konfirmasi telah diterima SMTP. Tidak perlu dikirim ulang.'],
@@ -91,7 +93,7 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
       const detail=await response.json();
       const application=detail.assistanceHistory;
       if(application?.id!==result.id)throw Error();
-      setResult({...result,mail:application.mail,confirmationUrl:application.confirmationUrl});
+      setResult({...result,mail:application.mail,confirmationUrl:application.confirmationUrl,attribution:application.attribution});
       const eligible=Boolean(Number(application.active)&&!application.orderId&&detail.assistance?.allowed);
       setMailRetryAllowed(eligible);
       setNeedsMailCheck(false);setFeedback(undefined);onDone();
@@ -126,6 +128,8 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
           </div>:<p role="status">{t('公开报名地址尚未就绪，暂时无法复制确认链接。',
             'The public enrollment address is unavailable. The confirmation link cannot be copied yet.',
             'Alamat pendaftaran publik belum tersedia. Tautan konfirmasi belum dapat disalin.')}</p>}
+          <h2>{t('报名归因','Enrollment attribution','Atribusi pendaftaran')}</h2>
+          <CrmEnrollmentAttribution snapshot={result.attribution} lang={lang}/>
         </div>
         <AdminFormActions className="crm-editor-actions">
           <button type="button" className="crm-work-button" disabled={busy} onClick={onClose}>{t('关闭','Close','Tutup')}</button>

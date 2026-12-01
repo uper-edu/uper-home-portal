@@ -1,3 +1,4 @@
+import {CrmEnrollmentAttribution} from './CrmEnrollmentAttribution';
 import {enrollmentPaymentPath} from '../../utils/financeNavigation';
 import {AdminRefreshAction} from '../admin/AdminRefreshAction';
 import {AdminDisclosure} from '../admin/AdminDisclosure';
@@ -1035,6 +1036,7 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
             </>}
             {assistanceMailLabel(lang,detail.assistanceHistory.mail)}
           </p>
+          <CrmEnrollmentAttribution snapshot={detail.assistanceHistory.attribution} lang={lang}/>
         </section>}
         {assisting&&detail.assistance&&<CrmEnrollmentAssistance key={detail.id} opportunityId={detail.id} level={detail.level}
           customerName={detail.customerName} contacts={detail.assistance} lang={lang} isLight={isLight}

@@ -1,3 +1,5 @@
+import {captureEnrollmentAssistedAttribution,recordEnrollmentAssistedAttribution} from './enrollmentAssistedAttribution.ts';
+import type {EnrollmentAssistedAttribution} from '../../src/utils/enrollmentAssistedAttribution.ts';
 import {academicManagePermission} from '../../src/utils/accessControl.ts';
 import {classOpeningMidnight,classPaymentClock,classRecruitmentOpen} from './enrollmentClassTimeSql.ts';
 import {measureEnrollmentPhase} from '../requestTracing.ts';
@@ -459,7 +461,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   post(base + '/assistance/email/verify',verifyEmailCode(true));
 
   async function reserveSeat(c:Client,cohort:Awaited<ReturnType<typeof lockClass>>,seats:number,input:{
-    email:string;name:string;phone:string;requestId:string;fingerprint:string;price:number;priority:boolean;source?:unknown;actor?:string;assistance?:{id:string;customerId:string;opportunityId:string};
+    email:string;name:string;phone:string;requestId:string;fingerprint:string;price:number;priority:boolean;source?:unknown;actor?:string;assistance?:{id:string;customerId:string;opportunityId:string;attribution?:EnrollmentAssistedAttribution};
   }) {
     const id=randomUUID();
     const {email,name,phone,requestId,fingerprint,price,priority,source,actor,assistance}=input;
@@ -479,7 +481,8 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.order.insert',:p2)",
         [actor,{orderId:id,classId:cohort.id,price}]);
     }else{
-      await recordEnrollmentAttribution(c,'order',id,source);
+      if(!assistance||!await recordEnrollmentAssistedAttribution(c,id,assistance.attribution))
+        await recordEnrollmentAttribution(c,'order',id,source);
     }
     await convertLearnerWaitlist(c,cohort.id,email,name,id);
     await reconcileWaitlist(c,cohort,seats+1);
@@ -526,14 +529,15 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         if(await takenSeats(c,classId)>=cohort.data.capacity)invalid('enrollment_class_full',409);
         const id=randomUUID(),{timeZone,firstLesson,schedule,weeklySchedule,minutes,price,period,format}=cohort.data;
         const digest=token===undefined?sha(id):assistanceToken(token);
+        const attribution=await captureEnrollmentAssistedAttribution(c,customer,opportunityId,actor);
         await c.query(`UPDATE enrollment_assisted_applications SET expires_at=UTC_TIMESTAMP(6)
           WHERE opportunity_id=:p1 AND order_id IS NULL AND expires_at>UTC_TIMESTAMP(6)`,[opportunityId]);
         await c.query(`INSERT INTO enrollment_assisted_applications(id,token_digest,opportunity_id,customer_id,class_id,class_revision,
           actor,email,data,expires_at,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,UTC_TIMESTAMP(6)+INTERVAL 24 HOUR,UTC_TIMESTAMP(6))`,
           [id,digest,opportunityId,customer.id,classId,cohort.revision,actor.id,email,
-            {name,phone,quote:{level,timeZone,firstLesson,schedule,weeklySchedule,minutes,price,period,format},termsVersion:1,lang:['zh','en','id'].includes(lang)?lang:'en'}]);
+            {name,phone,attribution,quote:{level,timeZone,firstLesson,schedule,weeklySchedule,minutes,price,period,format},termsVersion:1,lang:['zh','en','id'].includes(lang)?lang:'en'}]);
         const expiry=(await c.query("SELECT DATE_FORMAT(expires_at,'%Y-%m-%dT%H:%i:%sZ') AS expiresAt FROM enrollment_assisted_applications WHERE id=:p1",[id])).rows[0];
-        return {id,expiresAt:expiry.expiresAt,lang:['zh','en','id'].includes(lang)?lang:'en'};
+        return {id,expiresAt:expiry.expiresAt,attribution,lang:['zh','en','id'].includes(lang)?lang:'en'};
       });
     });
     const mail=await enrollTx(async c=>{
@@ -593,7 +597,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       if(seats>=cohort.data.capacity)invalid('enrollment_class_full',409);
       return reserveSeat(c,cohort,seats,{email,name:saved.data.name,phone:saved.data.phone,requestId:saved.id,fingerprint:saved.token_digest,
         price:saved.data.quote.price,priority:q.body?.priority===true,source:{lang:saved.data.lang},
-        assistance:{id:saved.id,customerId:customer.id,opportunityId:saved.opportunity_id}});
+        assistance:{id:saved.id,customerId:customer.id,opportunityId:saved.opportunity_id,attribution:saved.data.attribution}});
     });
     r.json(result);
   });
