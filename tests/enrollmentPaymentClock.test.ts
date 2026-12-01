@@ -61,3 +61,22 @@ test('payment summary uses label-value rows and renders the deadline clock only 
  const deadline=html.match(/<time dateTime="2026-12-02T07:37:00.000Z">([\s\S]*?)<\/time>/)[1];
  assert.equal((deadline.match(/14:37/g)||[]).length,1);
 });
+
+test('partial payment uses the original cutoff for its countdown and hides stale bank instructions when it expires',t=>{
+ const deadline='2027-01-04T10:00:00.000Z';
+ let now=Date.parse(deadline)-2*paymentMinuteMs;
+ t.mock.method(Date,'now',()=>now);
+ const render=(paymentPaused=false)=>renderToStaticMarkup(createElement(EnrollmentPayment,{
+  order:{id:'partial-order',classId:'class',status:'partial',restored:false,price:920000,received:580000,deadline,paymentPaused,
+    payment:{balance:340000,estimated:false,awaitingVerification:false,action:'top_up'},bank:{name:'Example Bank',accountName:'Example',accountNumber:'1234567890'}},
+  language:'en',status:'Partially paid',canUpload:false,busy:false,showTopUp:true,proofTransfer:{amount:'',reference:''},setFile(){},onProofTransferChange(){},upload(){},
+ }));
+ const before=render();
+ assert.match(before,/2 min left/);assert.match(before,/1234567890/);
+ assert.match(before,/2027-01-04T10:00:00.000Z/);
+ now=Date.parse(deadline);
+ const after=render();
+ assert.match(after,/Payment deadline reached/);assert.doesNotMatch(after,/1234567890/);
+ const paused=render(true);
+ assert.doesNotMatch(paused,/enrollment-payment-deadline|1234567890/);
+});

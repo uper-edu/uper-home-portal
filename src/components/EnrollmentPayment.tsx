@@ -66,7 +66,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
   const clockOffset = order.serverClockOffsetMs ?? 0;
   const serverNow = now + clockOffset;
   const awaitingPayment = order.status === 'awaiting_payment';
-  const hasDeadline=!order.paymentPaused&&(awaitingPayment||showTopUp&&order.status==='proof_review');
+  const hasDeadline=!order.paymentPaused&&(awaitingPayment||showTopUp&&['proof_review','partial'].includes(order.status)||!order.payment&&order.status==='partial');
   const deadlinePassed = hasDeadline && Number.isFinite(deadline.valueOf()) && serverNow >= deadline.valueOf();
   const bank = deadlinePassed || existingTransferOnly || order.paymentPaused ? undefined : order.bank;
   const hasBalance = !!bank && (awaitingPayment || showTopUp || order.status === 'partial'&&!order.payment);
@@ -133,7 +133,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
 
   async function copyValue(label: string, value: string) {
     const currentTime = Date.now();
-    if (awaitingPayment && currentTime + clockOffset >= deadline.valueOf()) {
+    if (hasDeadline && currentTime + clockOffset >= deadline.valueOf()) {
       setNow(currentTime);
       return;
     }
@@ -169,7 +169,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
       {!bank && <p>{t('报名编号', 'Order number', 'Nomor pendaftaran')} · {order.id}</p>}
       {!!order.creditIn&&<p>{t('旧订单已冲抵','Credit applied from an earlier order','Dana pesanan sebelumnya yang digunakan')} · {formatCurrency(order.creditIn,language)}</p>}
     </div>
-    {awaitingPayment && Number.isFinite(cutoff) && <div className="enrollment-payment-deadline">
+    {hasDeadline && Number.isFinite(cutoff) && <div className="enrollment-payment-deadline">
       <span><Clock3 size={16} aria-hidden="true"/>{minutes ? timeLeft : t('付款时间已到', 'Payment deadline reached', 'Batas pembayaran tercapai')}</span>
       <time dateTime={deadline.toISOString()}>{dayFormat.format(deadline)} {enrollmentDateFormatter(language,'time',timeZone).format(deadline)} {enrollmentTimeZoneLabel(timeZone)} <span>{t('截止', 'deadline', 'batas')}</span></time>
     </div>}

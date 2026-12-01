@@ -1638,7 +1638,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     }[paymentSummary.kind];
     const amountDetail=paymentSummary.deadline
       ? <time dateTime={paymentSummary.deadline}>{paymentDeadline(paymentSummary.deadline,row.timeZone)}</time>
-      : paymentSummary.noTopUpDeadline?t(['未设补款截止','No top-up deadline','Tanpa batas waktu pelunasan']):undefined;
+      : undefined;
     const key='order-'+row.id;
     const primary=row.invitation
       ? recordEntry(key+'-invite',transferInvitationPath(row.id,row.invitation.id),t(['查看转班邀请','View transfer invitation','Lihat undangan pindah kelas']),true)

@@ -42,10 +42,9 @@ export type EnrollmentRecordPaymentSummary = {
   kind:'paid'|'balance'|'estimatedBalance'|'amountDue'|'orderTotal';
   amount:number|undefined;
   deadline?:string;
-  noTopUpDeadline?:boolean;
 };
 
-/** Display existing payment terms; partial payments have no separate top-up cutoff. */
+/** Remaining balances use the same payment cutoff as the original order. */
 export function enrollmentRecordPaymentSummary(order:{
   status:string;price:number;received:number;restored?:boolean;deadline?:string;
   payment?:EnrollmentLearnerPayment;paymentPaused?:boolean;classCancelled?:boolean;
@@ -59,8 +58,8 @@ export function enrollmentRecordPaymentSummary(order:{
   const balance=order.status==='partial'||order.received>0||order.payment?.action==='top_up';
   const kind=order.payment?.estimated?'estimatedBalance':balance?'balance':'amountDue';
   const active=!order.paymentPaused&&!order.classCancelled;
-  const deadline=active&&order.status!=='partial'&&
-    (order.payment?['transfer','top_up'].includes(order.payment.action):order.status==='awaiting_payment')&&
+  const deadline=active&&
+    (order.status==='partial'||(order.payment?['transfer','top_up'].includes(order.payment.action):order.status==='awaiting_payment'))&&
     order.deadline&&Number.isFinite(Date.parse(order.deadline))?order.deadline:undefined;
-  return {kind,amount,...(deadline?{deadline}:{}),...(active&&order.status==='partial'?{noTopUpDeadline:true}:{})};
+  return {kind,amount,...(deadline?{deadline}:{})};
 }

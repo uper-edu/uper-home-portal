@@ -144,7 +144,7 @@ export function enrollmentLearnerPayment(
     :order.state==='awaiting_payment'&&Number(order.before_due)?'transfer'
     :order.state==='proof_review'||order.state==='partial'
       ? balance===0||uncertain?'wait'
-        : (order.state==='partial'||Number(order.before_due))&&parseEnrollmentBank(order.data?.bank)?'top_up'
+        : Number(order.before_due)&&parseEnrollmentBank(order.data?.bank)?'top_up'
           : order.state==='partial'?'support':'wait'
       : 'none';
 

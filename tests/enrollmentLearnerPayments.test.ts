@@ -109,9 +109,9 @@ test('list amounts distinguish balances, settled tuition and historical totals w
   const source={status:'awaiting_payment',price:6_300_000,received:0,deadline:'2026-12-02T07:37:00Z'};
   assert.deepEqual(enrollmentRecordPaymentSummary(source),{kind:'amountDue',amount:6_300_000,deadline:source.deadline});
   const partial={...source,status:'partial',received:5_000_000};
-  assert.deepEqual(enrollmentRecordPaymentSummary(partial),{kind:'balance',amount:1_300_000,noTopUpDeadline:true});
+  assert.deepEqual(enrollmentRecordPaymentSummary(partial),{kind:'balance',amount:1_300_000,deadline:source.deadline});
   const payment={balance:800_000,estimated:true,awaitingVerification:true,action:'top_up' as const};
-  assert.deepEqual(enrollmentRecordPaymentSummary({...partial,payment}),{kind:'estimatedBalance',amount:800_000,noTopUpDeadline:true});
+  assert.deepEqual(enrollmentRecordPaymentSummary({...partial,payment}),{kind:'estimatedBalance',amount:800_000,deadline:source.deadline});
   assert.equal(enrollmentRecordPaymentSummary({...partial,payment:{...payment,balance:null,estimated:false}}).amount,undefined);
   assert.deepEqual(enrollmentRecordPaymentSummary({...partial,paymentPaused:true}),{kind:'balance',amount:1_300_000});
   assert.equal(enrollmentRecordPaymentSummary({...source,deadline:'invalid'}).deadline,undefined);
@@ -120,4 +120,18 @@ test('list amounts distinguish balances, settled tuition and historical totals w
   assert.deepEqual(enrollmentRecordPaymentSummary({...source,status:'expired'}),{kind:'orderTotal',amount:6_300_000});
   assert.deepEqual(enrollmentRecordPaymentSummary({...source,status:'proof_review',payment:{...payment,action:'wait'}}),{kind:'estimatedBalance',amount:800_000});
   assert.equal(source.deadline,'2026-12-02T07:37:00Z');
+});
+
+test('partial balances stop new top-ups at the same order deadline without losing verified receipts or proof history',()=>{
+  const partial={...order,state:'partial',received:580_000};
+  const rows={proofs:[first],receipts:[verified]};
+  const before=enrollmentLearnerPayment(partial,'published',rows);
+  assert.equal(before.payment.action,'top_up');
+  assert.equal(before.payment.balance,340_000);
+  const after=enrollmentLearnerPayment({...partial,before_due:0},'published',rows);
+  assert.equal(after.payment.action,'support');
+  assert.equal(after.payment.balance,340_000);
+  assert.deepEqual(after.transfers,before.transfers);
+  assert.equal(after.transfers[0].verifiedAmount,580_000);
+  assert.equal(allowsEnrollmentProof('partial'),true);
 });
