@@ -327,9 +327,9 @@ test('dated display titles omit internal batches and time categories in all thre
   assert.equal(enrollmentClassTitle(row,'id'),'HSK1 · Standar · 19 Des');
   assert.equal(enrollmentTeacherLabel('local','en'),'Indonesian Teacher');
   assert.equal(enrollmentTeacherLabel('local','id'),'Pengajar Lokal');
-  assert.equal(enrollmentTeacherLabel('foreign','zh'),'中国外教');
-  assert.equal(enrollmentTeacherLabel('foreign','en'),'Chinese Teacher');
-  assert.equal(enrollmentTeacherLabel('foreign','id'),'Pengajar dari Tiongkok');
+  assert.equal(enrollmentTeacherLabel('foreign','zh'),'中国老师');
+  assert.equal(enrollmentTeacherLabel('foreign','en'),'Teacher from China');
+  assert.equal(enrollmentTeacherLabel('foreign','id'),'Guru dari Tiongkok');
   assert.equal(enrollmentClassTitle({...row,period:'weekday-evening'},'en'),'HSK1 · Standard · 19 Dec');
   assert.equal(enrollmentClassTitle({...row,batchNumber:undefined},'zh'),'HSK1 · 标准班 · 12月19日');
   const view=publicEnrollmentClass({...row,id:'demo',state:'published',revision:1});

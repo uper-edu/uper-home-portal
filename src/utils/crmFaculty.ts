@@ -57,7 +57,7 @@ export type FacultyRates={revision:number;terms:FacultyTerm[];source:string;hist
 
 export const facultyTeacherLabels={
   local:['本土教师','Local teacher','Pengajar lokal'],
-  foreign:['中国教师','Teacher from China','Pengajar dari Tiongkok'],
+  foreign:['中国老师','Teacher from China','Guru dari Tiongkok'],
 } as const;
 export const facultyText=(lang:CrmLanguage,copy:readonly [string,string,string])=>copy[lang==='zh'?0:lang==='id'?2:1];
 const facultyNameLanguage=(names:FacultyChoice['names'],lang:CrmLanguage)=>[lang,...facultyLanguages].find(code=>names[code]?.trim());

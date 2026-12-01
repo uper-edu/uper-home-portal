@@ -286,7 +286,7 @@ export function enrollmentClassOptionLabel(row:EnrollmentClassIdentity,language:
 }
 export function enrollmentTeacherLabel(type:'local'|'foreign'|undefined,language:'zh'|'en'|'id') {
   if(!type)return '';
-  return {zh:{local:'本土教师',foreign:'中国外教'},en:{local:'Indonesian Teacher',foreign:'Chinese Teacher'},id:{local:'Pengajar Lokal',foreign:'Pengajar dari Tiongkok'}}[language][type];
+  return {zh:{local:'本土教师',foreign:'中国老师'},en:{local:'Indonesian Teacher',foreign:'Teacher from China'},id:{local:'Pengajar Lokal',foreign:'Guru dari Tiongkok'}}[language][type];
 }
 
 export function enrollmentPrivateLessonTitle(level:string,language:'zh'|'en'|'id') {

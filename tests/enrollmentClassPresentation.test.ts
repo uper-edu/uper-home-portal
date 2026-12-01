@@ -33,7 +33,7 @@ test('missing and invalid old fields do not invent a teacher, batch or start dat
   }
   assert.equal(enrollmentClassTitle({level:'HSK 4A',firstLesson:cohort.firstLesson},'zh'),'HSK4A · 12月3日');
   assert.equal(enrollmentTeacherLabel(undefined,'en'),'');
-  assert.equal(enrollmentTeacherLabel('foreign','en'),'Chinese Teacher');
+  assert.equal(enrollmentTeacherLabel('foreign','en'),'Teacher from China');
 });
 
 test('new notices share dated names, keep teachers separate and escape untrusted saved facts',()=>{
@@ -42,7 +42,7 @@ test('new notices share dated names, keep teachers separate and escape untrusted
     for(const kind of Object.keys(enrollmentEmailSubjects) as (keyof typeof enrollmentEmailSubjects)[]){
       const message=renderEnrollmentEmail(kind,{...facts,code:'123456',targetClass:cohort.level,targetFormat:'small',targetFirstLesson:'2027-01-02T19:00',targetTimeZone:'Africa/Lagos',targetTeacherType:'local'});
       assert.doesNotMatch(message.html,/<script>/);
-      if(kind.startsWith('otp_'))assert.doesNotMatch(message.text,/Chinese Teacher|12月3日|3 Dec|3 Des/);
+      if(kind.startsWith('otp_'))assert.doesNotMatch(message.text,/Chinese Teacher|Teacher from China|12月3日|3 Dec|3 Des/);
       else {
         assert.doesNotMatch(message.text,/Batch 6|第 6 期|Angkatan 6|Weekday Evening/);
         assert.ok(message.text.includes(enrollmentClassTitle(cohort,language)));
