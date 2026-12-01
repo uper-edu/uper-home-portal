@@ -131,7 +131,7 @@ export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfi
         onClick={()=>trackEvent('link_click',{target:'chat_enrollment_catalog'})}>
         <span className="chat-welcome-action-icon"><CalendarDays size={19} aria-hidden="true"/></span>
         <span className="chat-welcome-action-label">
-          <strong id={enrollmentId}>{t('查看班次与报名','View classes and enroll','Lihat kelas dan daftar')}</strong>
+          <strong id={enrollmentId}>{t('查看在线课程与报名','View online classes and enroll','Lihat kelas online dan daftar')}</strong>
           {enrollmentCount&&<span id={enrollmentId+'-count'} className="chat-welcome-action-caption" role="status">{enrollmentCount}</span>}
         </span>
         <ArrowRight size={17} aria-hidden="true"/>
