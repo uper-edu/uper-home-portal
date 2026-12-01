@@ -74,12 +74,13 @@ test('my enrollment facts keep full first-class time, amount and learner in orde
  assert.match(zero,/Rp 0/);assert.doesNotMatch(zero,/Amount to be confirmed/);
 });
 
-test('record summaries keep the foreign teacher badge with the title and retain real teacher names separately',()=>{
+test('record summaries keep foreign teacher labels in the information fields and retain real teacher names',()=>{
  for(const language of ['zh','en','id'])for(const teacherType of ['foreign','local',undefined]){
   const html=renderToStaticMarkup(h(EnrollmentRecordSummary,{title:'HSK3 · Small Group · 28 Nov',language,teacherType,firstLesson:'2026-11-28T15:00',timeZone:'Asia/Jakarta'}));
   const heading=html.match(/<h2[\s\S]*?<\/h2>/)[0];
-  assert.equal(heading.includes('enrollment-teacher-foreign'),teacherType==='foreign');
-  assert.doesNotMatch(html,/<dt>(Teacher|授课教师|Pengajar)<\/dt>|Indonesian Teacher/);
+  assert.doesNotMatch(heading,/enrollment-teacher-foreign/);
+  assert.equal(/<dt>(Teacher|授课教师|Pengajar)<\/dt>/.test(html),teacherType==='foreign');
+  assert.doesNotMatch(html,/Indonesian Teacher/);
  }
  const named=renderToStaticMarkup(h(EnrollmentRecordSummary,{title:'Private lessons',language:'en',teacherType:'local',additionalFields:[['Teacher','Ms Cindy']]}));
  assert.match(named,/<dt>Teacher<\/dt><dd>Ms Cindy<\/dd>/);

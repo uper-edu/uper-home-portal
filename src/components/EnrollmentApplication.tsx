@@ -1726,7 +1726,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       const time=interestOption(language,row.criteria.period);
       const teacher=confirmation?.teacher||t(['待安排','To be assigned','Belum ditentukan']);
       return <div className="enrollment-interest-detail">
-        <EnrollmentRecordSummary language={language} teacherType={teacherType} title={demandTitle(row)} status={demandStatus(row)}
+        <EnrollmentRecordSummary language={language} title={demandTitle(row)} status={demandStatus(row)}
           tone={!active?'full':confirmation?'confirmed':'progress'} statusSection={{kind:'booking',
             description:active&&!confirmation?<p>{t([
               '可通过 WhatsApp 与顾问确认上课时间。',

@@ -25,11 +25,11 @@ export function EnrollmentStatusBadge({status,tone,announceStatus=false}: {
   return <span className="enrollment-status" data-state={tone} role={announceStatus?'status':undefined}>{status}</span>;
 }
 
-export function EnrollmentClassSummaryHeading({title,status,tone='pending',announceStatus=false,teacherType,language}: {
-  title:string;status?:string;tone?:EnrollmentStatusTone;announceStatus?:boolean;teacherType?:'local'|'foreign';language:InterestLanguage;
+export function EnrollmentClassSummaryHeading({title,status,tone='pending',announceStatus=false}: {
+  title:string;status?:string;tone?:EnrollmentStatusTone;announceStatus?:boolean;
 }) {
   return <div className="enrollment-detail-heading">
-    <h2 className="enrollment-class-heading"><EnrollmentRecordTitleIdentity title={title} teacherType={teacherType} language={language}/></h2>
+    <h2 className="enrollment-class-heading"><EnrollmentClassName title={title}/></h2>
     {status&&<EnrollmentStatusBadge status={status} tone={tone} announceStatus={announceStatus}/>}
   </div>;
 }
@@ -163,10 +163,11 @@ export function EnrollmentRecordSummary({title,status,tone='pending',schedule,te
   const courseHeading=statusSection&&(booking?t(['课程信息','Lesson information','Informasi kursus']):
     t(['班次信息','Class information','Informasi kelas']));
   return <header className="enrollment-record-summary">
-    <EnrollmentClassSummaryHeading title={title} teacherType={teacherType} language={language} status={statusSection?undefined:status} tone={tone} announceStatus/>
+    <EnrollmentClassSummaryHeading title={title} status={statusSection?undefined:status} tone={tone} announceStatus/>
     {statusSection&&status&&<EnrollmentRecordStatus label={statusLabel} status={status} tone={tone}
       fields={statusSection.fields} description={statusSection.description}/>}
     <EnrollmentDetailFields heading={courseHeading} fields={[
+      [t(['授课教师','Teacher','Pengajar']),teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={teacherType} language={language}/>],
       [t(['首课时间','First class','Pertemuan pertama']),firstDate&&<time dateTime={firstDate.toISOString()}>
         {enrollmentDateFormatter(language,'dateTime',timeZone).format(firstDate)} {enrollmentTimeZoneLabel(timeZone)}
       </time>],
