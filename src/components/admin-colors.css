@@ -7,6 +7,7 @@
  --admin-warning:#946200;--admin-warning-bg:#fffbeb;--admin-warning-border:#946200;
  --admin-danger:#b91c1c;--admin-danger-bg:#fff1f2;--admin-danger-border:#b91c1c;
  --admin-ai:#6d4b8d;--admin-ai-bg:#f3eef8;
+ --admin-teacher-feature:#8c3a13;--admin-teacher-feature-bg:#fff0e5;--admin-teacher-feature-border:#c25a25;
  --admin-registration:#087568;--admin-quote:#164e63;--admin-quote-bg:#ecfeff;
 }
 [data-theme=dark]{
@@ -17,6 +18,7 @@
  --admin-warning:#fcd34d;--admin-warning-bg:#342b18;--admin-warning-border:#fcd34d;
  --admin-danger:#fca5a5;--admin-danger-bg:#3b2029;--admin-danger-border:#fca5a5;
  --admin-ai:#d2b9ee;--admin-ai-bg:#30263d;
+ --admin-teacher-feature:#ffd3b3;--admin-teacher-feature-bg:#422718;--admin-teacher-feature-border:#dc9c70;
  --admin-registration:#5eead4;--admin-quote:#a5f3fc;--admin-quote-bg:#15353e;
 }
 /* Scope interactive administration independently from public-site colour themes. */
@@ -39,7 +41,9 @@
 /* Read-only metadata is readable secondary text, never a disabled-control colour. */
 [data-admin-workspace] :is(.text-slate-400,.text-slate-500,.text-gray-400,.text-gray-500){color:var(--admin-muted)}
 
-[data-admin-workspace] .enrollment-teacher-foreign { color:var(--admin-info);background:var(--admin-info-bg);border:1px solid var(--admin-info-border); }
+/* Teacher origin is a course feature, separate from payment/progress status colours. */
+.enrollment-teacher-foreign { --enrollment-state-ink:var(--admin-teacher-feature);--enrollment-state-bg:var(--admin-teacher-feature-bg);border:1px solid var(--admin-teacher-feature-border); }
+[data-admin-workspace] .enrollment-teacher-foreign { color:var(--admin-teacher-feature);background:var(--admin-teacher-feature-bg);border:1px solid var(--admin-teacher-feature-border); }
 [data-admin-workspace] .enrollment-teacher-local { color:var(--admin-muted);background:var(--admin-surface); }
 
 [data-admin-workspace] :is(.enrollment-teacher-foreign,.enrollment-teacher-local) { display:inline-block;padding:2px 7px;border-radius:5px;font-size:12px;font-weight:650; }

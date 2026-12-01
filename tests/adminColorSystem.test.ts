@@ -14,9 +14,9 @@ function luminance(hex:string){const rgb=hex.slice(1).match(/../g)!.map(v=>parse
 function contrast(a:string,b:string){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
 for(const [index,p] of palettes.entries())test(`${index?'dark':'light'} semantic text, surfaces, action foreground and focus contrast`,()=>{
  assert.equal(palettes.length,2);
- const pairs=[['text','surface'],['muted','surface'],['action','surface'],['action','selected'],['on-action','action-fill'],['registration','surface'],['ai','ai-bg'],['quote','quote-bg'],...['success','info','warning','danger'].flatMap(s=>[[s,'surface'],[s,`${s}-bg`]])];
+ const pairs=[['text','surface'],['muted','surface'],['action','surface'],['action','selected'],['on-action','action-fill'],['registration','surface'],['ai','ai-bg'],['quote','quote-bg'],['teacher-feature','teacher-feature-bg'],['teacher-feature','surface'],...['success','info','warning','danger'].flatMap(s=>[[s,'surface'],[s,`${s}-bg`]])];
  for(const [fg,bg] of pairs)assert.ok(contrast(p[fg],p[bg])>=4.5,`${fg}/${bg}=${contrast(p[fg],p[bg])}`);
- for(const fg of ['focus','success-border','info-border','warning-border','danger-border'])assert.ok(contrast(p[fg],p.surface)>=3,fg);
+ for(const fg of ['focus','success-border','info-border','warning-border','danger-border','teacher-feature-border'])assert.ok(contrast(p[fg],p.surface)>=3,fg);
 });
 const employee=(role:string)=>({id:'A',active:true,roles:[role],scope:'own',permissions:Object.keys(builtInRoles[role].grants),grants:Object.fromEntries(Object.entries(builtInRoles[role].grants).map(([k,v])=>[k,[v]]))});
 test('real-role action matrix hides denied scope, explains an attainable claim, and does not require managers to claim',()=>{
