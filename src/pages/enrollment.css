@@ -891,7 +891,7 @@
 .enrollment-record-title-link svg { flex: none; align-self: center; color: var(--enrollment-accent); }
 .enrollment-class-detail .enrollment-detail-section { padding-bottom: 4px; }
 
-.enrollment-catalog-facts, .enrollment-record-next {
+.enrollment-catalog-facts, .enrollment-record-amount {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -900,7 +900,7 @@
 }
 .enrollment-catalog-facts { justify-content: space-between; }
 .enrollment-catalog .enrollment-class-card .enrollment-primary { border-radius: 10px; }
-.enrollment-record-next strong, .enrollment-record-amount strong { color: var(--enrollment-ink); }
+.enrollment-record-amount strong { color: var(--enrollment-ink); }
 .enrollment-order-result-shell { display: grid; gap: 12px; }
 @media (max-width: 767px) {
   .enrollment-record-secondary:has(.enrollment-proof-follow-up) { width: 100%; }

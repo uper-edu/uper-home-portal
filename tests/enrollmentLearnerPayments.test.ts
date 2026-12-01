@@ -1,6 +1,7 @@
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {enrollmentLearnerPayment,enrollmentPaymentPaused,enrollmentProofGroupId,enrollmentReceiptProofId,readEnrollmentLearnerPaymentRows,withEnrollmentReceiptProofLinks} from '../server/portal/enrollmentLearnerPayments';
+import {enrollmentRecordPaymentSummary} from '../src/utils/enrollmentLearnerPayments';
 import {allowsEnrollmentProof} from '../src/utils/enrollmentOrderStatus';
 
 const bank={name:'Fixture Bank',accountName:'Fixture',accountNumber:'01234'};
@@ -102,4 +103,21 @@ test('payment metadata is batched by verified order IDs and never queries proof 
   const rows=await readEnrollmentLearnerPaymentRows(client,['order-a','order-b']);
   assert.deepEqual(rows.get('order-a')?.proofs[0].details,first.details);
   assert.deepEqual(rows.get('order-b'),{proofs:[],receipts:[verified]});
+});
+
+test('list amounts distinguish balances, settled tuition and historical totals without changing payment deadlines',()=>{
+  const source={status:'awaiting_payment',price:6_300_000,received:0,deadline:'2026-12-02T07:37:00Z'};
+  assert.deepEqual(enrollmentRecordPaymentSummary(source),{kind:'amountDue',amount:6_300_000,deadline:source.deadline});
+  const partial={...source,status:'partial',received:5_000_000};
+  assert.deepEqual(enrollmentRecordPaymentSummary(partial),{kind:'balance',amount:1_300_000,noTopUpDeadline:true});
+  const payment={balance:800_000,estimated:true,awaitingVerification:true,action:'top_up' as const};
+  assert.deepEqual(enrollmentRecordPaymentSummary({...partial,payment}),{kind:'estimatedBalance',amount:800_000,noTopUpDeadline:true});
+  assert.equal(enrollmentRecordPaymentSummary({...partial,payment:{...payment,balance:null,estimated:false}}).amount,undefined);
+  assert.deepEqual(enrollmentRecordPaymentSummary({...partial,paymentPaused:true}),{kind:'balance',amount:1_300_000});
+  assert.equal(enrollmentRecordPaymentSummary({...source,deadline:'invalid'}).deadline,undefined);
+  assert.deepEqual(enrollmentRecordPaymentSummary({...source,status:'paid',received:7_000_000}),{kind:'paid',amount:6_300_000});
+  assert.deepEqual(enrollmentRecordPaymentSummary({...source,status:'expired',restored:true,received:6_300_000}),{kind:'paid',amount:6_300_000});
+  assert.deepEqual(enrollmentRecordPaymentSummary({...source,status:'expired'}),{kind:'orderTotal',amount:6_300_000});
+  assert.deepEqual(enrollmentRecordPaymentSummary({...source,status:'proof_review',payment:{...payment,action:'wait'}}),{kind:'estimatedBalance',amount:800_000});
+  assert.equal(source.deadline,'2026-12-02T07:37:00Z');
 });

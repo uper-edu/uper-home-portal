@@ -189,8 +189,8 @@ export function EnrollmentRecordTitleIdentity({title,teacherType,language}:{
   </span>;
 }
 
-export function EnrollmentRecordCourseFacts({firstLesson,timeZone,amount,amountLabel,learnerName,language}:{
-  firstLesson?:string;timeZone?:EnrollmentClassTimeZone;amount?:number;amountLabel?:string;learnerName?:string|null;language:InterestLanguage;
+export function EnrollmentRecordCourseFacts({firstLesson,timeZone,amount,amountLabel,amountDetail,learnerName,language}:{
+  firstLesson?:string;timeZone?:EnrollmentClassTimeZone;amount?:number;amountLabel?:string;amountDetail?:ReactNode;learnerName?:string|null;language:InterestLanguage;
 }) {
   const t=(copy:readonly [string,string,string])=>enrollmentCopy(language,copy);
   const first=enrollmentClassStart({firstLesson,timeZone});
@@ -198,8 +198,8 @@ export function EnrollmentRecordCourseFacts({firstLesson,timeZone,amount,amountL
     <p className="enrollment-record-start">{first
       ? <time dateTime={first.toISOString()}>{enrollmentClassStartLabel({firstLesson,timeZone},language)}</time>
       : t(['开课时间待安排','First class to be arranged','Waktu kelas pertama belum ditentukan'])}</p>
-    <p className="enrollment-record-amount">{amountLabel??t(['应付总额','Total due','Total tagihan'])} · <strong>{amount!==undefined&&Number.isFinite(amount)
-      ? formatCurrency(amount,language):t(['金额待确认','Amount to be confirmed','Biaya akan dikonfirmasi'])}</strong></p>
+    <p className="enrollment-record-amount"><span>{amountLabel??t(['应付总额','Total due','Total tagihan'])} · <strong>{amount!==undefined&&Number.isFinite(amount)
+      ? formatCurrency(amount,language):t(['金额待确认','Amount to be confirmed','Biaya akan dikonfirmasi'])}</strong></span>{amountDetail&&<span className="enrollment-record-amount-detail">{amountDetail}</span>}</p>
     <p className="enrollment-record-learner">{learnerName?.trim()||t(['学员姓名待补充','Learner name pending','Nama siswa belum diisi'])}</p>
   </>;
 }

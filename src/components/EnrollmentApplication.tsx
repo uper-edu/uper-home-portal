@@ -38,7 +38,7 @@ import {enrollmentSupportPath} from '../utils/enrollmentSupportNavigation';
 import { EnrollmentModuleBoundary, lazyEnrollmentModule } from './EnrollmentModuleBoundary';
 import { EnrollmentPayment, type EnrollmentOrder as Order } from './EnrollmentPayment';
 import {EnrollmentPaymentInformation} from './EnrollmentPaymentInformation';
-import {enrollmentExistingTransferCopy,enrollmentPaymentPausedCopy,type EnrollmentProofDraft,type EnrollmentProofSubmission} from '../utils/enrollmentLearnerPayments';
+import {enrollmentExistingTransferCopy,enrollmentPaymentPausedCopy,enrollmentRecordPaymentSummary,type EnrollmentProofDraft,type EnrollmentProofSubmission} from '../utils/enrollmentLearnerPayments';
 import { interestOption, waitlistStates } from '../utils/enrollmentInterestCopy';
 import { parseEnrollmentInterests, type DemandCriteria, type DemandItem, type Interests } from '../utils/enrollmentInterestRecords';
 import { enrollmentRecordClassLookup, sortEnrollmentRecords } from '../utils/enrollmentRecordOrder';
@@ -1628,6 +1628,17 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     const topUp = row.payment?.action==='top_up';
     const needsSupport = row.payment?.action==='support';
     const proofWaiting = row.status==='proof_review'||row.status==='partial'&&!!row.payment?.awaitingVerification;
+    const paymentSummary=enrollmentRecordPaymentSummary(row);
+    const amountLabel={
+      paid:t(['已付清','Paid','Lunas']),
+      balance:t(['剩余应付','Balance due','Sisa tagihan']),
+      estimatedBalance:t(['预计剩余应付','Estimated balance due','Perkiraan sisa tagihan']),
+      amountDue:t(['应付金额','Amount due','Jumlah tagihan']),
+      orderTotal:t(['订单总额','Order total','Total pesanan']),
+    }[paymentSummary.kind];
+    const amountDetail=paymentSummary.deadline
+      ? <time dateTime={paymentSummary.deadline}>{paymentDeadline(paymentSummary.deadline,row.timeZone)}</time>
+      : paymentSummary.noTopUpDeadline?t(['未设补款截止','No top-up deadline','Tanpa batas waktu pelunasan']):undefined;
     const key='order-'+row.id;
     const primary=row.invitation
       ? recordEntry(key+'-invite',transferInvitationPath(row.id,row.invitation.id),t(['查看转班邀请','View transfer invitation','Lihat undangan pindah kelas']),true)
@@ -1641,14 +1652,10 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       <EnrollmentListRecord category={t(['报名申请','Application','Pendaftaran'])} title={recordTitle(key,orderPath(row.id),classTitle(row.level,row.firstLesson,row.classId,row.timeZone,row),course.teacherType??row.teacherType)}
         status={status} tone={enrollmentOrderTone(row.status,{restored:row.restored,classCancelled:row.classCancelled,needsAction:!!primary&&!proofWaiting})} primary={primary}>
         <EnrollmentRecordCourseFacts language={language} firstLesson={course.firstLesson??row.firstLesson} timeZone={course.timeZone??row.timeZone}
-          amount={row.price} learnerName={row.learnerName}/>
+          amount={paymentSummary.amount} amountLabel={amountLabel} amountDetail={amountDetail} learnerName={row.learnerName}/>
         {row.invitation&&<p>{t(['待答复转班邀请','Transfer invitation awaiting reply','Undangan pindah kelas menunggu jawaban'])} · {paymentDeadline(row.invitation.deadline,row.invitation.timeZone)}</p>}
-        {payable&&paymentDeadline(row.deadline,row.timeZone)&&<p className="enrollment-record-next"><time dateTime={row.deadline}>{paymentDeadline(row.deadline,row.timeZone)}</time></p>}
         {row.paymentPaused&&<p>{t(['付款已暂停，席位保留。','Payment is paused. Your seat stays reserved.','Pembayaran dijeda. Kursi Anda tetap disimpan.'])}</p>}
-        {topUp&&row.payment?.balance!=null&&<p>{row.payment.estimated?t(['预计剩余应付','Estimated balance','Perkiraan sisa tagihan']):t(['剩余应付','Balance due','Sisa tagihan'])} · {formatCurrency(row.payment.balance,language)}</p>}
-        {!row.payment&&row.status==='partial'&&row.needsPayment&&<p>{t(['还需补款','Balance due','Sisa tagihan'])} · {formatCurrency(Math.max(0,row.price-row.received),language)}</p>}
         {row.classCancelled&&row.status==='awaiting_payment'&&<p>{t(['原班已停止收款','Payment for the original class is closed','Pembayaran untuk kelas asal ditutup'])}</p>}
-        {row.status==='expired'&&!row.restored&&<p>{t(['付款凭证未按时提交','Proof was not submitted by the deadline','Bukti tidak dikirim sebelum batas waktu'])}</p>}
         {proofWaiting&&<p>{topUp?t(['按学员申报计算，财务核实后更新。','Based on reported transfers. Updated after verification.','Berdasarkan laporan transfer dan diperbarui setelah verifikasi.'])
           : t(['凭证已提交，等待财务核实。','Proof submitted. Finance is reviewing it.','Bukti sudah dikirim dan sedang diperiksa tim keuangan.'])}</p>}
         {row.status==='paid'&&schedule&&<p>{[course?.opened&&t(['已确认开班','Class confirmed','Kelas dikonfirmasi']),schedule].filter(Boolean).join(' · ')}</p>}

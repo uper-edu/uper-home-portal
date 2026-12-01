@@ -37,3 +37,30 @@ export type EnrollmentFinanceProgress = {
 
 export type EnrollmentProofDraft = {amount:string;reference:string;transferId?:string};
 export type EnrollmentProofSubmission = {reportedAmount?:number;bankReference?:string;transferId?:string};
+
+export type EnrollmentRecordPaymentSummary = {
+  kind:'paid'|'balance'|'estimatedBalance'|'amountDue'|'orderTotal';
+  amount:number|undefined;
+  deadline?:string;
+  noTopUpDeadline?:boolean;
+};
+
+/** Display existing payment terms; partial payments have no separate top-up cutoff. */
+export function enrollmentRecordPaymentSummary(order:{
+  status:string;price:number;received:number;restored?:boolean;deadline?:string;
+  payment?:EnrollmentLearnerPayment;paymentPaused?:boolean;classCancelled?:boolean;
+}):EnrollmentRecordPaymentSummary {
+  if(order.restored||order.status==='paid'||order.status==='paid_cancelled') {
+    // Paid describes settled tuition, rather than cash receipts that may include an overpayment.
+    return {kind:'paid',amount:order.price};
+  }
+  if(!['awaiting_payment','proof_review','partial'].includes(order.status))return {kind:'orderTotal',amount:order.price};
+  const amount=order.payment?order.payment.balance??undefined:Math.max(0,order.price-order.received);
+  const balance=order.status==='partial'||order.received>0||order.payment?.action==='top_up';
+  const kind=order.payment?.estimated?'estimatedBalance':balance?'balance':'amountDue';
+  const active=!order.paymentPaused&&!order.classCancelled;
+  const deadline=active&&order.status!=='partial'&&
+    (order.payment?['transfer','top_up'].includes(order.payment.action):order.status==='awaiting_payment')&&
+    order.deadline&&Number.isFinite(Date.parse(order.deadline))?order.deadline:undefined;
+  return {kind,amount,...(deadline?{deadline}:{}),...(active&&order.status==='partial'?{noTopUpDeadline:true}:{})};
+}

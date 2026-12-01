@@ -74,6 +74,12 @@ test('my enrollment facts keep full first-class time, amount and learner in orde
  assert.match(zero,/Rp 0/);assert.doesNotMatch(zero,/Amount to be confirmed/);
 });
 
+test('list payment deadlines stay with the amount before the learner name',()=>{
+ const html=renderToStaticMarkup(h(EnrollmentRecordCourseFacts,{language:'en',amount:1300000,amountLabel:'Balance due',learnerName:'Learner example',
+  amountDetail:h('time',{dateTime:'2026-12-02T07:37:00Z'},'Due 2 December at 14:37 WIB')}));
+ assert.match(html,/<p class="enrollment-record-amount">[\s\S]*?Balance due[\s\S]*?<time[\s\S]*?Due 2 December at 14:37 WIB[\s\S]*?<\/p><p class="enrollment-record-learner">/);
+});
+
 test('full, limited, paused and unavailable states retain correct status and do not invent an offer',()=>{
  for(const [availability,tone] of [['full','full'],['limited','pending'],['available','confirmed']]){
   const html=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row:{...row,availability},language:'en'})));
