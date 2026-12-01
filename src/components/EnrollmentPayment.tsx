@@ -63,6 +63,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
   const [copyFailed, setCopyFailed] = useState(false);
   const [fileIssue, setFileIssue] = useState<ReturnType<typeof enrollmentProofSelectionIssue>>();
   const proofInput = useRef<HTMLInputElement>(null);
+  const proofActions = useRef<HTMLDivElement>(null);
   const deadline = new Date(order.deadline);
   const clockOffset = order.serverClockOffsetMs ?? 0;
   const serverNow = now + clockOffset;
@@ -232,7 +233,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
         <div className="enrollment-proof-transfer">
           {!!previousTransfers.length&&<PublicSingleSelect
             label={t('这份凭证对应的转账','Transfer shown on this proof','Transfer pada bukti ini')+' *'}
-            disabled={busy} placement="auto" value={selectedTransfer?.id??(newTransfer?'new':'')}
+            disabled={busy} placement="auto" bottomBoundary={proofActions} value={selectedTransfer?.id??(newTransfer?'new':'')}
             onChange={value=>onProofTransferChange({amount:'',reference:'',transferId:value||undefined})}
             options={[
               {value:'',label:t('请选择','Select a transfer','Pilih transfer')},
@@ -251,7 +252,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
           <p>{t('请按银行回执填写。财务会核对实际到账。','Use the details on your bank receipt. Finance will verify the amount received.','Isi sesuai bukti bank. Tim keuangan akan memverifikasi dana yang diterima.')}</p>
         </div>
       </section>
-      <div className="enrollment-proof-actions enrollment-payment-actions">
+      <div ref={proofActions} className="enrollment-proof-actions enrollment-payment-actions">
         {!existingTransferOnly && <p>{t('财务核实足额到账后，报名才算成功。', 'Enrollment is confirmed after Finance verifies full payment.', 'Pendaftaran berhasil setelah pembayaran penuh diverifikasi.')}</p>}
         <button className="enrollment-primary" type="submit" disabled={busy || !file || !newTransfer&&!selectedTransfer} aria-busy={submittingProof}>{submittingProof
           ? t('正在提交凭证…','Submitting proof…','Mengirim bukti…')

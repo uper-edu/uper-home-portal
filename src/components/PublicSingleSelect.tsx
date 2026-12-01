@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
-export function PublicSingleSelect({ label, value, options, onChange, disabled = false, placement = 'below' }: {
+export function PublicSingleSelect({ label, value, options, onChange, disabled = false, placement = 'below', bottomBoundary }: {
   disabled?: boolean;
   placement?: 'below' | 'auto';
+  bottomBoundary?: RefObject<HTMLElement | null>;
   label: string;
   value: string;
   options: { value: string; label: string }[];
@@ -21,7 +22,8 @@ export function PublicSingleSelect({ label, value, options, onChange, disabled =
     if (!open || placement !== 'auto') return;
     const place = () => {
       const bounds = trigger.current?.getBoundingClientRect();
-      if (bounds) setAbove(bounds.bottom + (popup.current?.offsetHeight || 0) + 8 > window.innerHeight && bounds.top > window.innerHeight - bounds.bottom);
+      const bottom = Math.min(window.innerHeight, bottomBoundary?.current?.getBoundingClientRect().top ?? window.innerHeight);
+      if (bounds) setAbove(bounds.bottom + (popup.current?.offsetHeight || 0) + 8 > bottom && bounds.top > bottom - bounds.bottom);
     };
     place();
     window.addEventListener('resize', place);
@@ -30,7 +32,7 @@ export function PublicSingleSelect({ label, value, options, onChange, disabled =
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [open, placement, options.length]);
+  }, [open, placement, options.length, bottomBoundary]);
   function close(restoreFocus = false) {
     if (details.current) details.current.open = false;
     if (restoreFocus) trigger.current?.focus();
