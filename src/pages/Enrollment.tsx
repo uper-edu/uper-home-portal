@@ -762,7 +762,6 @@ export default function Enrollment() {
         <div className="enrollment-catalog-placeholder hidden md:block" aria-hidden="true"/>
       </div>}
     {rows.length || privateLessons.length ? <div className="enrollment-class-grid">
-      {!!rows.length&&<h2 className="enrollment-catalog-section-title">{enrollmentCopy(language,['固定班次','Scheduled classes','Kelas terjadwal'])}</h2>}
       {rows.map(row => classCard(row, true))}
       {!!privateLessons.length&&<h2 className="enrollment-catalog-section-title">{enrollmentCopy(language,['一对一约课','Private lesson appointments','Janji kelas privat'])}</h2>}
       {privateLessons.map(item=>{
@@ -781,11 +780,10 @@ export default function Enrollment() {
           <div className="enrollment-class-bottom">
             <div className="enrollment-prices">
               <strong>{formatCurrency(item.price*item.lessons,language)}</strong>
-              {item.standardPrice>item.price&&<small>
-                <span className="sr-only">{enrollmentCopy(language,['标准价','Standard price','Harga standar'])}{' '}</span>
-                <del className="enrollment-reference-price">{formatCurrency(item.standardPrice*item.lessons,language)}</del>
-              </small>}
-              <EnrollmentPriceSaving amount={item.price*item.lessons} standardPrice={item.standardPrice*item.lessons} language={language}/>
+              {item.standardPrice>item.price&&<div className="enrollment-class-saving">
+                <del className="enrollment-reference-price"><span className="sr-only">{enrollmentCopy(language,['标准价','Standard price','Harga standar'])}{' '}</span>{formatCurrency(item.standardPrice*item.lessons,language)}</del>
+                <EnrollmentPriceSaving amount={item.price*item.lessons} standardPrice={item.standardPrice*item.lessons} language={language}/>
+              </div>}
             </div>
             <Link className="enrollment-primary" to={to} state={chatReturnState} onClick={onClick}>{t('appointmentAction')}</Link>
           </div>

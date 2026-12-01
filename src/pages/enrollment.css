@@ -1133,3 +1133,11 @@
 .enrollment-course-overview details ul { padding-block-end: 10px; }
 
 .enrollment-catalog-section-title {grid-column:1 / -1;margin:0;font-size:1.125rem;font-weight:600;}
+
+/* Compact catalog prices share a row with the action, retaining a 44px touch target. */
+.enrollment-catalog .enrollment-class-grid { row-gap:12px; }
+.enrollment-catalog .enrollment-class-card { gap:4px; padding-block:12px; }
+.enrollment-catalog .enrollment-class-card .enrollment-class-bottom { margin-top:2px; padding-top:8px; gap:10px; }
+.enrollment-catalog .enrollment-class-card .enrollment-prices { gap:1px; }
+.enrollment-catalog .enrollment-class-card .enrollment-prices .enrollment-class-saving { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 6px; margin:0; color:var(--enrollment-muted); font-size:12px; line-height:1.35; }
+.enrollment-catalog .enrollment-class-card .enrollment-prices .enrollment-price-saving { margin:0; line-height:1.35; }
