@@ -123,12 +123,12 @@
 .enrollment-catalog-mine svg { flex:none; }
 .enrollment-catalog-title > .enrollment-catalog-help { align-items:center; gap:16px; margin:8px 0 0; font-size:13px; }
 .enrollment-catalog-help > span { color:var(--enrollment-muted); }
-.enrollment-catalog-help .enrollment-outline { min-height:44px; padding:0; border:0; border-radius:0; font-size:13px; font-weight:600; }
+.enrollment-catalog-title .enrollment-catalog-help .enrollment-outline { min-height:44px; padding:0; border:0; border-radius:0; font-size:13px; font-weight:600; }
 .enrollment-catalog-mine:hover, .enrollment-catalog-help .enrollment-outline:hover { text-decoration:underline; text-underline-offset:3px; }
 @media (max-width:359px) {
   .enrollment-catalog-mine { font-size:13px; }
   .enrollment-catalog-title > .enrollment-catalog-help { gap:12px; font-size:12px; }
-  .enrollment-catalog-help .enrollment-outline { font-size:12px; }
+  .enrollment-catalog-title .enrollment-catalog-help .enrollment-outline { font-size:12px; }
   .enrollment-catalog-title h1 { font-size:22px; }
 }
 
