@@ -15,7 +15,8 @@ test('catalog and Chat cards share the dated title, independent teacher and info
   const html=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row,language,chatPresentation,titleLink:'/enrollment/class-id',actionLink:'/enrollment/class-id?apply=1'})));
   const heading=html.match(/<h2[\s\S]*?<\/h2>/)[0];
   assert.doesNotMatch(plain(heading),/Batch|第 6 期|Angkatan|Teacher|教师|Pengajar|mixed|Weekday/);
-  assert.match(html,/<div class="enrollment-card-heading">[\s\S]*?<\/h2><span class="enrollment-teacher-foreign">/);
+  assert.match(html,/<a class="enrollment-card-heading"[^>]*><div class="enrollment-card-identity">[\s\S]*?<\/h2><span class="enrollment-teacher-foreign">/);
+  assert.equal(html.includes('lucide-chevron-right'),!chatPresentation);
   assert.ok(html.indexOf('enrollment-teacher-foreign')<html.indexOf('enrollment-schedule'));
   const countText={zh:'42 节',en:'42 periods',id:'42 jam pelajaran'}[language];
   assert.ok(html.indexOf(countText)<html.indexOf('enrollment-catalog-facts'));

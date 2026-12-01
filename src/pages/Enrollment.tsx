@@ -769,12 +769,13 @@ export default function Enrollment() {
         const to=appointmentPath(item);
         const onClick=(event:ReactMouseEvent<HTMLAnchorElement>)=>openAppointment(event,item.id);
         return <article key={item.id} className="enrollment-class-card enrollment-appointment-card">
-          <div className="enrollment-card-heading">
-            <h2><Link id={`appointment:${item.id}`} to={to} state={chatReturnState} onClick={onClick}>
-              <EnrollmentClassName title={enrollmentPrivateLessonTitle(item.level,language)}/>{item.teacherType!=='foreign'&&<ChevronRight size={15} aria-hidden="true"/>}
-            </Link></h2>
-            {item.teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={item.teacherType} language={language}/>}
-          </div>
+          <Link className="enrollment-card-heading" id={`appointment:${item.id}`} to={to} state={chatReturnState} onClick={onClick}>
+            <div className="enrollment-card-identity">
+              <h2><EnrollmentClassName title={enrollmentPrivateLessonTitle(item.level,language)}/></h2>
+              {item.teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={item.teacherType} language={language}/>}
+            </div>
+            <ChevronRight size={15} aria-hidden="true"/>
+          </Link>
           <p className="enrollment-schedule">{t('appointment')}</p>
           <p>{enrollmentFixedLessonDuration(item.lessons,item.minutes,language)}</p>
           <div className="enrollment-class-bottom">

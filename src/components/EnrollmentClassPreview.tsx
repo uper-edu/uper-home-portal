@@ -41,7 +41,6 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
  const availability=!intakeStatus&&row.availability&&({
    full:t('满班','Full','Penuh'),limited:t('空位紧张','Limited seats','Kursi terbatas'),available:t('有空位','Seats available','Kursi tersedia'),
  })[row.availability];
- const heading=<h2>{titleLink?<Link to={titleLink} state={navigationState} onClick={onNavigate}>{titleContent}{!chatPresentation&&row.teacherType!=='foreign'&&<ChevronRight size={15} aria-hidden="true"/>}</Link>:titleContent}</h2>;
  const availableText=availability&&((availabilitySnapshot?t('查询时','When checked: ','Saat diperiksa: '):'')+availability);
  const checkingIntake=!!row.price&&(intakeStatus==='checking'||intakeStatus==='unverified');
  const status=!row.price||intakeStatus==='paused'?t('暂不可申请','Applications unavailable','Pendaftaran belum tersedia'):
@@ -98,11 +97,16 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
      </section>}
    </div>;
  }
- return <article className={`enrollment-class-card${chatPresentation?' enrollment-class-card--chat':''}`}>
-   <div className="enrollment-card-heading">
-     {heading}
+ const headingContent=<>
+   <div className="enrollment-card-identity">
+     <h2>{titleContent}</h2>
      {row.teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={row.teacherType} language={language} label={teacher}/>}
    </div>
+   {titleLink&&!chatPresentation&&<ChevronRight size={15} aria-hidden="true"/>}
+ </>;
+ return <article className={`enrollment-class-card${chatPresentation?' enrollment-class-card--chat':''}`}>
+   {titleLink?<Link className="enrollment-card-heading" to={titleLink} state={navigationState} onClick={onNavigate}>{headingContent}</Link>
+     :<div className="enrollment-card-heading">{headingContent}</div>}
    <p className="enrollment-schedule">{schedule}</p>
    <p>{[lessonCount,duration].filter(Boolean).join(' · ')}</p>
    <div className="enrollment-catalog-facts"><p>{size}</p><span className="enrollment-status" data-state={publicTone}>{publicStatus}</span></div>
