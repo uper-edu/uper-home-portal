@@ -59,7 +59,7 @@ function EnrollmentAssistance({language,navigation}: Pick<ComponentProps<typeof 
 
 const copy = {
   title: ['Online course enrollment', 'Pendaftaran kelas online', '在线课程报名'],
-  online: ['Online classes · Find a class that fits', 'Kelas online · Pilih kelas yang sesuai', '在线学习 · 选择适合你的班次'],
+  online: ['Live online classes · Find a class that fits', 'Kelas online langsung · Pilih kelas yang sesuai', '在线直播课 · 选择适合你的班次'],
   loading: ['Loading classes…', 'Memuat kelas…', '正在加载班次…'],
   loadingSection: ['Loading this section…', 'Memuat bagian ini…', '正在加载…'],
   sectionUnavailable: ['This section could not load. Refresh the page to try again.', 'Bagian ini belum dapat dimuat. Muat ulang halaman untuk mencoba lagi.', '此区域暂时无法加载，请刷新页面重试。'],
