@@ -56,7 +56,7 @@ test('payment summary uses label-value rows and renders the deadline clock only 
   language:'en',status:'Awaiting payment',canUpload:false,busy:false,proofTransfer:{amount:'',reference:''},setFile(){},onProofTransferChange(){},upload(){},
  }));
  assert.match(html,/<dt>Enrollment status<\/dt><dd><span class="enrollment-status"/);
- assert.match(html,/<dt>Teacher<\/dt><dd>Indonesian Teacher<\/dd>/);
+ assert.doesNotMatch(html,/<dt>Teacher<\/dt>|Indonesian Teacher/);
  assert.match(html,/<dt>First class<\/dt><dd><time/);
  const deadline=html.match(/<time dateTime="2026-12-02T07:37:00.000Z">([\s\S]*?)<\/time>/)[1];
  assert.equal((deadline.match(/14:37/g)||[]).length,1);

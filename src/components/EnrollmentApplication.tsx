@@ -17,7 +17,7 @@ import {enrollmentDemandPrefill} from '../utils/enrollmentGuidance';
 import {useEnrollmentPhoneField} from './useEnrollmentPhoneField';
 import {useEnrollmentCodeResend} from './useEnrollmentCodeResend';
 import type {EnrollmentIntakeTools} from './EnrollmentIntake';
-import { enrollmentCopy, enrollmentInstant, enrollmentClassTitle,enrollmentFixedLessonDuration,enrollmentPrivateLessonTitle, enrollmentScheduleLabel, enrollmentTeacherLabel } from '../utils/enrollmentCatalog';
+import { enrollmentCopy, enrollmentInstant, enrollmentClassTitle,enrollmentFixedLessonDuration,enrollmentPrivateLessonTitle, enrollmentScheduleLabel } from '../utils/enrollmentCatalog';
 import { allowsEnrollmentProof, enrollmentOrderTone, enrollmentStatuses } from '../utils/enrollmentOrderStatus';
 import type {EnrollmentCancellationFeedback} from '../utils/enrollmentCancellation';
 import {enrollmentPhoneDisplay} from '../utils/enrollmentInterests';
@@ -1724,10 +1724,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       const editing = editDemand?.id===row.id;
       const canEdit = active&&!confirmation;
       const time=interestOption(language,row.criteria.period);
-      const teacher=confirmation?.teacher||enrollmentTeacherLabel(teacherType,language)||
-        t(['待安排','To be assigned','Belum ditentukan']);
+      const teacher=confirmation?.teacher||t(['待安排','To be assigned','Belum ditentukan']);
       return <div className="enrollment-interest-detail">
-        <EnrollmentRecordSummary language={language} title={demandTitle(row)} status={demandStatus(row)}
+        <EnrollmentRecordSummary language={language} teacherType={teacherType} title={demandTitle(row)} status={demandStatus(row)}
           tone={!active?'full':confirmation?'confirmed':'progress'} statusSection={{kind:'booking',
             description:active&&!confirmation?<p>{t([
               '可通过 WhatsApp 与顾问确认上课时间。',

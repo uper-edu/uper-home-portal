@@ -1,4 +1,3 @@
-import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import {EnrollmentClassSummaryHeading,EnrollmentStatusBadge,EnrollmentDetailFields} from './EnrollmentRecordLayout';
 import {enrollmentOrderTone,type EnrollmentClosureReason} from '../utils/enrollmentOrderStatus';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -155,10 +154,9 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
 
   return <>
     <div className="enrollment-payment-summary">
-      <EnrollmentClassSummaryHeading title={title||status}/>
+      <EnrollmentClassSummaryHeading title={title||status} teacherType={cohort?.teacherType} language={language}/>
       <EnrollmentDetailFields fields={[
         [t('报名状态','Enrollment status','Status pendaftaran'),title&&status&&<EnrollmentStatusBadge status={status} tone={statusTone}/>],
-        [t('授课教师','Teacher','Pengajar'),cohort?.teacherType&&<EnrollmentTeacherLabel teacherType={cohort.teacherType} language={language}/>],
         [t('首课时间','First class','Pertemuan pertama'),classStart&&<time dateTime={classStart.toISOString()}>
           {enrollmentDateFormatter(language,'dateTime',timeZone).format(classStart)} {enrollmentTimeZoneLabel(timeZone)}
         </time>],

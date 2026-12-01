@@ -6,7 +6,7 @@ import {MemoryRouter} from 'react-router-dom';
 import {stubCss} from './helpers/moduleStubs.mjs';
 const css=stubCss();
 const {EnrollmentClassPreview}=await import('../src/components/EnrollmentClassPreview.tsx');
-const {EnrollmentIntakeSummary,EnrollmentRecordTitleIdentity,EnrollmentRecordCourseFacts,EnrollmentListRecord}=await import('../src/components/EnrollmentRecordLayout.tsx');
+const {EnrollmentIntakeSummary,EnrollmentRecordTitleIdentity,EnrollmentRecordCourseFacts,EnrollmentListRecord,EnrollmentRecordSummary}=await import('../src/components/EnrollmentRecordLayout.tsx');
 const row={level:'HSK 3',format:'standard',period:'mixed',batchNumber:6,teacherType:'foreign',firstLesson:'2026-12-18T19:00',timeZone:'Asia/Jakarta',minutes:45,sessions:42,schedule:'Fri 19:00–20:30 / Sat 15:00–16:30 WIB',opened:false,price:4158000,standardPrice:5040000,availability:'available',classSize:{usualMinimum:10,maximum:15}};
 const plain=html=>html.replace(/<[^>]*>/g,'').replaceAll('&amp;','&');
 
@@ -72,6 +72,18 @@ test('my enrollment facts keep full first-class time, amount and learner in orde
  assert.match(missing,/First class to be arranged/);assert.match(missing,/Amount to be confirmed/);assert.match(missing,/Learner name pending/);assert.doesNotMatch(missing,/<time/);
  const zero=renderToStaticMarkup(h(EnrollmentRecordCourseFacts,{language:'en',amount:0}));
  assert.match(zero,/Rp 0/);assert.doesNotMatch(zero,/Amount to be confirmed/);
+});
+
+test('record summaries keep the foreign teacher badge with the title and retain real teacher names separately',()=>{
+ for(const language of ['zh','en','id'])for(const teacherType of ['foreign','local',undefined]){
+  const html=renderToStaticMarkup(h(EnrollmentRecordSummary,{title:'HSK3 · Small Group · 28 Nov',language,teacherType,firstLesson:'2026-11-28T15:00',timeZone:'Asia/Jakarta'}));
+  const heading=html.match(/<h2[\s\S]*?<\/h2>/)[0];
+  assert.equal(heading.includes('enrollment-teacher-foreign'),teacherType==='foreign');
+  assert.doesNotMatch(html,/<dt>(Teacher|授课教师|Pengajar)<\/dt>|Indonesian Teacher/);
+ }
+ const named=renderToStaticMarkup(h(EnrollmentRecordSummary,{title:'Private lessons',language:'en',teacherType:'local',additionalFields:[['Teacher','Ms Cindy']]}));
+ assert.match(named,/<dt>Teacher<\/dt><dd>Ms Cindy<\/dd>/);
+ assert.doesNotMatch(named,/Indonesian Teacher/);
 });
 
 test('list payment deadlines stay with the amount before the learner name',()=>{
