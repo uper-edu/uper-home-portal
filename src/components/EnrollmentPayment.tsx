@@ -158,7 +158,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
       <EnrollmentClassSummaryHeading title={title||status}/>
       <EnrollmentDetailFields fields={[
         [t('报名状态','Enrollment status','Status pendaftaran'),title&&status&&<EnrollmentStatusBadge status={status} tone={statusTone}/>],
-        [t('授课教师','Teacher','Pengajar'),cohort?.teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={cohort.teacherType} language={language}/>],
+        [t('授课教师','Teacher','Pengajar'),cohort?.teacherType&&<EnrollmentTeacherLabel teacherType={cohort.teacherType} language={language}/>],
         [t('首课时间','First class','Pertemuan pertama'),classStart&&<time dateTime={classStart.toISOString()}>
           {enrollmentDateFormatter(language,'dateTime',timeZone).format(classStart)} {enrollmentTimeZoneLabel(timeZone)}
         </time>],

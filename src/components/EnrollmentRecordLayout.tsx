@@ -167,7 +167,7 @@ export function EnrollmentRecordSummary({title,status,tone='pending',schedule,te
     {statusSection&&status&&<EnrollmentRecordStatus label={statusLabel} status={status} tone={tone}
       fields={statusSection.fields} description={statusSection.description}/>}
     <EnrollmentDetailFields heading={courseHeading} fields={[
-      [t(['授课教师','Teacher','Pengajar']),teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={teacherType} language={language}/>],
+      [t(['授课教师','Teacher','Pengajar']),teacherType&&<EnrollmentTeacherLabel teacherType={teacherType} language={language}/>],
       [t(['首课时间','First class','Pertemuan pertama']),firstDate&&<time dateTime={firstDate.toISOString()}>
         {enrollmentDateFormatter(language,'dateTime',timeZone).format(firstDate)} {enrollmentTimeZoneLabel(timeZone)}
       </time>],
