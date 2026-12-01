@@ -902,7 +902,7 @@
   justify-content: space-between;
   gap: 6px;
 }
-.enrollment-record-title-identity { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; min-width:0; }
+.enrollment-record-title-identity { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; }
 .enrollment-record-title-identity > .enrollment-card-title { min-width:0; }
 .enrollment-record-title-identity > .enrollment-teacher-foreign { flex:none; white-space:nowrap; }
 .enrollment-record-title-link:hover, .enrollment-record-title-link:focus-visible { color: var(--enrollment-accent); }

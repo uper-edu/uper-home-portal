@@ -145,7 +145,7 @@
 }
 
 .enrollment-card-heading { display:flex; align-items:baseline; gap:8px; min-width:0; }
-.enrollment-card-identity { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; min-width:0; }
+.enrollment-card-identity { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; }
 .enrollment-card-heading h2 { flex:0 1 auto; min-width:0; margin:0; }
 .enrollment-card-identity > .enrollment-teacher-foreign { flex:none; white-space:nowrap; }
 .enrollment-card-heading > svg { flex:none; align-self:flex-start; margin-inline-start:auto; margin-top:5px; color:var(--enrollment-accent); }
