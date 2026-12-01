@@ -44,6 +44,7 @@ import { enrollmentAssistancePath } from '../utils/enrollmentAssistance';
 import { validContactEmail } from '../utils/contactEmail';
 import { parseEnrollmentBank } from '../utils/enrollmentBank';
 import {SocialProfileIcon,socialProfiles} from './SocialProfileIcon';
+import {enrollmentCodeSentCopy,withSpamFolderHint} from '../utils/enrollmentSpamCopy';
 
 type Language = 'zh' | 'en' | 'id';
 type Copy = readonly [string, string, string];
@@ -1347,7 +1348,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       </div>
       {sendingCode && <p className="enrollment-code-feedback" role="status">{t(['正在发送验证码…','Sending your verification code…','Mengirim kode verifikasi…'])}</p>}
       {!sendingCode && challenge && code.length<6 && !error && <p className="enrollment-code-feedback enrollment-code-sent" role="status">
-        <CircleCheck size={15} aria-hidden="true"/>{t(['验证码已发送','Verification code sent','Kode verifikasi terkirim'])}
+        <CircleCheck size={15} aria-hidden="true"/>{t(enrollmentCodeSentCopy)}
       </p>}
       {applicationClass && verificationStep && !sendingCode && !challenge && !error &&
         <p className="enrollment-code-feedback" role="status">{t([
@@ -1441,11 +1442,11 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         ['查询上次申请','Check last application','Periksa pendaftaran terakhir'])}
     </button>}
     {verificationStep ? <form className="enrollment-journey-form" onSubmit={event=>{event.preventDefault();if(!checkingApplicationReceipt)void verifyApplication();}}>
-      <p className="enrollment-journey-note">{t([
+      <p className="enrollment-journey-note">{t(withSpamFolderHint([
         '验证后，你可以用这个邮箱查看报名。转班邀请、班次取消等重要事项也会通过邮件通知你。',
         'Use this email to check your enrollment. We’ll also email you about important updates, such as class transfer invitations and class cancellations.',
         'Gunakan email ini untuk melihat pendaftaran. Kami juga akan mengirimkan pemberitahuan penting melalui email, seperti undangan pindah kelas dan pembatalan kelas.',
-      ])}</p>
+      ]))}</p>
       <label className="enrollment-field">{emailLabel}<input type="email" value={email} readOnly autoComplete="email"/></label>
       {!pendingApplication&&<button type="button" className="enrollment-record-link justify-self-start" disabled={busy} onClick={()=>{
         setVerificationStep(false);
@@ -1561,7 +1562,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         {learnerFields}
         <div className="enrollment-journey-actions">
           {hasNoSeat ? <>
-            <p>{t(['候补无需付款。有空位时会通知你自行申请。','There is no payment to join the waitlist. We’ll let you know when a seat opens so you can apply.','Daftar tunggu tidak memerlukan pembayaran. Kami akan memberi kabar saat ada kursi agar Anda bisa mendaftar.'])}</p>
+            <p>{t(withSpamFolderHint(['候补无需付款。有空位时会通知你自行申请。','There is no payment to join the waitlist. We’ll let you know when a seat opens so you can apply.','Daftar tunggu tidak memerlukan pembayaran. Kami akan memberi kabar saat ada kursi agar Anda bisa mendaftar.']))}</p>
             <button type="submit" className="enrollment-primary" disabled={busy||awaitingCode}>
               {t(emailConfirmed?['加入候补','Join waitlist','Masuk daftar tunggu']:['验证并加入候补','Verify and join waitlist','Verifikasi dan masuk daftar tunggu'])}
             </button>
@@ -1696,7 +1697,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       </EnrollmentRecordSummary>
       {waiting && <p className="enrollment-journey-note">{t(available
         ? ['本班有空位，可申请。席位以提交时为准。','A seat is available. Availability is checked when you apply.','Ada kursi. Ketersediaan diperiksa saat Anda mendaftar.']
-        : ['有空位时会通知你。等待期间也可以查看其他班次。','We’ll notify you if a seat opens. You can browse other classes while you wait.','Kami akan memberi kabar jika ada kursi. Sambil menunggu, Anda bisa melihat kelas lain.'])}</p>}
+        : withSpamFolderHint(['有空位时会通知你。等待期间也可以查看其他班次。','We’ll notify you if a seat opens. You can browse other classes while you wait.','Kami akan memberi kabar jika ada kursi. Sambil menunggu, Anda bisa melihat kelas lain.']))}</p>}
       {row.state==='withdrawn' && <p role="status" className="enrollment-journey-note">{t(['你已取消候补，之后不会收到本次候补的空位通知。','You cancelled this waitlist entry. You won’t receive availability updates for it.','Anda membatalkan daftar tunggu ini dan tidak akan menerima kabar ketersediaan untuknya.'])}</p>}
       <EnrollmentRecordActions tertiary={waiting&&<button type="button" className="enrollment-quiet enrollment-order-cancel" disabled={busy}
         onClick={()=>withdrawWaitlist(row.id)}>{t(['取消候补','Cancel waitlist entry','Batalkan daftar tunggu'])}</button>}
@@ -1774,7 +1775,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
           ? ['这条需求已停止匹配，之后不会收到它的新班通知。','We’ve stopped matching this request and sending updates about new classes.','Pencocokan dan pemberitahuan kelas baru untuk permintaan ini telah dihentikan.']
           : matches.length
             ? ['可查看匹配班次。申请时以实际空位为准。','Review the matching classes. Availability is checked when you apply.','Lihat kelas yang cocok. Ketersediaan diperiksa saat Anda mendaftar.']
-            : ['找到符合需求的班次后，我们会通知你。','We’ll let you know when a class matches your preferences.','Kami akan memberi kabar jika ada kelas yang cocok dengan preferensi Anda.'])}</p>}/>
+            : withSpamFolderHint(['找到符合需求的班次后，我们会通知你。','We’ll let you know when a class matches your preferences.','Kami akan memberi kabar jika ada kelas yang cocok dengan preferensi Anda.']))}</p>}/>
       <EnrollmentDetailSection title={t(['选课偏好','Course preferences','Preferensi kursus'])}
         action={active&&!editing&&<button ref={demandEditButton} type="button" className="enrollment-quiet enrollment-detail-field-action"
           aria-label={t(['修改需求','Edit preferences','Ubah preferensi'])} disabled={busy} onClick={()=>setEditDemand(row)}>
@@ -2066,6 +2067,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       <h2>{t(['验证邮箱','Verify your email','Verifikasi email'])}</h2>
       <label>{t(['电子邮箱','Email','Email'])}<input type="email" autoComplete="email" required value={email} disabled={busy} onChange={event=>editEmail(event.target.value)}/></label>
       {challenge && <label>{t(['六位验证码','Six-digit code','Kode enam digit'])}<input autoComplete="one-time-code" required pattern="[0-9]{6}" inputMode="numeric" value={code} onChange={event=>setCode(event.target.value)}/></label>}
+      {challenge && <p className="enrollment-code-feedback" role="status">{t(enrollmentCodeSentCopy)}</p>}
       <button className="enrollment-action" type="submit" disabled={busy}>{t(challenge?['验证','Verify','Verifikasi']:['发送验证码','Send code','Kirim kode'])}</button>
       {challenge && <button type="button" disabled={busy||resendCountdown.waiting} onClick={()=>void sendCode()}>{sendLabel}</button>}
     </form> : payment ? null

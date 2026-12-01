@@ -22,9 +22,9 @@ const topics = {
   account: {
     title: ['找回报名邮箱','Recover your enrollment email','Temukan email pendaftaran'],
     instructions: [
-      '请联系工作人员核对报名身份。核对后，工作人员会告诉你如何继续验证。',
-      'Ask support to verify your enrollment identity. They will explain how to continue once they have checked it.',
-      'Hubungi petugas untuk memeriksa identitas pendaftaran. Setelah pemeriksaan, petugas akan menjelaskan cara melanjutkan verifikasi.',
+      '如果只是收不到验证码，请先检查垃圾邮件或推广邮件文件夹。仍无法使用原邮箱时，请联系工作人员核对报名身份。核对后，工作人员会告诉你如何继续验证。',
+      'If the code just hasn’t arrived, check your Spam or Promotions folder first. If you still can’t use your original email, ask support to verify your enrollment identity. They will explain how to continue once they have checked it.',
+      'Jika kode belum masuk, periksa dulu folder Spam atau Promosi. Jika tetap tidak bisa memakai email awal, hubungi petugas untuk memeriksa identitas pendaftaran. Setelah pemeriksaan, petugas akan menjelaskan cara melanjutkan verifikasi.',
     ],
   },
   payment: {

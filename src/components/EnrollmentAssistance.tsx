@@ -13,6 +13,7 @@ import {useEnrollmentJourneyState} from './EnrollmentJourneyLink';
 import {EnrollmentRecordSummary} from './EnrollmentRecordLayout';
 import {EnrollmentEmailIdentity} from './EnrollmentEmailIdentity';
 import {useEnrollmentCodeResend} from './useEnrollmentCodeResend';
+import {enrollmentCodeSentCopy} from '../utils/enrollmentSpamCopy';
 
 type Offer={classId:string;quote:EnrollmentClassIdentity & {level:string;firstLesson:string;schedule:string;price:number;period:string;format:string};name?:string;phone?:string;email?:string;maskedEmail?:string;orderId?:string};
 type AssistanceCodeDraft={challengeId:string;resendAt?:number};
@@ -232,6 +233,7 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
         <p>{t('报名邮箱','Enrollment email','Email pendaftaran')} · <strong>{offer.maskedEmail}</strong></p>
         <p>{t('邮箱有误？请联系课程顾问重新发起申请。','Wrong email? Ask your course advisor to send a new application.','Email salah? Minta tim kami membuat pengajuan baru.')}</p>
       </div>
+      {challenge&&!previewPending&&<p className="enrollment-code-feedback" role="status">{t(...enrollmentCodeSentCopy)}</p>}
       {challenge&&!previewPending&&<label className="enrollment-field">{t('邮箱验证码','Email verification code','Kode verifikasi email')}
         <input value={code} inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code"
           disabled={busy} onChange={event=>setCode(enrollmentCodeInput(event.currentTarget.value,code))} required/>
