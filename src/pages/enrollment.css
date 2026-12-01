@@ -116,6 +116,14 @@
   .enrollment-detail-title .enrollment-consult-action { min-inline-size: 0; }
 }
 .enrollment-title-actions .enrollment-outline { font-size: 13px; border-color: var(--enrollment-accent); border-radius: 999px; }
+.enrollment-catalog-title { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+.enrollment-catalog-title h1 { min-width:0; }
+.enrollment-catalog-title > :is(.enrollment-subtitle,.enrollment-title-actions) { grid-column:1/-1; margin:0; }
+.enrollment-catalog-mine { grid-column:2; grid-row:1; justify-self:end; white-space:nowrap; font-size:13px; border-color:var(--enrollment-accent); border-radius:999px; }
+@media (max-width:359px) {
+  .enrollment-catalog-title h1 { font-size:22px; }
+}
+
 .enrollment-subtitle { margin: 4px 0 0; color: var(--enrollment-muted); font-size: 13px; }
 .enrollment-catalog-controls { display: grid; gap: 8px; margin-bottom: 10px; }
 .enrollment-category-tabs, .enrollment-catalog .enrollment-filters { display: grid; gap: 7px; }

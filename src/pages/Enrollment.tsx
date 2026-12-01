@@ -722,11 +722,10 @@ export default function Enrollment() {
   return <section className="enrollment-screen enrollment-catalog">
     {backChat}
     {hubPath && <Link className="enrollment-back" to={hubPath}><ArrowLeft size={15} aria-hidden="true"/>{t('backLinkHub')}</Link>}
-    <header className="enrollment-title-row">
-      <div>
-        <h1>{t('title')}</h1>
-        <p className="enrollment-subtitle">{t('online')}</p>
-      </div>
+    <header className="enrollment-title-row enrollment-catalog-title">
+      <h1>{t('title')}</h1>
+      {servicing && <Link className="enrollment-outline enrollment-catalog-mine" to={minePath} state={chatReturnState} onClick={prepareEnrollmentNavigation}>{t('mine')}<ChevronRight size={16} aria-hidden="true"/></Link>}
+      <p className="enrollment-subtitle">{t('online')}</p>
       {(consultCatalog || servicing) && <div className="enrollment-title-actions">
         {consultCatalog}
         {!previewToken&&<EnrollmentWhatsAppLink {...whatsappProps} className="enrollment-outline enrollment-consult-action"
@@ -734,7 +733,6 @@ export default function Enrollment() {
           <SocialProfileIcon platform="whatsapp" className="size-4"/>
           {whatsappLabel}
         </EnrollmentWhatsAppLink>}
-        {servicing && <Link className="enrollment-outline" to={minePath} state={chatReturnState} onClick={prepareEnrollmentNavigation}>{t('mine')}<ChevronRight size={16} aria-hidden="true"/></Link>}
       </div>}
     </header>
     {intakeNotice}
