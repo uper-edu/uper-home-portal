@@ -125,7 +125,7 @@ export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfi
     <h1>{t('你好，想怎么开始学中文？','How would you like to start learning Chinese?','Bagaimana kamu ingin mulai belajar Mandarin?')}</h1>
     {!standalone&&<p>{t('我是 UPER AI 学习顾问。可以问我课程、学费和报名。','I’m UPER’s AI learning advisor. Ask me about courses, tuition, or enrollment.','Saya konsultan belajar AI UPER. Tanyakan tentang kelas, biaya, atau pendaftaran.')}</p>}
     {!standalone&&examples}
-    {source ? <div className="chat-welcome-actions">
+    {source ? <div className="chat-welcome-entry-group"><div className="chat-welcome-actions">
       <Link className="chat-welcome-action chat-welcome-action-enrollment" to={promotionJourneyUrl('/enrollment?level=all&lang='+lang,source)}
         aria-labelledby={enrollmentId} aria-describedby={enrollmentCount?enrollmentId+'-count':undefined}
         onClick={()=>trackEvent('link_click',{target:'chat_enrollment_catalog'})}>
@@ -145,7 +145,7 @@ export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfi
         </span>
         <ArrowRight size={17} aria-hidden="true"/>
       </button>
-    </div> : <>
+    </div>{advisor}</div> : <>
     {onLearningProfile&&<ChatWelcomeOffer icon={ClipboardList}
       title={t('学习登记问卷','Learning questionnaire','Kuesioner belajar')}
       description={t('告诉我们你的学习目标和偏好，方便推荐课程。','Tell us your goals and preferences so we can suggest a class.','Ceritakan tujuan dan preferensimu agar kami bisa menyarankan kelas.')}
@@ -158,8 +158,8 @@ export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfi
       label={draft?t('继续测评','Resume assessment','Lanjutkan tes'):hasResult?t('查看测评结果','View assessment results','Lihat hasil tes'):
         t('开始免费测评','Start free assessment','Mulai tes gratis')}
       onClick={onAssessment}/>
-    </>}
     {advisor}
+    </>}
     {standalone&&<div className="chat-welcome-question-position">
       <div className="chat-welcome-question">{composer}{examples}</div>
     </div>}
