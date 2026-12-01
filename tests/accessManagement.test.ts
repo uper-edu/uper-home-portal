@@ -228,7 +228,7 @@ for (const lang of ["en", "id", "zh"] as const)
     assert.doesNotMatch(html, /<select/);
   });
 if (process.env.MYSQL_NATIVE_TEST_ENV) {
-  const { setupNativeTest } = await import("./helpers/mysql.mjs");
+  const { setupNativeTest, prepareNativeStartup } = await import("./helpers/mysql.mjs");
   await setupNativeTest("access_management");
   process.env.PLATFORM_MODE = "local";
   const { pool } = await import("../server/portal/store.ts");
@@ -263,7 +263,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   const express = (await import("express")).default,
     app = express();
   app.use(express.json());
-  await mountPortal(app);
+  await prepareNativeStartup();await mountPortal(app);
   const { mountSite } = await import("../cloud/mysql/site.mjs");
   const { nativePool } = await import("../cloud/mysql/runtime.mjs");
   const { platform } = await import("../server/portal/identity.ts");

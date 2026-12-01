@@ -1,9 +1,9 @@
-import {setupNativeTest} from './helpers/mysql.mjs';
+import {setupNativeTest, prepareNativeStartup} from './helpers/mysql.mjs';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 if(process.env.MYSQL_NATIVE_TEST_ENV){
  const fixture=await setupNativeTest('noresponse638');process.env.PLATFORM_MODE='local';
  const {pool,tx}=await import('../server/portal/store');const {mountPortal}=await import('../server/portal/runtime');
- const express=(await import('express')).default;const app=express();app.use(express.json());await mountPortal(app);
+ const express=(await import('express')).default;const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);
  const {saveSalesWorkflow}=await import('../server/portal/salesWorkflow');const {settleNoResponse,customerReplied}=await import('../server/portal/noResponse');const {engagement}=await import('../server/portal/trustWorkflow');const {tick}=await import('../server/portal/worker');
  await test('638 independent MySQL sequences, final-window races, reset, protection and task/notification preservation',async t=>{
  t.after(async()=>pool.end());

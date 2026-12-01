@@ -95,7 +95,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
     t.after(() => pool.end());
     const { defaults } = await import("../server/portal/policy.ts");
     await pool.query(
-      "INSERT INTO portal_settings(id,value) VALUES('sla',:p1)",
+      "INSERT INTO portal_settings(id,value) VALUES('sla',:p1) ON DUPLICATE KEY UPDATE value=:p1",
       [{ ...defaults, hotHours: 1, warmHours: 24, coldHours: 72 }],
     );
     const leadId = "TEST-MULTI",

@@ -1,4 +1,4 @@
-import {setupNativeTest} from './helpers/mysql.mjs';
+import {setupNativeTest, prepareNativeStartup} from './helpers/mysql.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
@@ -6,7 +6,7 @@ if(process.env.MYSQL_NATIVE_TEST_ENV){
  const fixture=await setupNativeTest('policy611');
  process.env.PLATFORM_MODE='local';
  const {pool}=await import('../server/portal/store.ts');const {mountPortal}=await import('../server/portal/runtime.ts');
- const app=express();app.use(express.json());await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));
+ const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));
  const base='http://127.0.0.1:'+(server.address() as any).port;
  const request=async(path:string,cookie='',body?:any)=>{const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{cookie,Origin:base,'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]||''};};
  await test('policy611 isolated MySQL API: invalid patches atomic, valid partial merge, authorization, rollback and preservation',async t=>{

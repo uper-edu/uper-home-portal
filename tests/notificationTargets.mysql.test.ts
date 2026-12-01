@@ -1,9 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {setupNativeTest} from './helpers/mysql.mjs';import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
+import {setupNativeTest, prepareNativeStartup} from './helpers/mysql.mjs';import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
 if(!process.env.MYSQL_NATIVE_TEST_ENV){test('notification targets require approved isolated database',{skip:true},()=>{});}else{
  const fixture=await setupNativeTest('notification_targets');process.env.PLATFORM_MODE='local';
  const {pool}=await import('../server/portal/store');const {hashPassword}=await import('../server/portal/localAuth');const {mountPortal}=await import('../server/portal/runtime');const express=(await import('express')).default;
- const app=express();app.use(express.json());await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
+ const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
  const native=globalThis.fetch;globalThis.fetch=async(url,opts)=>{if(!String(url).startsWith(base+'/'))throw Error('External notification/network blocked');return native(url,opts);};
  async function api(cookie:string,path:string,body?:any){const r=await fetch(base+path,{method:body?'POST':'GET',headers:{cookie,Origin:base,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]||''};}
  await test('exact notification targets: real roles, cross-customer and missing records, older source and merged identity',async t=>{

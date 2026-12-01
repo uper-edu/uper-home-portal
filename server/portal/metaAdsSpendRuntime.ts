@@ -1,7 +1,7 @@
 import {isLocalEnrollmentRuntime} from './enrollmentSimulation.ts';
 import {log} from '../logger.ts';
 import {syncMetaSpend} from './metaAdsSpend.ts';
-import {companyConfiguration} from '../companyTrial.ts';
+import {companyConfiguration,productionConfiguration} from '../companyTrial.ts';
 
 export function metaSpendRuntimeTarget(env:NodeJS.ProcessEnv=process.env,platform=process.platform){
   const url=URL.parse(env.MYSQL_TRIAL_URL??'');
@@ -12,6 +12,11 @@ export function metaSpendRuntimeTarget(env:NodeJS.ProcessEnv=process.env,platfor
     return {environment:'dev' as const,database};
   if(env.PORTAL_ENV==='test'&&/^uper_trial_[a-z0-9_]+$/.test(database)&&!env.PORTAL_ENROLLMENT_SIMULATION_DATABASE){
     try{if(companyConfiguration(env))return {environment:'test' as const,database};}catch{return null;}
+  }
+  // Production runs only behind the full production deployment gate and on a production database name,
+  // so a production copy restored for local, rehearsal or test use never calls Meta.
+  if(env.PORTAL_ENV==='prod'&&/^prod_uper_trial_[a-z0-9_]+$/.test(database)&&!env.PORTAL_ENROLLMENT_SIMULATION_DATABASE){
+    try{if(productionConfiguration(env))return {environment:'prod' as const,database};}catch{return null;}
   }
   return null;
 }

@@ -2,11 +2,22 @@ import {dashboardDate,dashboardDay} from '../../src/utils/crmOperationsDashboard
 import analytics from '../../src/data/analyticsEnvironments.json';
 import {parseEnrollmentFunnelReport,readEnrollmentFunnelRevisions,storeEnrollmentFunnel} from './operationsDashboardEnrollmentFunnel.ts';
 
-type FunnelEnvironment='dev'|'test';
-const firstFullWibDate={dev:'2026-11-26',test:'2026-11-27'};
+export type FunnelEnvironment='dev'|'test'|'prod';
 export const testFunnelProject='uper-analytics-test-'+analytics.environments.test.propertyId;
-const testFunnelDataset='analytics_'+analytics.environments.test.propertyId;
-const projectUrl='https://bigquery.googleapis.com/bigquery/v2/projects/'+testFunnelProject;
+// Server-side only: the browser bundle embeds analyticsEnvironments.json, so BigQuery projects stay here.
+// Production is empty until the GA4 BigQuery export project and its first complete WIB day are confirmed.
+const bigQueryExports:Record<FunnelEnvironment,{project:string;firstFullWibDate:string}|null>={
+  dev:{project:testFunnelProject,firstFullWibDate:'2026-11-26'},
+  test:{project:testFunnelProject,firstFullWibDate:'2026-11-27'},
+  prod:null,
+};
+export function enrollmentFunnelExport(environment:FunnelEnvironment){
+  const configured=bigQueryExports[environment];
+  if(!configured)throw Error('BigQuery export is not configured for '+environment);
+  if(!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(configured.project)||!/^\d{4}-\d{2}-\d{2}$/.test(configured.firstFullWibDate))
+    throw Error('Invalid BigQuery export configuration for '+environment);
+  return {...configured,dataset:'analytics_'+analytics.environments[environment].propertyId};
+}
 const location='asia-southeast1';
 const maxBytes=50_000_000;
 
@@ -26,9 +37,10 @@ export async function syncTestEnrollmentFunnel(
   {clock=Date.now,preview=false,environment='test',latestOnly=false}: {clock?:()=>number;preview?:boolean;environment?:FunnelEnvironment;latestOnly?:boolean}={},
 ){
   const now=clock();
+  const {firstFullWibDate}=enrollmentFunnelExport(environment);
   const yesterday=dashboardDate(now-dashboardDay);
-  const cohorts=[4,3,2].map(days=>dashboardDate(now-days*dashboardDay)).filter(day=>day>=firstFullWibDate[environment]);
-  const tableDays=[...new Set([...cohorts,...cohorts.map(nextDay),yesterday].filter(day=>day>=firstFullWibDate[environment]))].sort();
+  const cohorts=[4,3,2].map(days=>dashboardDate(now-days*dashboardDay)).filter(day=>day>=firstFullWibDate);
+  const tableDays=[...new Set([...cohorts,...cohorts.map(nextDay),yesterday].filter(day=>day>=firstFullWibDate))].sort();
   const tables=new Map(await Promise.all(tableDays.map(async day=>[day,await tableRevision(day)] as const)));
   const ready=cohorts.filter(day=>tables.get(day)&&tables.get(nextDay(day)));
   const available=latestOnly?ready.slice(-1):ready;
@@ -63,6 +75,8 @@ function record(fields:Field[],row:{f:Cell[]}):Record<string,unknown>{
 }
 
 export function testEnrollmentFunnelBigQuery(token:string,sql:string,request=fetch,environment:FunnelEnvironment='test'){
+  const {project:funnelProject,dataset:funnelDataset}=enrollmentFunnelExport(environment);
+  const projectUrl='https://bigquery.googleapis.com/bigquery/v2/projects/'+funnelProject;
   const headers={Authorization:'Bearer '+token};
   const get=(path:string,init?:RequestInit)=>request(projectUrl+path,{
     ...init,headers:{...headers,...init?.headers},redirect:'error',signal:AbortSignal.timeout(20_000),
@@ -75,11 +89,11 @@ export function testEnrollmentFunnelBigQuery(token:string,sql:string,request=fet
     async tableRevision(day:string){
       const id='events_'+day.replaceAll('-','');
       if(!/^events_20\d{6}$/.test(id))throw Error('Invalid daily BigQuery table');
-      const response=await get('/datasets/'+testFunnelDataset+'/tables/'+id+'?view=STORAGE_STATS');
+      const response=await get('/datasets/'+funnelDataset+'/tables/'+id+'?view=STORAGE_STATS');
       if(response.status===404)return null;
       const table=await checked(response);
-      if(table.type!=='TABLE'||table.tableReference?.projectId!==testFunnelProject||
-        table.tableReference?.datasetId!==testFunnelDataset||table.tableReference?.tableId!==id||
+      if(table.type!=='TABLE'||table.tableReference?.projectId!==funnelProject||
+        table.tableReference?.datasetId!==funnelDataset||table.tableReference?.tableId!==id||
         typeof table.lastModifiedTime!=='string'||!/^\d+$/.test(table.lastModifiedTime))
         throw Error('Unexpected GA4 daily table metadata');
       return [table.lastModifiedTime,table.numRows??'',table.etag??''].join(':');
@@ -88,7 +102,7 @@ export function testEnrollmentFunnelBigQuery(token:string,sql:string,request=fet
       const response=await get('/queries',{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
-          query:sql.replaceAll('ANALYTICS_DATASET',testFunnelProject+'.'+testFunnelDataset),
+          query:sql.replaceAll('ANALYTICS_DATASET',funnelProject+'.'+funnelDataset),
           useLegacySql:false,location,maximumBytesBilled:String(maxBytes),timeoutMs:15_000,parameterMode:'NAMED',
           queryParameters:[
             ['from','DATE',from],['to','DATE',to],['streamId','STRING',analytics.environments[environment].streamId],['environment','STRING',environment],

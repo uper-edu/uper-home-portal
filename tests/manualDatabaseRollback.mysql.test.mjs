@@ -8,7 +8,7 @@ import mysql from 'mysql2/promise';
 import spec from '../cloud/mysql/startup-schema.json' with {type:'json'};
 import {systemCampaignDefaults} from '../cloud/mysql/system-campaign-defaults.mjs';
 import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
-import {setupNativeTest} from './helpers/mysql.mjs';
+import {setupNativeTest, loginPathFlags} from './helpers/mysql.mjs';
 
 const paths=[
   'v20261126182423_portal_v18_to_v20.sql',
@@ -53,7 +53,7 @@ test('tracked MySQL rollback protects existing data and resumes from both sides 
     // Match the runbook: a fresh UTF-8 batch client consumes the complete SQL
     // file, including DELIMITER, and stops at the first error.
     const result=spawnSync(mysqlCli,[
-      '--defaults-file='+clientFile,'--no-login-paths','--protocol=SOCKET','--socket='+fixture.socket,
+      '--defaults-file='+clientFile,...loginPathFlags(mysqlCli),'--protocol=SOCKET','--socket='+fixture.socket,
       '--batch','--default-character-set=utf8mb4','--init-command='+initialization,fixture.name,
     ],{input:script,encoding:'utf8',timeout:20_000,env:{PATH:process.env.PATH}});
     if(result.error)throw result.error;

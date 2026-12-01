@@ -27,13 +27,13 @@ test('related-record permission is rechecked before replaying an identity result
 });
 
 if(process.env.MYSQL_NATIVE_TEST_ENV){
- const {setupNativeTest}=await import('./helpers/mysql.mjs');
+ const {setupNativeTest, prepareNativeStartup}=await import('./helpers/mysql.mjs');
  await setupNativeTest('operation696');process.env.PLATFORM_MODE='local';
  const {pool,tx}=await import('../server/portal/store.ts');
  const {mountPortal}=await import('../server/portal/runtime.ts');
  const {default:express}=await import('express');
  test('MySQL operation scope: cross-target, cross-action, revoked access, old cache and concurrent retries',async t=>{
-  const app=express();app.use(express.json());await mountPortal(app);
+  const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);
   const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));
   const base='http://127.0.0.1:'+(server.address() as any).port;
   t.after(async()=>{await new Promise<void>(r=>server.close(()=>r()));await pool.end();});

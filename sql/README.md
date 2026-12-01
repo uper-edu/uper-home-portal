@@ -72,6 +72,8 @@ mysql --host=<主机> --port=<端口> --user=<账号> -p --batch --default-chara
 
 ## 与其他 SQL 的关系
 
+- **发布目录内的 SQL**：针对某一次发布的一次性 SQL 可随该发布放在 `releases/<发布名>/sql/`，命名规则同上，由该发布目录的 README 登记执行顺序、门禁、验证和回退，不重复登记到本表。当前有 [`releases/v20-production`](../releases/v20-production/README.md)（生产 v18 → v20：经营配置导入与跨环境凭证导入）。
+
 - 以下为历史 schema 来源（旧版本曾在启动时执行）；现版本启动只核验，禁止用重启、迁移程序或容器入口代替手工 SQL。
 - `cloud/mysql/schema-enrollment-20261114172847.sql`（2026-11-14 17:28）由历史迁移创建并核对 `enrollment_classes`，用于报名班次的草稿和发布。重复运行只核对结构，不更改数据。
 - `cloud/mysql/schema-enrollment-20261114174435.sql`（2026-11-14 17:44）由历史迁移创建报名邮箱验证、订单、凭证、实收和开班记录表。重复执行保留业务记录。

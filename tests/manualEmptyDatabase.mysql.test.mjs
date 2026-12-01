@@ -1,3 +1,4 @@
+import {loginPathFlags} from './helpers/mysql.mjs';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
@@ -69,7 +70,7 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
   const sha=value=>createHash('sha256').update(value).digest('hex');
   const binary=name=>join(process.env.MYSQL_BIN_DIRECTORY ?? '.',name);
   assert.ok(process.env.MYSQL_BIN_DIRECTORY,'Set the matching MySQL client bin directory');
-  const cliFlags=['--no-defaults','--no-login-paths','--protocol=SOCKET','--socket='+socket,'--user=root'];
+  const cliFlags=['--no-defaults',...loginPathFlags(binary('mysql')),'--protocol=SOCKET','--socket='+socket,'--user=root'];
   function run(name,sql,{expected=name,failure}={}) {
     const result=spawnSync(binary('mysql'),[...cliFlags,'--batch','--default-character-set=utf8mb4',
       '--init-command='+ "SET @uper_expected_database="+mysql.escape(expected)+", @uper_environment='test'",name],

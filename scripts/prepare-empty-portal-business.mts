@@ -27,7 +27,7 @@ const outputTables = {
 type Row = Record<string, any>;
 type Connection = Pick<Awaited<ReturnType<Awaited<ReturnType<typeof openTrialDatabase>>['getConnection']>>, 'query' | 'execute'>;
 
-function validateAttachments(settings: Row[]) {
+export function validateAttachments(settings: Row[]) {
   const byId = new Map(settings.map(({id,value}) => [id,value]));
   const digests = new Map<string,string>();
   for (const {id,value} of settings) {

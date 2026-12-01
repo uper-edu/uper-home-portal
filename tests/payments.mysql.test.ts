@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
-import {setupNativeTest} from './helpers/mysql.mjs';import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
+import {setupNativeTest, prepareNativeStartup} from './helpers/mysql.mjs';import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
 import {builtInRoles} from '../src/utils/accessControl.ts';
 if(!process.env.MYSQL_NATIVE_TEST_ENV)test('payments require explicitly authorized isolated MySQL',{skip:true},()=>{});else{
  const fixture=await setupNativeTest('payments');const {pool,tx}=await import('../server/portal/store.ts');const {savePayment,readPayments,paymentResult}=await import('../server/portal/payments.ts');
@@ -91,7 +91,7 @@ if(!process.env.MYSQL_NATIVE_TEST_ENV)test('payments require explicitly authoriz
  await test('actual HTTP routes enforce actor/scope/origin and support query-only lost-response recovery',async()=>{
   process.env.PLATFORM_MODE='local';const {platform}=await import('../server/portal/identity.ts');const {assignmentDirectory}=await import('../server/portal/autoAssignment.ts');const oldAuth=platform.authenticate,oldFetch=globalThis.fetch;
   platform.authenticate=async(req:any)=>(await assignmentDirectory(pool)).find((e:any)=>e.id===req.headers['x-payment-test-user'])||null;
-  const express=(await import('express')).default;const {mountPortal}=await import('../server/portal/runtime.ts');const app=express();app.use(express.json());await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
+  const express=(await import('express')).default;const {mountPortal}=await import('../server/portal/runtime.ts');const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
   globalThis.fetch=async(url,options)=>{if(!String(url).startsWith(base+'/'))throw Error('External requests blocked');return oldFetch(url,options);};
   const req=(path:string,user:string,body?:any,origin=base)=>fetch(base+'/api/crm/leads/maya/payments'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','x-payment-test-user':user,Origin:origin},...(body?{body:JSON.stringify(body)}:{})});
   try{

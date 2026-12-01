@@ -6,7 +6,7 @@ import path from "node:path";
 import { setupNativeTest } from "./helpers/mysql.mjs";
 import { disposeNativeTest } from "./helpers/disposeNativeTest.mjs";
 if (process.env.MYSQL_NATIVE_TEST_ENV) {
-  const fixture = await setupNativeTest("access_legacy_restore");
+  const fixture = await setupNativeTest("access_legacy_restore", {schema:"legacy"});
   await test("backups predating access roles still clear sessions and require authorization review", async (t) => {
     const { openTrialDatabase } = await import("../cloud/mysql/database.mjs");
     const { backup, restore } = await import("../cloud/mysql/backup.mjs");

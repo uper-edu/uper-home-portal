@@ -3,11 +3,11 @@ import {readFile} from 'node:fs/promises';
 import {parseArgs} from 'node:util';
 import {withLock} from '../mysql/database.mjs';
 import {loadPortalEnvironment} from '../../server/environment.mjs';
-import {syncTestEnrollmentFunnel,testEnrollmentFunnelBigQuery,testFunnelProject} from '../../server/portal/operationsDashboardEnrollmentFunnelSync.ts';
+import {enrollmentFunnelExport,syncTestEnrollmentFunnel,testEnrollmentFunnelBigQuery} from '../../server/portal/operationsDashboardEnrollmentFunnelSync.ts';
 
 const tokenUrl='https://oauth2.googleapis.com/token';
 
-async function bigQueryToken(){
+async function bigQueryToken(project){
   const chunks=[];
   let bytes=0;
   for await(const chunk of process.stdin){
@@ -18,10 +18,10 @@ async function bigQueryToken(){
   let key;
   try{key=JSON.parse(Buffer.concat(chunks).toString('utf8'));}
   catch{throw Error('Expected the private BigQuery service account JSON on stdin');}
-  if(key.type!=='service_account'||key.project_id!==testFunnelProject||key.token_uri!==tokenUrl||
-    key.client_email!=='uper-enrollment-funnel@'+testFunnelProject+'.iam.gserviceaccount.com'||
+  if(key.type!=='service_account'||key.project_id!==project||key.token_uri!==tokenUrl||
+    key.client_email!=='uper-enrollment-funnel@'+project+'.iam.gserviceaccount.com'||
     typeof key.private_key!=='string'||typeof key.private_key_id!=='string')
-    throw Error('Expected the designated UPER Test service account');
+    throw Error('Expected the designated UPER enrollment funnel service account');
 
   const now=Math.floor(Date.now()/1000);
   const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -40,18 +40,21 @@ async function main(){
   const {values}=parseArgs({options:{database:{type:'string'},preview:{type:'boolean'}}});
   loadPortalEnvironment();
   const target=values.database;
-  if(process.env.PORTAL_ENV!=='test'||process.env.PORTAL_DEPLOYMENT!=='company-trial'||
-    typeof target!=='string'||!/^uper_trial_home_[a-z0-9_]+$/.test(target)||
-    new URL(process.env.MYSQL_TRIAL_URL).pathname!=='/'+target)
-    throw Error('BigQuery sync requires the designated company test database');
+  // Company test or the production deployment, each against its own designated database.
+  const environment=process.env.PORTAL_ENV;
+  const deployment=environment==='test'?process.env.PORTAL_DEPLOYMENT==='company-trial'&&/^uper_trial_home_[a-z0-9_]+$/.test(target??''):
+    environment==='prod'&&process.env.PORTAL_DEPLOYMENT==='production'&&/^prod_uper_trial_[a-z0-9_]+$/.test(target??'');
+  if(!deployment||typeof target!=='string'||new URL(process.env.MYSQL_TRIAL_URL).pathname!=='/'+target)
+    throw Error('BigQuery sync requires the designated company test or production database');
+  const {project}=enrollmentFunnelExport(environment);
   const sql=await readFile(new URL('./enrollment-funnel.bigquery.sql',import.meta.url),'utf8');
-  const token=await bigQueryToken();
+  const token=await bigQueryToken(project);
   const {nativePool}=await import('../mysql/runtime.mjs');
   const {initialize,pool,tx}=await import('../../server/portal/store.ts');
   try{
     await initialize();
     const synced=await withLock(nativePool,'ga-enrollment-funnel:'+target,()=>syncTestEnrollmentFunnel(
-      {db:pool,transaction:tx},testEnrollmentFunnelBigQuery(token,sql),{preview:values.preview}));
+      {db:pool,transaction:tx},testEnrollmentFunnelBigQuery(token,sql,fetch,environment),{preview:values.preview,environment}));
     console.log(JSON.stringify(synced));
   }finally{
     await nativePool.end();
@@ -61,6 +64,6 @@ async function main(){
 main().catch(error=>{
   const message=error?.message;
   console.error(typeof message==='string'&&/^(Expected |Google did not issue |BigQuery |Invalid GA4 |Resource is busy)/.test(message)
-    ? message:'Company test BigQuery sync failed');
+    ? message:'BigQuery enrollment funnel sync failed');
   process.exitCode=1;
 });

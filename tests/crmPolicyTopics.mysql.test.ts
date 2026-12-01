@@ -2,8 +2,8 @@ import test from 'node:test';import assert from 'node:assert/strict';import expr
 import {topicPatch} from '../src/utils/crmPolicyTopics';import {savePolicyTopic} from '../src/utils/crmPolicyTopicClient';
 if(!process.env.MYSQL_NATIVE_TEST_ENV)test('topic saves require isolated MySQL',{skip:'Set MYSQL_NATIVE_TEST_ENV'},()=>{});
 else{
- const {setupNativeTest}=await import('./helpers/mysql.mjs');await setupNativeTest('policy_topics');process.env.PLATFORM_MODE='local';
- const {pool}=await import('../server/portal/store');const {mountPortal}=await import('../server/portal/runtime');const app=express();app.use(express.json());await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));const origin='http://127.0.0.1:'+(server.address() as any).port;
+ const {setupNativeTest, prepareNativeStartup}=await import('./helpers/mysql.mjs');await setupNativeTest('policy_topics');process.env.PLATFORM_MODE='local';
+ const {pool}=await import('../server/portal/store');const {mountPortal}=await import('../server/portal/runtime');const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));const origin='http://127.0.0.1:'+(server.address() as any).port;
  const login=async(name:string)=>{const r=await fetch(origin+'/api/crm/auth/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({loginId:name,password:name})});assert.equal(r.status,200);return r.headers.get('set-cookie')!.split(';')[0];};
  const request=(cookie:string)=>(async(path:any,opts:any={})=>fetch(origin+path,{...opts,headers:{...opts.headers,Cookie:cookie,Origin:origin}}))as typeof fetch;
  await test('topic endpoint: concurrency, idempotence, rollback, permissions and protected records',async t=>{

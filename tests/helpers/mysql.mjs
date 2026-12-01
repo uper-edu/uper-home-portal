@@ -1,9 +1,64 @@
 import fs from "node:fs";
+import path from "node:path";
 import { randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import mysql from "mysql2/promise";
 import { migrate } from "../../cloud/mysql/migrate.mjs";
 import { after } from "node:test";
-export async function setupNativeTest(label, {initializeSystemDefaults=false} = {}) {
+
+// The current schema exists only through the reviewed manual SQL: empty database step 1 structure, step 2 system
+// presets and the forward Threads promotion IDs, as sql/README.md orders them. Startup verifies the result read-only.
+// Tests of the historical migrate() path pass schema:'legacy'.
+const manualSchemaFiles = [
+  ["v20261126213651_empty_portal_schema.sql", ""],
+  ["v20261126213844_empty_portal_system.sql", ""],
+  ["v20261127020339_threads_promotion_ids.sql", "SET @uper_threads_direction='forward';\n"],
+];
+/** MySQL 8.0 clients (production runs 8.0.44) lack --no-login-paths; newer ones have it. Use it whenever available so
+ * ~/.mylogin.cnf cannot change the login of a test client. */
+export function loginPathFlags(client) {
+  return spawnSync(client, ["--no-defaults", "--no-login-paths", "--version"], { encoding: "utf8" }).status === 0
+    ? ["--no-login-paths"] : [];
+}
+
+function applyManualSchema(socket, name, environment) {
+  const bin = process.env.MYSQL_BIN_DIRECTORY;
+  if (!bin)
+    throw Error("Native MySQL tests need MYSQL_BIN_DIRECTORY (the mysql client) to apply the manual v20 SQL");
+  const client = path.join(bin, "mysql");
+  const loginPaths = loginPathFlags(client);
+  for (const [file, prefix] of manualSchemaFiles) {
+    // One fresh batch client per file, stopping at the first error, exactly as the manual procedure runs it.
+    const result = spawnSync(client, [
+      "--no-defaults", ...loginPaths, "--protocol=SOCKET", "--socket=" + socket, "--user=root",
+      "--batch", "--default-character-set=utf8mb4",
+      "--init-command=SET @uper_expected_database=" + mysql.escape(name) + ", @uper_environment=" + mysql.escape(environment),
+      name,
+    ], { input: prefix + fs.readFileSync(new URL("../../sql/" + file, import.meta.url), "utf8"), encoding: "utf8", timeout: 120_000 });
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw Error(file + " failed: " + String(result.stderr).slice(0, 500));
+  }
+}
+
+/** Startup initialized local staff accounts before mounting until it became read-only (99c9d87); production now
+ * uses the manual accounts SQL. Call right before mountPortal, after inserting any pre-existing staff, to keep that order.
+ * Outside PLATFORM_MODE=local this does nothing. */
+export async function prepareNativeStartup() {
+  const { initializeLocalAccounts } = await import("../../server/portal/localAuth.ts");
+  await initializeLocalAccounts();
+}
+
+// Last-resort cap for one native test file: a failure inside top-level await never ends the root test, so open pools
+// would otherwise wait forever. Unref keeps it from delaying files that finish normally.
+const nativeFileLimitMs = 15 * 60_000;
+
+export async function setupNativeTest(label, {initializeSystemDefaults=false, schema=initializeSystemDefaults?"legacy":"v20"} = {}) {
+  setTimeout(() => {
+    console.error("Native MySQL test file did not finish within 15 minutes; forcing exit.");
+    process.exit(1);
+  }, nativeFileLimitMs).unref();
+  if (schema !== "v20" && schema !== "legacy") throw Error("Unknown native test schema");
+  if (schema === "v20" && initializeSystemDefaults) throw Error("System defaults come from the manual v20 SQL");
   if (
     process.env.MYSQL_NATIVE_TEST_ENV !==
     "/private/tmp/uper-mysql-native-cleanup.sock"
@@ -45,6 +100,9 @@ export async function setupNativeTest(label, {initializeSystemDefaults=false} = 
   );
   await admin.end();
   Object.assign(process.env, {
+    // Never let a test or its child processes load an .env file: with PORTAL_ENV set it would replace the test
+    // database with that environment's own (on a developer machine, the local 3000 database).
+    PORTAL_ENV_SOURCE: "injected",
     MYSQL_TRIAL_URL: "mysql://" + user + ":" + password + "@localhost/" + name,
     MYSQL_TRIAL_SOCKET: socket,
     TRIAL_DATASET: "synthetic",
@@ -52,6 +110,10 @@ export async function setupNativeTest(label, {initializeSystemDefaults=false} = 
     APP_ENV: "test",
     ACCESS_ALLOW_TEST_PASSWORDS: "true",
   });
+  // Startup checks the mail configuration of PORTAL_ENV, which the manual system presets create per environment.
+  // Unset means the local default environment, as for every other local tool.
+  if (schema === "v20" && !["dev", "test", "prod"].includes(process.env.PORTAL_ENV ?? ""))
+    process.env.PORTAL_ENV = "dev";
   for (const key of [
     "DATABASE_URL",
     "LARK_WEBHOOK_ENCRYPTION_KEY",
@@ -59,16 +121,36 @@ export async function setupNativeTest(label, {initializeSystemDefaults=false} = 
     "DEEPSEEK_API_KEY",
   ])
     delete process.env[key];
-  const raw = await mysql.createPool({
-    user,
-    password,
-    database: name,
-    socketPath: socket,
-    timezone: "Z",
-    dateStrings: true,
+  try {
+    if (schema === "v20") applyManualSchema(socket, name, process.env.PORTAL_ENV);
+    else {
+      const raw = await mysql.createPool({
+        user,
+        password,
+        database: name,
+        socketPath: socket,
+        timezone: "Z",
+        dateStrings: true,
+      });
+      try { await migrate(raw, name, {initializeSystemDefaults}); } finally { await raw.end(); }
+    }
+  } catch (error) {
+    // A failed build leaves nothing behind for the next run.
+    const cleanup = await mysql.createConnection({ user: "root", socketPath: socket });
+    try {
+      await cleanup.query("DROP DATABASE IF EXISTS `" + name + "`");
+      await cleanup.query("DROP USER IF EXISTS " + mysql.escape(user) + "@localhost");
+    } finally { await cleanup.end(); }
+    throw error;
+  }
+  // A test file that fails during top-level setup still runs root hooks, but pools it opened keep the process
+  // alive forever. Exit with the recorded result once everything has finished; unref keeps normal exits immediate.
+  after(() => {
+    setTimeout(() => {
+      console.error("Native MySQL test left open handles after all tests ended; forcing exit.");
+      process.exit();
+    }, 10_000).unref();
   });
-  await migrate(raw, name, {initializeSystemDefaults});
-  await raw.end();
   const fixture = {
     name,
     socket,

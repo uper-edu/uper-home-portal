@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
-import {setupNativeTest} from './helpers/mysql.mjs';import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';import {builtInRoles} from '../src/utils/accessControl';
+import {setupNativeTest, prepareNativeStartup} from './helpers/mysql.mjs';import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';import {builtInRoles} from '../src/utils/accessControl';
 if(!process.env.MYSQL_NATIVE_TEST_ENV)test('course enrollment requires this round approved isolated MySQL',{skip:true},()=>{});else{
  const fixture=await setupNativeTest('course_enrollment');const {pool,tx}=await import('../server/portal/store.ts');const {saveCourse,listCourses,enrollCourse}=await import('../server/portal/courseCatalog.ts');
  const {savePayment}=await import('../server/portal/payments.ts');let courseId=randomUUID(),revision=1;
@@ -13,7 +13,7 @@ if(!process.env.MYSQL_NATIVE_TEST_ENV)test('course enrollment requires this roun
  for(const id of ['a','b','c','d'])await pool.query('INSERT INTO portal_leads(id,profile) VALUES(:p1,:p2)',[id,{id,fullName:'模拟客户 '+id,owner:'sales',team:'sales',currentStage:'progress:proposal',stageRevision:0,tier:'Warm'}]);
  await pool.query("INSERT INTO followup_tasks(id,lead_id,kind,due_at) VALUES('original-deadline','a','consultation','2020-01-02')");
  process.env.PLATFORM_MODE='local';const {platform}=await import('../server/portal/identity.ts');const {assignmentDirectory}=await import('../server/portal/autoAssignment.ts');oldAuth=platform.authenticate;platform.authenticate=async(q:any)=>(await assignmentDirectory(pool)).find((e:any)=>e.id===q.headers['x-course-test-user'])||null;
- const express=(await import('express')).default;const app=express();app.use(express.json());const {mountPortal}=await import('../server/portal/runtime.ts');await mountPortal(app);server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port;
+ const express=(await import('express')).default;const app=express();app.use(express.json());const {mountPortal}=await import('../server/portal/runtime.ts');await prepareNativeStartup();await mountPortal(app);server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port;
  const req=(path:string,user='sales',body?:any)=>fetch(base+path,{method:body?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json','x-course-test-user':user},...(body?{body:JSON.stringify(body)}:{})});
  const save=(config=cfg,rev=0,id=courseId)=>tx(c=>saveCourse(c,'manager',{id,revision:rev,requestId:randomUUID(),config}));
  const readTestCourse=async(actor='manager',withStats=true)=>

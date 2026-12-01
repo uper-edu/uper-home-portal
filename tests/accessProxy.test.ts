@@ -7,7 +7,7 @@ import https from "node:https";
 import http from "node:http";
 import { execFileSync } from "node:child_process";
 import express from "express";
-import { setupNativeTest } from "./helpers/mysql.mjs";
+import { setupNativeTest, prepareNativeStartup } from "./helpers/mysql.mjs";
 import { configureAccessTransport } from "../server/portal/accessTransport.ts";
 test("forwarded headers require an explicit peer and canonical HTTPS origin", () => {
   assert.throws(
@@ -68,8 +68,9 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   const { initialize } = await import("../server/portal/store.ts");
   const { initializeLocalAccounts } =
     await import("../server/portal/localAuth.ts");
-  await initialize();
+  // Accounts first: startup only verifies them now (the manual accounts SQL creates them in deployed databases).
   await initializeLocalAccounts();
+  await initialize();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "uper-access-tls-")),
     key = path.join(dir, "key.pem"),
     cert = path.join(dir, "cert.pem");
@@ -143,7 +144,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   configureAccessTransport(app);
   app.use(express.json());
   const { mountPortal } = await import("../server/portal/runtime.ts");
-  await mountPortal(app);
+  await prepareNativeStartup();await mountPortal(app);
   const backend = app.listen(0, "127.0.0.1");
   await new Promise<void>((r) => backend.on("listening", r));
   backendPort = (backend.address() as any).port;

@@ -1,4 +1,4 @@
-import { setupNativeTest } from "./helpers/mysql.mjs";
+import { setupNativeTest, prepareNativeStartup } from "./helpers/mysql.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -9,7 +9,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   const { mountPortal } = await import("../server/portal/runtime.ts");
   const app = express();
   app.use(express.json());
-  await mountPortal(app);
+  await prepareNativeStartup();await mountPortal(app);
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.on("listening", r));
   const base = "http://127.0.0.1:" + (server.address() as any).port;

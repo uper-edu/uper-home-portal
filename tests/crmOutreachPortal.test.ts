@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 if(!process.env.MYSQL_NATIVE_TEST_ENV){test('outreach transactions require isolated MySQL',{skip:'Set MYSQL_NATIVE_TEST_ENV'},()=>{});}else{
- const {setupNativeTest}=await import('./helpers/mysql.mjs');await setupNativeTest('identity_outreach672');process.env.PLATFORM_MODE='local';
+ const {setupNativeTest, prepareNativeStartup}=await import('./helpers/mysql.mjs');await setupNativeTest('identity_outreach672');process.env.PLATFORM_MODE='local';
  const {pool}=await import('../server/portal/store.ts');const {mountPortal}=await import('../server/portal/runtime.ts');const {default:express}=await import('express');
  test('MySQL identity queue, concurrent claim, fresh authorization and manager audit without task/contact changes',async t=>{
-  const app=express();app.use(express.json());await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
+  const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
   t.after(async()=>{await new Promise<void>(r=>server.close(()=>r()));await pool.end();});
   const session=()=>{let cookie='';return async(path:string,body?:any,method?:string)=>{const r=await fetch(base+path,{method:method||(body===undefined?'GET':'POST'),headers:{Origin:base,Cookie:cookie,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});for(const h of r.headers.getSetCookie())cookie=h.split(';')[0];return {status:r.status,data:await r.json()};};};
   const a=session(),b=session(),m=session();for(const [s,n]of [[a,'Fadhil'],[b,'Wigar'],[m,'Suki']]as const)assert.equal((await s('/api/crm/auth/login',{loginId:n,password:n})).status,200);

@@ -122,12 +122,12 @@ test('historical Threads URLs and CRM first-touch totals use the same canonical 
  assert.equal(results.some(item=>item.key===old||item.key===':unverified'),false);
 });
 if(process.env.MYSQL_NATIVE_TEST_ENV){
- const {setupNativeTest}=await import('./helpers/mysql.mjs');
- const fixture=await setupNativeTest('campaign_promotion',{initializeSystemDefaults:true});
+ const {setupNativeTest, prepareNativeStartup}=await import('./helpers/mysql.mjs');
+ const fixture=await setupNativeTest('campaign_promotion');
  const {disposeNativeTest}=await import('./helpers/disposeNativeTest.mjs');
  const lease=createServer().listen(0,'127.0.0.1');await new Promise<void>(r=>lease.once('listening',r));const port=(lease.address() as any).port;await new Promise<void>(r=>lease.close(()=>r()));
  Object.assign(process.env,{PORT:String(port),PLATFORM_MODE:'local',APP_URL:`http://127.0.0.1:${port}`});
- const {startMysqlApplication}=await import('../server/mysqlApplication.ts');const {pool}=await import('../server/portal/store.ts');const {server}=await startMysqlApplication();if(!server.listening)await new Promise<void>(r=>server.once('listening',r));
+ const {startMysqlApplication}=await import('../server/mysqlApplication.ts');const {pool}=await import('../server/portal/store.ts');const {server}=(await prepareNativeStartup(),await startMysqlApplication());if(!server.listening)await new Promise<void>(r=>server.once('listening',r));
  let staffCookie='';
  async function req(url:string,body?:any,method=body===undefined?'GET':'POST',cookie=staffCookie){const r=await fetch(process.env.APP_URL+url,{method,headers:{'Content-Type':'application/json',Origin:process.env.APP_URL!,cookie},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]||cookie};}
  await test('independent MySQL multiple promotion entries and first-touch persistence',async t=>{

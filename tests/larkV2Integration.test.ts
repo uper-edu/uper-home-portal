@@ -7,6 +7,9 @@ import {defaults} from '../server/portal/policy.ts';
 if(!process.env.MYSQL_NATIVE_TEST_ENV){test('Lark V2 integration requires approved isolated database',{skip:true},()=>{});}else{
  const fixture=await setupNativeTest('lark_v2');
  const {pool}=await import('../server/portal/store.ts');
+ // Lark is off unless the environment's switch is on (tests switch environments); these suites drive the live
+ // path with intercepted transport, which is the behaviour from before the switch existed.
+ for(const env of ['dev','test','prod'])await pool.query("INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE value=:p2",['lark_delivery:'+env,{enabled:true}]);
  // Exercise live routing only with a blocked or mocked provider.
  process.env.TRIAL_DATASET='local-crm';
  process.env.PLATFORM_MODE='mock'; process.env.TEST_LARK_V2='https://open.larksuite.com/open-apis/bot/v2/hook/fixture';

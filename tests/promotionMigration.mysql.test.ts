@@ -9,7 +9,7 @@ import { instagramBioCampaign } from '../src/utils/instagramBioCampaign';
 test('promotion migration preflight, interrupted backfill and re-upgrade preserve campaign data', {
   skip: !process.env.MYSQL_NATIVE_TEST_ENV,
 }, async () => {
-  const fixture = await setupNativeTest('promotion_migration');
+  const fixture = await setupNativeTest('promotion_migration',{schema:'legacy'});
   const db = await openTrialDatabase(process.env);
   try {
     const campaign = instagramBioCampaign();

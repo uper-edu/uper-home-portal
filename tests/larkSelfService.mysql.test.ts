@@ -6,6 +6,9 @@ import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
 if(!process.env.MYSQL_NATIVE_TEST_ENV){test('Lark self service requires approved isolation',{skip:true},()=>{});}else{
  const fixture=await setupNativeTest('lark_self_service');
  const {pool}=await import('../server/portal/store.ts');
+ // Lark is off unless the environment's switch is on (tests switch environments); these suites drive the live
+ // path with intercepted transport, which is the behaviour from before the switch existed.
+ for(const env of ['dev','test','prod'])await pool.query("INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE value=:p2",['lark_delivery:'+env,{enabled:true}]);
  // This suite uses the live code path with a fully intercepted provider.
  process.env.TRIAL_DATASET='local-crm';
  const setMode=(mode:string)=>pool.query("INSERT INTO portal_settings(id,value) VALUES('lark_personal_channel',:p1) ON DUPLICATE KEY UPDATE value=:p1",[{mode,revision:1}]);

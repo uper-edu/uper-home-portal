@@ -66,3 +66,27 @@ for (const mode of ["simulation", "live"] as const) {
     assert.deepEqual(await personalLarkChannel(db), value);
   });
 }
+
+test("Lark delivery stays off in every environment, production included, until the environment row enables it", async () => {
+  const { larkDeliveryEnabled } = await import("../server/portal/larkChannelModes.ts");
+  const keys: string[] = [];
+  const db = (value?: unknown) => ({query: async (sql: string, values: any[]) => {
+    assert.match(sql, /^SELECT value FROM portal_settings WHERE id=:p1$/);
+    keys.push(values[0]);
+    return {rows: value === undefined ? [] : [{value}]};
+  }});
+  const prod = {PORTAL_ENV: "prod", PORTAL_DEPLOYMENT: "production", TRIAL_DATASET: "production"};
+  const test = {PORTAL_ENV: "test", PORTAL_DEPLOYMENT: "company-trial", TRIAL_DATASET: "production"};
+  assert.equal(await larkDeliveryEnabled(db(), prod), false);
+  assert.equal(await larkDeliveryEnabled(db({enabled: false}), prod), false);
+  assert.equal(await larkDeliveryEnabled(db({enabled: true}), prod), true);
+  assert.equal(await larkDeliveryEnabled(db(), test), false);
+  assert.equal(await larkDeliveryEnabled(db({enabled: true}), test), true);
+  assert.equal(await larkDeliveryEnabled(db({enabled: "true"}), test), false);
+  assert.equal(await larkDeliveryEnabled(db(), {PORTAL_ENV: "prod", PORTAL_DEPLOYMENT: "local-crm", TRIAL_DATASET: "local-crm"}), false);
+  assert.equal(await larkDeliveryEnabled(db(), {PORTAL_ENV: "dev", TRIAL_DATASET: "local-crm"}), false);
+  assert.deepEqual(keys, ["lark_delivery:prod", "lark_delivery:prod", "lark_delivery:prod", "lark_delivery:test", "lark_delivery:test", "lark_delivery:test", "lark_delivery:prod", "lark_delivery:dev"]);
+  const untouched = {query: async () => assert.fail("Isolated or unnamed runtimes must not read the switch")};
+  assert.equal(await larkDeliveryEnabled(untouched, {PORTAL_ENV: "prod", TRIAL_DATASET: "synthetic"}), false);
+  assert.equal(await larkDeliveryEnabled(untouched, {PORTAL_DEPLOYMENT: "production"}), false);
+});

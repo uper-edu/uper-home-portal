@@ -4,8 +4,8 @@ import express from 'express';
 import {restorePolicyDefaults} from '../src/utils/crmPolicyReset.ts';
 import {DEFAULT_CRM_POLICY_CONFIG} from '../src/types/crmPolicyConfig.ts';
 if(!process.env.MYSQL_NATIVE_TEST_ENV){test('policy restore requires isolated MySQL',{skip:'Set MYSQL_NATIVE_TEST_ENV'},()=>{});}else{
- const {setupNativeTest}=await import('./helpers/mysql.mjs');await setupNativeTest('reset678');process.env.PLATFORM_MODE='local';
- const {pool}=await import('../server/portal/store.ts');const {mountPortal}=await import('../server/portal/runtime.ts');const app=express();app.use(express.json());await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
+ const {setupNativeTest, prepareNativeStartup}=await import('./helpers/mysql.mjs');await setupNativeTest('reset678');process.env.PLATFORM_MODE='local';
+ const {pool}=await import('../server/portal/store.ts');const {mountPortal}=await import('../server/portal/runtime.ts');const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
  const login=async(name:string)=>{const r=await fetch(base+'/api/crm/auth/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({loginId:name,password:name})});assert.equal(r.status,200);return r.headers.get('set-cookie')!.split(';')[0];};
  const request=(cookie:string)=>(async(path:any,options:any={})=>fetch(base+path,{...options,headers:{...options.headers,Origin:base,Cookie:cookie}})) as typeof fetch;
  await test('#678 defaults persist through validated save, preserve tasks/notifications, reject Sales, reconcile lost receipt',async t=>{

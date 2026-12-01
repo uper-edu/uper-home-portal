@@ -10,7 +10,7 @@ import {pool,tx} from './store.ts';
 import {platform} from './identity.ts';
 import {validMutationOrigin} from './accessTransport.ts';
 import {larkApp,larkBindings} from './larkApp.ts';
-import {personalLarkChannel} from './larkChannelModes.ts';
+import {larkDeliveryEnabled,personalLarkChannel} from './larkChannelModes.ts';
 const fail=(status:number,message:string):never=>{throw Object.assign(Error(message),{status});};
 const hash=(s:string)=>crypto.createHash('sha256').update(s).digest('hex');
 const session=(q:Request)=>{const key='uper_crm_session_'+(process.env.PORT||'3000')+'=';const value=(q.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(key))?.slice(key.length);if(!value)fail(401,'Login required');return hash(value!);};
@@ -40,7 +40,7 @@ export async function sendLarkBindingNotice(key:string){
  const notice=await tx(async(c:any)=>{await locked(c);const n=await read(c,key);if(n?.state!=='pending')return null;
  const binding=(await larkBindings(c))[n.employeeId];const user=(await c.query('SELECT * FROM crm_users WHERE id=:p1',[n.employeeId])).rows[0];
  if(!user?.active||binding?.openId!==n.openId||binding?.revision!==n.bindingRevision||binding?.appId!==(await larkSettings(c)).appId){await write(c,key,{...n,state:'cancelled'});return null;}
- if((await personalLarkChannel(c)).mode!=='live'){await write(c,key,{...n,state:'simulated',completedAt:new Date().toISOString()});return null;}
+ if((await personalLarkChannel(c)).mode!=='live'||!(await larkDeliveryEnabled(c))){await write(c,key,{...n,state:'simulated',completedAt:new Date().toISOString()});return null;}
  await write(c,key,{...n,state:'sending',startedAt:new Date().toISOString()});return {...n,appId:binding.appId};});
  if(!notice)return;
  let state='unknown';

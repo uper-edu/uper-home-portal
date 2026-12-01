@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {hasPublicSalesWallboard,shareWallboardSnapshot} from '../server/portal/publicSalesWallboard.ts';
+import {readFileSync} from 'node:fs';
+import {hasPublicSalesWallboard,salesWallboardAccess,shareWallboardSnapshot} from '../server/portal/publicSalesWallboard.ts';
 import {salesWallboardSnapshot} from '../src/utils/salesWallboard.ts';
 import type {DashboardSnapshot} from '../src/utils/crmOperationsDashboard.ts';
 import {resolveMetadata} from '../src/utils/siteMetadata.ts';
@@ -25,6 +26,21 @@ test('anonymous sales wallboard is available in company test and local CRM and e
   assert.equal(metadata.indexable,false);
   assert.equal(metadata.status,200);
   assert.match(metadata.title,/销售大屏/);
+});
+
+test('production and every other runtime keep the wallboard behind staff sign-in with full board access',()=>{
+  assert.equal(salesWallboardAccess({PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial'}),'public');
+  assert.equal(salesWallboardAccess({PORTAL_ENV:'prod',PORTAL_DEPLOYMENT:'production'}),'staff');
+  assert.equal(salesWallboardAccess({PORTAL_ENV:'prod'}),'staff');
+  assert.equal(salesWallboardAccess({PORTAL_ENV:'test'}),'staff');
+  const server=readFileSync(new URL('../server/portal/operationsDashboard.ts',import.meta.url),'utf8');
+  assert.match(server,/access==='staff'[\s\S]{0,400}staff\(q,'crm\.read'\)[\s\S]{0,200}scope\.finance&&scope\.operations&&scope\.marketing&&scope\.followup/);
+  const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');
+  assert.doesNotMatch(app,/import\.meta\.env\.MODE\)\?lazyWithRetry/,'the wallboard route is part of every build');
+  const page=readFileSync(new URL('../src/components/crm/CrmOperationsDashboard.tsx',import.meta.url),'utf8');
+  assert.match(page,/data\.error===401&&!signedIn/);
+  assert.match(page,/<CrmAccess workspace="crm">/);
+  assert.match(page,/data\.error===403\?'wallboardDenied'/);
 });
 
 test('public projection keeps the chart values and omits internal record and account fields',()=>{

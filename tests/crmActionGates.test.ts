@@ -23,10 +23,10 @@ test('restore/cancel requires a reason, fresh version and an independent next ar
  assert.throws(()=>validateContactPlan({contactArrangement:{state:'active',version:2},contactReview:{taskId:'only-review'}},{completeTaskIds:[],disposition:'keep',expectedArrangementVersion:2,reviewPlan:{cancel:true,reason:'TEST'}},[{id:'only-review',status:'open',kind:'contact_review',due_at:'2099-01-01'}],new Date(now)),/valid task/);
 });
 if(process.env.MYSQL_NATIVE_TEST_ENV){
- const {setupNativeTest}=await import('./helpers/mysql.mjs');await setupNativeTest('crm_action_gates');process.env.PLATFORM_MODE='local';
+ const {setupNativeTest, prepareNativeStartup}=await import('./helpers/mysql.mjs');await setupNativeTest('crm_action_gates');process.env.PLATFORM_MODE='local';
  const {pool}=await import('../server/portal/store.ts');const {mountPortal}=await import('../server/portal/runtime.ts');const {default:express}=await import('express');
  test('independent MySQL: purpose, assignment, review tasks, retries, concurrency and preservation',async t=>{
-  const app=express();app.use(express.json());await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
+  const app=express();app.use(express.json());await prepareNativeStartup();await mountPortal(app);const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.on('listening',r));const base='http://127.0.0.1:'+(server.address() as any).port;
   t.after(async()=>{await new Promise<void>(r=>server.close(()=>r()));await pool.end();});
   const session=()=>{let cookie='';return async(path:string,body?:any,method?:string)=>{const r=await fetch(base+path,{method:method||(body===undefined?'GET':'POST'),headers:{Origin:base,Cookie:cookie,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});for(const h of r.headers.getSetCookie())cookie=h.split(';')[0];return {status:r.status,data:await r.json()};};};
   const manager=session(),sales=session(),other=session();for(const [s,n]of [[manager,'Suki'],[sales,'Fadhil'],[other,'Wigar']]as const)assert.equal((await s('/api/crm/auth/login',{loginId:n,password:n})).status,200);

@@ -12,10 +12,10 @@ test('templates localize scaffolding without translating facts or inventing time
  assert.equal(campaignScheduleError({startTime:'15:00'}),true);assert.equal(campaignScheduleError({}),false);
 });
 if(process.env.MYSQL_NATIVE_TEST_ENV){
- const {setupNativeTest}=await import('./helpers/mysql.mjs');await setupNativeTest('campaign_workspace');
+ const {setupNativeTest, prepareNativeStartup}=await import('./helpers/mysql.mjs');await setupNativeTest('campaign_workspace');
  const lease=createServer().listen(0,'127.0.0.1');await new Promise<void>(r=>lease.once('listening',r));const port=(lease.address() as any).port;await new Promise<void>(r=>lease.close(()=>r()));
  Object.assign(process.env,{PORT:String(port),PLATFORM_MODE:'local',APP_URL:`http://127.0.0.1:${port}`});
- const {startMysqlApplication}=await import('../server/mysqlApplication.ts');const {pool}=await import('../server/portal/store.ts');const {server}=await startMysqlApplication();
+ const {startMysqlApplication}=await import('../server/mysqlApplication.ts');const {pool}=await import('../server/portal/store.ts');const {server}=(await prepareNativeStartup(),await startMysqlApplication());
  if(!server.listening)await new Promise<void>(r=>server.once('listening',r));let cookie='';
  async function req(url:string,body?:any,method=body===undefined?'GET':'POST'){const r=await fetch(process.env.APP_URL+url,{method,headers:{'Content-Type':'application/json',Origin:process.env.APP_URL!,cookie},...(body===undefined?{}:{body:JSON.stringify(body)})});if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie')!.split(';')[0];return {status:r.status,data:await r.json()};}
  const protectedRows=async()=>{const result:any={};for(const table of ['portal_leads','followup_tasks','notification_jobs','outbox'])result[table]=(await pool.query(`SELECT * FROM ${table} ORDER BY 1`)).rows;return result;};

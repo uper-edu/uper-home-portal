@@ -356,8 +356,9 @@ if (!process.env.MYSQL_NATIVE_TEST_ENV) {
         name: "Organic traffic",
         systemManaged: true,
       };
+      // The manual system presets already create the organic campaign; keep this test's exact configuration.
       await pool.query(
-        "INSERT INTO trial_campaigns(id,code,config) VALUES(:p1,:p2,:p3)",
+        "INSERT INTO trial_campaigns(id,code,config) VALUES(:p1,:p2,:p3) ON DUPLICATE KEY UPDATE config=:p3",
         [c.id, c.code, c],
       );
       await assert.rejects(
