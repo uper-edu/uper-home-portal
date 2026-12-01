@@ -18,7 +18,7 @@ export function recruitmentStatus(row:EnrollmentClassAdmin,now:number){
   return Number.isFinite(deadline)&&deadline<=now?'closed':row.recruitmentStatus;
 }
 export function recruitmentTone(status:ReturnType<typeof recruitmentStatus>){
-  return status==='open'?'success':status==='closed'||status==='not_published'?'neutral':'warning';
+  return status==='open'?'success':status==='not_published'?'neutral':'warning';
 }
 export function compareRecruitmentDeadlines(a:string|null|undefined,b:string|null|undefined,descending=false){
   const first=Date.parse(a??''),second=Date.parse(b??'');

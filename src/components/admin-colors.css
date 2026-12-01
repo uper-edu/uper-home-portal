@@ -27,6 +27,8 @@
 .admin-status[data-tone=info]{color:var(--admin-info)}
 .admin-status[data-tone=warning]{color:var(--admin-warning)}
 .admin-status[data-tone=danger]{color:var(--admin-danger)}
+.admin-status[data-emphasis]{font-size:13px;font-weight:600;padding:2px 6px;border:1px solid currentColor;border-radius:6px;white-space:nowrap;background:var(--admin-surface)}
+.admin-status[data-emphasis][data-tone=warning]{background:var(--admin-warning-bg);border-color:var(--admin-warning-border)}
 .admin-status-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
 .admin-policy-accent{color:var(--admin-action);background:var(--admin-selected);border-color:var(--admin-action)}
 .admin-policy-value{color:var(--admin-action)}

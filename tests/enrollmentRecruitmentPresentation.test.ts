@@ -19,8 +19,8 @@ test('deadline order uses instants across offsets and keeps missing dates last b
  assert.ok(compareRecruitmentDeadlines(early,late,true)>0);
  for(const desc of [false,true])assert.ok(compareRecruitmentDeadlines(undefined,early,desc)>0);
 });
-test('normal closure is neutral, open is green, unavailable or unverified is amber; all labels have three languages',()=>{
- assert.equal(recruitmentTone('open'),'success');assert.equal(recruitmentTone('closed'),'neutral');
+test('closure is emphasized in amber, open is green, unpublished is neutral; all labels have three languages',()=>{
+ assert.equal(recruitmentTone('open'),'success');assert.equal(recruitmentTone('closed'),'warning');
  for(const s of ['paused','disabled','course_inactive','unknown'] as const)assert.equal(recruitmentTone(s),'warning');
  for(const labels of Object.values(recruitmentCopy))assert.ok(labels.length===3&&labels.every(t=>t.trim()));
 });
