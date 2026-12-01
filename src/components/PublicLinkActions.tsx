@@ -1,3 +1,4 @@
+import {UperLogo} from './UperLogo';
 import {useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode} from 'react';
 import {Bookmark, Check, ChevronDown, ChevronRight, Copy, Download, EllipsisVertical, Monitor, PlusSquare, Share, Share2, Smartphone, X} from 'lucide-react';
 import {useNativeModal} from './useNativeModal';
@@ -217,7 +218,7 @@ export function PublicLinkDialog({language, address, shareTitle, combined = fals
   return <PublicLinkModal title={combined?t.shareAndSave:shareTitle?t.share:shortcutTitle} close={close} label={t.close} focusTitle={combined} restoreFocus={restoreFocus}
     className={`public-link-panel${combined?' public-link-panel--combined':''}`}>
     {combined ? <div className="public-link-preview">
-      <span className="public-link-preview-icon"><img src="/uper-logo-mark.svg" alt="" width="27" height="27"/></span>
+      <span className="public-link-preview-icon"><UperLogo alt="" width="27" height="27"/></span>
       <div><strong>{shareTitle}</strong><span>{page.host}{page.pathname}</span></div>
     </div> : shareTitle ? <p className="public-link-shortcut-guide public-link-share-subject">{shareTitle}</p> : instructions}
     {!combined&&addressField}

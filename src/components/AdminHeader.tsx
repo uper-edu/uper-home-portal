@@ -1,3 +1,4 @@
+import {UperLogo} from './UperLogo';
 import {AdminNotificationInbox} from './AdminNotificationInbox';
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -121,7 +122,7 @@ export function AdminHeader({
             className="admin-brand"
             aria-label={text("UPER homepage", "Beranda UPER", "UPER 首页")}
           >
-            <img src="/uper-logo-mark.svg" alt="" width="28" height="32" />
+            <UperLogo alt="" width="28" height="32" />
             <span>UPER</span>
           </a>
           <span className="admin-brand-divider" aria-hidden="true" />

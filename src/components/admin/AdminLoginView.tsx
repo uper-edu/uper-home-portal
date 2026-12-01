@@ -1,3 +1,4 @@
+import {UperLogo} from '../UperLogo';
 import {AdminField,AdminForm,AdminRequiredNote} from '../AdminForm';
 import {PageMetadata} from '../PageMetadata';
 import {CrmLanguageSelect} from '../crm/CrmLanguageSelect';
@@ -31,7 +32,7 @@ export function AdminLoginView({
       <main className="crm-sign-in"><PageMetadata lang={lang} options={{state:"login"}}/>
         <header className="crm-sign-in-header">
           <a href="/" className="crm-sign-in-brand" aria-label="UPER">
-            <img src="/uper-logo-mark.svg" alt="" />
+            <UperLogo alt="" />
             <span>UPER</span>
           </a>
           <div className="crm-sign-in-language"><CrmLanguageSelect lang={lang} onChange={setLang} /></div>

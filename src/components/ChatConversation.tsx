@@ -1,3 +1,4 @@
+import {UperLogo} from './UperLogo';
 import {lazy, memo, Suspense, useId, useMemo, type ComponentProps, type ReactNode, type Ref} from 'react';
 import {Send, UserRound} from 'lucide-react';
 import {deliveryText, type Delivery} from '../services/chatDelivery';
@@ -96,7 +97,7 @@ export function ChatMessage({role,content,language,entry,origin,anchor,enrollmen
     </div>}
     <div className={`flex max-w-[96%] items-start gap-2 ${compact?'':'sm:max-w-[80%]'} ${user?'flex-row-reverse':''}`}>
       <div data-chat-avatar aria-hidden="true" className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border ${compact?'':'sm:size-8'} ${user?'border-primary-200 bg-primary-50 text-primary-700':'border-slate-200 bg-white'}`}>
-        {user?<UserRound className="size-4"/>:<img src="/uper-logo-mark.svg" alt="" width="16" height="18" className="h-[18px] w-4 object-contain"/>}
+        {user?<UserRound className="size-4"/>:<UperLogo alt="" width="16" height="18" className="h-[18px] w-4 object-contain"/>}
       </div>
       <div data-chat-message-body className="grid min-w-0 justify-items-start">
         {(content||children||entryAction||embeddedGuide)&&<div data-chat-bubble className={`min-w-0 max-w-full rounded-2xl px-3 py-2 text-sm leading-relaxed [overflow-wrap:anywhere] ${compact?'':'sm:px-4'} ${user?'rounded-tr-sm bg-primary-600 text-white shadow-sm':'chat-reply-bubble'}`}>

@@ -1,3 +1,4 @@
+import {UperLogo} from './UperLogo';
 import {useRef, type ReactNode} from 'react';
 import {Globe2, Menu, X} from 'lucide-react';
 import {metadataWords, type SiteLanguage} from '../utils/siteMetadata';
@@ -7,7 +8,7 @@ export const publicHeaderMenuButtonClass = 'public-header-menu-trigger inline-fl
 
 export function PublicHeaderBrand({eager = false}: {eager?:boolean}) {
   return <span className="public-header-brand inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-sans text-[19px] leading-none font-extrabold tracking-[0.03em] text-slate-800 md:gap-2 md:text-[23px]">
-    <img src="/uper-logo-mark.svg" alt="" width="38" height="38" fetchPriority={eager?'high':undefined}
+    <UperLogo alt="" width="38" height="38" fetchPriority={eager?'high':undefined}
       decoding="async" className="size-7 object-contain md:size-[38px]"/>
     <span className="public-header-wordmark">UPER</span>
   </span>;

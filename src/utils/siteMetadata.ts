@@ -1,3 +1,4 @@
+import {UPER_LOGO_SRC} from './brandAssets';
 /** Shared browser/server metadata contract. No customer or employee data belongs here. */
 export type SiteLanguage = "en" | "id" | "zh";
 type Words = [string, string, string];
@@ -437,7 +438,7 @@ export function resolveMetadata(
           "@id": SITE_ORIGIN + "/#organization",
           name: "UPER",
           url: SITE_ORIGIN + "/",
-          logo: SITE_ORIGIN + "/Logo.png",
+          logo: SITE_ORIGIN + UPER_LOGO_SRC,
         },
         {
           "@type": "WebSite",
@@ -471,7 +472,7 @@ export function resolveMetadata(
     indexable,
     canonical,
     alternates,
-    image: indexable ? options.image || SITE_ORIGIN + "/Logo.png" : undefined,
+    image: indexable ? options.image || SITE_ORIGIN + UPER_LOGO_SRC : undefined,
     type: options.type || "website",
     schema,
     status: options.unavailable ? 503 : !known || options.notFound ? 404 : 200,

@@ -1,3 +1,4 @@
+import {UperLogo} from './UperLogo';
 import {promotionEntryPoint, promotionJourneyUrl, promotionLandingPaths, websitePromotionUrl} from '../utils/promotionNavigation';
 import VisitorBoundary from './VisitorBoundary';
 import React, { lazy, useState, useEffect, useId, useRef, Suspense } from 'react';
@@ -193,8 +194,7 @@ const Navbar = ({ onOpenAppearance, onOpenCourseAdvice, learnerPreview, navbarRe
     <nav ref={navbarRef} inert={learnerPreview} className={`fixed top-0 w-full z-50 transition-all duration-300 ${enrollmentSection?'public-page-header':isScrolled?'glass-card py-3 shadow-xs':'bg-transparent py-5'}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 xl:px-5 flex justify-between items-center gap-3">
         <Link to={journeyLink("/")} className="flex shrink-0 items-center gap-1.5 md:gap-2 group">
-          {enrollmentSection ? <PublicHeaderBrand eager/> : <><img
-            src="/uper-logo-mark.svg" 
+          {enrollmentSection ? <PublicHeaderBrand eager/> : <><UperLogo
             alt="UPER Logo" 
             width="38"
             height="38"
@@ -595,8 +595,7 @@ const Footer = ({ onOpenAppearance }: { onOpenAppearance: () => void }) => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
           <div className="md:col-span-1">
             <div className="flex items-center gap-1.5 md:gap-2 mb-4 group">
-              <img 
-                src="/uper-logo-mark.svg" 
+              <UperLogo
                 alt="UPER Logo" 
                 width="40"
                 height="40"

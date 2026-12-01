@@ -563,3 +563,6 @@ body, .glass-card, button, a, div, section, input, select, textarea {
 .crm-trust-panel button:focus-visible{outline:2px solid #0d9488;outline-offset:2px;}
 .crm-trust-panel button:disabled{opacity:.55;}
 .crm-trust-actions{display:flex;flex-wrap:wrap;gap:8px;}
+
+.uper-logo { object-fit:contain; flex-shrink:0; }
+:is([data-theme=dark],footer) .uper-logo { background:#fff; padding:2px; border-radius:4px; }
