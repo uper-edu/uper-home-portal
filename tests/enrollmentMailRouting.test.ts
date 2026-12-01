@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {enrollmentMailPreset} from '../server/portal/enrollmentMailPresets.ts';
-import {mailPoolQuotaReason,selectMailAccount} from '../server/portal/enrollmentMailRouting.ts';
+import {boundAccountBlock,mailPoolQuotaReason,selectMailAccount} from '../server/portal/enrollmentMailRouting.ts';
 import {activeEnrollmentMailConfig,enrollmentMailDefaults,enrollmentSmtpLimit,mailAccountDefaults,mailPoolDefaults} from '../src/utils/enrollmentMailConfig.ts';
 
 const a={...mailAccountDefaults,address:'a@example.invalid',daily:20,external:2,monthly:30};
@@ -193,4 +193,27 @@ test('unique-recipient balancing counts new addresses but reuses a recipient at 
   assert.equal(selectMailAccount(selected,usage,eligible,{urgent:true,external:true})?.address,a.address);
   usage[a.address].seen=false;
   assert.equal(selectMailAccount(selected,usage,eligible,{urgent:true,external:true})?.address,b.address);
+});
+test('names the quota that holds back a fixed sender, matching the router decision',()=>{
+  const fixed={bound:a.address,external:true};
+  const at=(used:Partial<{daily:number;external:number;monthly:number;seen:boolean}>)=>({[a.address]:{daily:0,external:0,monthly:0,recipients:0,seen:false,...used}});
+  const ready=new Set([a.address,b.address]);
+  for(const [usage,cause] of [
+    [at({daily:20}),'daily_quota'],[at({external:2}),'external_quota'],[at({monthly:30}),'monthly_quota'],
+  ] as const){
+    assert.equal(selectMailAccount(config,usage,eligible,{...fixed,urgent:true}),undefined);
+    assert.equal(boundAccountBlock(config,usage,ready,eligible,a.address,{urgent:true,external:true}),cause);
+  }
+  assert.equal(boundAccountBlock(config,at({daily:19}),ready,eligible,a.address,{urgent:false,external:true}),'daily_quota');
+  assert.equal(boundAccountBlock(config,at({daily:19}),ready,eligible,a.address,{urgent:true,external:true}),undefined);
+  assert.equal(boundAccountBlock(config,at({external:2,seen:true}),ready,eligible,a.address,{urgent:true,external:true}),undefined);
+});
+test('names configuration causes for a fixed sender before quota',()=>{
+  const ready=new Set([a.address,b.address]),options={urgent:true,external:false};
+  assert.equal(boundAccountBlock(config,{},ready,eligible,'gone@example.invalid',options),'account_missing');
+  assert.equal(boundAccountBlock({...config,accounts:[{...a,enabled:false},b]},{},ready,eligible,a.address,options),'account_disabled');
+  assert.equal(boundAccountBlock({...config,members:[b.address]},{},ready,eligible,a.address,options),'not_in_pool');
+  assert.equal(boundAccountBlock(config,{},new Set([b.address]),eligible,a.address,options),'credential_unavailable');
+  assert.equal(boundAccountBlock(config,{},ready,new Set([b.address]),a.address,options),'rate_window');
+  assert.equal(boundAccountBlock(config,{},ready,eligible,a.address,options),undefined);
 });

@@ -7,17 +7,39 @@ export function mailPoolQuotaReason(pool:Pick<MailPool,'dailyLimit'|'dailyRecipi
   if(pool.dailyRecipientLimit!==null&&!usage.seen&&usage.recipients>=pool.dailyRecipientLimit)
     return 'pool_daily_recipient_limit';
 }
+const emptyUsage:Usage={daily:0,external:0,monthly:0,recipients:0,seen:false};
+// Keep five percent available for codes without making low test limits unusable.
+const usableLimit=(limit:number,urgent:boolean)=>urgent?limit:limit-Math.min(limit-1,Math.ceil(limit*.05));
+
+export type MailQuotaBlock='daily_quota'|'external_quota'|'monthly_quota';
+/** The first per-account quota that stops this message, or undefined when the account can still send it. */
+export function mailAccountQuotaBlock(account:MailAccount, used:Usage, {urgent,external}:{urgent:boolean;external:boolean}):MailQuotaBlock|undefined {
+  if(used.daily>=usableLimit(account.daily,urgent))return 'daily_quota';
+  if(external&&!used.seen&&used.external>=usableLimit(account.external,urgent))return 'external_quota';
+  if(account.monthly!==null&&used.monthly>=usableLimit(account.monthly,urgent))return 'monthly_quota';
+}
+
+export type BoundAccountBlock=MailQuotaBlock|'account_missing'|'account_disabled'|'not_in_pool'|'credential_unavailable'|'rate_window';
+/**
+ * Why a recipient's fixed sender cannot take this message, checked in the same order the router filters.
+ * `ready` lists accounts that passed the enabled, pool, exclusion and credential checks.
+ */
+export function boundAccountBlock(config:EnrollmentMailConfig, usage:Record<string,Usage>, ready:Set<string>, eligible:Set<string>,
+    bound:string, options:{urgent:boolean;external:boolean}):BoundAccountBlock|undefined {
+  const account=config.accounts.find(item=>item.address===bound);
+  if(!account)return 'account_missing';
+  if(!account.enabled)return 'account_disabled';
+  if(!mailPoolMembers(config).includes(bound))return 'not_in_pool';
+  if(!ready.has(bound))return 'credential_unavailable';
+  if(!eligible.has(bound))return 'rate_window';
+  return mailAccountQuotaBlock(account,usage[bound]??emptyUsage,options);
+}
+
 export function selectMailAccount(config:EnrollmentMailConfig, usage:Record<string,Usage>, eligible:Set<string>,
     {bound,urgent,external}: {bound?:string;urgent:boolean;external:boolean}) {
-  const empty:Usage={daily:0,external:0,monthly:0,recipients:0,seen:false};
-  const usedBy=(account:MailAccount)=>usage[account.address]??empty;
-  // Keep five percent available for codes without making low test limits unusable.
-  const usable=(limit:number)=>urgent?limit:limit-Math.min(limit-1,Math.ceil(limit*.05));
-  const withinQuota=(account:MailAccount)=>{
-    const used=usedBy(account);
-    return used.daily<usable(account.daily)&&(!external||used.seen||used.external<usable(account.external))&&
-      (account.monthly===null||used.monthly<usable(account.monthly));
-  };
+  const usedBy=(account:MailAccount)=>usage[account.address]??emptyUsage;
+  const usable=(limit:number)=>usableLimit(limit,urgent);
+  const withinQuota=(account:MailAccount)=>!mailAccountQuotaBlock(account,usedBy(account),{urgent,external});
   const strategy=config.pools?.find(pool=>pool.id===config.selectedPool)?.strategy??'balanced';
   const messages=(account:MailAccount)=>(usedBy(account).daily+1)/usable(account.daily);
   const score=(account:MailAccount)=>{

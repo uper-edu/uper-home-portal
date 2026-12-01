@@ -14,7 +14,8 @@ import {validContactEmail} from '../../src/utils/contactEmail.ts';
 import {activeEnrollmentMailConfig,enrollmentMailPoolLimit,enrollmentSmtpLimit,isMailPoolStrategy,mailPoolDailyLimitMax,mailPoolMembers,mailSecretReferencePattern,mailSmtpEndpoint,mailSmtpHostPattern, type EnrollmentMailConfig, type MailAccount, type MailPoolStrategy} from '../../src/utils/enrollmentMailConfig.ts';
 import {mailCredentialKeyConfigured,mailPasswordFingerprint,resolveMailPassword,sealMailPassword,type StoredMailAccount} from './enrollmentMailCredentials.ts';
 import {enrollmentMailPreset} from './enrollmentMailPresets.ts';
-import {mailPoolQuotaReason,selectMailAccount,type Usage} from './enrollmentMailRouting.ts';
+import {boundAccountBlock,mailPoolQuotaReason,selectMailAccount,type BoundAccountBlock,type Usage} from './enrollmentMailRouting.ts';
+import {boundAccountAlerts} from './enrollmentMailAlerts.ts';
 import {enrollmentInterestStillAvailable} from './enrollmentInterestDelivery.ts';
 import {smtpRecipientPolicy} from './enrollmentMailRecipientPolicy.ts';
 import {isEnrollmentMailMode,matchesEnrollmentMailDelivery,type EnrollmentMailMode,type EnrollmentMailDelivery} from '../../src/utils/enrollmentMailMode.ts';
@@ -204,7 +205,16 @@ async function reserve(event:string,recipient:string,urgent:boolean,excluded:Set
       }
     }
     const account=selectMailAccount(config,usage,eligible,{bound,urgent,external});
-    if(!account)return {reason:bound?'bound_account':'no_capacity',waitingAccount:bound} as const;
+    if(!account&&bound){
+      const stored=config.accounts.find(item=>item.address===bound);
+      const used=usage[bound];
+      const cause:BoundAccountBlock|'unknown'=boundAccountBlock(config,usage,new Set(candidates.map(item=>item.address)),eligible,bound,{urgent,external})??'unknown';
+      const block={cause,
+        pool:selected?.id,used:used&&{daily:used.daily,external:used.external,monthly:used.monthly},
+        limits:stored&&{daily:stored.daily,external:stored.external,monthly:stored.monthly}};
+      return {reason:'bound_account',waitingAccount:bound,block} as const;
+    }
+    if(!account)return {reason:'no_capacity',waitingAccount:bound} as const;
     const id=randomUUID();
     await c.query(`INSERT INTO enrollment_mail_attempts(id,environment,event_key,account,recipient,day_key,month_key,started_ms,is_external,pool_id,state)
       VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,'reserved')`,
@@ -323,11 +333,19 @@ export async function dispatchEnrollmentMail(event:string,recipient:string,mail:
   for(;;){
     const plan=await reserve(event,recipient,code!==undefined,excluded,queueKey,expected);
     if(!('id' in plan)&&'reason' in plan){
-      if(plan.reason==='interest_no_longer_available')return {state:'cancelled',reason:plan.reason};
+      if(plan.reason==='interest_no_longer_available'){
+        boundAccountAlerts.settled(environment(),event,'cancelled');
+        return {state:'cancelled',reason:plan.reason};
+      }
       if(lastRejected)return {state:'rejected',account:lastRejected,reason:plan.reason};
+      if('block' in plan&&plan.block&&plan.waitingAccount)
+        boundAccountAlerts.waiting({environment:environment(),eventKey:event,recipient,account:plan.waitingAccount,...plan.block});
       return {state:'waiting',account:'waitingAccount' in plan?plan.waitingAccount:undefined,reason:plan.reason};
     }
-    if('prior' in plan)return {state:plan.prior,account:plan.previousAccount,reason:'existing'};
+    if('prior' in plan){
+      boundAccountAlerts.settled(environment(),event,plan.prior,plan.previousAccount);
+      return {state:plan.prior,account:plan.previousAccount,reason:'existing'};
+    }
     const {id,account,delivery,bound,sticky,reason}=plan;
     expected=delivery;
     const outcome=await deliver(account,deliveryId,recipient,mail,delivery,code);
@@ -338,7 +356,10 @@ export async function dispatchEnrollmentMail(event:string,recipient:string,mail:
       if(sticky&&(state==='accepted'||state==='simulated'))await c.query(`INSERT INTO enrollment_mail_bindings(environment,recipient,account)
         VALUES(:p1,:p2,:p3) ON DUPLICATE KEY UPDATE account=account`,[environment(),recipient,account.address]);
     });
-    if(state!=='rejected'||bound||outcome==='address_rejected')return {state,account:account.address,reason};
+    if(state!=='rejected'||bound||outcome==='address_rejected'){
+      boundAccountAlerts.settled(environment(),event,state,account.address);
+      return {state,account:account.address,reason};
+    }
     lastRejected=account.address;
     excluded.add(account.address);
   }

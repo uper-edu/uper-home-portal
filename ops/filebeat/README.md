@@ -46,3 +46,25 @@ kubectl -n middleware rollout restart ds/filebeat
 应用日志为单行 JSON(`server/logger.ts`):`time/level/event/traceId/actor/leadId/...`
 经 `decode_json_fields` 合并到文档根字段;非 JSON 行(旧版本文本、OOM 输出)保留在
 `message`,原文存于 `error.data`。`envName`/`appName` 由 Filebeat 注入。
+
+## 业务告警事件
+
+业务告警日志带 `category: "business"` 和稳定的 `alert` 名称，便于在 Kibana 规则里按字段过滤。
+
+### 招生邮件：固定发件账号受阻
+
+开启「为同一报名邮箱固定发件账号」后，若某报名邮箱已绑定的发件账号无法发送，邮件会排队等待，不会改用其他账号。此时记录：
+
+| 字段 | 说明 |
+|---|---|
+| `event` | `enrollment.mail.bound_account_waiting`（`level: warn`） |
+| `alert` | `enrollment_mail_bound_account_blocked` |
+| `cause` | `daily_quota`／`external_quota`／`monthly_quota`（额度用完）、`rate_window`（频率窗口已满）、`account_disabled`、`not_in_pool`、`account_missing`、`credential_unavailable`、`unknown` |
+| `account`、`pool`、`environment` | 被等待的发件账号、所选发信池、运行环境 |
+| `used`、`limits` | 该账号当日／外部收件人／当月已用量与上限 |
+| `eventKey`、`recipientHash` | 排队邮件键；收件人只记 SHA-256 前 16 位，不记邮箱原文 |
+| `waitingSince`、`waitingMs`、`repeat` | 开始等待时间、已等待时长、是否为重复提醒 |
+
+同一封邮件开始等待时记录一次；仍在等待时每 30 分钟或原因变化时再记一次。邮件发出、失败或取消后记录 `enrollment.mail.bound_account_resumed`（`level: info`，含 `state`、`lastCause`、`waitedMs`）。
+
+建议告警条件：`event:"enrollment.mail.bound_account_waiting" and environment:"prod"`，按 `account` 聚合；`cause` 为额度类时提示补充额度或关闭固定发件账号，`credential_unavailable`／`account_disabled`／`not_in_pool` 时检查邮件配置。
