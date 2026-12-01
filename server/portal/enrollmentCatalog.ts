@@ -1,7 +1,7 @@
 import {publicEnrollmentEnabledSql} from './enrollmentOpeningSql.ts';
 import {academicManagePermission} from '../../src/utils/accessControl.ts';
 import {enrollmentTimeZone,isEnrollmentClassTimeZone} from '../../src/utils/enrollmentDateFormat.ts';
-import {classRecruitmentOpen,classOpeningMidnight} from './enrollmentClassTimeSql.ts';
+import {classRecruitmentOpen,classEnrollmentDeadline} from './enrollmentClassTimeSql.ts';
 import {portalPublicOrigin} from './enrollmentEmail.ts';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
@@ -25,6 +25,15 @@ const deleteKind = 'enrollment.class.delete';
 
 async function readClasses(c: Parameters<Parameters<typeof tx>[0]>[0], id: string | null) {
   return (await c.query(`SELECT e.id,e.revision,e.state,e.data,(g.class_id IS NOT NULL) AS opened,
+    DATE_FORMAT(${classEnrollmentDeadline('e.')},'%Y-%m-%dT%H:%i:%s.%fZ') AS recruitment_deadline,
+    DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ') AS recruitment_checked_at,
+    CASE WHEN e.state<>'published' THEN 'not_published'
+      WHEN ${classEnrollmentDeadline('e.')} IS NULL THEN 'unknown'
+      WHEN ${classEnrollmentDeadline('e.')}<=UTC_TIMESTAMP(6) THEN 'closed'
+      WHEN NOT ${classRecruitmentOpen('e.')} THEN 'paused'
+      WHEN COALESCE(JSON_EXTRACT(course.value,'$.active')=true,0)=0 THEN 'course_inactive'
+      WHEN NOT (${publicEnrollmentEnabledSql}) THEN 'disabled'
+      ELSE 'open' END AS recruitment_status,
     EXISTS (SELECT 1 FROM enrollment_orders o WHERE o.class_id=e.id) AS hasOrders,
     (e.state='draft' AND g.class_id IS NULL AND JSON_EXTRACT(e.data,'$.batchNumber') IS NULL
       AND NOT EXISTS (SELECT 1 FROM enrollment_assisted_applications a WHERE a.class_id=e.id)
@@ -34,12 +43,12 @@ async function readClasses(c: Parameters<Parameters<typeof tx>[0]>[0], id: strin
       AND NOT EXISTS (SELECT 1 FROM enrollment_transfers x WHERE x.source_class_id=e.id OR x.target_class_id=e.id)
       AND NOT EXISTS (SELECT 1 FROM enrollment_refund_cases f WHERE f.class_id=e.id)
       AND NOT EXISTS (SELECT 1 FROM enrollment_interest_events n WHERE n.class_id=e.id)) AS canDelete
-    FROM enrollment_classes e LEFT JOIN enrollment_class_openings g ON g.class_id=e.id
+    FROM enrollment_classes e LEFT JOIN crm_courses course ON course.id=e.course_id LEFT JOIN enrollment_class_openings g ON g.class_id=e.id
     WHERE (:p1 IS NULL OR e.id=:p1) ORDER BY e.first_lesson_at,e.id`, [id])).rows;
 }
 
-function record(row: { id: string; revision: number; state: EnrollmentClassAdmin['state']; data: EnrollmentClassConfig }): EnrollmentClassAdmin {
-  return { ...row.data, id: row.id, revision: row.revision, state: row.state };
+function record(row: { id: string; revision: number; state: EnrollmentClassAdmin['state']; data: EnrollmentClassConfig; recruitment_status?:EnrollmentClassAdmin['recruitmentStatus']; recruitment_deadline?:string|null; recruitment_checked_at?:string }): EnrollmentClassAdmin {
+  return { ...row.data, id: row.id, revision: row.revision, state: row.state, recruitmentStatus:row.recruitment_status, recruitmentDeadline:row.recruitment_deadline, recruitmentCheckedAt:row.recruitment_checked_at };
 }
 
 export async function readPublicEnrollmentClasses(c: Parameters<Parameters<typeof tx>[0]>[0], {
@@ -57,7 +66,7 @@ export async function readPublicEnrollmentClasses(c: Parameters<Parameters<typeo
       FROM enrollment_classes e
       JOIN crm_courses c ON c.id=e.course_id
       LEFT JOIN enrollment_class_openings g ON g.class_id=e.id
-      WHERE ${publicEnrollmentEnabledSql} AND e.state='published' AND ${classRecruitmentOpen('e.')} AND LEAST(e.enrollment_closes_at, ${classOpeningMidnight('e.')})>UTC_TIMESTAMP(6)
+      WHERE ${publicEnrollmentEnabledSql} AND e.state='published' AND ${classRecruitmentOpen('e.')} AND ${classEnrollmentDeadline('e.')}>UTC_TIMESTAMP(6)
         AND JSON_EXTRACT(c.value,'$.active')=true
         AND (:p1 IS NULL OR e.id IN (:p2))
       ORDER BY e.first_lesson_at,e.id
@@ -82,7 +91,7 @@ export async function readPublicEnrollmentClassReference(c: Parameters<Parameter
     SELECT e.data
     FROM enrollment_classes e JOIN crm_courses c ON c.id=e.course_id
     WHERE ${publicEnrollmentEnabledSql} AND e.id=:p1 AND e.state='published' AND ${classRecruitmentOpen('e.')}
-      AND LEAST(e.enrollment_closes_at, ${classOpeningMidnight('e.')})>UTC_TIMESTAMP(6)
+      AND ${classEnrollmentDeadline('e.')}>UTC_TIMESTAMP(6)
       AND JSON_EXTRACT(c.value,'$.active')=true
   `, [classId])).rows[0] as {data: EnrollmentClassConfig} | undefined;
   if (!row) return null;

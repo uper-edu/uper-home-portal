@@ -17,6 +17,7 @@ import {AdminEditor} from '../admin/AdminEditor';
 import {AdminPageAction} from '../admin/AdminPageAction';
 import {AdminListState,AdminListTable} from '../admin/AdminList';
 import {AdminListToolbar} from '../admin/AdminListToolbar';
+import {recruitmentCopy,recruitmentStatus,recruitmentTone,compareRecruitmentDeadlines} from '../../utils/enrollmentRecruitmentPresentation';
 import {AdminStatus} from '../AdminStatus';
 import {AdminRowAction} from '../admin/AdminListControl';
 import { compareEnrollmentClassStarts,enrollmentClassDateFilter,enrollmentClassManagementPath,formatEnrollmentClassStart } from '../../utils/crmEnrollmentManagement';
@@ -104,7 +105,7 @@ type Draft = { id: string; revision: number; state: 'draft' | 'published'; confi
   autoFirstDay?: number;
   hasOrders?: boolean;
   publishedDates?: Pick<EnrollmentClassConfig,'firstLesson'|'enrollmentCloses'> };
-const classFiltersDefault={search:'',level:'',format:'',period:'',status:'',date:'',teacher:'',sort:'upcoming'};
+const classFiltersDefault={search:'',level:'',format:'',period:'',status:'',recruitment:'',date:'',teacher:'',sort:'upcoming'};
 const classStatusCopy={
   draft:['Draft','Draf','草稿'],
   published:['Published','Diterbitkan','已发布'],
@@ -133,6 +134,14 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
   const t = ([en, id, zh]: Copy) => lang === 'zh' ? zh : lang === 'id' ? id : en;
   const fieldHintId=useId();
   const [catalog, setCatalog] = useState<Catalog>();
+  const [clock,setClock]=useState({now:Date.now(),offset:0});
+  useEffect(()=>{
+    const update=()=>setClock(c=>({...c,now:Date.now()+c.offset}));
+    const next=Math.min(...(catalog?.classes??[]).map(r=>Date.parse(r.recruitmentDeadline??'')).filter(t=>t>clock.now));
+    const timer=Number.isFinite(next)?setTimeout(update,Math.min(2147483647,Math.max(1,next-clock.now+1))):undefined;
+    document.addEventListener('visibilitychange',update);
+    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',update);};
+  },[catalog,clock]);
   const [readState,setReadState]=useState<'loading'|'ready'|'error'|'denied'>('loading');
   const {filters,change:changeFilters,clear}=useEnrollmentSettingsFilters('classes',classFiltersDefault);
   const [draft, setDraft] = useState<Draft>();
@@ -179,6 +188,8 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
       if(!result.ok)throw Error();
       const data=await result.json();
       if(signal.aborted)return;
+      const checked=Date.parse(data.classes?.[0]?.recruitmentCheckedAt??'');
+      setClock({now:Number.isFinite(checked)?checked:Date.now(),offset:Number.isFinite(checked)?checked-Date.now():0});
       setCatalog(data);setReadState('ready');setAwaitingSavedRead(false);
     }catch(cause){
       if(signal.aborted)return;
@@ -236,7 +247,7 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
     setScheduleChange(undefined);
     setTeacherCleared(false);
     if (row) {
-      const { id, revision, state, opened, hasOrders, ...config } = row;
+      const { id, revision, state, opened, hasOrders, recruitmentStatus:ignoredStatus,recruitmentDeadline:ignoredDeadline,recruitmentCheckedAt:ignoredChecked,...config } = row;
       const publishedDates=state==='published'?{firstLesson:config.firstLesson,enrollmentCloses:config.enrollmentCloses}:undefined;
       setDraft({id,revision,state,config,hasOrders,publishedDates});
     } else {
@@ -468,7 +479,7 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
   const listState=readState==='loading'&&catalog?'ready':readState;
   const normalize=(value:string)=>value.normalize('NFKC').toLowerCase().trim();
   const tokens=normalize(filters.search).split(/\s+/u).filter(Boolean);
-  const now=Date.now();
+  const now=clock.now;
   const matchesDate=enrollmentClassDateFilter(filters.date,now);
   const teachersById=new Map(catalog?.teachers?.map(teacher=>[teacher.id,teacher]));
   const unassignedTeacher=t(['Unassigned','Belum ditugaskan','未分配']);
@@ -476,23 +487,27 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
     if(target&&row.id!==target)return [];
     const start=enrollmentInstant(row.firstLesson,row.timeZone);
     if(!target&&((filters.level&&row.level!==filters.level)||(filters.format&&row.format!==filters.format)||
-      (filters.period&&row.period!==filters.period)||(filters.status&&classStatus(row)!==filters.status)||
+      (filters.recruitment&&recruitmentStatus(row,now)!==filters.recruitment)||(filters.period&&row.period!==filters.period)||(filters.status&&classStatus(row)!==filters.status)||
       (filters.teacher&&row.teacherType!==filters.teacher)||!matchesDate(start,row.timeZone)))return [];
     const schedule=enrollmentWeeklyScheduleText(row.weeklySchedule,row.minutes,lang,row.timeZone)||(row.weeklySchedule?'':row.schedule);
     const teacher=row.teacherId?teachersById.get(row.teacherId):undefined;
     const teacherType=enrollmentTeacherLabel(row.teacherType,lang);
     const teacherDetail=row.teacherId?(teacher&&facultyName(teacher.names,lang))||row.teacher.trim():unassignedTeacher;
-    const entry={row,schedule,teacherType,teacherDetail,time:start?.getTime()??null,firstSession:start?formatEnrollmentClassStart(start,row.timeZone)+' '+enrollmentTimeZoneLabel(row.timeZone):'—'};
+    const end=Date.parse(row.recruitmentDeadline??'');
+    const deadline=Number.isFinite(end)?formatEnrollmentClassStart(new Date(end),row.timeZone)+' '+enrollmentTimeZoneLabel(row.timeZone):'—';
+    const deadlineCapped=Number.isFinite(end)&&end<(enrollmentInstant(row.enrollmentCloses,row.timeZone)?.getTime()??end);
+    const entry={row,deadline,deadlineCapped,schedule,teacherType,teacherDetail,time:start?.getTime()??null,firstSession:start?formatEnrollmentClassStart(start,row.timeZone)+' '+enrollmentTimeZoneLabel(row.timeZone):'—'};
     if(target||!tokens.length)return [entry];
     const haystack=normalize([row.id,row.courseName,row.level.replace(/\s+/gu,''),enrollmentClassTitle(row,lang),
       schedule,row.schedule,row.firstLesson,entry.firstSession,teacherType,teacherDetail,row.teacher].join(' '));
     return tokens.every(token=>haystack.includes(token))?[entry]:[];
-  }).sort((a,b)=>compareEnrollmentClassStarts(a.time,b.time,filters.sort,now)||a.row.id.localeCompare(b.row.id));
-  const advancedCount=Number(!!filters.period)+Number(!!filters.date)+Number(!!filters.teacher);
+  }).sort((a,b)=>(filters.sort.startsWith('deadline-')?compareRecruitmentDeadlines(a.row.recruitmentDeadline,b.row.recruitmentDeadline,filters.sort==='deadline-desc'):compareEnrollmentClassStarts(a.time,b.time,filters.sort,now))||a.row.id.localeCompare(b.row.id));
+  const advancedCount=Number(!!filters.recruitment)+Number(!!filters.period)+Number(!!filters.date)+Number(!!filters.teacher);
   const select=(field:keyof typeof classFiltersDefault,label:EnrollmentListCopy,options:AdminSelectChoice[],all?:EnrollmentListCopy)=>
     <EnrollmentSettingsSelect lang={lang} isLight={isLight} label={label} all={all} options={options}
       value={filters[field]} onChange={value=>changeFilters({[field]:value})}/>;
   const additionalFilters=<>
+    {select('recruitment',['Enrollment status','Status pendaftaran','招生情况'],Object.entries(recruitmentCopy).map(([value,copy])=>({value,label:t(copy)})),['All enrollment statuses','Semua status pendaftaran','全部招生情况'])}
     {select('date',['First-session date (class time zone)','Tanggal pertemuan pertama (zona kelas)','首课日期（班次当地时间）'],[
       {value:'7',label:t(['Next 7 days including today','7 hari ke depan termasuk hari ini','未来 7 天（含今天）'])},
       {value:'30',label:t(['Next 30 days including today','30 hari ke depan termasuk hari ini','未来 30 天（含今天）'])},
@@ -550,6 +565,8 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
       search={{label:t(['Search classes','Cari kelas','搜索班次']),placeholder:t(['Class, teacher or schedule','Kelas, pengajar, atau jadwal','班次、教师或课表']),
         value:filters.search,onChange:search=>changeFilters({search})}}
       sort={{value:filters.sort,onChange:sort=>changeFilters({sort}),options:[
+        {value:'deadline-asc',label:t(['Enrollment deadline · Earliest first','Batas pendaftaran · Terawal dahulu','报名截止时间从早到晚'])},
+        {value:'deadline-desc',label:t(['Enrollment deadline · Latest first','Batas pendaftaran · Terakhir dahulu','报名截止时间从晚到早'])},
         {value:'upcoming',label:t(['Upcoming classes first','Kelas mendatang dahulu','即将开课优先'])},
         {value:'oldest',label:t(['First session date · Oldest to newest','Tanggal pertemuan pertama · Terlama ke terbaru','首课日期从早到晚'])},
         {value:'latest',label:t(['First session date · Newest to oldest','Tanggal pertemuan pertama · Terbaru ke terlama','首课日期从晚到早'])},
@@ -576,16 +593,18 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
         :listState==='error'&&catalog?t(['Refresh failed. Showing the last loaded classes.','Gagal menyegarkan. Kelas yang terakhir dimuat masih ditampilkan.','刷新失败，仍显示上次读取的班次。']):undefined}
       onRetry={refresh}/>}
     {!!visibleClasses?.length&&<AdminListTable label={title} className="crm-course-list" busy={readState==='loading'} headers={[
-      t(['Class','Kelas','班次']),{label:t(['Schedule','Jadwal','课表']),sort:target?undefined:filters.sort==='oldest'?'ascending':filters.sort==='latest'?'descending':'other'},
+      t(['Class','Kelas','班次']),{label:t(['Schedule','Jadwal','课表']),sort:target||filters.sort.startsWith('deadline-')?undefined:filters.sort==='oldest'?'ascending':filters.sort==='latest'?'descending':'other'},
+      {label:t(['Enrollment deadline','Batas pendaftaran','报名截止时间']),sort:target?undefined:filters.sort==='deadline-asc'?'ascending':filters.sort==='deadline-desc'?'descending':undefined},
       {label:t(['Tuition','Biaya','学费']),numeric:true},
       t(['Status','Status','状态']),t(['Actions','Tindakan','操作']),
     ]}>
-      {visibleClasses.map(({row,firstSession,schedule,teacherType,teacherDetail}) => <tr key={row.id}>
+      {visibleClasses.map(({row,deadline,deadlineCapped,firstSession,schedule,teacherType,teacherDetail}) => <tr key={row.id}>
         <td>{enrollmentClassTitle(row,lang)}{(teacherType||teacherDetail)&&<><br/><small>
           {teacherType}{teacherType&&teacherDetail&&' · '}
           {row.teacherId?teacherDetail:<AdminStatus tone="danger" showDot={false}>{teacherDetail}</AdminStatus>}
         </small></>}</td><td>{firstSession}{schedule&&<><br/>{schedule.replace(/ (?:WIB|WAT)$/u,'')}</>}</td>
-        <td className="crm-list-number">{formatCurrency(row.price, lang)}</td><td><AdminStatus showDot={false} tone={classStatus(row)==='paused'?'warning':row.opened||row.state==='published'?'success':'neutral'}>{t(classStatusCopy[classStatus(row)])}</AdminStatus></td>
+        <td>{deadline}{deadlineCapped&&<><br/><small>{t(['Capped at the first session day’s midnight','Dibatasi tengah malam hari pertemuan pertama','最晚截至首课当天零点'])}</small></>}</td>
+        <td className="crm-list-number">{formatCurrency(row.price, lang)}</td><td><AdminStatus showDot={false} tone={classStatus(row)==='paused'?'warning':row.opened?'success':row.state==='published'?'info':'neutral'}>{t(classStatusCopy[classStatus(row)])}</AdminStatus>{row.state==='published'&&<><br/><AdminStatus showDot={false} tone={recruitmentTone(recruitmentStatus(row,now))}>{t(recruitmentCopy[recruitmentStatus(row,now)])}</AdminStatus></>}</td>
         <td><div className="flex flex-wrap items-center gap-x-3 gap-y-1">{canSales&&row.state!=='draft'&&<AdminRowAction href={enrollmentClassManagementPath(row.id)} title={t(['View enrollments','Lihat pendaftaran','查看报名'])}>{t(['View','Lihat','查看'])}</AdminRowAction>}
           {row.state!=='cancelled' && <AdminRowAction disabled={readState==='error'} onClick={() => edit(row)}>{t(['Edit', 'Ubah', '编辑'])}</AdminRowAction>}
           {row.canDelete&&<AdminRowAction title={t(['Delete draft','Hapus draf','删除班次草稿'])} disabled={readState!=='ready'} onClick={()=>{

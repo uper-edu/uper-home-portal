@@ -20,3 +20,8 @@ export function classRecruitmentOpen(alias=''){
 export function classPaymentClock(alias=''){
   return `COALESCE(CAST(${alias}data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6))`;
 }
+
+/** Last instant for public self-service enrollment, in UTC. */
+export function classEnrollmentDeadline(alias=''){
+  return `LEAST(${alias}enrollment_closes_at, ${classOpeningMidnight(alias)})`;
+}

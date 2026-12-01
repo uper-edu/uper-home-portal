@@ -404,20 +404,21 @@ export default function Enrollment() {
   const {rows,privateLessons,levelCounts}=useMemo(()=>{
     const rows:PublicEnrollmentClass[]=[];
     const privateLessons:PublicEnrollmentAppointment[]=[];
-    const levelCounts=new Map<string,number>();
+    const levelCounts=new Map<string,{classes:number;appointments:number}>();
     const selectedLevels=new Set(level.split(','));
     if(!classId&&!topic&&!formRoute){
-      const countAndMatch=(label:string)=>{
+      const countAndMatch=(label:string,type:'classes'|'appointments')=>{
         const key=catalogLevel(label);
-        levelCounts.set(key,(levelCounts.get(key)??0)+1);
+        const counts=levelCounts.get(key)??{classes:0,appointments:0};
+        counts[type]++;levelCounts.set(key,counts);
         return !level||selectedLevels.has(key);
       };
       for(const row of classes??[]){
-        if((!period||row.period===period)&&(!format||row.format===format)&&countAndMatch(row.level))rows.push(row);
+        if((!period||row.period===period)&&(!format||row.format===format)&&countAndMatch(row.level,'classes'))rows.push(row);
       }
       if(format==='one-on-one'||!format&&!period){
         for(const item of appointments??[]){
-          if(countAndMatch(item.level))privateLessons.push(item);
+          if(countAndMatch(item.level,'appointments'))privateLessons.push(item);
         }
       }
     }
@@ -744,7 +745,7 @@ export default function Enrollment() {
           aria-pressed={value==='all'?!level:level.split(',').includes(value)} onClick={() => filter('level', value)}>
           <span className="enrollment-level-name">{value === 'all' ? t('allLevels') : 'HSK ' + value}</span>
           {value !== 'all' && <span className="enrollment-tab-count" hidden={Boolean(failed)}
-            aria-hidden={!classes || undefined} data-pending={!classes || undefined}>{levelCounts.get(value) ?? 0}</span>}
+            aria-hidden={!classes || undefined} data-pending={!classes || undefined}>{classes?enrollmentCopy(language,[`固定班次 ${levelCounts.get(value)?.classes??0} · 一对一约课 ${levelCounts.get(value)?.appointments??0}`,`Classes ${levelCounts.get(value)?.classes??0} · Private ${levelCounts.get(value)?.appointments??0}`,`Kelas ${levelCounts.get(value)?.classes??0} · Privat ${levelCounts.get(value)?.appointments??0}`]):'—'}</span>}
         </button>)}
       </div>
       <div className="enrollment-filters">
@@ -762,7 +763,9 @@ export default function Enrollment() {
         <div className="enrollment-catalog-placeholder hidden md:block" aria-hidden="true"/>
       </div>}
     {rows.length || privateLessons.length ? <div className="enrollment-class-grid">
+      {!!rows.length&&<h2 className="enrollment-catalog-section-title">{enrollmentCopy(language,['固定班次','Scheduled classes','Kelas terjadwal'])}</h2>}
       {rows.map(row => classCard(row, true))}
+      {!!privateLessons.length&&<h2 className="enrollment-catalog-section-title">{enrollmentCopy(language,['一对一约课','Private lesson appointments','Janji kelas privat'])}</h2>}
       {privateLessons.map(item=>{
         const to=appointmentPath(item);
         const onClick=(event:ReactMouseEvent<HTMLAnchorElement>)=>openAppointment(event,item.id);

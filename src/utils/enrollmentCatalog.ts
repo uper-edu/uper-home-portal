@@ -51,6 +51,10 @@ export interface EnrollmentClassAdmin extends EnrollmentClassConfig {
   revision: number;
   state: 'draft' | 'published' | 'cancelled';
   opened?: boolean;
+  /** Read-only presentation, derived from the public catalogue conditions. */
+  recruitmentStatus?: 'open'|'closed'|'paused'|'course_inactive'|'disabled'|'not_published'|'unknown';
+  recruitmentDeadline?: string|null;
+  recruitmentCheckedAt?: string;
   recruitmentPausedAt?: string;
   canDelete?: boolean;
   hasOrders?: boolean;
