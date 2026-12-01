@@ -124,7 +124,7 @@ export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfi
   return <section className={standalone?'chat-welcome chat-welcome-page':'chat-welcome'}>
     <h1>{t('你好，想怎么开始学中文？','How would you like to start learning Chinese?','Bagaimana kamu ingin mulai belajar Mandarin?')}</h1>
     {!standalone&&<p>{t('我是 UPER AI 学习顾问。可以问我课程、学费和报名。','I’m UPER’s AI learning advisor. Ask me about courses, tuition, or enrollment.','Saya konsultan belajar AI UPER. Tanyakan tentang kelas, biaya, atau pendaftaran.')}</p>}
-    {standalone?<div className="chat-welcome-question">{composer}{examples}</div>:examples}
+    {!standalone&&examples}
     {source ? <div className="chat-welcome-actions">
       <Link className="chat-welcome-action chat-welcome-action-enrollment" to={promotionJourneyUrl('/enrollment?level=all&lang='+lang,source)}
         aria-labelledby={enrollmentId} aria-describedby={enrollmentCount?enrollmentId+'-count':undefined}
@@ -160,6 +160,9 @@ export function ChatWelcome({lang,draft,hasResult,onAssessment,onPrompt,hasProfi
       onClick={onAssessment}/>
     </>}
     {advisor}
+    {standalone&&<div className="chat-welcome-question-position">
+      <div className="chat-welcome-question">{composer}{examples}</div>
+    </div>}
   </section>;
 }
 
