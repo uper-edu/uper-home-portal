@@ -9,10 +9,20 @@ Canonical repository: `uper-edu/uper-home-portal` (private).
 - Confirm the delivery batch and its exact commit with the user before pushing to the canonical repository or releasing to company test. Production deployment requires separate explicit authorization.
 - Keep lesson content and grading rules unchanged during infrastructure fixes unless the user requests content changes.
 
+## 开发与三环境发布流程的触发条件
+
+遇到以下任务时，先读[开发与三环境发布标准流程](docs/operations/release-workflow.md)，按任务所在阶段执行：
+
+- 开始功能开发、修复 Bug 或选择合并目标时，按手册选分支。常规开发从 `origin/main` 切 `feat/*` 或 `fix/*`，未封版的本版 Bug 可在原 `feat/*` 修复。生产紧急修复从 `origin/release` 切 `hotfix/*`。
+- 版本涉及 DDL、一次性 DML、容器、环境变量、后台或外部服务配置时，按手册建立 `releases/vYYYYMMDDHHMMSS/`，分别准备 dev、test、prod 的交付物。纯代码版本可省略交付目录。
+- 准备提测、合并发布分支、上线、封版、回退，或处理生产现场修复、数据订正和配置回流时，按手册核对目标提交、环境和对应步骤。
+
+只读查询和文档维护按实际差异核对。推送、部署、执行 SQL 和新增基础设施环境变量仍须遵守各自的授权要求。
+
 ## 生产发布分支
 
 - 生产发布分支固定为 `release`。Jenkins 生产构建、镜像和 TKE 发布只取 `release` 的已推送提交，不从 `main`、功能分支或本地未推送提交发布。
-- `release` 只接收准备发布的代码。功能开发可在 `main` 或功能分支进行；进入生产前必须把已验证提交合入 `release`。
+- `release` 只接收准备发布的代码。进入生产前必须把公司 test 已验收的确切提交合入 `release`。
 - 创建或更新 `release`、推送 `release`，以及触发生产发布，各自需要明确授权。本次规范本身不创建发布、不推送、不部署。
 - 公司测试环境和本地 3000 不使用 `release` 作为开发分支。测试发布仍按当次授权的测试版本执行。
 
@@ -42,7 +52,7 @@ Canonical repository: `uper-edu/uper-home-portal` (private).
 
 ## 本地开发与验证范围
 
-- 默认在本地 `main` 开发，在本地 3000 按改动影响做定向验收。验收通过后，按可独立验证和回退的范围提交到本地 `main`。
+- 默认在对应开发分支工作，在本地 3000 按改动影响做定向验收。验收通过后，按可独立验证和回退的范围提交到该分支。
 - 本地代码提交累积成可以一起验收的交付批次后，核对范围、依赖和最终提交号。全量检查通过后，先请用户确认，再按授权批量同步 GitHub 和发布公司 test。
 - 公司 test 使用已同步的确切提交构建发布包。切换前记录回退版本，切换后按本批改动做定向验收。
 - 发布验收通过后，在交付回复中汇报结果并直接收口。除非用户明确要求补记，否则不新增、补写或建议补写纯发布和验收记录。
@@ -58,13 +68,13 @@ Canonical repository: `uper-edu/uper-home-portal` (private).
 
 ## 数据库规范
 
-- **本地开发完成时交付数据库变更 SQL。** 凡本次改动要求目标库变更表、列、索引，或执行初始化、数据修正、回填等一次性 DML，开发人员必须在提测或申请生产发布前，将已审查的增量 SQL 随代码放入 `sql/`，并在 `sql/README.md` 登记适用环境、前置版本、执行顺序、验证及回退方式。缺少 SQL 或执行说明，不得将该批次标为可提测、可发布。SQL 由获授权人员在相应测试库或生产库单独手动执行；测试库执行成功不代表生产库已执行或已获授权。
+- **本地开发完成时交付数据库变更 SQL。** 凡本次改动要求目标库变更表、列、索引，或执行初始化、数据修正、回填等一次性 DML，开发人员必须在提测或申请生产发布前，将已审查的增量 SQL 随代码放入本版对应环境的 `sql/increments/`，并在 `sql/README.md` 登记适用环境、前置版本、执行顺序、验证及回退方式。缺少 SQL 或执行说明，不得将该批次标为可提测、可发布。SQL 由获授权人员在相应测试库或生产库单独手动执行；测试库执行成功不代表生产库已执行或已获授权。
 - **禁止启动时写库。** 所有环境均不得借应用启动、重启、容器入口、初始化容器、部署钩子或滚动发布自动执行数据库建表、结构迁移、种子导入、历史数据回填或其他 DDL／DML。启动只允许以只读方式检查数据库结构和必要的初始化状态；发现缺失或不匹配时，须明确报错并停止启动，不得自动补齐。本条不限制应用正常运行后由业务操作触发的写入。
 - **变更必须单独手动执行 SQL。** 由具备相应权限的人员在核实目标环境、数据库、版本和变更范围后，通过数据库客户端手动执行已审查的 SQL，核对执行结果后再启动或发布；不得把执行 SQL 挂到启动或发布步骤里。
 - **发现违规方案必须提醒并停止。** 任何人提出用启动、重启或发布触发 SQL，或发现现有启动路径仍会自动写库时，必须明确指出触发点及可能修改的结构或数据，停止相关启动或发布操作，并提醒改为先手动执行经审查的 SQL。不得因缺少手工步骤而绕过本要求。本条不授权改造旧迁移链或执行数据库变更。
 - 禁止使用外键：新增或修改的 `CREATE TABLE`、`ALTER TABLE` 及迁移脚本不得包含 `FOREIGN KEY`、`REFERENCES` 或 `ON DELETE/ON UPDATE` 级联子句。表间关联只用普通列加索引，引用完整性由应用层在同一事务内校验与维护（沿用 `lockIdentityRegistry`、`SELECT ... FOR UPDATE` 等既有模式）。
 - 存量 schema 中已有的外键（`schema.sql`、`schema-v2.sql`、`schema-v13.sql`、`schema-v15.sql` 中关联 `portal_leads` 的 5 处）仅在因业务需要改动对应表时顺带评审移除，不做单独的外键清理迁移；本规范不授权全局 schema 重构或存量数据迁移。
-- 增量 SQL 统一放在 `sql/` 目录管理，命名用 `v` + 创建时刻时间戳：`v<YYYYMMDDHHMMSS>_<简短用途>.sql`（例 `v20261106115022_cms_cos_incremental.sql`）。禁止 `v1`、`v2`…`v20` 连续编号——并行开发会互相占用编号导致冲突；时间戳创建时取当前时刻，不复用、不改写已发布文件的时间戳。每次新增/移动/废弃增量必须同次提交更新 [`sql/README.md`](sql/README.md) 的登记表（文件、创建时间、目标结构、作用、执行方式、验证），保持目录对人和 AI 都自解释。只服务于某一次发布的一次性 SQL，可连同该次发布的手册和脚本统一放在 `releases/<发布名>/` 目录（SQL 在其 `sql/` 子目录，命名规则相同），由该发布目录的 README 登记执行顺序、门禁、验证与回退，并在 `sql/README.md` 留指向该目录的说明。增量必须自带结构门禁、可重复执行（已应用目标数据零变更）、不硬编码连接信息、不破坏目标库自己的业务内容与账号；细节见该 README。历史迁移文件（`cloud/mysql/schema*.sql` 与 `migrate.mjs`）保留原位，不得作为启动时写库的依据。
+- 新版本增量 SQL 统一放在 `releases/vYYYYMMDDHHMMSS/{dev,test,prod}/sql/increments/`，历史增量保留在 `sql/` 原位，命名用 `v` + 创建时刻时间戳：`v<YYYYMMDDHHMMSS>_<简短用途>.sql`（例 `v20261106115022_cms_cos_incremental.sql`）。禁止 `v1`、`v2`…`v20` 连续编号——并行开发会互相占用编号导致冲突；时间戳创建时取当前时刻，不复用、不改写已发布文件的时间戳。每次新增/移动/废弃增量必须同次提交更新 [`sql/README.md`](sql/README.md) 的登记表（文件、创建时间、目标结构、作用、执行方式、验证），保持目录对人和 AI 都自解释。各环境的 `sql/full.sql` 按时间戳顺序拼接同目录的增量。由版本 README 登记执行顺序、门禁、验证与回退，并在 `sql/README.md` 登记版本目录。增量必须自带结构门禁、可重复执行（已应用目标数据零变更）、不硬编码连接信息、不破坏目标库自己的业务内容与账号；细节见该 README。历史迁移文件（`cloud/mysql/schema*.sql` 与 `migrate.mjs`）保留原位，不得作为启动时写库的依据。
 
 ## Zentao bug fixes
 
