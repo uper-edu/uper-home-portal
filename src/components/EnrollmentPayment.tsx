@@ -1,3 +1,4 @@
+import {PublicSingleSelect} from './PublicSingleSelect';
 import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import {EnrollmentClassSummaryHeading,EnrollmentStatusBadge,EnrollmentDetailFields} from './EnrollmentRecordLayout';
 import {enrollmentOrderTone,type EnrollmentClosureReason} from '../utils/enrollmentOrderStatus';
@@ -229,16 +230,16 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
             : t('请选择有效的 PNG、JPEG 或 PDF 文件。','Choose a valid PNG, JPEG or PDF file.','Pilih file PNG, JPEG, atau PDF yang valid.')}
         </p>}
         <div className="enrollment-proof-transfer">
-          {!!previousTransfers.length&&<label>{t('这份凭证对应的转账','Transfer shown on this proof','Transfer pada bukti ini')} *
-            <select required disabled={busy} value={selectedTransfer?.id??(newTransfer?'new':'')} onChange={event=>
-              onProofTransferChange({amount:'',reference:'',transferId:event.currentTarget.value||undefined})}>
-              <option value="">{t('请选择','Select a transfer','Pilih transfer')}</option>
-              <option value="new">{t('新一笔已完成的转账','A new transfer already made','Transfer baru yang sudah dilakukan')}</option>
-              {previousTransfers.map(row=><option key={row.id} value={row.id}>
-                {t('补充原凭证','Add to an earlier transfer','Tambahkan bukti transfer sebelumnya')} · {enrollmentDateFormatter(language,'dateTime',timeZone).format(new Date(row.submittedAt))} {enrollmentTimeZoneLabel(timeZone)}{row.amount!==undefined?' · '+formatCurrency(row.amount,language):''}
-              </option>)}
-            </select>
-          </label>}
+          {!!previousTransfers.length&&<PublicSingleSelect
+            label={t('这份凭证对应的转账','Transfer shown on this proof','Transfer pada bukti ini')+' *'}
+            disabled={busy} placement="auto" value={selectedTransfer?.id??(newTransfer?'new':'')}
+            onChange={value=>onProofTransferChange({amount:'',reference:'',transferId:value||undefined})}
+            options={[
+              {value:'',label:t('请选择','Select a transfer','Pilih transfer')},
+              {value:'new',label:t('新一笔已完成的转账','A new transfer already made','Transfer baru yang sudah dilakukan')},
+              ...previousTransfers.map(row=>({value:row.id,label:
+                t('补充原凭证','Add to an earlier transfer','Tambahkan bukti transfer sebelumnya')+' · '+enrollmentDateFormatter(language,'dateTime',timeZone).format(new Date(row.submittedAt))+' '+enrollmentTimeZoneLabel(timeZone)+(row.amount!==undefined?' · '+formatCurrency(row.amount,language):'')})),
+            ]}/>}
           {newTransfer&&<label>{t('实际转账金额（Rp）','Amount transferred (Rp)','Nominal yang ditransfer (Rp)')} *
             <input name="reportedAmount" type="number" inputMode="numeric" min="1" max="1000000000" step="1" required disabled={busy}
               value={proofTransfer.amount} onChange={event=>onProofTransferChange({...proofTransfer,amount:event.target.value})}/>

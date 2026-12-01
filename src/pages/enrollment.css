@@ -160,8 +160,8 @@
   overflow: hidden;
   white-space: nowrap;
 }
-.enrollment-catalog .public-select details { position: relative; }
-.enrollment-catalog .public-select summary {
+:is(.enrollment-catalog,.enrollment-proof-transfer) .public-select details { position: relative; }
+:is(.enrollment-catalog,.enrollment-proof-transfer) .public-select summary {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -177,8 +177,8 @@
   font-weight: 630;
   cursor: pointer;
 }
-.enrollment-catalog .public-select summary::-webkit-details-marker { display: none; }
-.enrollment-catalog .public-select summary::after {
+:is(.enrollment-catalog,.enrollment-proof-transfer) .public-select summary::-webkit-details-marker { display: none; }
+:is(.enrollment-catalog,.enrollment-proof-transfer) .public-select summary::after {
   content: "";
   width: 7px;
   height: 7px;
@@ -188,7 +188,7 @@
   transform: rotate(45deg);
   flex: none;
 }
-.enrollment-catalog .public-select details[open] summary::after { transform: rotate(225deg); margin-top: 3px; }
+:is(.enrollment-catalog,.enrollment-proof-transfer) .public-select details[open] summary::after { transform: rotate(225deg); margin-top: 3px; }
 .enrollment-empty { align-items: start; gap: 9px; padding: 18px; }
 .enrollment-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .enrollment-empty-actions .enrollment-primary { width: auto; max-width: 100%; }
@@ -298,8 +298,13 @@
 .enrollment-payment-section h2 svg { flex: none; }
 .enrollment-proof-transfer { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:8px 12px; margin-top:12px; }
 .enrollment-proof-transfer label { display:grid; gap:5px; font-size:13px; }
-.enrollment-proof-transfer :has(> select) { grid-column:1/-1; min-width:0; }
-.enrollment-proof-transfer select { width:100%; min-width:0; }
+.enrollment-proof-transfer .public-select { grid-column:1/-1; min-width:0; }
+.enrollment-proof-transfer .public-select > span { font-size:13px; }
+.enrollment-proof-transfer .public-select summary { min-height:44px; font-weight:400; }
+.enrollment-proof-transfer .public-select details > div { max-height:min(320px,50vh); overflow-y:auto; z-index:50; }
+.public-select details[data-side=above] > div { top:auto; bottom:calc(100% + .25rem); }
+.public-select[data-disabled] summary { opacity:.55; cursor:not-allowed; }
+.public-select :is(summary,button):focus-visible { outline:2px solid var(--enrollment-accent,#087e74); outline-offset:2px; }
 .enrollment-proof-transfer p { grid-column:1/-1; font-size:13px; margin:0; }
 .enrollment-payment-summary p, .enrollment-payment-section > p { margin-top: 3px; font-size: 13px; color: var(--enrollment-muted); }
 .enrollment-payment-deadline {
