@@ -180,6 +180,15 @@ export function EnrollmentRecordSummary({title,status,tone='pending',schedule,te
   </header>;
 }
 
+export function EnrollmentRecordTitleIdentity({title,teacherType,language}:{
+  title:string;teacherType?:'local'|'foreign';language:InterestLanguage;
+}) {
+  return <span className="enrollment-record-title-identity">
+    <EnrollmentClassName title={title}/>
+    {teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={teacherType} language={language}/>}
+  </span>;
+}
+
 export function EnrollmentListRecord({category,title,status,tone,children,primary}:{
   category:string;title:ReactNode;status:string;tone:EnrollmentStatusTone;children?:ReactNode;primary?:ReactNode;
 }) {

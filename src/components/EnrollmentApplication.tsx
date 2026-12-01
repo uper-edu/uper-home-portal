@@ -28,7 +28,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, CircleCheck } from 'lucide-react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {EnrollmentEmailIdentity,maskEnrollmentEmail} from './EnrollmentEmailIdentity';
 import {enrollmentOrderReturnParam,EnrollmentJourneyLink,useEnrollmentJourneyState,useEnrollmentRecordReturn} from './EnrollmentJourneyLink';
-import {EnrollmentContactInformation,EnrollmentDetailActions,EnrollmentDetailFields,EnrollmentDetailSection,EnrollmentIntakeSummary,EnrollmentListRecord,EnrollmentOrderInformation,EnrollmentPriceActions,EnrollmentRecordActions,EnrollmentRecordStatus,EnrollmentRecordSummary} from './EnrollmentRecordLayout';
+import {EnrollmentContactInformation,EnrollmentDetailActions,EnrollmentDetailFields,EnrollmentDetailSection,EnrollmentIntakeSummary,EnrollmentListRecord,EnrollmentOrderInformation,EnrollmentPriceActions,EnrollmentRecordActions,EnrollmentRecordTitleIdentity,EnrollmentRecordStatus,EnrollmentRecordSummary} from './EnrollmentRecordLayout';
 import {promotionJourneyUrl} from '../utils/promotionNavigation';
 import {isPlainLinkClick} from '../utils/chatJourneyNavigation';
 import { formatCurrency } from '../utils/currency';
@@ -1601,8 +1601,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       {label}
     </EnrollmentJourneyLink>;
   }
-  function recordTitle(entry:string,to:string,title:string) {
-    return recordEntry(entry,to,<><EnrollmentClassName title={title}/><ChevronRight size={15} aria-hidden="true"/></>);
+  function recordTitle(entry:string,to:string,title:string,teacherType?:'local'|'foreign') {
+    return recordEntry(entry,to,<><EnrollmentRecordTitleIdentity title={title} teacherType={teacherType} language={language}/><ChevronRight size={15} aria-hidden="true"/></>);
   }
   const orderIsActive = (row: OrderSummary) => row.restored || !['expired','ended','refunded'].includes(row.status);
   const showRecordList=verified&&!checkingRecords&&!loadingOrder&&!order&&!payment&&!record&&!classId;
@@ -1617,7 +1617,6 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const orderCards = (showRecordList&&(tab==='all'||tab==='orders')?orders??[]:[]).map(row => {
     const course = recordClasses.get(row.classId)??row;
     const schedule = enrollmentScheduleLabel(course,language);
-    const teacher = enrollmentTeacherLabel(course?.teacherType,language);
     const status = row.restored ? t(['已恢复原班报名','Enrollment restored','Pendaftaran dipulihkan']) : t(row.closureReason==='learner_cancelled'
       ?['已取消报名','Enrollment canceled','Pendaftaran dibatalkan']
       : row.status==='partial'&&row.payment?.awaitingVerification
@@ -1639,7 +1638,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
           ? recordEntry(key+'-balance',orderPath(row.id),t(['查看补款','View balance','Lihat sisa tagihan']),true)
           : undefined;
     return {key,active,completed,updatedAt:row.updatedAt,needsAction:active&&!!primary,card:
-      <EnrollmentListRecord category={t(['报名申请','Application','Pendaftaran'])} title={recordTitle(key,orderPath(row.id),classTitle(row.level,row.firstLesson,row.classId,row.timeZone,row))}
+      <EnrollmentListRecord category={t(['报名申请','Application','Pendaftaran'])} title={recordTitle(key,orderPath(row.id),classTitle(row.level,row.firstLesson,row.classId,row.timeZone,row),course.teacherType??row.teacherType)}
         status={status} tone={enrollmentOrderTone(row.status,{restored:row.restored,classCancelled:row.classCancelled,needsAction:!!primary&&!proofWaiting})} primary={primary}>
         {row.invitation&&<p>{t(['待答复转班邀请','Transfer invitation awaiting reply','Undangan pindah kelas menunggu jawaban'])} · {paymentDeadline(row.invitation.deadline,row.invitation.timeZone)}</p>}
         {payable&&<p className="enrollment-record-next"><strong>{formatCurrency(Math.max(0,row.price-row.received),language)}</strong>{paymentDeadline(row.deadline,row.timeZone)&&<time dateTime={row.deadline}>{paymentDeadline(row.deadline,row.timeZone)}</time>}</p>}
@@ -1651,7 +1650,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         {proofWaiting&&<p>{topUp?t(['按学员申报计算，财务核实后更新。','Based on reported transfers. Updated after verification.','Berdasarkan laporan transfer dan diperbarui setelah verifikasi.'])
           : t(['凭证已提交，等待财务核实。','Proof submitted. Finance is reviewing it.','Bukti sudah dikirim dan sedang diperiksa tim keuangan.'])}</p>}
         {row.status==='paid'&&schedule&&<p>{[course?.opened&&t(['已确认开班','Class confirmed','Kelas dikonfirmasi']),schedule].filter(Boolean).join(' · ')}</p>}
-        {(row.learnerName||teacher)&&<p>{row.learnerName} {teacher&&<EnrollmentTeacherLabel teacherType={course?.teacherType} language={language}/>}</p>}
+        {row.learnerName&&<p>{row.learnerName}</p>}
       </EnrollmentListRecord>,
     };
   });
@@ -1820,7 +1819,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     const available=waiting&&row.available;
     const key='waitlist-'+row.id;
     return {key,active:waiting,updatedAt:row.updatedAt,needsAction:available,card:
-      <EnrollmentListRecord category={t(['候补','Waitlist','Daftar tunggu'])} title={recordTitle(key,recordPath('waitlist',row.id),classTitle(row.level,row.firstLesson,row.classId,row.timeZone,row))}
+      <EnrollmentListRecord category={t(['候补','Waitlist','Daftar tunggu'])} title={recordTitle(key,recordPath('waitlist',row.id),classTitle(row.level,row.firstLesson,row.classId,row.timeZone,row),recordClasses.get(row.classId)?.teacherType??row.teacherType)}
         status={available?t(['有空位','Seats available','Kursi tersedia']):t(waitlistStates[row.state])}
         tone={available?'confirmed':waiting?'progress':'full'}
         primary={available&&recordEntry(key+'-apply',classFromRecord(row.classId,'waitlist',row.id),applyText,true)}>
@@ -1833,7 +1832,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     const matched=row.state==='active'&&row.matches.length>0;
     const key='demand-'+row.id;
     return {key,active:row.state==='active',updatedAt:row.updatedAt,needsAction:matched,card:
-      <EnrollmentListRecord category={row.appointment?t(['一对一约课','One-to-one request','Permintaan kelas privat']):t(['选课需求','Course preferences','Preferensi kursus'])} title={recordTitle(key,recordPath('demands',row.id),demandTitle(row))}
+      <EnrollmentListRecord category={row.appointment?t(['一对一约课','One-to-one request','Permintaan kelas privat']):t(['选课需求','Course preferences','Preferensi kursus'])} title={recordTitle(key,recordPath('demands',row.id),demandTitle(row),row.appointment?.teacherType)}
         status={demandStatus(row)} tone={row.state==='withdrawn'?'full':matched||row.appointment?.confirmation?'confirmed':'progress'}
         primary={matched&&recordEntry(key+'-matches',recordPath('demands',row.id),
           t(['查看匹配班次','View matching classes','Lihat kelas yang cocok']),true)}>
@@ -1850,7 +1849,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     const key='assistance-'+row.id;
     return {key,active:row.active,updatedAt:row.createdAt,needsAction:row.active,card:
       <EnrollmentListRecord category={t(['销售协助报名','Advisor-assisted application','Pendaftaran dibantu tim UPER'])}
-        title={<EnrollmentClassName title={enrollmentClassTitle(row.quote,language)}/>}
+        title={<EnrollmentRecordTitleIdentity title={enrollmentClassTitle(row.quote,language)} teacherType={row.quote.teacherType} language={language}/>}
         status={row.active?t(['待学员确认','Awaiting your confirmation','Menunggu konfirmasi kamu'])
           :t(['确认链接已失效','Confirmation link expired','Tautan konfirmasi kedaluwarsa'])}
         tone={row.active?'pending':'full'}

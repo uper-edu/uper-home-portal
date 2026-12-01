@@ -6,7 +6,7 @@ import {MemoryRouter} from 'react-router-dom';
 import {stubCss} from './helpers/moduleStubs.mjs';
 const css=stubCss();
 const {EnrollmentClassPreview}=await import('../src/components/EnrollmentClassPreview.tsx');
-const {EnrollmentIntakeSummary}=await import('../src/components/EnrollmentRecordLayout.tsx');
+const {EnrollmentIntakeSummary,EnrollmentRecordTitleIdentity,EnrollmentListRecord}=await import('../src/components/EnrollmentRecordLayout.tsx');
 const row={level:'HSK 3',format:'standard',period:'mixed',batchNumber:6,teacherType:'foreign',firstLesson:'2026-12-18T19:00',timeZone:'Asia/Jakarta',minutes:45,sessions:42,schedule:'Fri 19:00–20:30 / Sat 15:00–16:30 WIB',opened:false,price:4158000,standardPrice:5040000,availability:'available',classSize:{usualMinimum:10,maximum:15}};
 const plain=html=>html.replace(/<[^>]*>/g,'').replaceAll('&amp;','&');
 
@@ -43,6 +43,18 @@ test('class details reserve the teacher value for a name or pending assignment a
    assert.ok(teacherRow.includes('<span class="enrollment-detail-field-value">'+(teacher.trim()||pending)+'</span>'));
    assert.match(teacherRow,/<span class="enrollment-detail-field-badge"><span class="enrollment-teacher-foreign">/);
   }
+ }
+});
+
+test('my enrollment titles show only the foreign teacher badge next to the class identity',()=>{
+ for(const language of ['zh','en','id'])for(const teacherType of ['foreign','local',undefined]){
+  const html=renderToStaticMarkup(h(EnrollmentListRecord,{category:'Application',status:'Partially paid',tone:'pending',
+   title:h(EnrollmentRecordTitleIdentity,{title:'HSK3 · Small Group · 28 Nov',teacherType,language})},h('p',null,'Learner example')));
+  assert.match(html,/Partially paid/);
+  assert.match(html,/<p>Learner example<\/p>/);
+  assert.equal(html.includes('enrollment-teacher-foreign'),teacherType==='foreign');
+  assert.doesNotMatch(html,/Indonesian Teacher|印尼教师|Pengajar Indonesia/);
+  if(teacherType==='foreign')assert.match(html,/<span class="enrollment-record-title-identity">[\s\S]*?28 Nov[\s\S]*?enrollment-teacher-foreign/);
  }
 });
 
