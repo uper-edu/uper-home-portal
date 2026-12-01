@@ -473,13 +473,8 @@ export default function Enrollment() {
     navigate(chatPath,{state:{enrollmentConsultation}});
   }
   const consultCatalog = !previewToken && !fromChat && <Link data-enrollment-consult="catalog"
-    className="enrollment-outline enrollment-consult-action" to={chatPath} onClick={event=>startConsultation(event)}>
-    {enrollmentCopy(language,['AI 咨询','Ask AI','Tanya AI'])}</Link>;
-  const consultationFilters=[
-    level?level.split(',').map(key=>'HSK '+key).join(' · '):'',
-    period==='weekday-evening'||period==='weekend'||period==='mixed'?t(period):'',
-    format==='standard'||format==='small'||format==='one-on-one'?t(format):'',
-  ].filter(Boolean);
+    className="enrollment-catalog-advice" to={chatPath} onClick={event=>startConsultation(event)}>
+    {enrollmentCopy(language,['选课咨询','Class advice','Konsultasi kelas'])}<ChevronRight size={16} aria-hidden="true"/></Link>;
   const whatsappProps={surface:'/enrollment' as const,language,source:params.toString()};
   const whatsappLabel=enrollmentCopy(language,['WhatsApp 咨询','Ask on WhatsApp','Tanya via WhatsApp']);
   function prepareEnrollmentNavigation(event:ReactMouseEvent<HTMLAnchorElement>,appointmentSnapshot?:Parameters<typeof preloadEnrollmentNavigation>[1]) {
@@ -726,14 +721,7 @@ export default function Enrollment() {
       <h1>{t('title')}</h1>
       {servicing && <Link className="enrollment-catalog-mine" to={minePath} state={chatReturnState} onClick={prepareEnrollmentNavigation}>{t('mine')}<ChevronRight size={16} aria-hidden="true"/></Link>}
       <p className="enrollment-subtitle">{t('online')}</p>
-      {(consultCatalog || servicing) && <div className="enrollment-title-actions enrollment-catalog-help">
-        <span>{enrollmentCopy(language,['需要选课帮助？','Need help choosing?','Perlu bantuan?'])}</span>
-        {consultCatalog}
-        {!previewToken&&<EnrollmentWhatsAppLink {...whatsappProps} className="enrollment-outline enrollment-consult-action"
-          message={enrollmentConsultationMessage(language,{kind:'catalog',filters:consultationFilters})}>
-          <span aria-label={whatsappLabel}>WhatsApp</span>
-        </EnrollmentWhatsAppLink>}
-      </div>}
+      {consultCatalog}
     </header>
     {intakeNotice}
     <div className="enrollment-catalog-controls">

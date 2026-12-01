@@ -118,17 +118,14 @@
 .enrollment-title-actions .enrollment-outline { font-size: 13px; border-color: var(--enrollment-accent); border-radius: 999px; }
 .enrollment-catalog-title { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:8px; row-gap:0; }
 .enrollment-catalog-title h1 { min-width:0; font-weight:650; }
-.enrollment-catalog-title > :is(.enrollment-subtitle,.enrollment-title-actions) { grid-column:1/-1; margin:0; }
-.enrollment-catalog-mine { grid-column:2; grid-row:1; justify-self:end; display:inline-flex; align-items:center; gap:4px; min-height:44px; white-space:nowrap; color:var(--enrollment-accent); font-size:14px; font-weight:600; text-decoration:none; }
-.enrollment-catalog-mine svg { flex:none; }
-.enrollment-catalog-title > .enrollment-catalog-help { align-items:center; gap:16px; margin:8px 0 0; font-size:13px; }
-.enrollment-catalog-help > span { color:var(--enrollment-muted); }
-.enrollment-catalog-title .enrollment-catalog-help .enrollment-outline { min-height:44px; padding:0; border:0; border-radius:0; font-size:13px; font-weight:600; }
-.enrollment-catalog-mine:hover, .enrollment-catalog-help .enrollment-outline:hover { text-decoration:underline; text-underline-offset:3px; }
+.enrollment-catalog-title > .enrollment-subtitle { grid-column:1; grid-row:2; margin:0; min-width:0; align-self:center; }
+.enrollment-catalog-mine, .enrollment-catalog-advice { justify-self:end; display:inline-flex; align-items:center; gap:4px; min-height:44px; white-space:nowrap; color:var(--enrollment-accent); font-size:14px; font-weight:600; text-decoration:none; }
+.enrollment-catalog-mine { grid-column:2; grid-row:1; }
+.enrollment-catalog-advice { grid-column:2; grid-row:2; }
+.enrollment-catalog-mine svg, .enrollment-catalog-advice svg { flex:none; }
+.enrollment-catalog-mine:hover, .enrollment-catalog-advice:hover { text-decoration:underline; text-underline-offset:3px; }
 @media (max-width:359px) {
-  .enrollment-catalog-mine { font-size:13px; }
-  .enrollment-catalog-title > .enrollment-catalog-help { gap:12px; font-size:12px; }
-  .enrollment-catalog-title .enrollment-catalog-help .enrollment-outline { font-size:12px; }
+  .enrollment-catalog-mine, .enrollment-catalog-advice { font-size:13px; }
   .enrollment-catalog-title h1 { font-size:22px; }
 }
 
