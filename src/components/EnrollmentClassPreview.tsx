@@ -115,9 +115,10 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
    <p>{[lessonCount,duration].filter(Boolean).join(' · ')}</p>
    <div className="enrollment-catalog-facts"><p>{size}</p><span className="enrollment-status" data-state={publicTone}>{publicStatus}</span></div>
    <div className="enrollment-class-bottom">
-     <div className="enrollment-prices"><strong>{row.price>0?formatCurrency(row.price,language):t('报价待确认','Quote pending','Harga belum dikonfirmasi')}</strong>{saving}</div>
+     <div className="enrollment-prices"><strong>{row.price>0?formatCurrency(row.price,language):t('报价待确认','Quote pending','Harga belum dikonfirmasi')}</strong>{!chatPresentation&&saving}</div>
      {primaryLink&&<Link className={chatPresentation?`chat-enrollment-next${chatPrimaryAction&&actionLink?' chat-enrollment-next--primary':''}`:'enrollment-primary'} to={primaryLink} state={navigationState} onClick={onNavigate}>{primaryLabel}</Link>}
    </div>
+   {chatPresentation&&saving}
    {showDetails&&<section aria-label={t('课程介绍','Course details','Rincian kursus')}>
      {[[t('学习成果','Learning outcomes','Hasil belajar'),row.learningOutcomes],[t('内容与教材','Content and materials','Materi dan buku'),row.material],[t('练习资源','Practice resources','Sumber latihan'),row.resources],[t('授课教师','Teacher','Pengajar'),row.teacher?.trim()]].filter(([,value])=>value).map(([label,value])=><details key={label}><summary>{label}</summary><p>{value}</p></details>)}
    </section>}
