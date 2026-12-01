@@ -302,9 +302,6 @@
 .enrollment-proof-transfer select { width:100%; min-width:0; }
 .enrollment-proof-transfer p { grid-column:1/-1; font-size:13px; margin:0; }
 .enrollment-payment-summary p, .enrollment-payment-section > p { margin-top: 3px; font-size: 13px; color: var(--enrollment-muted); }
-.enrollment-payment-class-meta { display: flex; align-items: baseline; gap: 4px 10px; margin-top: 3px; }
-.enrollment-payment-class-meta > p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.enrollment-payment-class-meta > .enrollment-status { max-width: 48%; overflow-wrap: anywhere; }
 .enrollment-payment-deadline {
   display: flex;
   align-items: center;
@@ -820,20 +817,20 @@
   border-block: 1px solid var(--enrollment-border);
 }
 .enrollment-record-status-heading {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--enrollment-detail-columns, minmax(0, 2fr) minmax(0, 3fr));
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 5px 12px;
   min-height: 29px;
 }
-.enrollment-record-status-heading > .enrollment-status { max-inline-size: 58%; text-align: end; }
+.enrollment-record-status-heading > .enrollment-status { justify-self:start; max-inline-size:100%; min-width:0; text-align:start; }
 .enrollment-record-status > .enrollment-detail-fields > div { padding-block: 5px 0; }
 .enrollment-record-status time { font-weight: 650; }
 .enrollment-record-status > p { margin-block-start: 4px; color: var(--enrollment-muted); font-size: 13px; }
 .enrollment-detail-fields { min-width: 0; font-size: 14px; }
 .enrollment-detail-fields > div, .enrollment-detail-section .enrollment-result-amounts > div {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: var(--enrollment-detail-columns, minmax(0, 2fr) minmax(0, 3fr));
   gap: 5px 12px;
   padding-block: 7px;
   overflow-wrap: anywhere;

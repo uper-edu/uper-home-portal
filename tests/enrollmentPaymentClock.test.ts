@@ -47,3 +47,17 @@ test('paused payment hides the original deadline and renders the remaining time 
   assert.match(resumed,/剩余 2 分钟/);
   assert.doesNotMatch(resumed,/付款时间已到/);
 });
+
+test('payment summary uses label-value rows and renders the deadline clock only once',t=>{
+ t.mock.method(Date,'now',()=>Date.parse('2026-12-01T00:00:00Z'));
+ const html=renderToStaticMarkup(createElement(EnrollmentPayment,{
+  order:{id:'review-order',classId:'class',status:'awaiting_payment',restored:false,price:920000,received:0,learnerName:'Example Learner',deadline:'2026-12-02T07:37:00Z',bank:{name:'Example Bank',accountName:'Example',accountNumber:'1234567890'}},
+  classInfo:{id:'class',level:'HSK 1',format:'standard',period:'weekday-evening',firstLesson:'2026-12-03T20:00',timeZone:'Asia/Jakarta',schedule:'Tue/Thu 20:00 WIB',teacherType:'local'},
+  language:'en',status:'Awaiting payment',canUpload:false,busy:false,proofTransfer:{amount:'',reference:''},setFile(){},onProofTransferChange(){},upload(){},
+ }));
+ assert.match(html,/<dt>Enrollment status<\/dt><dd><span class="enrollment-status"/);
+ assert.match(html,/<dt>Teacher<\/dt><dd>Indonesian Teacher<\/dd>/);
+ assert.match(html,/<dt>First class<\/dt><dd><time/);
+ const deadline=html.match(/<time dateTime="2026-12-02T07:37:00.000Z">([\s\S]*?)<\/time>/)[1];
+ assert.equal((deadline.match(/14:37/g)||[]).length,1);
+});

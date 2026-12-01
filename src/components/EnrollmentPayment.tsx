@@ -1,5 +1,5 @@
 import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
-import {EnrollmentClassSummaryHeading,EnrollmentStatusBadge} from './EnrollmentRecordLayout';
+import {EnrollmentClassSummaryHeading,EnrollmentStatusBadge,EnrollmentDetailFields} from './EnrollmentRecordLayout';
 import {enrollmentOrderTone,type EnrollmentClosureReason} from '../utils/enrollmentOrderStatus';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Clock3, Copy, Landmark, Upload } from 'lucide-react';
@@ -104,7 +104,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
     return () => window.clearTimeout(id);
   }, [copied, copyFailed]);
 
-  const dayFormat = enrollmentDateFormatter(language,'dateTime',timeZone);
+  const dayFormat = enrollmentDateFormatter(language,'shortDayWithYear',timeZone);
   const minutes = Math.max(0, Math.ceil((deadline.valueOf() - serverNow) / paymentMinuteMs));
   const hours = Math.floor(minutes / 60);
   const shortMinutes = minutes % 60;
@@ -114,11 +114,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
     'Sisa ' + (hours ? hours + ' jam ' : '') + shortMinutes + ' mnt',
   );
   const schedule=enrollmentScheduleLabel(cohort,language);
-  const start = classStart ? dayFormat.format(classStart) : '';
   const title = cohort && enrollmentClassTitle(cohort,language);
-  const classMeta = [
-    start&&(cohort?.opened?t(start+'开课','Starts '+start,'Mulai '+start):t('首课 '+start,'First session '+start,'Pertemuan pertama '+start)),
-  ].filter(Boolean).join(' · ');
   const statusTone = enrollmentOrderTone(order.status,{restored:order.restored,classCancelled:existingTransferOnly,needsAction:order.status==='partial'&&hasBalance});
   const bankRows = bank ? [
     [t('银行', 'Bank', 'Bank'), bank.name],
@@ -159,13 +155,16 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
 
   return <>
     <div className="enrollment-payment-summary">
-      <EnrollmentClassSummaryHeading title={title||status} status={title&&!classMeta?status:undefined} tone={statusTone}/>
-      {classMeta&&<div className="enrollment-payment-class-meta">
-        <p><EnrollmentTeacherLabel teacherType={cohort?.teacherType} language={language}/></p><p>{classMeta} {enrollmentTimeZoneLabel(timeZone)}</p>
-        {title&&status&&<EnrollmentStatusBadge status={status} tone={statusTone}/>}
-      </div>}
-      {schedule&&<p>{schedule}</p>}
-      {order.learnerName&&<p>{t('学员姓名','Learner name','Nama siswa')} · {order.learnerName}</p>}
+      <EnrollmentClassSummaryHeading title={title||status}/>
+      <EnrollmentDetailFields fields={[
+        [t('报名状态','Enrollment status','Status pendaftaran'),title&&status&&<EnrollmentStatusBadge status={status} tone={statusTone}/>],
+        [t('授课教师','Teacher','Pengajar'),cohort?.teacherType&&<EnrollmentTeacherLabel teacherType={cohort.teacherType} language={language}/>],
+        [t('首课时间','First class','Pertemuan pertama'),classStart&&<time dateTime={classStart.toISOString()}>
+          {enrollmentDateFormatter(language,'dateTime',timeZone).format(classStart)} {enrollmentTimeZoneLabel(timeZone)}
+        </time>],
+        [t('每周课表','Weekly schedule','Jadwal mingguan'),schedule],
+        [t('学员姓名','Learner name','Nama siswa'),order.learnerName],
+      ]}/>
       {hasBalance && <EnrollmentJoiningNote firstLesson={cohort?.firstLesson} timeZone={timeZone} now={serverNow} language={language}/>}
       {!bank && <p>{t('报名编号', 'Order number', 'Nomor pendaftaran')} · {order.id}</p>}
       {!!order.creditIn&&<p>{t('旧订单已冲抵','Credit applied from an earlier order','Dana pesanan sebelumnya yang digunakan')} · {formatCurrency(order.creditIn,language)}</p>}
