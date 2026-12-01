@@ -254,8 +254,9 @@ export type EnrollmentClassIdentity = {
   firstLesson?:string;firstLessonAt?:string;timeZone?:EnrollmentClassTimeZone;
 };
 export function enrollmentClassStart(row:EnrollmentClassIdentity):Date|null {
-  if(row.timeZone!==undefined&&!isEnrollmentClassTimeZone(row.timeZone))return null;
-  const wall=enrollmentWallClockInstant(row.firstLesson,row.timeZone);
+  const timeZone=row.timeZone??enrollmentTimeZone;
+  if(!isEnrollmentClassTimeZone(timeZone))return null;
+  const wall=enrollmentWallClockInstant(row.firstLesson,timeZone);
   if(wall)return wall;
   // UTC/offset timestamps come from administrative projections, never interpret a
   // timezone-free clock as UTC (or in the browser's local timezone).
@@ -273,11 +274,11 @@ export function enrollmentCourseTitle(row:Pick<EnrollmentClassIdentity,'level'|'
 }
 export function enrollmentClassTitle(row:EnrollmentClassIdentity,language:'zh'|'en'|'id') {
   const first=enrollmentClassStart(row);
-  return [enrollmentCourseTitle(row,language),first&&enrollmentDateFormatter(language,'shortDay',row.timeZone).format(first)].filter(Boolean).join(' · ');
+  return [enrollmentCourseTitle(row,language),first&&enrollmentDateFormatter(language,'shortDay',row.timeZone??enrollmentTimeZone).format(first)].filter(Boolean).join(' · ');
 }
 export function enrollmentClassStartLabel(row:EnrollmentClassIdentity,language:'zh'|'en'|'id') {
   const first=enrollmentClassStart(row);
-  return first?enrollmentDateFormatter(language,'dateTime',row.timeZone).format(first)+' '+enrollmentTimeZoneLabel(row.timeZone):'';
+  return first?enrollmentDateFormatter(language,'dateTime',row.timeZone??enrollmentTimeZone).format(first)+' '+enrollmentTimeZoneLabel(row.timeZone??enrollmentTimeZone):'';
 }
 /** Selectors and transfer choices must distinguish same-day and cross-year classes. */
 export function enrollmentClassOptionLabel(row:EnrollmentClassIdentity,language:'zh'|'en'|'id') {

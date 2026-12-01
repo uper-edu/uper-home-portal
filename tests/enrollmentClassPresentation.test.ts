@@ -54,3 +54,10 @@ test('new notices share dated names, keep teachers separate and escape untrusted
     }
   }
 });
+
+test('nullable legacy SQL projections use the existing WIB default without losing the date',()=>{
+  const nullable=JSON.parse(JSON.stringify({...cohort,timeZone:null}));
+  assert.equal(enrollmentClassTitle(nullable,'en'),enrollmentClassTitle({...cohort,timeZone:undefined},'en'));
+  assert.equal(enrollmentClassOptionLabel(nullable,'en'),enrollmentClassOptionLabel({...cohort,timeZone:undefined},'en'));
+  assert.equal(enrollmentClassStart(nullable)?.toISOString(),'2026-12-03T13:00:00.000Z');
+});
