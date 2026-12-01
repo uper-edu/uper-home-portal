@@ -31,17 +31,20 @@ test('compact cards omit Indonesian teacher labels while details retain teacher 
  const compact=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row:{...row,teacherType:'local'},language:'en'})));
  assert.doesNotMatch(compact,/Indonesian Teacher|enrollment-teacher-local|enrollment-teacher-foreign/);
  const detail=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row:{...row,teacherType:'local',teacher:'Ms Cindy'},language:'en',detail:true})));
- assert.match(detail,/Ms Cindy/);assert.match(detail,/Indonesian teacher/);
+ assert.match(detail,/Ms Cindy/);assert.doesNotMatch(detail,/Indonesian teacher|enrollment-teacher-local|enrollment-teacher-foreign/);
 });
 
-test('class details reserve the teacher value for a name or pending assignment and keep the type in its own badge',()=>{
+test('class details show the China badge beside the title and retain the teacher name or pending assignment in the field',()=>{
  for(const [language,pending] of [['zh','待确认'],['en','To be confirmed'],['id','Belum dikonfirmasi']]){
   for(const teacher of ['Ms Cindy','', '   ']){
    const html=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row:{...row,teacher},language,detail:true})));
    const teacherRow=html.match(/<dl class="enrollment-detail-fields"><div>[\s\S]*?<\/div>/)[0];
-   assert.match(teacherRow,/<dd class="enrollment-detail-field-with-badge">/);
-   assert.ok(teacherRow.includes('<span class="enrollment-detail-field-value">'+(teacher.trim()||pending)+'</span>'));
-   assert.match(teacherRow,/<span class="enrollment-detail-field-badge"><span class="enrollment-teacher-foreign">/);
+   assert.match(teacherRow,/<dd>/);
+   assert.ok(teacherRow.includes('<dd>'+(teacher.trim()||pending)+'</dd>'));
+   assert.doesNotMatch(teacherRow,/enrollment-teacher-foreign/);
+   const heading=html.match(/<header class="enrollment-detail-heading">[\s\S]*?<\/header>/)[0];
+   assert.match(heading,/<div class="enrollment-card-identity"><h2[\s\S]*?<\/h2><span class="enrollment-teacher-foreign">/);
+   assert.equal((html.match(/class="enrollment-teacher-foreign"/g)||[]).length,1);
   }
  }
 });
