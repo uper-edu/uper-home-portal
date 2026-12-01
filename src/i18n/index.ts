@@ -1,17 +1,27 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
-import {resolveSiteLanguage,readSiteLanguagePreference,saveSiteLanguagePreference} from '../utils/siteLanguagePreference';
+import {resolveSiteLanguage,requestedSiteLanguage,readSiteLanguagePreference,saveSiteLanguagePreference} from '../utils/siteLanguagePreference';
 import {learnerPreviewToken} from '../utils/enrollmentLearnerPreview';
 
 import en from './locales/en.json';
 import id from './locales/id.json';
 import zh from './locales/zh.json';
 
+let detectedFallback=false;
 const detector = new LanguageDetector().addDetector({
   name: 'savedPortalLanguage',
-  lookup() { return resolveSiteLanguage(typeof window==='undefined'?'':window.location.search,readSiteLanguagePreference()); },
-  cacheUserLanguage: saveSiteLanguagePreference,
+  lookup() {
+    const search=typeof window==='undefined'?'':window.location.search;
+    const saved=readSiteLanguagePreference();
+    detectedFallback=!requestedSiteLanguage(search)&&!saved;
+    return resolveSiteLanguage(search,saved);
+  },
+  cacheUserLanguage(language) {
+    const fallback=detectedFallback;
+    detectedFallback=false;
+    if(!fallback)saveSiteLanguagePreference(language);
+  },
 });
 
 i18n

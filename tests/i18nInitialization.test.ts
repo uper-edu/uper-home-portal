@@ -44,7 +44,7 @@ test('language detection and switching work when browser preference writes fail'
   values.delete('i18nextLng');
   await i18n.changeLanguage();
   assert.equal(i18n.language,'en');
-  assert.equal(values.get('i18nextLng'),'en');
+  assert.equal(values.get('i18nextLng'),undefined);
   browser.location.search='?lang=unsupported';
   values.set('i18nextLng','zh');
   await i18n.changeLanguage();

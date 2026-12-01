@@ -5,7 +5,7 @@ import type {EnrollmentGuideAction} from '../utils/enrollmentGuidance';
 import {watchPromotionLanguage} from '../utils/promotionLookup';
 import {linkHubReturnUrl,promotionIdentity,promotionParameters} from '../utils/promotionNavigation';
 import {trackEvent} from '../utils/analytics';
-import {chatLanguage} from '../utils/chatLanguage';
+import {chatLanguage,chatPreferredLanguage} from '../utils/chatLanguage';
 import {requestedSiteLanguage,readSiteLanguagePreference,saveSiteLanguagePreference} from '../utils/siteLanguagePreference';
 import {subscribeVisitorScope,visitorScope} from '../services/visitorScope';
 import {PageMetadata} from './PageMetadata';
@@ -167,7 +167,7 @@ export default function ChatWorkspace({
   const [isTyping, setIsTyping] = useState(false);
   const promotionLanguage=useRef<'en'|'id'|'zh'|undefined>(undefined);
   const [{language:lang}, setChatLanguage] = useState(()=>({
-    language:chatLanguage(initialContext?.preferredLanguage ?? initialLanguage ?? readSiteLanguagePreference(),window.location.search),
+    language:chatLanguage(chatPreferredLanguage(readSiteLanguagePreference(),initialContext?.preferredLanguage,initialLanguage),window.location.search),
     selected:false,
   }));
 
@@ -372,7 +372,7 @@ export default function ChatWorkspace({
   useEffect(() => {
     const unsubscribe = subscribeStudentContext((ctx) => {
       setProfile(ctx?.leadProfile || null);
-      const language=chatLanguage(ctx?.preferredLanguage??readSiteLanguagePreference(),window.location.search,promotionLanguage.current);
+      const language=chatLanguage(chatPreferredLanguage(readSiteLanguagePreference(),ctx?.preferredLanguage),window.location.search,promotionLanguage.current);
       setChatLanguage(current=>current.language===language?current:{...current,language});
       if (ctx?.assessment?.result) {
         const owned=safeHskResult(ctx.assessment.result,ctx.preferredLanguage??'en');
