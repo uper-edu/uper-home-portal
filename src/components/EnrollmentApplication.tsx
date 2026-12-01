@@ -28,7 +28,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, CircleCheck } from 'lucide-react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {EnrollmentEmailIdentity,maskEnrollmentEmail} from './EnrollmentEmailIdentity';
 import {enrollmentOrderReturnParam,EnrollmentJourneyLink,useEnrollmentJourneyState,useEnrollmentRecordReturn} from './EnrollmentJourneyLink';
-import {EnrollmentContactInformation,EnrollmentDetailActions,EnrollmentDetailFields,EnrollmentDetailSection,EnrollmentIntakeSummary,EnrollmentListRecord,EnrollmentOrderInformation,EnrollmentPriceActions,EnrollmentRecordActions,EnrollmentRecordTitleIdentity,EnrollmentRecordStatus,EnrollmentRecordSummary} from './EnrollmentRecordLayout';
+import {EnrollmentContactInformation,EnrollmentDetailActions,EnrollmentDetailFields,EnrollmentDetailSection,EnrollmentIntakeSummary,EnrollmentListRecord,EnrollmentOrderInformation,EnrollmentPriceActions,EnrollmentRecordActions,EnrollmentRecordCourseFacts,EnrollmentRecordTitleIdentity,EnrollmentRecordStatus,EnrollmentRecordSummary} from './EnrollmentRecordLayout';
 import {promotionJourneyUrl} from '../utils/promotionNavigation';
 import {isPlainLinkClick} from '../utils/chatJourneyNavigation';
 import { formatCurrency } from '../utils/currency';
@@ -1640,8 +1640,10 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     return {key,active,completed,updatedAt:row.updatedAt,needsAction:active&&!!primary,card:
       <EnrollmentListRecord category={t(['报名申请','Application','Pendaftaran'])} title={recordTitle(key,orderPath(row.id),classTitle(row.level,row.firstLesson,row.classId,row.timeZone,row),course.teacherType??row.teacherType)}
         status={status} tone={enrollmentOrderTone(row.status,{restored:row.restored,classCancelled:row.classCancelled,needsAction:!!primary&&!proofWaiting})} primary={primary}>
+        <EnrollmentRecordCourseFacts language={language} firstLesson={course.firstLesson??row.firstLesson} timeZone={course.timeZone??row.timeZone}
+          amount={row.price} learnerName={row.learnerName}/>
         {row.invitation&&<p>{t(['待答复转班邀请','Transfer invitation awaiting reply','Undangan pindah kelas menunggu jawaban'])} · {paymentDeadline(row.invitation.deadline,row.invitation.timeZone)}</p>}
-        {payable&&<p className="enrollment-record-next"><strong>{formatCurrency(Math.max(0,row.price-row.received),language)}</strong>{paymentDeadline(row.deadline,row.timeZone)&&<time dateTime={row.deadline}>{paymentDeadline(row.deadline,row.timeZone)}</time>}</p>}
+        {payable&&paymentDeadline(row.deadline,row.timeZone)&&<p className="enrollment-record-next"><time dateTime={row.deadline}>{paymentDeadline(row.deadline,row.timeZone)}</time></p>}
         {row.paymentPaused&&<p>{t(['付款已暂停，席位保留。','Payment is paused. Your seat stays reserved.','Pembayaran dijeda. Kursi Anda tetap disimpan.'])}</p>}
         {topUp&&row.payment?.balance!=null&&<p>{row.payment.estimated?t(['预计剩余应付','Estimated balance','Perkiraan sisa tagihan']):t(['剩余应付','Balance due','Sisa tagihan'])} · {formatCurrency(row.payment.balance,language)}</p>}
         {!row.payment&&row.status==='partial'&&row.needsPayment&&<p>{t(['还需补款','Balance due','Sisa tagihan'])} · {formatCurrency(Math.max(0,row.price-row.received),language)}</p>}
@@ -1650,7 +1652,6 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         {proofWaiting&&<p>{topUp?t(['按学员申报计算，财务核实后更新。','Based on reported transfers. Updated after verification.','Berdasarkan laporan transfer dan diperbarui setelah verifikasi.'])
           : t(['凭证已提交，等待财务核实。','Proof submitted. Finance is reviewing it.','Bukti sudah dikirim dan sedang diperiksa tim keuangan.'])}</p>}
         {row.status==='paid'&&schedule&&<p>{[course?.opened&&t(['已确认开班','Class confirmed','Kelas dikonfirmasi']),schedule].filter(Boolean).join(' · ')}</p>}
-        {row.learnerName&&<p>{row.learnerName}</p>}
       </EnrollmentListRecord>,
     };
   });
@@ -1818,13 +1819,15 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     const waiting=row.state==='waiting';
     const available=waiting&&row.available;
     const key='waitlist-'+row.id;
+    const course=recordClasses.get(row.classId);
     return {key,active:waiting,updatedAt:row.updatedAt,needsAction:available,card:
-      <EnrollmentListRecord category={t(['候补','Waitlist','Daftar tunggu'])} title={recordTitle(key,recordPath('waitlist',row.id),classTitle(row.level,row.firstLesson,row.classId,row.timeZone,row),recordClasses.get(row.classId)?.teacherType??row.teacherType)}
+      <EnrollmentListRecord category={t(['候补','Waitlist','Daftar tunggu'])} title={recordTitle(key,recordPath('waitlist',row.id),classTitle(row.level,row.firstLesson,row.classId,row.timeZone,row),course?.teacherType??row.teacherType)}
         status={available?t(['有空位','Seats available','Kursi tersedia']):t(waitlistStates[row.state])}
         tone={available?'confirmed':waiting?'progress':'full'}
         primary={available&&recordEntry(key+'-apply',classFromRecord(row.classId,'waitlist',row.id),applyText,true)}>
+        <EnrollmentRecordCourseFacts language={language} firstLesson={course?.firstLesson??row.firstLesson} timeZone={course?.timeZone??row.timeZone}
+          amount={course?.price} amountLabel={t(['参考学费','Tuition reference','Referensi biaya kursus'])} learnerName={row.learnerName}/>
         {waiting&&!available&&<p>{t(['暂无空位','No seats available','Belum ada kursi'])}</p>}
-        {row.learnerName&&<p>{row.learnerName}</p>}
       </EnrollmentListRecord>,
     };
   });
@@ -1836,6 +1839,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         status={demandStatus(row)} tone={row.state==='withdrawn'?'full':matched||row.appointment?.confirmation?'confirmed':'progress'}
         primary={matched&&recordEntry(key+'-matches',recordPath('demands',row.id),
           t(['查看匹配班次','View matching classes','Lihat kelas yang cocok']),true)}>
+        {row.appointment&&<EnrollmentRecordCourseFacts language={language} firstLesson={row.appointment.confirmation?.firstLessonAt}
+          amount={row.appointment.total} learnerName={row.appointment.learnerName}/>}
         {matched&&<p>{t([row.matches.length+' 个匹配班次',row.matches.length===1?'1 matching class':row.matches.length+' matching classes',row.matches.length+' kelas yang cocok'])}</p>}
       </EnrollmentListRecord>,
     };
@@ -1855,7 +1860,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         tone={row.active?'pending':'full'}
         primary={row.active&&recordEntry(key,assistancePath(row.id),
           t(['确认报名','Review and confirm','Tinjau dan konfirmasi']),true)}>
-        <p>{row.name} · {formatCurrency(row.quote.price,language)}</p>
+        <EnrollmentRecordCourseFacts language={language} firstLesson={row.quote.firstLesson} timeZone={row.quote.timeZone}
+          amount={row.quote.price} learnerName={row.name}/>
         {row.active&&<p>{t(['确认截止','Confirm by','Konfirmasi sebelum'])} · <time dateTime={row.expiresAt}>
           {enrollmentDateFormatter(language,'dateTime').format(new Date(row.expiresAt))} WIB
         </time></p>}

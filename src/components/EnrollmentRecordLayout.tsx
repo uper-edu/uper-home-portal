@@ -1,7 +1,7 @@
 import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import {EnrollmentClassName} from './EnrollmentClassName';
 import {useLayoutEffect,useRef,type ReactNode} from 'react';
-import {enrollmentCopy,enrollmentClassStartLabel,enrollmentFixedLessonDuration,enrollmentInstant} from '../utils/enrollmentCatalog';
+import {enrollmentCopy,enrollmentClassStart,enrollmentClassStartLabel,enrollmentFixedLessonDuration,enrollmentInstant} from '../utils/enrollmentCatalog';
 import type {InterestLanguage} from '../utils/enrollmentInterestCopy';
 import type {EnrollmentOrder} from './EnrollmentPayment';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel,type EnrollmentClassTimeZone} from '../utils/enrollmentDateFormat';
@@ -187,6 +187,21 @@ export function EnrollmentRecordTitleIdentity({title,teacherType,language}:{
     <EnrollmentClassName title={title}/>
     {teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={teacherType} language={language}/>}
   </span>;
+}
+
+export function EnrollmentRecordCourseFacts({firstLesson,timeZone,amount,amountLabel,learnerName,language}:{
+  firstLesson?:string;timeZone?:EnrollmentClassTimeZone;amount?:number;amountLabel?:string;learnerName?:string|null;language:InterestLanguage;
+}) {
+  const t=(copy:readonly [string,string,string])=>enrollmentCopy(language,copy);
+  const first=enrollmentClassStart({firstLesson,timeZone});
+  return <>
+    <p className="enrollment-record-start">{first
+      ? <time dateTime={first.toISOString()}>{enrollmentClassStartLabel({firstLesson,timeZone},language)}</time>
+      : t(['开课时间待安排','First class to be arranged','Waktu kelas pertama belum ditentukan'])}</p>
+    <p className="enrollment-record-amount">{amountLabel??t(['应付总额','Total due','Total tagihan'])} · <strong>{amount!==undefined&&Number.isFinite(amount)
+      ? formatCurrency(amount,language):t(['金额待确认','Amount to be confirmed','Biaya akan dikonfirmasi'])}</strong></p>
+    <p className="enrollment-record-learner">{learnerName?.trim()||t(['学员姓名待补充','Learner name pending','Nama siswa belum diisi'])}</p>
+  </>;
 }
 
 export function EnrollmentListRecord({category,title,status,tone,children,primary}:{

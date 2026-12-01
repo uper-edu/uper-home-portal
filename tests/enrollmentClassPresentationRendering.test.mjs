@@ -6,7 +6,7 @@ import {MemoryRouter} from 'react-router-dom';
 import {stubCss} from './helpers/moduleStubs.mjs';
 const css=stubCss();
 const {EnrollmentClassPreview}=await import('../src/components/EnrollmentClassPreview.tsx');
-const {EnrollmentIntakeSummary,EnrollmentRecordTitleIdentity,EnrollmentListRecord}=await import('../src/components/EnrollmentRecordLayout.tsx');
+const {EnrollmentIntakeSummary,EnrollmentRecordTitleIdentity,EnrollmentRecordCourseFacts,EnrollmentListRecord}=await import('../src/components/EnrollmentRecordLayout.tsx');
 const row={level:'HSK 3',format:'standard',period:'mixed',batchNumber:6,teacherType:'foreign',firstLesson:'2026-12-18T19:00',timeZone:'Asia/Jakarta',minutes:45,sessions:42,schedule:'Fri 19:00–20:30 / Sat 15:00–16:30 WIB',opened:false,price:4158000,standardPrice:5040000,availability:'available',classSize:{usualMinimum:10,maximum:15}};
 const plain=html=>html.replace(/<[^>]*>/g,'').replaceAll('&amp;','&');
 
@@ -56,6 +56,22 @@ test('my enrollment titles show only the foreign teacher badge next to the class
   assert.doesNotMatch(html,/Indonesian Teacher|印尼教师|Pengajar Indonesia/);
   if(teacherType==='foreign')assert.match(html,/<span class="enrollment-record-title-identity">[\s\S]*?28 Nov[\s\S]*?enrollment-teacher-foreign/);
  }
+});
+
+test('my enrollment facts keep full first-class time, amount and learner in order without inventing missing data',()=>{
+ for(const language of ['zh','en','id']){
+  const html=renderToStaticMarkup(h(EnrollmentRecordCourseFacts,{language,firstLesson:'2026-12-03T20:00',timeZone:'Asia/Jakarta',amount:6300000,learnerName:'Learner example'}));
+  assert.match(html,/<time dateTime="2026-12-03T13:00:00.000Z">/);
+  assert.match(plain(html),/2026[\s\S]*20[:.]00 WIB/);
+  assert.match(plain(html),/6[,.]300[,.]000/);
+  assert.ok(html.indexOf('enrollment-record-start')<html.indexOf('enrollment-record-amount'));
+  assert.ok(html.indexOf('enrollment-record-amount')<html.indexOf('enrollment-record-learner'));
+  assert.match(html,/<p class="enrollment-record-learner">Learner example<\/p>/);
+ }
+ const missing=renderToStaticMarkup(h(EnrollmentRecordCourseFacts,{language:'en',firstLesson:'invalid'}));
+ assert.match(missing,/First class to be arranged/);assert.match(missing,/Amount to be confirmed/);assert.match(missing,/Learner name pending/);assert.doesNotMatch(missing,/<time/);
+ const zero=renderToStaticMarkup(h(EnrollmentRecordCourseFacts,{language:'en',amount:0}));
+ assert.match(zero,/Rp 0/);assert.doesNotMatch(zero,/Amount to be confirmed/);
 });
 
 test('full, limited, paused and unavailable states retain correct status and do not invent an offer',()=>{
