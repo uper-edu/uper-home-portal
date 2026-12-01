@@ -67,7 +67,7 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
      foreign:teacher,
    }[row.teacherType];
    const teacherLabel=teacherOrigin&&<EnrollmentTeacherLabel
-     teacherType={row.teacherType} language={language} label={teacherOrigin} asBadge={!!teacherName}/>;
+     teacherType={row.teacherType} language={language} label={teacherOrigin} asBadge/>;
    return <div className="enrollment-class-detail">
      <header className="enrollment-detail-heading">
        <h2 className="enrollment-class-heading">{titleContent}</h2>
@@ -76,7 +76,7 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
      <section className="enrollment-detail-section">
        <h3 className="enrollment-record-section-title">{t('班次信息','Class information','Informasi kelas')}</h3>
        <EnrollmentDetailFields fields={[
-         [t('授课教师','Teacher','Pengajar'),teacherName||teacherLabel,teacherName&&teacherLabel],
+         [t('授课教师','Teacher','Pengajar'),teacherName||t('待确认','To be confirmed','Belum dikonfirmasi'),teacherLabel],
          [t('每周课表','Weekly schedule','Jadwal mingguan'),schedule],
          [t('首课时间','First class','Pertemuan pertama'),dateValue
            ? <time dateTime={dateValue.toISOString()}>{enrollmentDateFormatter(language,'dateTime',row.timeZone).format(dateValue)} {enrollmentTimeZoneLabel(row.timeZone)}</time>

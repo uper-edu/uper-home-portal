@@ -33,6 +33,18 @@ test('compact cards omit Indonesian teacher labels while details retain teacher 
  assert.match(detail,/Ms Cindy/);assert.match(detail,/Indonesian teacher/);
 });
 
+test('class details reserve the teacher value for a name or pending assignment and keep the type in its own badge',()=>{
+ for(const [language,pending] of [['zh','待确认'],['en','To be confirmed'],['id','Belum dikonfirmasi']]){
+  for(const teacher of ['Ms Cindy','', '   ']){
+   const html=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row:{...row,teacher},language,detail:true})));
+   const teacherRow=html.match(/<dl class="enrollment-detail-fields"><div>[\s\S]*?<\/div>/)[0];
+   assert.match(teacherRow,/<dd class="enrollment-detail-field-with-badge">/);
+   assert.ok(teacherRow.includes('<span class="enrollment-detail-field-value">'+(teacher.trim()||pending)+'</span>'));
+   assert.match(teacherRow,/<span class="enrollment-detail-field-badge"><span class="enrollment-teacher-foreign">/);
+  }
+ }
+});
+
 test('full, limited, paused and unavailable states retain correct status and do not invent an offer',()=>{
  for(const [availability,tone] of [['full','full'],['limited','pending'],['available','confirmed']]){
   const html=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row:{...row,availability},language:'en'})));
