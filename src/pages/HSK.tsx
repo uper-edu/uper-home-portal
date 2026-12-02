@@ -1,3 +1,4 @@
+import {PublicCourseLinks} from '../components/PublicCourseContent';
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -10,7 +11,7 @@ import { hskFaqsByLang } from '../data/hskFaqs';
 import { useDesignStyle } from '../utils/theme';
 import { promotionJourneyUrl } from '../utils/promotionNavigation';
 import ProgramFAQPortal from '../components/ProgramFAQPortal';
-import { addRouteTranslations } from '../i18n';
+import { addRouteTranslations } from '../i18n/index';
 import translations from '../i18n/locales/routes/hsk.json';
 
 addRouteTranslations('hsk', translations);
@@ -87,6 +88,7 @@ export default function HSK() {
           </Link>
         </div>
 
+        <PublicCourseLinks lang={i18n.language.startsWith('zh')?'zh':i18n.language.startsWith('id')?'id':'en'} search={params.toString()}/>
         {/* Levels Grid */}
         <div className="grid md:grid-cols-3 gap-8 mb-24">
           {levels.map((lvl, idx) => (

@@ -1,3 +1,4 @@
+import {PublicCourseLinks,PublicCourseQuestions} from '../components/PublicCourseContent';
 import React, { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowRight, Globe2, MessageCircle, Sparkles, MapPin, GraduationCap, Plane, Bot, Handshake, Calendar, Quote, ChevronLeft, ChevronRight, Building2, Briefcase, Target, Clock, Users, Tag, Landmark, School, Network, Trophy, CheckCircle2, FileText, Headset, Star, CheckCircle } from 'lucide-react';
@@ -8,7 +9,7 @@ import { client } from '../cmsClient';
 import imageUrlBuilder from '../cmsClient';
 import { promotionJourneyUrl } from '../utils/promotionNavigation';
 import { useDesignStyle } from '../utils/theme';
-import { addRouteTranslations } from '../i18n';
+import { addRouteTranslations } from '../i18n/index';
 import translations from '../i18n/locales/routes/home.json';
 
 addRouteTranslations('home', translations);
@@ -111,7 +112,7 @@ const MarketingCampaign = () => {
   }, [campaigns.length]);
 
   if (campaigns.length === 0 || !campaigns[currentIndex]) {
-    if ((import.meta as any).env.DEV) {
+    if ((import.meta as any).env?.DEV) {
       return (
         <section className={`py-12 transition-colors duration-300 ${isApple ? 'bg-[#fcfcfd]' : 'bg-white'}`}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -262,7 +263,7 @@ const NewsSection = () => {
   };
 
   if (news.length === 0) {
-    if ((import.meta as any).env.DEV) {
+    if ((import.meta as any).env?.DEV) {
       return (
         <section className={`py-12 border-t transition-colors duration-300 ${isApple ? 'bg-[#fcfcfd] border-slate-100' : 'bg-white border-slate-100'} overflow-hidden`}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -424,7 +425,7 @@ const StudentStories = () => {
   };
 
   if (stories.length === 0) {
-    if ((import.meta as any).env.DEV) {
+    if ((import.meta as any).env?.DEV) {
       return (
         <section className={`py-12 transition-colors duration-300 ${isApple ? 'bg-white' : 'bg-slate-50'} overflow-hidden`}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1636,7 +1637,7 @@ const TrendingSection = () => {
   }, []);
 
   if (trendingItems.length === 0) {
-    if ((import.meta as any).env.DEV) {
+    if ((import.meta as any).env?.DEV) {
       return (
         <section className={`py-12 transition-colors duration-300 ${isApple ? 'bg-white' : 'bg-white'} relative overflow-hidden`}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
@@ -1835,7 +1836,7 @@ export default function Home() {
     }
   }, [navigationType]);
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   return (
     <>
@@ -1850,6 +1851,7 @@ export default function Home() {
       <Hero />
       <AudienceCards />
       <MainServices />
+      <PublicCourseLinks lang={i18n.resolvedLanguage?.startsWith('zh')?'zh':i18n.resolvedLanguage?.startsWith('id')?'id':'en'}/>
       <TrendingSection />
       <MarketingCampaign />
       <NewsSection />
@@ -1857,6 +1859,7 @@ export default function Home() {
       <SchoolPartnerships />
       <CorporateTraining />
       <StrategicPartners />
+      <PublicCourseQuestions lang={i18n.resolvedLanguage?.startsWith('zh')?'zh':i18n.resolvedLanguage?.startsWith('id')?'id':'en'}/>
     </>
   );
 }

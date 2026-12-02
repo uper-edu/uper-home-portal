@@ -7,7 +7,6 @@ import {ChevronRight} from 'lucide-react';
 import {formatCurrency} from '../utils/currency';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel} from '../utils/enrollmentDateFormat';
 import {enrollmentCopy,enrollmentClassSizeText,enrollmentClassTitle,enrollmentInstant,enrollmentScheduleLabel,enrollmentTeacherLabel,enrollmentWeeklyScheduleGroups,type PublicEnrollmentClass} from '../utils/enrollmentCatalog';
-import './enrollment-class-card.css';
 
 type Language='zh'|'en'|'id';
 type EnrollmentCardRow=Pick<PublicEnrollmentClass,'level'|'format'|'period'|'batchNumber'|'teacherType'|

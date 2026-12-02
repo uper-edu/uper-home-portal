@@ -1,3 +1,4 @@
+import {privateDiscoveryRequest} from '../utils/publicDiscovery';
 import {
   createContext,
   useContext,
@@ -102,8 +103,8 @@ export function MetadataProvider({ children }: { children: React.ReactNode }) {
     }
     applyPageMetadata(
       document,
-      selected?.meta ||
-        resolveMetadata(current.current.path, current.current.lang),
+      protectQueryMetadata(selected?.meta ||
+        resolveMetadata(current.current.path, current.current.lang),window.location.search),
     );
   }, []);
   const register = useCallback(
@@ -149,8 +150,9 @@ function RegisteredMetadata({
       location.pathname,
       lang || normalizeSiteLanguage(i18n.resolvedLanguage || i18n.language),
       options,
-    ),
-    serialized = JSON.stringify(meta);
+    );
+  protectQueryMetadata(meta,location.search,location.pathname);
+  const serialized = JSON.stringify(meta);
   useLayoutEffect(
     () =>
       register?.(id, {
@@ -158,9 +160,13 @@ function RegisteredMetadata({
         priority: fallback ? 0 : 10,
         meta,
       }),
-    [register, id, location.pathname, fallback, serialized],
+    [register, id, location.pathname, location.search, fallback, serialized],
   );
   return null;
+}
+function protectQueryMetadata(meta:Metadata,search:string,path=window.location.pathname){
+ if(!privateDiscoveryRequest(path,new URLSearchParams(search)))return meta;
+ return Object.assign(meta,{indexable:false,canonical:undefined,alternates:[],schema:[],image:undefined});
 }
 /** Metadata and valid language URLs are installed before lazy page content loads. */
 export function RouteMetadata() {

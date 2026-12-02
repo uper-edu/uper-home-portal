@@ -63,7 +63,7 @@ for (const lang of ["en", "id", "zh"] as const) {
       "/CMS",
       "/crm/",
       "/studio",
-      "/chat",
+      "/chat/session",
       "/consult",
       "/style-guide",
     ])
@@ -186,7 +186,7 @@ test("Initial HTTP responses enforce private indexing policy, language, dynamic 
         "/cms",
         "/CMS",
         "/system",
-        "/chat",
+        "/chat/session",
         "/consult",
         "/style-guide",
       ]) {

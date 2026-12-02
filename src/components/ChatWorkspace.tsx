@@ -642,6 +642,20 @@ export default function ChatWorkspace({
     else handleStartVoluntaryAssessment();
   },[hasRetainedReport,hasAssessmentDraft,handleStartVoluntaryAssessment]);
   const busy=isTyping||starting||chatFailed;
+  const publicEntryConsumed=useRef(false);
+  useEffect(()=>{
+    const entry=state?.publicChatEntry;
+    if(!entry||publicEntryConsumed.current||presentation!=='page'||starting||chatFailed||!thread)return;
+    publicEntryConsumed.current=true;
+    const {publicChatEntry:consumed,...remainingState}=state;
+    navigate({pathname,search,hash:location.hash},{replace:true,state:remainingState});
+    // A question is sent only after an explicit submit on the public composer.
+    if(typeof entry.draft==='string'&&entry.draft.trim()){
+      if(entry.send===true)void handleSendMessage(entry.draft);
+      else {writeChatInputDraft(owner,thread.conversationId,entry.draft,'');inputRef.current?.focus({preventScroll:true});}
+    }else if(entry.assessment===true)assessmentAction();
+  },[state,presentation,starting,chatFailed,thread?.conversationId]);
+
   const openLearningProfile=useCallback(()=>setShowOnboardingModal(true),[]);
   const hasProfile=Boolean(profile);
   const messageEntry=useCallback<MessageEntry>((value)=>{

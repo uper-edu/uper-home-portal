@@ -1,3 +1,5 @@
+import {PublicDiscoveryContext,readPublicDiscoveryDocument} from './utils/publicDiscoveryData';
+import {ServerRenderedFallback} from './components/ServerRenderedFallback';
 import ApplicationErrorBoundary from './components/ApplicationErrorBoundary';
 import VisitorBoundary from './components/VisitorBoundary';
 import {RouteMetadata,MetadataProvider} from './components/PageMetadata';
@@ -26,6 +28,9 @@ const About = lazyWithRetry(() => import('./pages/About'));
 const FAQ = lazyWithRetry(() => import('./pages/FAQ'));
 const Partners = lazyWithRetry(() => import('./pages/Partners'));
 const StudyTours = lazyWithRetry(() => import('./pages/StudyTours'));
+const PublicCourse = lazyWithRetry(() => import('./pages/PublicCourse'));
+const PublicChat = lazyWithRetry(() => import('./pages/PublicChat'));
+const publicDiscovery=readPublicDiscoveryDocument();
 const HSK = lazyWithRetry(() => import('./pages/HSK'));
 const CSCA = lazyWithRetry(() => import('./pages/CSCA'));
 const StudyAbroad = lazyWithRetry(() => import('./pages/StudyAbroad'));
@@ -113,17 +118,18 @@ export default function App() {
     <ThemeProvider>
       <ApplicationErrorBoundary>
         <BrowserRouter>
-        <MetadataProvider><RouteMetadata />
+        <PublicDiscoveryContext.Provider value={publicDiscovery}><MetadataProvider><RouteMetadata />
         <CmsContentStatus />
             <EnrollmentPreloadCleanup />
             <AnalyticsTracker />
             <PromotionOpenTracker />
-            <Suspense fallback={<PageLoading/>}>
+            <Suspense fallback={<ServerRenderedFallback fallback={<PageLoading/>}/>}>
               <SiteChatRoutes><Routes>
                 {/* Standalone public link-in-bio hub */}
                 <Route path="link" element={<LinkHub />} />
                 {/* Standalone Seminar & Direct AI Advisory Portals */}
-                <Route path="chat" element={<StandaloneChatRoute />} />
+                <Route path="chat" element={<PublicChat />} />
+                <Route path="chat/session" element={<StandaloneChatRoute />} />
                 <Route path="consult" element={<StandaloneChatRoute />} />
 
                 {/* Sales & Telemarketing CRM Workbench */}
@@ -146,6 +152,7 @@ export default function App() {
                   <Route path="partners" element={<Partners />} />
                   <Route path="tours" element={<StudyTours />} />
                   <Route path="hsk" element={<HSK />} />
+                  <Route path="hsk/:level" element={<PublicCourse />} />
                   <Route path="enrollment" element={<Enrollment />} />
                   <Route path="enrollment/mine" element={<Enrollment />} />
                   <Route path="enrollment/mine/:recordKind/:recordId" element={<Enrollment />} />
@@ -164,7 +171,7 @@ export default function App() {
                   <Route path="*" element={<SiteNotFound/>}/>
                 </Route>
               </Routes></SiteChatRoutes>
-            </Suspense></MetadataProvider>
+            </Suspense></MetadataProvider></PublicDiscoveryContext.Provider>
         </BrowserRouter>
       </ApplicationErrorBoundary>
     </ThemeProvider>

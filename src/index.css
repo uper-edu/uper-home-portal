@@ -1,3 +1,7 @@
+@import './components/enrollment-class-card.css';
+@import './pages/enrollment.css';
+@import './pages/standalone-chat.css';
+@import './components/public-course-content.css';
 @import "tailwindcss";
 @import "./components/admin-colors.css";
 @import "./components/public-link-actions.css";

@@ -1,3 +1,5 @@
+import {mountPublicDiscoveryRoutes} from './publicDiscoveryRoutes.ts';
+import {readPublicEnrollmentAppointments,readPublicEnrollmentClasses} from './portal/enrollmentCatalog.ts';
 import {passwordChangeGate} from './portal/localAuth.ts';
 import {mountClientDiagnostics} from './clientDiagnostics.ts';
 import {listPromotionReviews,promotionReviewCounts,reviewPromotion,promotionReviewResult} from "./portal/promotionReviews.ts";
@@ -108,6 +110,7 @@ app.post('/api/promotion-links/:p/open',wrap(async(q:any,r:any)=>{
 }));
 app.use('/api',campaignContextMiddleware(pool));
 await mountPortal(app);mountChat(app);
+mountPublicDiscoveryRoutes(app,pool,nativePool);
 await mountSite(app,{db:nativePool,platform,visitor,portalTx:tx,leadTier,taskDeadline,runtimeVersion});
 app.get(['/api/crm/campaigns','/api/campaigns'],wrap(async(q:any,r:any)=>r.json({success:true,campaigns:q.path.startsWith('/api/crm')?await getCurrentCampaigns(r.locals.crmEmployee):loadCampaigns().map(({stats,...c})=>c)})));
 app.get('/api/crm/campaigns/sources/promotions',wrap(async(q:any,r:any)=>{
@@ -146,7 +149,7 @@ if(process.env.TRIAL_FRONTEND_DIRECTORY){
   const directory=path.resolve(process.env.TRIAL_FRONTEND_DIRECTORY);
   app.use(frontendStaticCompression);
   app.use(express.static(directory,frontendStaticOptions(directory)));
-  mountMetadataHtml(app,directory,nativePool);
+  mountMetadataHtml(app,directory,nativePool,{courses:()=>import('./publicDiscovery.ts').then(m=>m.readPublicCourses(pool)),catalog:()=>readPublicEnrollmentClasses(pool),appointments:()=>readPublicEnrollmentAppointments(pool),promotion:async p=>(await resolvePromotion(pool,p))?.link.language});
 }
 app.use((e:any,q:any,r:any,_next:any)=>{const status=e.status||503;log[status<500?'warn':'error']('http.error',{method:q.method,status,traceId:r.locals.traceId,...requestErrorContext(q,e)});r.status(status).json({error:status===413?'Request too large':'Request could not be processed'});});
 if(workerEnabled&&!activeLocal&&!company&&!production){
