@@ -2806,12 +2806,6 @@
       "server/portal/attribution.ts"
     ]
   },
-  "SELECT id,config AS record FROM trial_campaigns WHERE LOWER(id)=LOWER(:p1) OR LOWER(code)=LOWER(:p1) FOR UPDATE": {
-    "sql": "SELECT id,config AS record FROM trial_campaigns WHERE LOWER(id)=LOWER(:p1) OR LOWER(code)=LOWER(:p1) FOR UPDATE",
-    "sources": [
-      "server/portal/mysqlCampaignStorage.ts"
-    ]
-  },
   "SELECT id,config FROM notification_channels": {
     "sql": "SELECT id,config FROM notification_channels",
     "sources": [

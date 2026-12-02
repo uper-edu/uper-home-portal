@@ -113,3 +113,20 @@ export function watchPromotionLanguage(params:URLSearchParams, onLanguage:(langu
   });
   return ()=>{active=false;stopWatching();};
 }
+
+const openedPromotions = new Set<string>();
+const promotionLandingPage = (pathname:string) =>
+  (promotionLandingPaths as readonly string[]).includes(pathname.replace(/\/{2,}/g,'/').replace(/(.)\/$/,'$1'));
+
+/** Counts one opened promotion landing page per page load; navigating within the site does not count again. */
+export function recordPromotionOpen(pathname:string, params:URLSearchParams) {
+  const {p,invalid}=promotionIdentity(params);
+  if (!p||invalid||!promotionLandingPage(pathname)||openedPromotions.has(p)) return false;
+  openedPromotions.add(p);
+  try {
+    void fetch('/api/promotion-links/'+encodeURIComponent(p)+'/open',{method:'POST',keepalive:true}).catch(()=>{});
+  } catch {
+    /* Counting link opens must never block the page. */
+  }
+  return true;
+}

@@ -3,7 +3,7 @@ import {campaignEditConflicts} from '../../src/utils/campaignEditConflict.ts';
 import {auditLog} from './audit.ts';
 import {attachEnrollmentEvidence} from './enrollmentEvidence.ts';
 import {campaignScheduleError} from "../../src/utils/campaignWorkspace.ts";
-import {sourceKey, readCampaignAlias} from './attribution.ts';
+import {sourceKey, readCampaignAlias, resolvePromotion} from './attribution.ts';
 import {assertEditableCampaign,canonicalCampaignId} from '../../src/utils/organicCampaign.ts';
 import {campaignsContext} from '../../cloud/mysql/campaign-context.mjs';
 import {pool,tx} from '../portal/store.ts';
@@ -200,7 +200,16 @@ export async function deleteCampaign(id: string) {
     return result.rowCount > 0;
   });
 }
-export async function trackCampaignImpression(code:string){code=canonicalCampaignId(code);return tx(async(db:any)=>{const target=await readCampaignAlias(db,code);const old=(await db.query("SELECT id,config AS record FROM trial_campaigns WHERE LOWER(id)=LOWER(:p1) OR LOWER(code)=LOWER(:p1) FOR UPDATE",[target || code])).rows[0];if(!old)return false;old.record.stats.impressions=(old.record.stats.impressions||0)+1;await db.query("UPDATE trial_campaigns SET config=:p2 WHERE id=:p1",[old.id,old.record]);return true;});}
+// One page load opened through a verified promotion link; repeated opens count, unknown links do not.
+export async function trackPromotionOpen(p:string){return tx(async(db:any)=>{
+ const resolved=await resolvePromotion(db,p);
+ if(!resolved)return false;
+ const old=(await db.query("SELECT config AS record FROM trial_campaigns WHERE id=:p1 FOR UPDATE",[resolved.campaign.id])).rows[0];
+ if(!old?.record?.promotionLinks?.some((link:any)=>link.id===resolved.link.id))return false;
+ old.record.stats={...old.record.stats,impressions:Number(old.record.stats?.impressions||0)+1};
+ await db.query("UPDATE trial_campaigns SET config=:p2 WHERE id=:p1",[resolved.campaign.id,old.record]);
+ return true;
+});}
 export function getEnrichedCampaigns(leads:any[]=[]){const campaigns=loadCampaigns();const resolved=leads.filter(p=>campaigns.filter(c=>matchesCampaign(p,c)).length<=1);return campaigns.map(c=>({...c,stats:{...c.stats,...campaignMetrics(resolved,c),roi:null}}));}
 export async function getCampaignByIdOrCode(input:string){const canonical=canonicalCampaignId(input);const key=(await readCampaignAlias(pool,canonical) || canonical).toLowerCase();return loadCampaigns().find(c=>[c.id,c.code,c.name,c.nameEn].some(v=>v?.toLowerCase()===key));}
 export function synthesizeCampaignAiAssets(data:any){const title=data.name;const details=[data.startDate,data.startTime,data.venue,data.city].filter(Boolean).join(' · ');const link=CAMPAIGN_LINK_PLACEHOLDER;const assets={posterHeading:title,posterSubheading:details,socialCopy:[title,details,link.toString()].join('\n'),whatsappInvitation:[title,details,link.toString()].join('\n'),chatWelcomeGreeting:title,presentationOutline:(data.keyTopics||[]).join('\n'),deskTentBullets:data.keyTopics||[]};return {...assets,idAssets:assets,enAssets:assets};}

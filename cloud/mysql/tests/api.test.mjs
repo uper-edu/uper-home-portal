@@ -21,7 +21,9 @@ test('real MySQL portal API: registration, access scope, claiming, handoff and s
   const campaign=await leader('/api/crm/campaigns',{name:'TEST MySQL Campaign',nameEn:'TEST MySQL Campaign',id:campaignId,code:campaignId,status:'active',locationType:'online'});
   assert.equal(campaign.status,200,JSON.stringify(campaign.json));
   assert.equal((await sales('/api/crm/campaigns',{name:'TEST unauthorized campaign'})).status,403);
-  await Promise.all(Array.from({length:10},()=>learner('/api/campaigns/'+campaignId+'/impression',{})));
+  // Opens are counted per verified promotion link; a campaign code alone no longer adds opens.
+  assert.equal((await learner('/api/campaigns/'+campaignId+'/impression',{})).status,404);
+  assert.equal((await learner('/api/promotion-links/'+campaignId+'/open',{})).status,404);
   const conversation=await learner('/api/portal/conversations',{source:'standalone_chat',campaign:campaignId});
   assert.equal(conversation.status,200,JSON.stringify(conversation.json));
   const registration=await learner('/api/portal/register',{fullName:'TEST MySQL API Learner',email:marker+'@example.invalid',whatsapp:'000000000',entryPoint:'standalone_chat',campaignId,goal:'Work in China',reportedLevel:'Beginner',levelState:'learned',city:'Jakarta',mode:'Online',currentStatus:'Working professional'});
@@ -85,7 +87,7 @@ test('real MySQL portal API: registration, access scope, claiming, handoff and s
   assert.ok(list.json.leads.some(l=>l.id===lead.id));
   const metrics=await leader('/api/crm/campaigns/'+campaignId);
   assert.equal(metrics.status,200,JSON.stringify(metrics.json));
-  assert.equal(metrics.json.campaign.stats.impressions,10);
+  assert.equal(metrics.json.campaign.stats.impressions,0);
   assert.equal(metrics.json.campaign.stats.leadsCount,1);
   assert.equal(metrics.json.campaign.stats.assessedCount,1);
   const pool=await openTrialDatabase(process.env);
