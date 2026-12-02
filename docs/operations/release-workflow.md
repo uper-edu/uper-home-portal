@@ -9,20 +9,22 @@
 | 分支 | 定位 | 基于哪个分支创建 | 合入目标 | 规则 |
 |---|---|---|---|---|
 | `main`（受保护） | 主干 / **Test 环境** | — | 验收通过后合入 `release` | 禁止直接开发；始终包含 `release` 全部提交 |
-| `release`（受保护） | **Prod 生产唯一发布源** | — | — | 禁止直接开发；Jenkins 只认 40 位 SHA；上线打 Tag `prod-vYYYYMMDDHHMMSS` |
+| `release`（受保护） | **Prod 生产唯一发布源** | — | — | 禁止直接开发；生产永远只用 `release` 分支，不打 Git Tag；Jenkins 直接构建 `release` 最新提交并自动滚动更新 TKE |
 | `feat/YYYYMMDDHHMMSS-<desc>` | 本地新功能开发（也可直接修本版本 Bug） | `origin/main` | `main` | `<desc>` 用英文短词；时间戳与版本目录 `vYYYYMMDDHHMMSS` 一致且全局唯一；合入 `main` 后保留原分支；**仅未上生产前可继续修本版 Bug，上生产封版后只读留档，新需求另切新分支** |
 | `fix/YYYYMMDDHHMMSS-<desc>`（可选） | 独立日常 Bug 修复（可合批修多单） | `origin/main` | `main` | `<desc>` 用英文短词；可选，也可直接在未封版的对应 `feat/*` 分支修复；合入 `main` 发 Test 复验结单，合并后保留原分支 |
 | `hotfix/YYYYMMDDHHMMSS-<desc>` | 生产紧急修复 | **`origin/release`** | **`release` + 当天回合 `main`** | `<desc>` 用英文短词；绝不从 `main` 切；时间戳与热修版本目录 `vYYYYMMDDHHMMSS` 一致；当天回合 `main` |
+
+> **多版本并行规则**：多个版本在各自 `feat/*` 与 `releases/v*/` 并行开发，互不干扰；**谁先上线谁先合入 `main` → Test → `release`**，未到上线周期的版本留在各自 `feat/*` 中，待上一版上线后合并最新 `origin/main` 继续开发；线上急修走 `hotfix/*` 插队发 `release` 并当天回合 `main`。
 
 ---
 
 ## 2. 版本交付目录（SQL + 配置统一归口，按环境物理隔离）
 
-### 2.1 固定目录结构（上生产打 Tag 后封版只读）
+### 2.1 固定目录结构（上生产后封版只读）
 
 ```text
 releases/                                      # 【统一版本交付目录】
-└── vYYYYMMDDHHMMSS/                           # 与分支 feat|fix|hotfix/YYYYMMDDHHMMSS-* 及 Tag prod-vYYYYMMDDHHMMSS 一一对应（例：v20261201103000）
+└── vYYYYMMDDHHMMSS/                           # 与分支 feat|fix|hotfix/YYYYMMDDHHMMSS-* 一一对应（例：v20261201103000）
     ├── README.md                              # 本版本发布单（变更摘要、目标 SHA、回退镜像、4 维核对）
     ├── dev/                                   # Dev 本地 3000 交付物
     │   ├── config.md                          # Dev 本版本增量配置（仅记本版新增/变更/废弃项，严禁明文密钥）
@@ -82,11 +84,11 @@ releases/                                      # 【统一版本交付目录】
 3. 更新部署 Test → 验证 `/api/health`、`/api/version` 及业务/禅道复验，锁定可发生产的精确提交 SHA。
 
 ### ③ 生产环境（Prod / `release`）
-1. 获批后确认 `origin/release` 已完整回合过 `main`，将 Test 已验收的精确提交合入 `release` 并推送，锁定 40 位 `RELEASE_COMMIT`。
+1. 获批后确认 `origin/release` 已完整回合过 `main`，将 Test 已验收的精确提交合入 `release` 并推送（确认远端 `release` 最新提交即本次获批版本）。
 2. 备份生产库与配置；打开本次包含的 `releases/<版本>/prod/`（多个目录按时间戳从早到晚处理）：
    - 按 `prod/config.md` 与 `.env.prod.example` 逐项核对生产 K8s/环境变量、后台及外部平台配置（不导出密钥）；
    - 如有待执行 SQL：审批窗口内手动（通过数据库客户端或 MySQL MCP）确认 `SELECT DATABASE()` 为生产库 → 执行 `prod/sql/full.sql`（中途补丁单跑 `prod/sql/increments/` 新增项）。
-3. Jenkins 填入 40 位 `RELEASE_COMMIT` 打包推镜像 → TKE 切换 → 核对 `/api/health`、`/api/version` 及核心只读冒烟 → 在 `release` 打 Tag `prod-vYYYYMMDDHHMMSS`，对应 `releases/vYYYYMMDDHHMMSS/` 与原分支封版只读。
+3. 确认 SQL 与配置已全部就绪后，触发 Jenkins（无提交号参数，直接拉取 `release` 最新提交测试、打包、推镜像并自动滚动更新 TKE）→ 核对 `/api/health`、`/api/version` 及核心只读冒烟 → 对应 `releases/vYYYYMMDDHHMMSS/` 与原分支封版只读。
 4. **异常回退**：优先直接 TKE 秒切回上一版镜像（不动库、不丢数据）。
 
 ---
