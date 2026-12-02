@@ -9,6 +9,7 @@ import React, { Suspense, useEffect } from 'react';
 import {lazyWithRetry} from './utils/lazyWithRetry';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { usePageTracking } from './utils/analytics';
+import {recordPromotionOpen} from './utils/promotionLookup';
 import { ThemeProvider } from './utils/theme';
 import { installAdminWorkspaceHistoryGuard } from './utils/adminWorkspaceHistory';
 import {learnerPreviewToken} from './utils/enrollmentLearnerPreview';
@@ -77,6 +78,12 @@ function AnalyticsTracker() {
   return null;
 }
 
+function PromotionOpenTracker() {
+  const {pathname,search}=useLocation();
+  useEffect(()=>{recordPromotionOpen(pathname,new URLSearchParams(search));},[pathname,search]);
+  return null;
+}
+
 function EnrollmentPreloadCleanup() {
   const {pathname,search}=useLocation();
   useEffect(cancelUnmatchedEnrollmentPreload,[pathname,search]);
@@ -110,6 +117,7 @@ export default function App() {
         <CmsContentStatus />
             <EnrollmentPreloadCleanup />
             <AnalyticsTracker />
+            <PromotionOpenTracker />
             <Suspense fallback={<PageLoading/>}>
               <SiteChatRoutes><Routes>
                 {/* Standalone public link-in-bio hub */}

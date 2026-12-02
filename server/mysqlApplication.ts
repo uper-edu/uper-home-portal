@@ -31,7 +31,7 @@ import {platform} from './portal/identity.ts';
 import {visitor} from './portal/runtime.ts';
 import {leadTier,taskDeadline} from './portal/followup.ts';
 import {campaignContextMiddleware} from '../cloud/mysql/campaign-context.mjs';
-import {loadCampaigns,getCurrentCampaigns,saveCampaign,deleteCampaign,trackCampaignImpression,synthesizeCampaignAiAssets,getCampaignByIdOrCode} from './campaignStorage.ts';
+import {loadCampaigns,getCurrentCampaigns,saveCampaign,deleteCampaign,trackPromotionOpen,synthesizeCampaignAiAssets,getCampaignByIdOrCode} from './campaignStorage.ts';
 import {log} from './logger.ts';
 import {mountRequestTracing,requestErrorContext} from './requestTracing.ts';
 export async function startMysqlApplication(runtimeVersion=createRuntimeVersion()){
@@ -101,6 +101,11 @@ app.get('/api/promotion-links/:p',wrap(async(q:any,r:any)=>{
  if(!resolved)return r.status(404).json({status:'unverified'});
  r.json({status:'verified',promotion:publicPromotion(resolved)});
 }));
+app.post('/api/promotion-links/:p/open',wrap(async(q:any,r:any)=>{
+ r.set('Cache-Control','no-store');
+ if(!await trackPromotionOpen(q.params.p))return r.status(404).json({status:'unverified'});
+ r.json({success:true});
+}));
 app.use('/api',campaignContextMiddleware(pool));
 await mountPortal(app);mountChat(app);
 await mountSite(app,{db:nativePool,platform,visitor,portalTx:tx,leadTier,taskDeadline,runtimeVersion});
@@ -136,7 +141,6 @@ app.post('/api/crm/campaigns/:id/templates',wrap(async(q:any,r:any)=>{
  r.json({success:true,kind:'template',lang:q.body.lang,draft:resolveCampaignLinks(campaignTemplate(c,q.body.lang),url)});
 }));
 app.post('/api/crm/campaigns/ai-generate',wrap(async(q:any,r:any)=>{if(typeof q.body.name!=='string'||!q.body.name.trim())return r.status(400).json({error:'Campaign name required'});r.json({success:true,aiAssets:synthesizeCampaignAiAssets(q.body)});}));
-app.post(['/api/crm/campaigns/:idOrCode/impression','/api/campaigns/:idOrCode/impression'],wrap(async(q:any,r:any)=>r.json({success:await trackCampaignImpression(q.params.idOrCode)})));
 app.use('/api',(_q,r)=>r.status(404).json({error:'API endpoint not found'}));
 if(process.env.TRIAL_FRONTEND_DIRECTORY){
   const directory=path.resolve(process.env.TRIAL_FRONTEND_DIRECTORY);

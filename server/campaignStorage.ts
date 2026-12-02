@@ -3,7 +3,7 @@ export {
   getCurrentCampaigns,
   saveCampaign,
   deleteCampaign,
-  trackCampaignImpression,
+  trackPromotionOpen,
   getEnrichedCampaigns,
   getCampaignByIdOrCode,
   synthesizeCampaignAiAssets,
