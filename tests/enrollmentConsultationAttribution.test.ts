@@ -16,6 +16,8 @@ function database() {
   ];
   return {rows,promotions,async query(sql:string,args:unknown[]=[]){
     const [first,second,third]=args;
+    // These attribution fixtures have no CRM customer, so no first touch is recorded.
+    if(sql.includes('FROM enrollment_customer_records r'))return {rows:[]};
     if(sql.startsWith('SELECT campaign_id FROM campaign_promotion_index')){
       return {rows:promotions.some(item=>item.id===first)?[{campaign_id:'campaign'}]:[]};
     }
