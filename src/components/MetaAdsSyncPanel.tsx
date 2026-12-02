@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import type {CrmLanguage} from '../utils/crmLanguage';
-import {metaSpendSlots,metaSyncFailureLabel,type MetaSyncSettings,type MetaSyncStatus} from '../utils/metaAdsSpend';
+import {metaSpendSlots,metaSyncFailureLabel,staleMetaSyncFailure,type MetaSyncSettings,type MetaSyncStatus} from '../utils/metaAdsSpend';
 import {AdminFormSection,AdminFormFeedback,AdminFormSummary} from './AdminFormLayout';
 import {AdminListState} from './admin/AdminList';
 import {AdminRefreshAction} from './admin/AdminRefreshAction';
@@ -8,7 +8,7 @@ import {formatCrmEventTime} from '../utils/crmOperatingTime';
 import {AdminStatus} from './AdminStatus';
 
 const endpoint='/api/admin/integration-credentials/meta-spend-sync';
-type State={supported:boolean;settings:MetaSyncSettings;status:MetaSyncStatus};
+type State={supported:boolean;settings:MetaSyncSettings;status:MetaSyncStatus;credentialSavedAt?:string|null};
 export function MetaAdsSyncPanel({lang,onBusyChange}:{lang:CrmLanguage;onBusyChange:(busy:boolean)=>void}){
   const t=(en:string,id:string,zh:string)=>lang==='zh'?zh:lang==='id'?id:en;
   const [data,setData]=useState<State>(),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[failed,setFailed]=useState<'denied'|'error'>();
@@ -70,7 +70,11 @@ export function MetaAdsSyncPanel({lang,onBusyChange}:{lang:CrmLanguage;onBusyCha
       <p>{t('First run: seven complete WIB days. Later runs refresh the last three days and catch up missed days. No CRM conversion costs are calculated.',
         'Pertama: tujuh hari WIB lengkap. Berikutnya memperbarui tiga hari terakhir dan mengejar hari yang terlewat. Biaya konversi CRM tidak dihitung.',
         '首次同步最近 7 个完整 WIB 日；之后重取最近 3 天并补齐漏跑日期。不计算 CRM 转化成本。')}</p>
-      {status?.error&&<AdminFormFeedback lang={lang} state="error">{metaSyncFailureLabel(status.error,lang)}</AdminFormFeedback>}
+      {status?.error&&(staleMetaSyncFailure(status,data.credentialSavedAt)
+        ?<p>{t('The token was verified after the last sync. Sync now or wait for the next scheduled run.',
+          'Token diverifikasi setelah sinkronisasi terakhir. Sinkronkan sekarang atau tunggu jadwal berikutnya.',
+          'Token 已在上次同步后重新核验，可立即同步或等待下次定时同步。')}</p>
+        :<AdminFormFeedback lang={lang} state="error">{metaSyncFailureLabel(status.error,lang)}</AdminFormFeedback>)}
     </>}
     {(busy||notice)&&<AdminFormFeedback lang={lang} state={busy?'saving':notice==='saved'?'saved':['unknown','saved_read_failed','running'].includes(notice)?'unknown':'error'}>
       {busy?t('Synchronizing…','Menyinkronkan…','正在处理…'):messages[notice as keyof typeof messages]}</AdminFormFeedback>}

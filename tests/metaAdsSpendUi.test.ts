@@ -3,7 +3,7 @@ import test from 'node:test';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {MetaAdsSpendDashboard} from '../src/components/crm/MetaAdsSpendDashboard.tsx';
-import {metaSyncFailureLabel} from '../src/utils/metaAdsSpend.ts';
+import {metaSyncFailureLabel,staleMetaSyncFailure} from '../src/utils/metaAdsSpend.ts';
 import {mountIntegrationCredentials} from '../server/portal/integrationCredentialAdmin.ts';
 
 test('Meta dashboard distinguishes zero and missing days and never uses CRM test payments for a real conversion cost',()=>{
@@ -47,10 +47,22 @@ test('sync configuration and manual sync reject sales, anonymous, first-password
     assert.equal((await call('POST',{action:'run'},admin,'https://evil.invalid')).status,403);
     assert.equal(runs,0);assert.equal(audit,0);
     assert.equal((await call('GET',undefined,sales)).status,403);
+    assert.equal((await call('GET')).data.credentialSavedAt,null,'no saved token means no newer credential');
     assert.equal((await call('POST',{action:'set',enabled:false,revision:0})).data.settings.enabled,false);assert.equal(audit,1);
     assert.equal((await call('POST',{action:'set',enabled:false,revision:0})).status,409);
     assert.equal((await call('POST',{action:'set',enabled:true,revision:1})).data.error,'credential_meta_key_required');
     assert.equal((await call('POST',{action:'run'})).data.changedDays,7);assert.equal(runs,1);
     supported=false;assert.equal((await call('POST',{action:'run'})).status,403);assert.equal(runs,1);
   }finally{if(previous===undefined)delete process.env.PORTAL_ENV;else process.env.PORTAL_ENV=previous;}
+});
+
+test('a credential failure from before the current token was saved is not shown as the current problem',()=>{
+  const failed={state:'failed' as const,attemptedAt:'2026-12-02T11:30:00.000Z',error:'credential_missing'};
+  assert.equal(staleMetaSyncFailure(failed,'2026-12-02T11:39:21.279Z'),true);
+  assert.equal(staleMetaSyncFailure(failed,'2026-12-02T11:20:00.000Z'),false,'a token saved before the failed run is still the cause');
+  assert.equal(staleMetaSyncFailure(failed,null),false,'without a saved token the failure stays');
+  assert.equal(staleMetaSyncFailure({...failed,error:'token_rejected'},'2026-12-02T11:39:21.279Z'),true);
+  assert.equal(staleMetaSyncFailure({...failed,error:'report_mismatch'},'2026-12-02T11:39:21.279Z'),false,'account data problems are not fixed by a new token');
+  assert.equal(staleMetaSyncFailure({...failed,attemptedAt:undefined},'2026-12-02T11:39:21.279Z'),true);
+  assert.equal(staleMetaSyncFailure({state:'success'},'2026-12-02T11:39:21.279Z'),false);
 });
