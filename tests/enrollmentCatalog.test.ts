@@ -291,6 +291,58 @@ test('the class save route persists the custom cutoff and clears an explicitly r
   assert.equal(saved?.teacherId,undefined);
 });
 
+test('publishing may leave the teacher unassigned, while selected teachers must remain eligible',async()=>{
+  await import('./helpers/mockPortalDatabase.mjs');
+  const {mountEnrollmentCatalog}=await import('../server/portal/enrollmentCatalog');
+  const {operationContext}=await import('../server/portal/operationContext');
+  type Handler=(request:unknown,response:unknown)=>Promise<void>;
+  const posts=new Map<string,Handler>();
+  mountEnrollmentCatalog({get:()=>{},post:(path:string,handler:Handler)=>posts.set(path,handler)} as never,
+    {wrap:handler=>handler,staff:async()=>({id:'fixture'})});
+  const template={id:'fixture-template',courseId:sample.courseId,revision:1,name:'Fixture',format:'standard',
+    teacherType:'foreign',capacity:20,minimumPaid:13,saleUnitPrice:25_000,standardUnitPrice:30_000};
+  const course={name:'Fixture course',active:true,sessions:23,teaching:{level:'HSK 1',minutes:45}};
+  const eligible={id:'fixture-teacher',revision:1,active:true,category:'foreign',content:{en:{name:'Fixture teacher'}}};
+  for(const scenario of [
+    {teacherId:undefined,profile:undefined,error:undefined},
+    {teacherId:'',profile:undefined,error:undefined},
+    {teacherId:'fixture-teacher',profile:eligible,error:undefined},
+    {teacherId:'fixture-teacher',profile:{...eligible,active:false},error:'faculty_unavailable'},
+    {teacherId:'fixture-teacher',profile:{...eligible,category:'local'},error:'faculty_unavailable'},
+    {teacherId:'fixture-teacher',profile:undefined,error:'faculty_unavailable'},
+  ]){
+    let saved:Record<string,unknown>|undefined,writeState:unknown,response:unknown;
+    const client={query:async(sql:string,parameters:unknown[]=[])=>{
+      if(sql.includes('SELECT revision,state,data FROM enrollment_classes'))return {rows:[{revision:1,state:'draft',data:{...sample,teacher:''}}]};
+      if(sql.includes('SELECT value FROM portal_settings')){
+        if(parameters[0]==='enrollment_template:fixture-template')return {rows:[{value:template}]};
+        if(String(parameters[0]).startsWith('enrollment_batch:'))return {rows:[{value:{last:0}}]};
+        if(parameters[0]==='faculty:profile:fixture-teacher')return {rows:scenario.profile?[{value:scenario.profile}]:[]};
+      }
+      if(sql.includes('SELECT value FROM crm_courses'))return {rows:[{value:course}]};
+      if(sql.startsWith('UPDATE enrollment_classes')){saved=parameters[5] as Record<string,unknown>;writeState=parameters[2];}
+      return {rows:[]};
+    }};
+    const run=()=>operationContext.run(client,()=>posts.get('/api/crm/enrollment/classes')!({
+      body:{id:'fixture-class',revision:1,state:'published',requestId:'fixture-publish',config:{
+        ...sample,teacher:'Untrusted supplied name',templateId:template.id,templateRevision:template.revision,
+        teacherId:scenario.teacherId,weeklySchedule:{days:[6],start:'15:00',lessons:1},
+      }},headers:{origin:'http://localhost:3000'},protocol:'http',get:()=> 'localhost:3000',is:()=>true,
+    },{json:(value:unknown)=>{response=value;}}));
+    if(scenario.error){
+      await assert.rejects(run,{message:scenario.error,status:409});
+      assert.equal(saved,undefined);
+    }else{
+      await run();
+      assert.equal(writeState,'published');
+      assert.equal(saved?.batchNumber,1);
+      assert.equal(saved?.teacherId,scenario.teacherId||undefined);
+      assert.equal(saved?.teacher,scenario.teacherId?'Fixture teacher':'');
+      assert.deepEqual(response,{classId:'fixture-class',revision:2,leadId:'class:fixture-class',operationKind:'enrollment.class.save'});
+    }
+  }
+});
+
 test('first session weekday and time must match the recurring schedule in WIB',()=>{
   const weeklySchedule={days:[6,7],start:'15:00',lessons:2};
   assert.equal(validateEnrollmentClass({...sample,weeklySchedule}).firstLesson,'2026-12-19T15:00');

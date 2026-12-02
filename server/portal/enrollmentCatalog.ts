@@ -186,7 +186,6 @@ export function mountEnrollmentCatalog(app: Express, { wrap, staff }: {
         invalid('faculty_assignment_fixed',409);
       const config={...(isPublished?{...current.data,...dates}:snapshot?{...snapshot,...dates}:{...raw,timeZone}),teacher:existing?.teacher??''};
       const selection=await classFaculty(c,teacherId,config.teacherType,isPublished,existing);
-      if(!selection&&!isDraft&&!isPublished)invalid('faculty_required');
       if(selection)config.teacher=selection.teacher;
       else if(existing?.teacherId||raw.teacherId==='')config.teacher='';
       const weeklySchedule=raw.weeklySchedule;
