@@ -12,6 +12,7 @@ import { pendingFollowUps } from '../../src/utils/crmFollowUp.ts';
 import { enrollmentLearnerNameKey, enrollmentOrderStatus } from '../../src/utils/enrollmentOrderStatus.ts';
 import { validMutationOrigin } from './accessTransport.ts';
 import { assignNewLead } from './autoAssignment.ts';
+import { event } from './store.ts';
 import {assignedFaculty} from './faculty.ts';
 import { canonicalIdentity, lockIdentityRegistry } from './identityConsolidation.ts';
 import { discoverIdentity, identityControls, pendingIdentity } from './identityReview.ts';
@@ -78,7 +79,12 @@ async function identityForSubmission(c: Client, { email, phone, name, emailVerif
   const saved = {...profile,businessNumber:inserted.business_number,
     ...(matched ? {identityLifecycle:'pending'} : {currentStage:'progress:unreached',tier:'Unqualified',stageUpdatedAt:submittedAt})};
   await c.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1', [id,saved]);
-  if (!matched && emailVerified) await assignNewLead(c,id,'registration');
+  if (!matched && emailVerified) {
+    await assignNewLead(c,id,'registration');
+    // A learner's own enrollment is a new registration for CRM, like the site questionnaire.
+    // Pending identities are announced when released; staff-entered customers need no alert.
+    await event(c,'lead.created',id,{source:'enrollment'});
+  }
   return {id,profile:saved};
 }
 
