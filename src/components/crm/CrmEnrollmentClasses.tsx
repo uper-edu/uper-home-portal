@@ -422,10 +422,6 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
   async function save(state:Draft['state']=draft?.state??'draft') {
     if (!draft || saveBlocked || busy || pending) return;
     if(state==='published'&&(publishBlocked||!draft.config.price||firstSessionOnBreak))return;
-    if(state==='published'&&draft.state!=='published'&&!draft.config.teacherId){
-      setError(t(['Select a teacher before publishing.','Pilih pengajar sebelum menerbitkan.','请先选择授课教师。']));
-      return;
-    }
     const requestId = crypto.randomUUID();
     setError('');
     setBusy(true);
@@ -437,9 +433,7 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
       if (result.status >= 500) throw Error();
       if (!result.ok) {
         const failure=await result.json();
-        setError(failure.error==='faculty_required'
-          ? t(['Select a teacher before publishing.','Pilih pengajar sebelum menerbitkan.','请先选择授课教师。'])
-          : failure.error==='faculty_unavailable'
+        setError(failure.error==='faculty_unavailable'
           ? t(['The teacher is unavailable for this class. Select another teacher.','Pengajar tidak tersedia untuk kelas ini. Pilih pengajar lain.','该教师当前不可指派给这个班次，请重新选择。'])
           : failure.error==='faculty_assignment_fixed'
           ? t(['This class has started. Its teacher assignment is fixed.','Kelas sudah dimulai. Penugasan pengajar dikunci.','该班次已开课，教师指派已锁定。'])
@@ -815,10 +809,7 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
 
         <button type="button" onClick={()=>setPreview(false)}>{t(['Back to editing','Kembali mengedit','返回编辑'])}</button>
         {firstSessionOnBreak&&<p role="alert" className="crm-class-quote-feedback">{firstSessionOnBreakMessage}</p>}
-        {draft.state==='draft'&&!draft.config.teacherId&&<p className="crm-class-quote-feedback">
-          {t(['Choose a teacher in the class editor before publishing.','Pilih pengajar pada editor kelas sebelum menerbitkan.','发布前请返回编辑并选择授课教师。'])}
-        </p>}
-        {draft.state==='draft'&&<button type="button" data-primary="" disabled={busy||saveBlocked||publishBlocked||!!pending||!previewRow?.price||firstSessionOnBreak||!draft.config.teacherId}
+        {draft.state==='draft'&&<button type="button" data-primary="" disabled={busy||saveBlocked||publishBlocked||!!pending||!previewRow?.price||firstSessionOnBreak}
           onClick={()=>void save('published')}>{t(['Publish class','Terbitkan kelas','发布班次'])}</button>}
       </>}>
       {previewRow&&!previewRow.batchNumber&&<p>{t(['Batch number assigned on first publication.','Nomor angkatan ditetapkan saat pertama diterbitkan.','首次发布时自动分配期数。'])}</p>}
