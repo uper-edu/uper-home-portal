@@ -17,7 +17,6 @@ test('one final seat, idempotent reservations and cross-class credit from a veri
   t.after(async()=>{await pool.end();await disposeNativeTest(fixture);});
   process.env.PORTAL_ENV='test';
   process.env.PORTAL_DEPLOYMENT='company-trial';
-  process.env.PORTAL_ENROLLMENT_SERVICE_ENABLED='true';
   process.env.PORTAL_ENROLLMENT_SIMULATION_DATABASE=fixture.name;
   process.env.PORTAL_ENROLLMENT_SIMULATION_MAILBOX=join(tmpdir(),'uper-unused-mailbox-'+fixture.name);
   const host='enrollment.example.invalid';

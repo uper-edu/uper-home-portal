@@ -125,7 +125,7 @@
 
 | 变量 | 用途与配置时机 |
 | --- | --- |
-| `UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED` | 默认关闭。权限和存量订单服务联调通过后启用，包括查单、补交凭证、核款和退款。 模板值为 `false`。 |
+| （已废弃）`UPER_PORTAL_ENROLLMENT_SERVICE_ENABLED` | 自 v20261202183115 起不再读取。生产（`prod`/`production`）和公司测试（`test`/`company-trial`）按部署身份启用报名服务；是否接受新报名由后台「销售运营 → 销售与报名规则 → 报名规则」的「开放课程报名」及收款账户、招生发信就绪情况决定。残留在 Secret 中不影响运行，按 [v20261202183115](../releases/v20261202183115/README.md) 备份后删除。 |
 
 ### 按需配置
 

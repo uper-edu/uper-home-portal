@@ -60,7 +60,7 @@ test('assistance OTP uses the bound recipient and existing resend, expiry and ve
   const previous=process.env;
   try{
     const host='enrollment.example.invalid';
-    process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',PORTAL_ENROLLMENT_SERVICE_ENABLED:'true',
+    process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',
       UPER_PORTAL_PUBLIC_ORIGIN:'https://'+host,PORTAL_ENROLLMENT_SIMULATION_DATABASE:'uper_trial_mock_fixture',
       PORTAL_ENROLLMENT_SIMULATION_MAILBOX:mailbox};
     type Handler=(request:Request,response:Response)=>Promise<unknown>;
@@ -123,13 +123,15 @@ test('assistance OTP uses the bound recipient and existing resend, expiry and ve
   }
 });
 
-test('only approved deployments can opt in to enrollment servicing',()=>{
+test('approved deployments service enrollment without an environment switch',()=>{
   const prod={PORTAL_ENV:'prod',PORTAL_DEPLOYMENT:'production'};
-  const enabled={PORTAL_ENROLLMENT_SERVICE_ENABLED:'true'};
-  assert.deepEqual(enrollmentServicePolicy(prod),{simulation:false,servicing:false,maintenance:false});
-  assert.deepEqual(enrollmentServicePolicy({...prod,...enabled}),{simulation:false,servicing:true,maintenance:true});
-  assert.equal(enrollmentServicePolicy({...prod,...enabled,PORTAL_DEPLOYMENT:'remote-dev'}).servicing,false);
-  assert.equal(enrollmentServicePolicy({PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',...enabled}).servicing,true);
+  assert.deepEqual(enrollmentServicePolicy(prod),{simulation:false,servicing:true,maintenance:true});
+  // A retired PORTAL_ENROLLMENT_SERVICE_ENABLED left in a Secret no longer turns enrollment off.
+  assert.deepEqual(enrollmentServicePolicy({...prod,PORTAL_ENROLLMENT_SERVICE_ENABLED:'false'}),
+    {simulation:false,servicing:true,maintenance:true});
+  assert.equal(enrollmentServicePolicy({...prod,PORTAL_DEPLOYMENT:'remote-dev'}).servicing,false);
+  assert.equal(enrollmentServicePolicy({PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial'}).servicing,true);
+  assert.equal(enrollmentServicePolicy({PORTAL_ENV:'dev',PORTAL_DEPLOYMENT:'production'}).servicing,false);
 });
 
 test('existing order pages can read just the mounted service policy without storage', async () => {
@@ -138,8 +140,7 @@ test('existing order pages can read just the mounted service policy without stor
   const previous = process.env;
   try {
     for (const servicing of [true, false]) {
-      process.env = {...previous, PORTAL_ENV:'test', PORTAL_DEPLOYMENT:'company-trial',
-        PORTAL_ENROLLMENT_SERVICE_ENABLED:String(servicing)};
+      process.env = {...previous, PORTAL_ENV:'test', PORTAL_DEPLOYMENT:servicing?'company-trial':'remote-dev'};
       const routes = new Map<string, (request:Request,response:Response)=>Promise<unknown>>();
       const app = { get: (path:string, handler:(request:Request,response:Response)=>Promise<unknown>) => routes.set(path, handler),
         post: () => {} } as unknown as Express;
@@ -169,7 +170,7 @@ test('anonymous enrollment reads keep their response contract without entering a
   const {operationContext}=await import('../server/portal/operationContext.ts');
   const previous=process.env;
   try{
-    process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',PORTAL_ENROLLMENT_SERVICE_ENABLED:'true',
+    process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',
       UPER_PORTAL_PUBLIC_ORIGIN:'https://enrollment.example.invalid'};
     type Handler=(request:Request,response:Response)=>Promise<unknown>;
     const routes=new Map<string,Handler>();
@@ -225,7 +226,7 @@ test('local mail simulation is independent of the CRM worker',()=>{
   const simulation={...local,PORTAL_ENROLLMENT_SIMULATION_MAILBOX:'/tmp/test-mailbox'};
   assert.deepEqual(enrollmentServicePolicy(simulation,'simulation'),{simulation:true,servicing:true,maintenance:false});
   assert.deepEqual(enrollmentServicePolicy({...simulation,PORTAL_ENROLLMENT_SERVICE_ENABLED:'true'},'simulation'),
-    {simulation:true,servicing:true,maintenance:true});
+    {simulation:true,servicing:true,maintenance:false},'the retired environment switch cannot start local maintenance');
   for(const transport of ['smtp','disabled'] as const){
     assert.deepEqual(enrollmentServicePolicy(simulation,transport),
       {simulation:false,servicing:true,maintenance:false});
@@ -234,7 +235,6 @@ test('local mail simulation is independent of the CRM worker',()=>{
 
 test('the company mailbox is opt-in and tied to the isolated test database',()=>{
   const testEnv={PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',TRIAL_DATASET:'synthetic',
-    PORTAL_ENROLLMENT_SERVICE_ENABLED:'true',
     PORTAL_ENROLLMENT_SIMULATION_MAILBOX:'/private/simulated-mail',
     PORTAL_ENROLLMENT_SIMULATION_DATABASE:'uper_trial_enrollment_review',
     MYSQL_TRIAL_URL:'mysql://fixture:fixture@mysql/uper_trial_enrollment_review'};
@@ -249,7 +249,7 @@ test('the company mailbox is opt-in and tied to the isolated test database',()=>
 });
 
 test('production cannot use the private simulation mailbox',()=>{
-  const production={PORTAL_ENV:'prod',PORTAL_DEPLOYMENT:'production',PORTAL_ENROLLMENT_SERVICE_ENABLED:'true',
+  const production={PORTAL_ENV:'prod',PORTAL_DEPLOYMENT:'production',
     PORTAL_ENROLLMENT_SIMULATION_MAILBOX:'/private/simulated-mail'};
   assert.deepEqual(enrollmentServicePolicy(production,'simulation'),{simulation:false,servicing:true,maintenance:true});
 });
@@ -309,7 +309,7 @@ test('live intake requires bank and OTP readiness while serving existing orders'
 test('readiness uses a single saved mail configuration per call',async()=>{
   await import('./helpers/mockPortalDatabase.mjs');
   const {enrollmentReadiness}=await import('../server/portal/enrollmentApplication.ts');
-  const runtime={PORTAL_ENV:'prod',PORTAL_DEPLOYMENT:'production',PORTAL_ENROLLMENT_SERVICE_ENABLED:'true'};
+  const runtime={PORTAL_ENV:'prod',PORTAL_DEPLOYMENT:'production'};
   const previous=Object.fromEntries(Object.keys(runtime).map(key=>[key,process.env[key]]));
   Object.assign(process.env,runtime);
   try {
@@ -343,7 +343,7 @@ test('seat reservation checks and stores the same bank settings with one mail co
   const previous=process.env;
   const origin='http://localhost:3000';
   process.env={...previous,PORTAL_ENV:'dev',PORTAL_DEPLOYMENT:'',TRIAL_DATASET:'local-crm',PORTAL_LOCAL_CUTOVER:'true',
-    MYSQL_TRIAL_SOCKET:'/private/tmp/uper-crm-mysql-local3000.sock',PORTAL_ENROLLMENT_SERVICE_ENABLED:'false',
+    MYSQL_TRIAL_SOCKET:'/private/tmp/uper-crm-mysql-local3000.sock',
     PORTAL_ENROLLMENT_SIMULATION_MAILBOX:'/tmp/unused-enrollment-fixture-mailbox',PORTAL_PUBLIC_ORIGIN:origin,
     PORTAL_ENROLLMENT_SMTP_FIXTURE:'fixture-only',ACCESS_ALLOWED_ORIGINS:''};
   t.after(()=>{process.env=previous;});
@@ -410,7 +410,7 @@ test('finance order details keep each learner declaration with its own proof',as
   const {operationContext}=await import('../server/portal/operationContext.ts');
   const previous=process.env;
   try{
-    process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',PORTAL_ENROLLMENT_SERVICE_ENABLED:'true'};
+    process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial'};
     type Handler=(request:Request,response:Response)=>Promise<unknown>;
     const routes=new Map<string,Handler>();
     const app={get:(path:string,handler:Handler)=>routes.set(path,handler),post:()=>{}} as unknown as Express;
@@ -473,4 +473,26 @@ test('finance order details keep each learner declaration with its own proof',as
     await assert.rejects(operationContext.run(client,()=>read(request,response)),{status:403});
     assert.equal(reads.length,priorReads);
   }finally{process.env=previous;}
+});
+
+test('a production deployment mounts learner enrollment and consultation routes without an environment switch', async () => {
+  await import('./helpers/mockPortalDatabase.mjs');
+  const {mountEnrollmentApplication} = await import('../server/portal/enrollmentApplication.ts');
+  const previous = process.env;
+  try {
+    for (const [deployment, mounted] of [['production', true], ['remote-dev', false]] as const) {
+      process.env = {...previous, PORTAL_ENV:'prod', PORTAL_DEPLOYMENT:deployment};
+      delete process.env.PORTAL_ENROLLMENT_SERVICE_ENABLED;
+      const posts:string[] = [];
+      const app = {get:()=>{}, post:(path:string)=>{posts.push(path);}, use:()=>{}} as unknown as Express;
+      const unexpected = async () => { throw Error('Mounting must not resolve an identity'); };
+      mountEnrollmentApplication(app, {wrap: fn => fn, staff: unexpected, visitor: unexpected});
+      for (const path of ['/api/enrollment/consultation','/api/enrollment/email/request']) {
+        assert.equal(posts.includes(path), mounted, deployment+' '+path);
+      }
+      assert.ok(posts.includes('/api/crm/enrollment/classes/:id/cancel'), 'class actions stay available');
+    }
+  } finally {
+    process.env = previous;
+  }
 });

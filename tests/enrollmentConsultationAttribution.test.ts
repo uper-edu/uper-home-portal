@@ -110,7 +110,7 @@ test('CRM issuance takes its sales identity from the session and the report requ
   const previous=process.env;
   try{
     const host='sales.example.invalid';
-    process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',PORTAL_ENROLLMENT_SERVICE_ENABLED:'true',
+    process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',
       UPER_PORTAL_PUBLIC_ORIGIN:'https://'+host};
     type Handler=(q:Request,r:Response)=>Promise<unknown>;
     const gets=new Map<string,Handler>(),posts=new Map<string,Handler>();

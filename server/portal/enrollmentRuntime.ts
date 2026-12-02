@@ -3,20 +3,24 @@ import {portalWorkerEnabled} from '../environment.mjs';
 
 import type {EnrollmentMailMode} from '../../src/utils/enrollmentMailMode.ts';
 
-// Runtime policy uses a mode supplied by the persisted configuration.
+/**
+ * Enrollment servicing follows the deployment identity only. Whether new learners may enroll is a
+ * business setting kept in the database: the CRM "open course enrollment" switch, the receiving
+ * account and mail readiness (see readEnrollmentIntake). Closing intake there leaves existing
+ * orders serviceable. The mail mode comes from the persisted configuration.
+ */
 export function enrollmentServicePolicy(
   env: Record<string, string | undefined> = process.env,
   mode: EnrollmentMailMode = 'disabled',
   platform = process.platform,
 ) {
   const simulation = mode==='simulation' && Boolean(enrollmentSimulation(env, platform));
-  const configuredService = env.PORTAL_ENROLLMENT_SERVICE_ENABLED === 'true' && (
+  const configuredService =
     env.PORTAL_ENV === 'prod' && env.PORTAL_DEPLOYMENT === 'production' ||
-    env.PORTAL_ENV === 'test' && env.PORTAL_DEPLOYMENT === 'company-trial'
-  );
+    env.PORTAL_ENV === 'test' && env.PORTAL_DEPLOYMENT === 'company-trial';
   const servicing = isLocalEnrollmentRuntime(env, platform) || configuredService;
   // Local OTP delivery does not process pre-existing orders or queued mail.
   const isolatedTestSimulation = env.PORTAL_ENV==='test' && !portalWorkerEnabled(env);
-  const maintenance = !isolatedTestSimulation && (configuredService || simulation && env.PORTAL_ENROLLMENT_SERVICE_ENABLED === 'true');
+  const maintenance = !isolatedTestSimulation && configuredService;
   return {simulation, servicing, maintenance};
 }

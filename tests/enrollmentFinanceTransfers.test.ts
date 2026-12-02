@@ -89,7 +89,7 @@ test('the finance routes can locate a proofless order and link existing receipts
   const {mountEnrollmentApplication}=await import('../server/portal/enrollmentApplication.ts');
   const {operationContext}=await import('../server/portal/operationContext.ts');
   const previous=process.env;
-  process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',PORTAL_ENROLLMENT_SERVICE_ENABLED:'true'};
+  process.env={...previous,PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial'};
   try{
     type Handler=(q:Request,r:Response)=>Promise<unknown>;
     const routes=new Map<string,Handler>();

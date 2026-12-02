@@ -123,7 +123,7 @@ function mountFixture(t, bothFail = false, providers) {
   globalThis[fixtureKey] = fixture;
   const environment = {
     PORTAL_ENV:'test',PORTAL_DEPLOYMENT:'company-trial',TRIAL_DATASET:'synthetic',
-    PORTAL_ENROLLMENT_SERVICE_ENABLED:'true',PORTAL_ENROLLMENT_SIMULATION_MAILBOX:'/uper-unused-mailbox-fixture',
+    PORTAL_ENROLLMENT_SIMULATION_MAILBOX:'/uper-unused-mailbox-fixture',
     PORTAL_ENROLLMENT_SIMULATION_DATABASE:'uper_trial_fixture',MYSQL_TRIAL_URL:'mysql://fixture.invalid/uper_trial_fixture',
   };
   const previous = Object.fromEntries(Object.keys(environment).map(key=>[key,process.env[key]]));
