@@ -139,6 +139,32 @@ export async function recordEnrollmentAttribution(c:Client, kind:string, id:stri
     : await enrollmentAttribution(c,params);
   await c.query(`INSERT INTO enrollment_record_attribution(kind,record_id,attribution)
     VALUES(:p1,:p2,:p3) ON DUPLICATE KEY UPDATE record_id=record_id`, [kind,id,attribution]);
+  await recordEnrollmentFirstTouch(c,kind,id);
+}
+
+/**
+ * A CRM customer created by a learner's own enrollment has no earlier visit to credit, so its first
+ * enrollment record's verified promotion becomes the customer's first touch, exactly as a site
+ * registration records it. Existing, merged or already attributed customers are left unchanged.
+ */
+export async function recordEnrollmentFirstTouch(c:Client,kind:string,id:string) {
+  const row=(await c.query(`SELECT r.lead_id,a.attribution FROM enrollment_customer_records r
+    JOIN enrollment_record_attribution a ON a.kind=r.kind AND a.record_id=r.record_id
+    WHERE r.kind=:p1 AND r.record_id=:p2`,[kind,id])).rows[0];
+  const attribution=row?.attribution;
+  if(attribution?.verified!==true||typeof attribution.promotionId!=='string')return false;
+  const first=(await c.query(`SELECT kind,record_id FROM enrollment_customer_records WHERE lead_id=:p1
+    ORDER BY created_at,kind,record_id LIMIT 1`,[row.lead_id])).rows[0];
+  if(first?.kind!==kind||first.record_id!==id)return false;
+  const profile=(await c.query('SELECT profile FROM portal_leads WHERE id=:p1 FOR UPDATE',[row.lead_id])).rows[0]?.profile;
+  if(!profile||profile.entryPoint!=='enrollment'||profile.identityMergedInto||profile.campaignId||profile.campaign||profile.promotionLinkStatus)return false;
+  const resolved=await resolvePromotion(c,attribution.promotionId,true);
+  if(!resolved||resolved.campaign.code!==attribution.campaignId)return false;
+  const {campaign,link}=resolved;
+  await c.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[row.lead_id,{...profile,
+    campaignId:campaign.code,campaign:campaign.name,rawPromotionLinkId:attribution.promotionId,promotionLinkId:link.id,
+    promotionLinkStatus:'verified',promotionSnapshot:{...link},placement:link.medium}]);
+  return true;
 }
 
 export async function readEnrollmentOrderSalesAssistance(c:Client,id:string):Promise<EnrollmentOrderSalesAssistance|undefined> {

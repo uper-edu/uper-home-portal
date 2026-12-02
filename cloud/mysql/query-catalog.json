@@ -3275,6 +3275,12 @@
       "server/portal/accessRecovery.ts"
     ]
   },
+  "SELECT kind,record_id FROM enrollment_customer_records WHERE lead_id=:p1\n    ORDER BY created_at,kind,record_id LIMIT 1": {
+    "sql": "SELECT kind,record_id FROM enrollment_customer_records WHERE lead_id=:p1\n    ORDER BY created_at,kind,record_id LIMIT 1",
+    "sources": [
+      "server/portal/enrollmentAttribution.ts"
+    ]
+  },
   "SELECT kind,subject_id,payload FROM enrollment_notification_receipts\n      WHERE event_key=:p1 AND state='queued'": {
     "sql": "SELECT kind,subject_id,payload FROM enrollment_notification_receipts\n      WHERE event_key=:p1 AND state='queued'",
     "sources": [
@@ -3653,6 +3659,7 @@
       "server/portal/attendance.ts",
       "server/portal/autoAssignment.ts",
       "server/portal/courseCatalog.ts",
+      "server/portal/enrollmentAttribution.ts",
       "server/portal/followup.ts",
       "server/portal/identityConsolidation.ts",
       "server/portal/noResponse.ts",
@@ -3701,6 +3708,12 @@
     "sql": "SELECT r.kind,r.record_id,r.opportunity_id,DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%sZ') AS record_created_at_iso,\n    CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6))\n      AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6)) THEN 'expired'\n      ELSE COALESCE(o.state,w.state,d.state) END AS state,\n    o.price,o.received,COALESCE(o.data->>'$.name',w.learner_name,d.criteria->>'$.appointment.learnerName') AS learner_name,COALESCE(o.email,w.email,d.email) AS enrollment_email,\n    CASE WHEN o.state IN ('proof_review','partial','expired') AND NOT EXISTS (\n      SELECT 1 FROM enrollment_receipts v WHERE v.order_id=o.id\n        AND v.created_at>=STR_TO_DATE(o.data->>'$.firstProofAvailableAt','%Y-%m-%dT%H:%i:%s.%fZ')\n    ) THEN o.data->>'$.firstReviewDueAt' END AS first_review_due_at,\n    DATE_FORMAT(o.payment_due_at,'%Y-%m-%dT%H:%i:%sZ') AS payment_due_at,\n    d.criteria,b.id AS class_id,b.state AS class_state,b.data AS class_data,g.opened_at,a.attribution,e.latest_notice\n  FROM enrollment_customer_records r\n  LEFT JOIN enrollment_orders o ON r.kind='order' AND o.id=r.record_id\n  LEFT JOIN enrollment_waitlist w ON r.kind='waitlist' AND w.id=r.record_id\n  LEFT JOIN enrollment_demands d ON r.kind='demand' AND d.id=r.record_id\n  LEFT JOIN enrollment_classes b ON b.id=COALESCE(o.class_id,w.class_id)\n  LEFT JOIN enrollment_class_openings g ON g.class_id=b.id\n  LEFT JOIN enrollment_record_attribution a ON a.kind=r.kind AND a.record_id=r.record_id\n  LEFT JOIN LATERAL (SELECT payload->>'$.subject' AS latest_notice FROM enrollment_notification_receipts\n    WHERE channel='email' AND subject_id=r.record_id AND kind NOT IN ('otp_apply','otp_mine')\n    ORDER BY recorded_at DESC,event_key DESC LIMIT 1) e ON TRUE",
     "sources": [
       "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT r.lead_id,a.attribution FROM enrollment_customer_records r\n    JOIN enrollment_record_attribution a ON a.kind=r.kind AND a.record_id=r.record_id\n    WHERE r.kind=:p1 AND r.record_id=:p2": {
+    "sql": "SELECT r.lead_id,a.attribution FROM enrollment_customer_records r\n    JOIN enrollment_record_attribution a ON a.kind=r.kind AND a.record_id=r.record_id\n    WHERE r.kind=:p1 AND r.record_id=:p2",
+    "sources": [
+      "server/portal/enrollmentAttribution.ts"
     ]
   },
   "SELECT r.lead_id,r.opportunity_id,DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS submitted_at,\n    COALESCE(o.level,b.data->>'$.level',d.criteria->>'$.level') AS level,\n    (e.state IN ('partial','proof_review') OR (e.state='awaiting_payment' AND\n      (e.received>0 OR e.payment_due_at>=COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6)) OR e.upload_expires_at>=UTC_TIMESTAMP(6)))\n      OR w.state='waiting' OR d.state='active') AS in_progress\n  FROM enrollment_customer_records r\n  LEFT JOIN enrollment_opportunities o ON o.id=r.opportunity_id\n  LEFT JOIN enrollment_orders e ON r.kind='order' AND e.id=r.record_id\n  LEFT JOIN enrollment_waitlist w ON r.kind='waitlist' AND w.id=r.record_id\n  LEFT JOIN enrollment_demands d ON r.kind='demand' AND d.id=r.record_id\n  LEFT JOIN enrollment_classes b ON b.id=COALESCE(e.class_id,w.class_id)\n  WHERE JSON_CONTAINS(:p1,JSON_QUOTE(r.lead_id))\n    AND (e.id IS NOT NULL OR w.id IS NOT NULL OR d.id IS NOT NULL)": {
@@ -5189,6 +5202,7 @@
       "server/portal/attendance.ts",
       "server/portal/autoAssignment.ts",
       "server/portal/dynamicProfile.ts",
+      "server/portal/enrollmentAttribution.ts",
       "server/portal/enrollmentCorrection.ts",
       "server/portal/enrollmentCrm.ts",
       "server/portal/identityConsolidation.ts",
