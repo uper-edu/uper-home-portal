@@ -88,7 +88,7 @@ releases/                                      # 【统一版本交付目录】
 2. 备份生产库与配置；打开本次包含的 `releases/<版本>/prod/`（多个目录按时间戳从早到晚处理）：
    - 按 `prod/config.md` 与 `.env.prod.example` 逐项核对生产 K8s/环境变量、后台及外部平台配置（不导出密钥）；
    - 如有待执行 SQL：审批窗口内手动（通过数据库客户端或 MySQL MCP）确认 `SELECT DATABASE()` 为生产库 → 执行 `prod/sql/full.sql`（中途补丁单跑 `prod/sql/increments/` 新增项）。
-3. 确认 SQL 与配置已全部就绪后，触发 Jenkins（无提交号参数，直接拉取 `release` 最新提交测试、打包、推镜像并自动滚动更新 TKE）→ 核对 `/api/health`、`/api/version` 及核心只读冒烟 → 对应 `releases/vYYYYMMDDHHMMSS/` 与原分支封版只读。
+3. 确认 SQL 与配置已全部就绪后，触发 Jenkins（无提交号参数，直接拉取 `release` 最新提交做类型检查、打包、推镜像并自动滚动更新 TKE；不再运行 `npm test`，测试以推送前本地对同一提交的全量检查为准）→ 核对 `/api/health`、`/api/version` 及核心只读冒烟 → 对应 `releases/vYYYYMMDDHHMMSS/` 与原分支封版只读。
 4. **异常回退**：优先直接 TKE 秒切回上一版镜像（不动库、不丢数据）。
 
 ---
