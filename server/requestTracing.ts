@@ -50,13 +50,16 @@ export function mountRequestTracing(app: Express) {
     r.locals.traceId=traceId;
     r.setHeader('X-Trace-Id',traceId);
     const started=performance.now();
+    // A mounted middleware that answers without calling next() leaves its mount prefix stripped
+    // from q.path, so the access line uses the path seen here, before any router rewrites it.
+    const path:string=q.path;
     let logged=false;
     const access=(outcome:'finished'|'aborted')=>{
-      const promotion=/^\/s\/[^/]+\/?$/.test(q.path);
-      if(logged||!promotion&&!q.path.startsWith('/api'))return;
+      const promotion=/^\/s\/[^/]+\/?$/.test(path);
+      if(logged||!promotion&&!path.startsWith('/api'))return;
       logged=true;
-      const enrollment=enrollmentRoute(q);
-      log.info('http.request',{method:q.method,path:promotion?'/s/:code':enrollment??q.path,status:outcome==='finished'?r.statusCode:undefined,
+      const enrollment=enrollmentRoute({path,route:q.route});
+      log.info('http.request',{method:q.method,path:promotion?'/s/:code':enrollment??path,status:outcome==='finished'?r.statusCode:undefined,
         durationMs:Math.round(performance.now()-started),outcome,traceId,actor:enrollment?undefined:r.locals.crmEmployee?.id,
         ...(enrollment&&r.locals.enrollmentTimings ? {phases:r.locals.enrollmentTimings} : {})});
     };

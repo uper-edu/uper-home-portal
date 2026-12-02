@@ -141,3 +141,19 @@ test("an aborted request is logged exactly once via close", async () => {
   assert.equal(record.path, "/api/slow");
   assert.match(record.traceId, /^[A-Za-z0-9_-]{8,64}$/);
 });
+
+test("a response sent by a mounted /api middleware is still logged under its full path", async () => {
+  const lines = await withServer(
+    (app) => app.use("/api/crm", (_q, r) => void r.status(501).json({ error: "disabled" })),
+    async (base) => {
+      const response = await fetch(base + "/api/crm/legacy", { method: "POST" });
+      assert.equal(response.status, 501);
+      const enrollment = await fetch(base + "/api/crm/enrollment/classes/private-id/cancel", { method: "POST" });
+      assert.equal(enrollment.status, 501);
+    },
+  );
+  const entries = lines.map((line) => JSON.parse(line)).filter((entry) => entry.event === "http.request");
+  assert.deepEqual(entries.map((entry) => [entry.path, entry.status]),
+    [["/api/crm/legacy", 501], ["/api/:enrollment", 501]]);
+  assert.ok(lines.every((line) => !line.includes("private-id")));
+});
