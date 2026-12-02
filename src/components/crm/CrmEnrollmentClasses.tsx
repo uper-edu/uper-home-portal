@@ -21,7 +21,7 @@ import {AdminListToolbar} from '../admin/AdminListToolbar';
 import {recruitmentCopy,recruitmentStatus,recruitmentTone,compareRecruitmentDeadlines} from '../../utils/enrollmentRecruitmentPresentation';
 import {AdminStatus} from '../AdminStatus';
 import {AdminRowAction} from '../admin/AdminListControl';
-import { compareEnrollmentClassStarts,enrollmentClassDateFilter,enrollmentClassManagementPath,formatEnrollmentClassStart } from '../../utils/crmEnrollmentManagement';
+import { compareEnrollmentClassStarts,enrollmentClassActionFailure,enrollmentClassDateFilter,enrollmentClassManagementPath,formatEnrollmentClassStart } from '../../utils/crmEnrollmentManagement';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AdminField } from '../AdminForm';
 import { AdminStaticField, AdminFormFeedback, AdminSavedReadError, AdminFormGrid, AdminFormSection, AdminFormSummary } from '../AdminFormLayout';
@@ -199,6 +199,15 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
     }
   }
   const refresh=()=>void load().catch(()=>{});
+  const classActionMessage=(cause:unknown,fallback:string)=>{
+    const reason=enrollmentClassActionFailure(cause);
+    if(reason!=='unknown'&&reason!=='permission')void load().catch(()=>{});
+    return reason==='permission'?t(['You do not have permission to manage classes.','Anda tidak memiliki izin untuk mengelola kelas.','你没有管理班次的权限。'])
+      :reason==='needs_service'?t(['Enrollment service is off. This class has active orders, so it cannot be cancelled until learners can be notified.','Layanan pendaftaran nonaktif. Kelas ini memiliki pesanan aktif, jadi belum dapat dibatalkan sampai siswa dapat diberi tahu.','报名服务未开启，班次已有有效订单，需等可以通知学员时再取消。'])
+      :reason==='cannot_cancel'?t(['This class has opened or is no longer published, so it cannot be cancelled.','Kelas ini sudah dibuka atau tidak lagi diterbitkan, jadi tidak dapat dibatalkan.','班次已开班或不再是已发布状态，不能取消。'])
+      :reason==='conflict'?t(['The class changed. The latest state is shown.','Kelas berubah. Status terbaru ditampilkan.','班次已有变更，已刷新为最新状态。'])
+      :fallback;
+  };
   async function deleteClass() {
     if(!deleting||deletingInFlight.current)return;
     const {row,requestId}=deleting;
@@ -886,7 +895,7 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
         setBusy(true);setError('');
         void enrollmentPost(endpoint+'/'+row.id+'/recruitment',{paused,revision:row.revision,requestId})
           .then(async()=>{setRecruitment(undefined);setSaved(true);await load();})
-          .catch(()=>{setRecruitment(undefined);setError(t(['Refresh to check the current enrollment state.','Segarkan untuk memeriksa status pendaftaran.','请刷新核对当前招生状态。']));})
+          .catch(cause=>{setRecruitment(undefined);setError(classActionMessage(cause,t(['Refresh to check the current enrollment state.','Segarkan untuk memeriksa status pendaftaran.','请刷新核对当前招生状态。'])));})
           .finally(()=>setBusy(false));
       }}/>}
     {closing&&<AdminDiscardDialog lang={lang} isLight={isLight}
@@ -898,7 +907,7 @@ export function CrmEnrollmentClasses({ lang, isLight, canSales, secondaryActions
         setBusy(true);setError('');
         void enrollmentPost(endpoint+'/'+closing.id+'/cancel',{requestId:closing.requestId})
           .then(async()=>{setClosing(undefined);setSaved(true);await load();})
-          .catch(()=>{setClosing(undefined);setError(t(['Check the current class state.','Periksa status kelas terbaru.','请刷新核对当前班次状态。']));})
+          .catch(cause=>{setClosing(undefined);setError(classActionMessage(cause,t(['Check the current class state.','Periksa status kelas terbaru.','请刷新核对当前班次状态。'])));})
           .finally(()=>setBusy(false));
       }}/>}
   </section>;

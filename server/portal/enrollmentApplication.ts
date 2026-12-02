@@ -1,6 +1,5 @@
 import {captureEnrollmentAssistedAttribution,recordEnrollmentAssistedAttribution} from './enrollmentAssistedAttribution.ts';
 import type {EnrollmentAssistedAttribution} from '../../src/utils/enrollmentAssistedAttribution.ts';
-import {academicManagePermission} from '../../src/utils/accessControl.ts';
 import {classOpeningMidnight,classPaymentClock,classRecruitmentOpen} from './enrollmentClassTimeSql.ts';
 import {measureEnrollmentPhase} from '../requestTracing.ts';
 import {enrollmentSessionCookie,enrollmentVisitorDigest,inspectEnrollmentEmailSession,readEnrollmentEmailSession,readEnrollmentSessionDigest,revokeEnrollmentEmailSession} from './enrollmentVisitorSession.ts';
@@ -23,7 +22,7 @@ import { isEnrollmentInsertionWindow } from '../../src/utils/enrollmentCatalog.t
 import { mountEnrollmentRules, readEnrollmentRules, readEnrollmentWorkCalendar } from './enrollmentRules.ts';
 import { workingDayDeadline } from '../../src/utils/workCalendar.ts';
 import { activeLearnerOrder, convertLearnerWaitlist } from './enrollmentLearners.ts';
-import { markPriorityTransfersOnCancellation, startEnrollmentPriorityTransferSimulation } from './enrollmentTransferOffers.ts';
+import { startEnrollmentPriorityTransferSimulation } from './enrollmentTransferOffers.ts';
 import { canSelectTransfer, enrollmentRefundEstimate } from '../../src/utils/enrollmentAftercare.ts';
 import { enrollmentAftercareStatus, mountEnrollmentResolution } from './enrollmentResolution.ts';
 import { assistedEnrollmentOpportunity, mountEnrollmentCrm, recordEnrollmentCustomer, validateAssistedContacts } from './enrollmentCrm.ts';
@@ -37,6 +36,7 @@ import { latestAssistanceMail, orderNotice, proofNotices, retryAssistanceMail, s
 
 import { applyEnrollmentPaymentCredits, lockEnrollmentFunds, updateEnrollmentPayment } from './enrollmentPaymentCredits.ts';
 import { mountEnrollmentCardTargets } from './enrollmentCardTargets.ts';
+import { mountEnrollmentClassActions } from './enrollmentClassActions.ts';
 import { enrollmentAssistanceLink, enrollmentEmailWhatsAppDestination, enrollmentEmailWhatsAppPath, renderEnrollmentEmail } from './enrollmentEmail.ts';
 import { lockEnrollmentEmail } from './enrollmentEmailAccess.ts';
 import { hasConfiguredEnrollmentBank,mountEnrollmentBank,readEnrollmentBank,readEnrollmentReceivingAccounts } from './enrollmentBank.ts';
@@ -254,13 +254,14 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const rows=await enrollTx(readEnrollmentSalesAssistanceReport);
     r.set('Cache-Control','no-store').json({rows});
   }));
-  if (!policy.servicing) return;
-
   const post = (path: string, handler: Route, contentTypes?: string[]) => app.post(path, wrap(async (q, r) => {
     if (!validMutationOrigin(q, contentTypes)) invalid('enrollment_origin_rejected', 403);
     r.set('Cache-Control', 'no-store');
     return handler(q, r);
   }));
+  mountEnrollmentClassActions({post,staff,transact:moneyTx,lockClass,servicing:policy.servicing});
+  if (!policy.servicing) return;
+
   post('/api/crm/enrollment/consultation/link',async(q,r)=>{
     const actor=await consultationStaff(q);
     const link=await enrollTx(c=>issueEnrollmentSalesLink(c,q.body?.reference,actor));
@@ -280,55 +281,6 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   };
   mountEnrollmentCardTargets(app,wrap,staff,financeActor,enrollTx);
   mountEnrollmentResolution(app,{wrap,post,transact:moneyTx,read:enrollTx,session,lockOrder,lockClass,expireSeats,financeActor,supportActor});
-
-  post('/api/crm/enrollment/classes/:id/recruitment',async(q,r)=>{
-    const actor=await staff(q,academicManagePermission);
-    const id=String(q.params.id);
-    const {paused,revision}=q.body??{};
-    if(typeof paused!=='boolean'||!Number.isSafeInteger(revision)||revision<1) invalid('enrollment_class_invalid');
-    const result=await moneyTx(c=>operation(c,actor.id,q.body,
-      {leadId:'class:'+id,kind:'enrollment.class.recruitment',authorize:()=>staff(q,academicManagePermission)},async()=>{
-        const cohort=await lockClass(c,id);
-        if(cohort.state!=='published'||Number(cohort.revision)!==revision) invalid('enrollment_class_conflict',409);
-        const pausedAt=cohort.data.recruitmentPausedAt;
-        if(Boolean(pausedAt)===paused) return {classId:id,paused,revision};
-        if(paused){
-          await c.query(`UPDATE enrollment_classes SET revision=revision+1,updated_at=UTC_TIMESTAMP(6),
-            data=JSON_SET(data,'$.recruitmentPausedAt',DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%d %H:%i:%s.%f')) WHERE id=:p1`,[id]);
-        }else{
-          await c.query(`UPDATE enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id
-            SET o.payment_due_at=TIMESTAMPADD(MICROSECOND,
-              GREATEST(0,TIMESTAMPDIFF(MICROSECOND,${classPaymentClock('b.')},UTC_TIMESTAMP(6))),o.payment_due_at)
-            WHERE o.class_id=:p1 AND o.state IN ('awaiting_payment','proof_review','partial')
-              AND o.received<o.price AND o.payment_due_at>=${classPaymentClock('b.')}`,[id]);
-          await c.query(`UPDATE enrollment_classes SET revision=revision+1,updated_at=UTC_TIMESTAMP(6),
-            data=JSON_REMOVE(data,'$.recruitmentPausedAt') WHERE id=:p1`,[id]);
-        }
-        await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.class.recruitment',:p2)",[actor.id,{classId:id,paused}]);
-        return {classId:id,paused,revision:revision+1};
-      }));
-    r.json(result);
-  });
-
-  post('/api/crm/enrollment/classes/:id/cancel', async (q,r) => {
-    const actor=await staff(q,academicManagePermission);
-    const id=String(q.params.id);
-    const result=await moneyTx(c=>operation(c,actor.id,q.body,
-      {leadId:'class:'+id,kind:'enrollment.class.cancel',authorize:()=>staff(q,academicManagePermission)},async()=>{
-        const cohort=await lockClass(c,id);
-        if(cohort.state==='cancelled') return {classId:id,state:'cancelled'};
-        const confirmed=(await c.query('SELECT class_id FROM enrollment_class_openings WHERE class_id=:p1',[id])).rows[0];
-        if(cohort.state!=='published'||confirmed) invalid('enrollment_class_cannot_cancel',409);
-        await c.query("UPDATE enrollment_classes SET state='cancelled',revision=revision+1,updated_at=UTC_TIMESTAMP(6),data=JSON_REMOVE(data,'$.recruitmentPausedAt') WHERE id=:p1",[id]);
-        await markPriorityTransfersOnCancellation(c,id);
-        await reconcileWaitlist(c,{...cohort,state:'cancelled'},await takenSeats(c,id));
-        await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.class.cancel',:p2)",[actor.id,{classId:id}]);
-        const orders=(await c.query("SELECT id FROM enrollment_orders WHERE class_id=:p1 AND state NOT IN ('expired','ended','refunding','refunded')",[id])).rows;
-        for(const row of orders) await orderNotice(c,'class_cancelled',row.id,id);
-        return {classId:id,state:'cancelled'};
-      }));
-    r.json(result);
-  });
 
   app.get(base+'/orders/:id/aftercare',wrap(async(q,r)=>{
     const result=await enrollTx(async c=>{

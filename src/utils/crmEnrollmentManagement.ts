@@ -170,3 +170,14 @@ export function filterEnrollmentClasses(
     return priority||compareEnrollmentClassStarts(left.time,right.time,filters.sort,now)||a.id.localeCompare(b.id);
   }).map(({row})=>row);
 }
+
+export type EnrollmentClassActionFailure='permission'|'needs_service'|'cannot_cancel'|'conflict'|'unknown';
+/** Maps a failed pause, resume or cancel request to the reason staff can act on. */
+export function enrollmentClassActionFailure(error:unknown):EnrollmentClassActionFailure {
+  const {status,message}=(error??{}) as {status?:unknown;message?:unknown};
+  if(message==='enrollment_class_cancel_needs_service')return 'needs_service';
+  if(message==='enrollment_class_cannot_cancel')return 'cannot_cancel';
+  if(message==='enrollment_class_conflict'||status===409)return 'conflict';
+  if(status===401||status===403)return 'permission';
+  return 'unknown';
+}
