@@ -59,7 +59,9 @@ pipeline {
             }
         }
 
-        stage('Test and Build Production Package') {
+        // Tests run locally on the exact commit before it is pushed to release (AGENTS.md final checks),
+        // so the production build skips npm test and keeps the type check, package build and diff check.
+        stage('Build Production Package') {
             steps {
                 sh '''
                     set -eu
@@ -88,7 +90,6 @@ pipeline {
                             node --version
                             npm --version
                             npm ci --ignore-scripts
-                            npm test
                             npm run lint
                             npm run build:prod
                             git diff --check
