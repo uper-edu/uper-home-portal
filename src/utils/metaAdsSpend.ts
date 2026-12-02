@@ -6,6 +6,13 @@ export type MetaSyncStatus={accountId?:string;runId?:string;state?:'running'|'su
   attemptedAt?:string;lastSuccessAt?:string;from?:string;through?:string;changedDays?:number;error?:string};
 export type MetaSpendDashboard={from:string;to:string;settings:MetaSyncSettings;status:MetaSyncStatus;days:MetaSpendDay[]};
 export type MetaSpendLevel='campaign'|'adset'|'ad';
+const credentialFailures=new Set(['credential_missing','credential_expired','credential_changed','token_rejected','permission_denied']);
+/** A credential failure recorded before the current token was saved no longer describes the account. */
+export function staleMetaSyncFailure(status:MetaSyncStatus|undefined,credentialSavedAt:string|null|undefined){
+  if(!status?.error||!credentialFailures.has(status.error)||!credentialSavedAt)return false;
+  const saved=Date.parse(credentialSavedAt),attempted=Date.parse(status.attemptedAt??'');
+  return Number.isFinite(saved)&&(!Number.isFinite(attempted)||saved>attempted);
+}
 export function metaSyncFailureLabel(code:string,lang:'en'|'id'|'zh'){
   const labels:Record<string,readonly [string,string,string]>={
     credential_missing:['Verify and save a Meta token first.','Verifikasi dan simpan token Meta terlebih dahulu.','请先核验并保存 Meta Token。'],

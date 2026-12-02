@@ -230,8 +230,12 @@ export function mountIntegrationCredentials(app: Express, {
   const metaSyncPath=path+'/meta-spend-sync';
   app.get(metaSyncPath,route(async(q,r)=>{
     await requireAdministrator(q);
-    const env=credentialSlot('meta-ads','default').environment as 'dev'|'test'|'prod';
-    r.json({supported:metaSyncSupported(),settings:await readMetaSyncSettings(pool,env),status:await readMetaSyncStatus(pool,env)});
+    const slot=credentialSlot('meta-ads','default'),env=slot.environment as 'dev'|'test'|'prod';
+    const state=await credentialState(pool,slot);
+    const managed=credentialSource(state,slot,metaAdsCredentialTarget(),()=>undefined).source==='managed';
+    // Lets the panel tell a failure that predates the current saved token from one it still explains.
+    r.json({supported:metaSyncSupported(),settings:await readMetaSyncSettings(pool,env),status:await readMetaSyncStatus(pool,env),
+      credentialSavedAt:managed?state.active?.createdAt??null:null});
   }));
   app.post(metaSyncPath,route(async(q,r)=>{
     const actor=await requireAdministrator(q);
