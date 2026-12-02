@@ -1,5 +1,6 @@
 import {renderPublicDocument} from './publicPageRenderer.tsx';
 import {privateDiscoveryRequest,publicCourseLevel,courseDiscoverySchema,type PublicCourse} from '../src/utils/publicDiscovery.ts';
+import type {PublicHomeContent} from "../src/utils/publicHomeContent.ts";
 import type {PublicDiscoveryData} from '../src/utils/publicDiscoveryData.ts';
 import type {PublicEnrollmentAppointment} from '../src/services/enrollmentClassDetails.ts';
 import {promotionEvidenceKeys} from '../src/utils/promotionNavigation.ts';
@@ -84,7 +85,7 @@ export function mountMetadataHeaders(app: Express) {
     next();
   });
 }
-export function mountMetadataHtml(app: Express, directory: string, db: any, readers?:{courses:()=>Promise<PublicCourse[]>;catalog:()=>Promise<PublicEnrollmentClass[]>;appointments?:()=>Promise<PublicEnrollmentAppointment[]>;promotion?:(p:string)=>Promise<'id'|'en'|'zh'|undefined>}) {
+export function mountMetadataHtml(app: Express, directory: string, db: any, readers?:{home?:()=>Promise<PublicHomeContent>;courses:()=>Promise<PublicCourse[]>;catalog:()=>Promise<PublicEnrollmentClass[]>;appointments?:()=>Promise<PublicEnrollmentAppointment[]>;promotion?:(p:string)=>Promise<'id'|'en'|'zh'|undefined>}) {
   app.get("/{*path}", async (q, r, next) => {
     try {
       // Asset misses must never masquerade as HTML pages.
@@ -142,7 +143,11 @@ export function mountMetadataHtml(app: Express, directory: string, db: any, read
       if(readers&&publiclyRendered&&!privateDiscoveryRequest(route,params)){
         discovery={path:route,lang,courses:[]};
         try{
-          if(route!=='/chat')discovery.courses=await readers.courses();
+          if(route!=='/chat'){
+            const [courses,home]=await Promise.all([readers.courses(),route==='/'?readers.home?.():undefined]);
+            discovery.courses=courses;
+            if(home)discovery.home=home;
+          }
           if(publicCourseLevel(route)){
             const course=discovery.courses.find(c=>c.level===publicCourseLevel(route));
             if(!course){options={notFound:true};discovery.notFound=true;}

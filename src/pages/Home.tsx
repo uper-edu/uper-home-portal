@@ -1,7 +1,10 @@
+import {PublicHomeContentProvider,usePublicHomeContent} from '../components/PublicHomeContent';
+import {EnrollmentClassPreview} from '../components/EnrollmentClassPreview';
+import {featuredHomeClasses} from '../utils/publicHomeContent';
 import {PublicCourseLinks,PublicCourseQuestions} from '../components/PublicCourseContent';
 import React, { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, Globe2, MessageCircle, Sparkles, MapPin, GraduationCap, Plane, Bot, Handshake, Calendar, Quote, ChevronLeft, ChevronRight, Building2, Briefcase, Target, Clock, Users, Tag, Landmark, School, Network, Trophy, CheckCircle2, FileText, Headset, Star, CheckCircle } from 'lucide-react';
+import { ArrowRight, Globe2, MessageCircle, Sparkles, MapPin, GraduationCap, Plane, Bot, Handshake, Calendar, Quote, ChevronLeft, ChevronRight, Building2, Briefcase, Target, Clock, Users, Tag, Landmark, School, Network, Trophy, CheckCircle2, FileText, Headset } from 'lucide-react';
 import { Link, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { SEO } from '../components/SEO';
@@ -75,33 +78,17 @@ function safeDate(dateString: string) {
   try {
     const d = new Date(dateString);
     if (isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
   } catch (e) {
     return '';
   }
 }
 
-const FALLBACK_CAMPAIGNS = [];
-
 const MarketingCampaign = () => {
   const { t } = useTranslation();
   const { isApple } = useDesignStyle();
-  const [campaigns, setCampaigns] = useState<any[]>(FALLBACK_CAMPAIGNS);
+  const {campaigns} = usePublicHomeContent();
   const [currentIndex, setCurrentIndex] = useState(0);
-
-  useEffect(() => {
-    client.fetch(`*[_type == "campaign" && isActive == true] | order(_createdAt desc)`).then((data) => {
-      const valid = (data || []).filter(Boolean);
-      if (valid.length > 0) {
-        setCampaigns(valid);
-      } else {
-        setCampaigns(FALLBACK_CAMPAIGNS);
-      }
-    }).catch(err => {
-      console.error('Failed to fetch campaigns.', err);
-      setCampaigns(FALLBACK_CAMPAIGNS);
-    });
-  }, []);
 
   useEffect(() => {
     if (campaigns.length <= 1) return;
@@ -111,26 +98,11 @@ const MarketingCampaign = () => {
     return () => clearInterval(timer);
   }, [campaigns.length]);
 
-  if (campaigns.length === 0 || !campaigns[currentIndex]) {
-    if ((import.meta as any).env?.DEV) {
-      return (
-        <section className={`py-12 transition-colors duration-300 ${isApple ? 'bg-[#fcfcfd]' : 'bg-white'}`}>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="py-8 bg-amber-50 dark:bg-amber-950/20 border-2 border-dashed border-amber-300 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 rounded-3xl p-6 text-center">
-              <h3 className="font-bold text-lg mb-2">🔧 [DEV MODE] No Active Campaigns Found</h3>
-              <p className="text-sm opacity-90">
-                This entire Marketing Campaign section is hidden in <strong>Production</strong>. Publish a document of type <code>campaign</code> with <code>isActive == true</code> in the CMS.
-              </p>
-            </div>
-          </div>
-        </section>
-      );
-    }
-    return null;
-  }
+  const activeIndex = currentIndex % Math.max(campaigns.length, 1);
+  if (!campaigns.length) return null;
 
-  const campaign = campaigns[currentIndex];
-  const linkUrl = campaign?.slug?.current ? `/campaign/${campaign.slug.current}` : (campaign?.buttonLink || "/tours");
+  const campaign = campaigns[activeIndex];
+  const linkUrl = campaign.slug?.current ? `/campaign/${encodeURIComponent(campaign.slug.current)}` : campaign.buttonLink;
 
   return (
     <section className={`py-12 transition-colors duration-300 ${isApple ? 'bg-[#fcfcfd]' : 'bg-white'}`}>
@@ -141,10 +113,10 @@ const MarketingCampaign = () => {
               <motion.div
                 key={camp._id}
                 initial={{ opacity: 0 }}
-                animate={{ opacity: idx === currentIndex ? 1 : 0 }}
+                animate={{ opacity: idx === activeIndex ? 1 : 0 }}
                 transition={{ duration: 0.8 }}
                 className="absolute inset-0"
-                style={{ pointerEvents: idx === currentIndex ? 'auto' : 'none' }}
+                style={{ display: idx === activeIndex ? undefined : 'none' }}
               >
                 <div className={`absolute inset-0 z-10 bg-gradient-to-r ${
                   isApple 
@@ -189,7 +161,7 @@ const MarketingCampaign = () => {
                     e.preventDefault();
                     setCurrentIndex(idx);
                   }}
-                  className={`w-2.5 h-2.5 rounded-full transition-all ${idx === currentIndex ? 'bg-white w-8' : 'bg-white/50 hover:bg-white/80'}`}
+                  className={`w-2.5 h-2.5 rounded-full transition-all ${idx === activeIndex ? 'bg-white w-8' : 'bg-white/50 hover:bg-white/80'}`}
                   aria-label={`Go to slide ${idx + 1}`}
                 />
               ))}
@@ -201,31 +173,15 @@ const MarketingCampaign = () => {
   );
 };
 
-const FALLBACK_NEWS = [];
-
 const NewsSection = () => {
   const { t } = useTranslation();
   const { isApple } = useDesignStyle();
-  const [news, setNews] = useState<any[]>(FALLBACK_NEWS);
+  const {news} = usePublicHomeContent();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [hasDragged, setHasDragged] = useState(false);
   const [startX, setStartX] = useState(0);
   const [scrollLeft, setScrollLeft] = useState(0);
-
-  useEffect(() => {
-    client.fetch(`*[_type == "news"] | order(publishedAt desc)[0...8]`).then((data) => {
-      const valid = (data || []).filter(Boolean);
-      if (valid.length > 0) {
-        setNews(valid);
-      } else {
-        setNews(FALLBACK_NEWS);
-      }
-    }).catch(err => {
-      console.error('Failed to fetch news.', err);
-      setNews(FALLBACK_NEWS);
-    });
-  }, []);
 
   const scroll = (direction: 'left' | 'right') => {
     if (scrollRef.current) {
@@ -262,23 +218,7 @@ const NewsSection = () => {
     scrollRef.current.scrollLeft = scrollLeft - walk;
   };
 
-  if (news.length === 0) {
-    if ((import.meta as any).env?.DEV) {
-      return (
-        <section className={`py-12 border-t transition-colors duration-300 ${isApple ? 'bg-[#fcfcfd] border-slate-100' : 'bg-white border-slate-100'} overflow-hidden`}>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="py-8 bg-amber-50 dark:bg-amber-950/20 border-2 border-dashed border-amber-300 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 rounded-3xl p-6 text-center">
-              <h3 className="font-bold text-lg mb-2">🔧 [DEV MODE] No News Articles Found</h3>
-              <p className="text-sm opacity-90">
-                This entire News section is hidden in <strong>Production</strong>. Publish documents of type <code>news</code> in the CMS to populate.
-              </p>
-            </div>
-          </div>
-        </section>
-      );
-    }
-    return null;
-  }
+  if (!news.length) return null;
 
   return (
     <section className={`py-24 border-t transition-colors duration-300 ${isApple ? 'bg-[#fcfcfd] border-slate-100' : 'bg-white border-slate-100'} overflow-hidden`}>
@@ -325,15 +265,12 @@ const NewsSection = () => {
               transition={{ delay: idx * 0.1 }}
               className="group shrink-0 w-[85vw] sm:w-[350px] snap-center sm:snap-start"
             >
-              <Link to={`/news/${item.slug?.current || ''}`} className="block" onClick={(e) => hasDragged && e.preventDefault()}>
+              <Link to={`/news/${encodeURIComponent(item.slug.current)}`} className="block" onClick={(e) => hasDragged && e.preventDefault()}>
                 <div className={`relative aspect-[4/3] overflow-hidden mb-6 transition-all duration-300 ${
                   isApple ? 'rounded-2xl border border-slate-200/50 shadow-sm' : 'rounded-2xl shadow-md'
                 }`}>
                   <img 
-                    src={(() => {
-                      const imgToUse = (item.images && item.images.length > 0) ? item.images[0] : item.image;
-                      return imgToUse ? urlFor(imgToUse)?.width(800).url() : null;
-                    })() || "https://uper-portal-public-20261104191752-1433456541.cos.ap-jakarta.myqcloud.com/cms/695dcca885c945106725b3a32ac03edb61cccaa08f25feb53f6cf7f9174e870e.webp"}
+                    src={item.image || "https://uper-portal-public-20261104191752-1433456541.cos.ap-jakarta.myqcloud.com/cms/695dcca885c945106725b3a32ac03edb61cccaa08f25feb53f6cf7f9174e870e.webp"}
                     alt={item.title} 
                     className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     referrerPolicy="no-referrer"
@@ -363,31 +300,15 @@ const NewsSection = () => {
   );
 };
 
-const FALLBACK_STORIES = [];
-
 const StudentStories = () => {
   const { t } = useTranslation();
   const { isApple } = useDesignStyle();
-  const [stories, setStories] = useState<any[]>(FALLBACK_STORIES);
+  const {stories} = usePublicHomeContent();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [hasDragged, setHasDragged] = useState(false);
   const [startX, setStartX] = useState(0);
   const [scrollLeft, setScrollLeft] = useState(0);
-
-  useEffect(() => {
-    client.fetch(`*[_type == "studentStory"][0...8]`).then((data) => {
-      const valid = (data || []).filter(Boolean);
-      if (valid.length > 0) {
-        setStories(valid);
-      } else {
-        setStories(FALLBACK_STORIES);
-      }
-    }).catch(err => {
-      console.error('Failed to fetch stories.', err);
-      setStories(FALLBACK_STORIES);
-    });
-  }, []);
 
   const scroll = (direction: 'left' | 'right') => {
     if (scrollRef.current) {
@@ -424,23 +345,7 @@ const StudentStories = () => {
     scrollRef.current.scrollLeft = scrollLeft - walk;
   };
 
-  if (stories.length === 0) {
-    if ((import.meta as any).env?.DEV) {
-      return (
-        <section className={`py-12 transition-colors duration-300 ${isApple ? 'bg-white' : 'bg-slate-50'} overflow-hidden`}>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="py-8 bg-amber-50 dark:bg-amber-950/20 border-2 border-dashed border-amber-300 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 rounded-3xl p-6 text-center">
-              <h3 className="font-bold text-lg mb-2">🔧 [DEV MODE] No Student Experiences Found</h3>
-              <p className="text-sm opacity-90">
-                This entire Student Stories section is hidden in <strong>Production</strong>. Publish documents of type <code>studentStory</code> in the CMS to populate.
-              </p>
-            </div>
-          </div>
-        </section>
-      );
-    }
-    return null;
-  }
+  if (!stories.length) return null;
 
   return (
     <section className={`py-24 transition-colors duration-300 ${isApple ? 'bg-white' : 'bg-slate-50'} overflow-hidden`}>
@@ -497,19 +402,9 @@ const StudentStories = () => {
                     className="w-24 h-24 rounded-full object-cover border-[6px] border-white shadow-xl bg-white" 
                     draggable={false}
                   />
-                  <div className={`absolute bottom-1 right-1 text-white p-1 rounded-full border-2 border-white shadow-md ${
-                    isApple ? 'bg-[#0071e3]' : 'bg-primary-500'
-                  }`} title="Verified Student">
-                    <CheckCircle className="w-4 h-4" />
-                  </div>
                 </div>
               </div>
               <div className="mb-6 relative z-10 pr-24">
-                <div className="flex gap-1 mb-3 text-yellow-400">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-current" />
-                  ))}
-                </div>
                 <h4 className="font-bold text-slate-900 text-xl">{story.name}</h4>
                 <p className={`text-xs font-semibold w-fit px-3 py-1 rounded-full mt-2 border ${
                   isApple 
@@ -1601,58 +1496,17 @@ const MainServices = () => {
   );
 };
 
-const FALLBACK_TRENDING_ITEMS = [];
-
 const TrendingSection = () => {
   const { t } = useTranslation();
   const { isApple } = useDesignStyle();
-  const [trendingItems, setTrendingItems] = useState<any[]>([]);
-
-  useEffect(() => {
-    client.fetch(`*[_type == "trendingProgram" && isActive == true] | order(order asc)`).then((data) => {
-      const validData = (data || []).filter(Boolean);
-      if (validData && validData.length > 0) {
-        setTrendingItems(validData.map((item: any) => ({
-          id: item._id,
-          category: item.category,
-          title: item.title,
-          desc: item.desc,
-          image: urlFor(item.image)?.url() || 'https://uper-portal-public-20261104191752-1433456541.cos.ap-jakarta.myqcloud.com/cms/ac5d7d082e8e7712cba6dd1cde0468a09b5219d2ab75af5b8382bfafea5fc63d.webp',
-          badge: item.badge,
-          link: item.link,
-          meta: {
-            term: item.term || 'TBA',
-            start: item.startDate || 'TBA',
-            seats: item.seats || 'Open',
-            price: item.price || 'TBA'
-          }
-        })));
-      } else {
-        setTrendingItems([]);
-      }
-    }).catch(err => {
-      console.log('Fetching trending programs failed.', err);
-      setTrendingItems([]);
-    });
-  }, []);
-
-  if (trendingItems.length === 0) {
-    if ((import.meta as any).env?.DEV) {
-      return (
-        <section className={`py-12 transition-colors duration-300 ${isApple ? 'bg-white' : 'bg-white'} relative overflow-hidden`}>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-            <div className="py-8 bg-amber-50 dark:bg-amber-950/20 border-2 border-dashed border-amber-300 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 rounded-3xl p-6 text-center">
-              <h3 className="font-bold text-lg mb-2">🔧 [DEV MODE] No Trending Programs Found</h3>
-              <p className="text-sm opacity-90">
-                This entire Trending Section is hidden in <strong>Production</strong>. Publish a document of type <code>trendingProgram</code> with <code>isActive == true</code> in the CMS.
-              </p>
-            </div>
-          </div>
-        </section>
-      );
-    }
-    return null;
-  }
+  const {programs:trendingItems,classes} = usePublicHomeContent();
+  const {i18n} = useTranslation();
+  const [params] = useSearchParams();
+  const language = i18n.resolvedLanguage?.startsWith('zh') ? 'zh' : i18n.resolvedLanguage?.startsWith('id') ? 'id' : 'en';
+  const copy = (zh:string,en:string,id:string) => ({zh,en,id})[language];
+  const featured = featuredHomeClasses(classes);
+  const journey = (path:string) => promotionJourneyUrl(path + '?lang=' + language, params, 'website');
+  if (!trendingItems.length && !featured.length) return null;
 
   return (
     <section className={`py-24 transition-colors duration-300 ${isApple ? 'bg-white' : 'bg-white'} relative overflow-hidden`}>
@@ -1668,6 +1522,18 @@ const TrendingSection = () => {
           <p className="text-lg text-slate-600">{t('home.trending.desc')}</p>
         </div>
 
+        {featured.length > 0 && <section className="mb-12" aria-labelledby="home-upcoming-classes">
+          <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
+            <div>
+              <h3 id="home-upcoming-classes" className="text-2xl font-bold text-slate-900">{copy('近期 HSK 在线班次','Upcoming live HSK classes','Kelas HSK online langsung mendatang')}</h3>
+              <p className="text-slate-600 mt-2">{copy('每级展示最早开课的班次，完整选择请查看全部班次。','The earliest class for each level. View all classes for the full selection.','Kelas terdekat untuk setiap level. Lihat semua kelas untuk pilihan lengkap.')}</p>
+            </div>
+            <Link to={journey('/enrollment')} className="inline-flex items-center gap-2 min-h-11 font-semibold text-primary-700 hover:underline">{copy('查看全部班次','View all classes','Lihat semua kelas')}<ArrowRight size={18} aria-hidden="true"/></Link>
+          </div>
+          <div data-enrollment-screen className="home-public-classes">
+            {featured.map(row=><EnrollmentClassPreview key={row.id} row={row} language={language} titleLink={journey('/enrollment/'+encodeURIComponent(row.id))}/>) }
+          </div>
+        </section>}
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
           {trendingItems.map((item, idx) => {
             const fallbackKeyMap: Record<string, string> = {
@@ -1718,7 +1584,7 @@ const TrendingSection = () => {
                 </div>
                 
                 <div className="relative h-56 overflow-hidden bg-slate-100">
-                  <img src={item.image} alt={title} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" referrerPolicy="no-referrer" />
+                  <img src={item.image || "https://uper-portal-public-20261104191752-1433456541.cos.ap-jakarta.myqcloud.com/cms/ac5d7d082e8e7712cba6dd1cde0468a09b5219d2ab75af5b8382bfafea5fc63d.webp"} alt={title} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" referrerPolicy="no-referrer" />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-900/40 to-transparent"></div>
                 </div>
                 
@@ -1848,6 +1714,7 @@ export default function Home() {
           { name: 'Home', url: 'https://uperedu.com' }
         ]}
       />
+      <PublicHomeContentProvider>
       <Hero />
       <AudienceCards />
       <MainServices />
@@ -1859,6 +1726,7 @@ export default function Home() {
       <SchoolPartnerships />
       <CorporateTraining />
       <StrategicPartners />
+      </PublicHomeContentProvider>
       <PublicCourseQuestions lang={i18n.resolvedLanguage?.startsWith('zh')?'zh':i18n.resolvedLanguage?.startsWith('id')?'id':'en'}/>
     </>
   );

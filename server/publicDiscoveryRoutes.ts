@@ -1,3 +1,4 @@
+import type { PublicHomeContent } from "../src/utils/publicHomeContent.ts";
 import type { Express } from "express";
 import {
   publicPages,
@@ -69,7 +70,13 @@ export function mountPublicDiscoveryRoutes(
   app: Express,
   db: PublicReader,
   native: { execute: (sql: string, params?: any[]) => Promise<any> },
+  readers?: { home: () => Promise<PublicHomeContent> },
 ) {
+  if (readers) app.get("/api/public/home", async (_q, r) => {
+    r.set("Cache-Control", "private, no-store");
+    try { return r.json(await readers.home()); }
+    catch { return r.status(503).json({error: "public_content_unavailable"}); }
+  });
   const closed = () =>
     process.env.PORTAL_ENV === "dev" ||
     process.env.PORTAL_ENV === "test" ||
