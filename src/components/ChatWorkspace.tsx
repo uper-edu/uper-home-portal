@@ -5,7 +5,7 @@ import type {EnrollmentGuideAction} from '../utils/enrollmentGuidance';
 import {watchPromotionLanguage} from '../utils/promotionLookup';
 import {linkHubReturnUrl,promotionIdentity,promotionParameters} from '../utils/promotionNavigation';
 import {trackEvent} from '../utils/analytics';
-import {chatLanguage,chatPreferredLanguage} from '../utils/chatLanguage';
+import {chatLanguage,chatLanguageAfterProfileRefresh,chatPreferredLanguage} from '../utils/chatLanguage';
 import {requestedSiteLanguage,readSiteLanguagePreference,saveSiteLanguagePreference} from '../utils/siteLanguagePreference';
 import {subscribeVisitorScope,visitorScope} from '../services/visitorScope';
 import {PageMetadata} from './PageMetadata';
@@ -373,7 +373,7 @@ export default function ChatWorkspace({
     const unsubscribe = subscribeStudentContext((ctx) => {
       setProfile(ctx?.leadProfile || null);
       const language=chatLanguage(chatPreferredLanguage(readSiteLanguagePreference(),ctx?.preferredLanguage),window.location.search,promotionLanguage.current);
-      setChatLanguage(current=>current.language===language?current:{...current,language});
+      setChatLanguage(current=>chatLanguageAfterProfileRefresh(current,language));
       if (ctx?.assessment?.result) {
         const owned=safeHskResult(ctx.assessment.result,ctx.preferredLanguage??'en');
         if (owned) setAssessment(owned);
