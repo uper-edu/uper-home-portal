@@ -5,7 +5,8 @@ import {cleanPath,normalizeSiteLanguage} from './utils/siteMetadata';
 import {salesWallboardPath} from './utils/salesWallboard';
 import {useTranslation} from 'react-i18next';
 import CmsContentStatus from './components/CmsContentStatus';
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
+import {lazyWithRetry} from './utils/lazyWithRetry';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { usePageTracking } from './utils/analytics';
 import { ThemeProvider } from './utils/theme';
@@ -13,26 +14,6 @@ import { installAdminWorkspaceHistoryGuard } from './utils/adminWorkspaceHistory
 import {learnerPreviewToken} from './utils/enrollmentLearnerPreview';
 import {SiteChatRoutes} from './components/SiteChatRoutes';
 import {cancelUnmatchedEnrollmentPreload} from './services/enrollmentLandingState';
-
-// Robust dynamic import with automatic retry on chunk loading hiccups
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  factory: () => Promise<{ default: T }>
-) {
-  return lazy(async () => {
-    try {
-      return await factory();
-    } catch (err) {
-      console.warn('[Vite Dynamic Import] Retrying chunk fetch...', err);
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      try {
-        return await factory();
-      } catch (finalErr) {
-        console.error('[Vite Dynamic Import] Retry failed:', finalErr);
-        throw finalErr;
-      }
-    }
-  });
-}
 
 const loadHome = () => import('./pages/Home');
 const loadEnrollment = () => import('./pages/Enrollment');

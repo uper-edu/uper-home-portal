@@ -3,8 +3,10 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {safeStorage} from './utils/safeStorage.ts';
 import {installAbortSignalCompatibility} from './utils/abortSignalCompatibility';
+import {installModuleLoadRecovery} from './utils/moduleLoadRecovery';
 
 installAbortSignalCompatibility();
+installModuleLoadRecovery();
 if (typeof Object.hasOwn !== 'function') {
   Object.defineProperty(Object, 'hasOwn', {
     configurable: true,

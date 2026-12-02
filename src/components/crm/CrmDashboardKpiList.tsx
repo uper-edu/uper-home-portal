@@ -1,4 +1,5 @@
-import {lazy,Suspense,useEffect,useRef,useState,type RefObject} from 'react';
+import {lazyWithRetry} from '../../utils/lazyWithRetry';
+import {Suspense,useEffect,useRef,useState,type RefObject} from 'react';
 import {ArrowLeft,Eye,Pencil,Plus} from 'lucide-react';
 import {AdminPageHeader} from '../admin/AdminPageHeader';
 import {AdminPageAction} from '../admin/AdminPageAction';
@@ -13,7 +14,7 @@ import type {CrmLanguage} from '../../utils/crmLanguage';
 import {dashboardKpiMetricLabels,dashboardLabel} from './crmOperationsDashboardText';
 import type {DashboardKpiEditorMode} from './CrmDashboardKpiSettings';
 
-const PlanEditor=lazy(()=>import('./CrmDashboardKpiSettings').then(module=>({default:module.CrmDashboardKpiSettings})));
+const PlanEditor=lazyWithRetry(()=>import('./CrmDashboardKpiSettings').then(module=>({default:module.CrmDashboardKpiSettings})));
 const words={
   back:['Back to operating overview','Kembali ke ringkasan operasi','返回经营总览'],
   month:['Plan month','Bulan rencana','计划月份'],

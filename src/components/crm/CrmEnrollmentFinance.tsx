@@ -1,3 +1,4 @@
+import {lazyWithRetry} from '../../utils/lazyWithRetry';
 import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
 import {enrollmentClassTitle,enrollmentClassStartLabel,type EnrollmentClassIdentity} from '../../utils/enrollmentCatalog';
 import {enrollmentPaymentPath} from '../../utils/financeNavigation';
@@ -9,7 +10,7 @@ import {AdminRecordEntry,AdminRowAction} from '../admin/AdminListControl';
 import {AdminPageAction} from '../admin/AdminPageAction';
 import {Landmark} from 'lucide-react';
 import { CrmListFilters, CrmListSearch, CrmListStatus, CrmListTable, enrollmentListTone } from './CrmList';
-import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AdminSingleSelect } from '../admin/AdminSingleSelect';
 import { CrmOperationLayer } from './CrmOperationLayer';
 import { AdminDiscardDialog } from '../admin/AdminDiscardDialog';
@@ -48,7 +49,7 @@ type FinanceProof = {id:string;mime?:string;submittedAt?:string;transfer?:{amoun
 type RecordRow = Omit<WorkOrder,'hasProof'> & { opened: boolean; proofs?:FinanceProof[]; proofId?: string; proofMime?: string; receipts:Receipt[]; credits:PaymentCredit[];
   receivingAccounts?:EnrollmentReceivingAccount[];learnerTransfers?:EnrollmentFinanceTransfer[];unmatchedReferences?:string[] };
 const endpoint = '/api/crm/enrollment/finance';
-const PdfPreview = lazy(() => import('../PdfPreview'));
+const PdfPreview = lazyWithRetry(() => import('../PdfPreview'));
 
 function EnrollmentProofPreview({url,mime,lang}:{url:string;mime?:string;lang:CrmLanguage}) {
   const [imageFailed,setImageFailed]=useState(false);

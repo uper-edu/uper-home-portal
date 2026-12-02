@@ -1,4 +1,5 @@
-import {lazy, Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject} from 'react';
+import {lazyWithRetry} from '../utils/lazyWithRetry';
+import {Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject} from 'react';
 import {useLocation, useNavigate} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {chooseText, type HskLanguage} from '../data/hskAssessment';
@@ -10,7 +11,7 @@ import './site-chat-host.css';
 import {clearChatMessageAnchor,readChatMessageAnchor} from '../utils/chatJourneyNavigation';
 import {visitorScope} from '../services/visitorScope';
 
-const ChatWorkspace = lazy(() => import('./ChatWorkspace'));
+const ChatWorkspace = lazyWithRetry(() => import('./ChatWorkspace'));
 const mobileQuery = '(max-width: 767px)';
 function subscribeViewport(notify: () => void) {
   const viewport = window.matchMedia(mobileQuery);

@@ -1,5 +1,6 @@
+import {lazyWithRetry} from '../../utils/lazyWithRetry';
 import './crm-courses.css';
-import {lazy,Suspense} from 'react';
+import {Suspense} from 'react';
 import {AdminListState} from '../admin/AdminList';
 import {AdminRecordBack} from '../admin/AdminRecordHeader';
 import type {CrmLanguage} from '../../utils/crmLanguage';
@@ -10,7 +11,7 @@ import {CrmCourses} from './CrmCourses';
 import {CrmEnrollmentClasses} from './CrmEnrollmentClasses';
 import {enrollmentSettingsPath,resolveEnrollmentSettingsTopic} from './operationsSections';
 
-const Faculty=lazy(()=>import('./CrmFaculty').then(module=>({default:module.CrmFaculty})));
+const Faculty=lazyWithRetry(()=>import('./CrmFaculty').then(module=>({default:module.CrmFaculty})));
 
 export function CrmEnrollmentSettings({lang,isLight,allowed,finance,canSales,params,onEditorDraftChange,onNavigate}:{
   lang:CrmLanguage;isLight:boolean;allowed:boolean;finance:boolean;canSales:boolean;params:URLSearchParams;

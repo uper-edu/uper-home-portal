@@ -1,7 +1,8 @@
+import {lazyWithRetry} from '../../utils/lazyWithRetry';
 import {enrollmentClassStartLabel} from '../../utils/enrollmentCatalog';
 import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
 import {enrollmentPaymentPath,enrollmentVerificationPath as financePath} from '../../utils/financeNavigation';
-import {lazy,Suspense,useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {Suspense,useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {ArrowUpRight,Maximize,Minimize,SlidersHorizontal} from 'lucide-react';
 import {useSearchParams} from 'react-router-dom';
 import {AdminTopicFrame} from '../AdminTopicFrame';
@@ -36,7 +37,7 @@ import './crm-language-switch.css';
 import './crm-operations-dashboard.css';
 
 type Translate=(key:DashboardWord)=>string;
-const TeacherSettlements=lazy(()=>import('./CrmTeacherSettlements').then(module=>({default:module.CrmTeacherSettlements})));
+const TeacherSettlements=lazyWithRetry(()=>import('./CrmTeacherSettlements').then(module=>({default:module.CrmTeacherSettlements})));
 const languageTag={zh:'zh-CN',en:'en-GB',id:'id-ID'} as const;
 const salesPath='/crm?tab=leads';
 const cashComponents=['received','refunded','returned','net'] as const;

@@ -1,11 +1,12 @@
+import {lazyWithRetry} from '../../utils/lazyWithRetry';
 import {AdminRowAction} from '../admin/AdminListControl';
 import {CrmHistoryAccess} from './CrmHistoryAccess';
 import {humanCommunicationLabel,interactionTrackLabel} from '../../utils/crmInteractionLabels';
 import {interactionElapsedLabel,shortInteractionElapsedLabel} from '../../utils/crmInteractionElapsed';
 import {CrmContactResult} from './CrmContactResult';
 import {CrmContactOverview} from './CrmContactOverview';
-import {lazy,Suspense,useEffect,useState,useContext} from 'react';
-const CrmOperationLayer=lazy(()=>import('./CrmOperationLayer').then(m=>({default:m.CrmOperationLayer})));
+import {Suspense,useEffect,useState,useContext} from 'react';
+const CrmOperationLayer=lazyWithRetry(()=>import('./CrmOperationLayer').then(m=>({default:m.CrmOperationLayer})));
 import {formatCrmOperatingTime,viewerTimeZone} from '../../utils/crmOperatingTime';
 import {crmValue} from '../../utils/crmLanguage';
 import {CrmInteractionSummary,CrmInteractionUnknownTime,interactionMetaLabels} from './CrmInteractionSummary';

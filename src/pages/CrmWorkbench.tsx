@@ -1,3 +1,4 @@
+import {lazyWithRetry} from '../utils/lazyWithRetry';
 import '../components/crm/crm-detail-workspace.css';
 import '../components/crm/campaign-workspace.css';
 import {AdminSavedReadError} from '../components/AdminFormLayout';
@@ -116,7 +117,7 @@ import { LeadActivity } from "../components/LeadAttention";
 import { projectPendingTasks } from "../utils/crmTaskPresentation";
 import { CrmNextTaskSummary } from "../components/crm/CrmNextTaskSummary";
 import NotificationCenter from "../components/NotificationCenter";
-import React, { lazy,Suspense,useState, useEffect, useMemo, useRef, useLayoutEffect, useCallback } from "react";
+import React, { Suspense,useState, useEffect, useMemo, useRef, useLayoutEffect, useCallback } from "react";
 import { Link,Navigate,useLocation,useNavigate } from "react-router-dom";
 import { safeStorage } from "../utils/safeStorage";
 import {
@@ -197,7 +198,7 @@ import {
 } from "../components/crm/CrmPolicySettings";
 import { CrmUserGuide } from "../components/crm/CrmUserGuide";
 import { CrmCampaignHub } from "../components/crm/CrmCampaignHub";
-const CrmOperationsDashboard=lazy(()=>import('../components/crm/CrmOperationsDashboard').then(m=>({default:m.CrmOperationsDashboard})));
+const CrmOperationsDashboard=lazyWithRetry(()=>import('../components/crm/CrmOperationsDashboard').then(m=>({default:m.CrmOperationsDashboard})));
 // Unified Global Stage Master Dictionary
 export default function CrmWorkbench() {
   const location=useLocation();

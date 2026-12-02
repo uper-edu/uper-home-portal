@@ -1,7 +1,8 @@
+import {lazyWithRetry} from '../utils/lazyWithRetry';
 import {UperLogo} from './UperLogo';
 import {promotionEntryPoint, promotionJourneyUrl, promotionLandingPaths, websitePromotionUrl} from '../utils/promotionNavigation';
 import VisitorBoundary from './VisitorBoundary';
-import React, { lazy, useState, useEffect, useId, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useId, useRef, Suspense } from 'react';
 import { m, AnimatePresence, LazyMotion, domAnimation } from 'motion/react';
 import { Link, Outlet, useLocation, useMatch, useNavigationType, useNavigate } from 'react-router-dom';
 import { ArrowRight, X, MapPin, User, Phone, MessageCircle, CalendarCheck, ChevronDown, GraduationCap, Palette, Settings2, Sliders, Check, RotateCcw, Sparkles } from 'lucide-react';
@@ -827,7 +828,7 @@ const MobileBottomBar = () => {
   );
 };
 
-const AIChatbot = lazy(() => import('./AIChatbot'));
+const AIChatbot = lazyWithRetry(() => import('./AIChatbot'));
 
 export default function Layout({learnerPreview=false}:{learnerPreview?:boolean}) {
   const chatBackground = useSiteChatBackground();

@@ -1,12 +1,13 @@
 import { Component, lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { reportClientFailure } from '../services/clientDiagnostics';
+import { loadModuleWithRetry } from '../utils/moduleLoadRecovery';
 
 class EnrollmentModuleLoadError extends Error {}
 
 export function lazyEnrollmentModule<Props extends object>(load: () => Promise<ComponentType<Props>>) {
   return lazy(async () => {
     try {
-      return { default: await load() };
+      return { default: await loadModuleWithRetry(load) };
     } catch (error) {
       reportClientFailure(error, 'preload');
       throw new EnrollmentModuleLoadError('Enrollment section could not be loaded');
