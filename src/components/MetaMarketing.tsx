@@ -11,8 +11,8 @@ type Config={enabled:boolean;mode:string;datasetId:string;policyVersion:string;c
 declare global {interface Window {fbq?:Pixel;_fbq?:Pixel}}
 let runtime:ReturnType<typeof createMetaPixel>|undefined;
 function pixelRuntime(){
-  return runtime??=createMetaPixel({get:()=>window.fbq,set:pixel=>{window.fbq=pixel;window._fbq=pixel;},eventId:()=>crypto.randomUUID(),appendScript:url=>{
-    const script=document.createElement('script');script.async=true;script.src=url;script.dataset.uperMeta='true';document.head.appendChild(script);
+  return runtime??=createMetaPixel({get:()=>window.fbq,set:pixel=>{window.fbq=pixel;window._fbq=pixel;},eventId:()=>crypto.randomUUID(),location:()=>({path:location.pathname,search:location.search}),appendScript:(url,ready)=>{
+    const script=document.createElement('script');script.async=true;script.src=url;script.onload=ready;script.dataset.uperMeta='true';document.head.appendChild(script);
   }});
 }
 export function suspendMetaPixel(){runtime?.stop();}

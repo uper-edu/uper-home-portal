@@ -1,17 +1,20 @@
 import {metaPolicyVersion,metaPublicPath} from '../utils/metaConversions';
-export type Pixel=((...args:unknown[])=>void)&{queue?:unknown[];callMethod?:(...args:unknown[])=>void;loaded?:boolean;push?:Pixel;version?:string};
+export type Pixel=((...args:unknown[])=>void)&{queue?:unknown[];callMethod?:(...args:unknown[])=>void;loaded?:boolean;push?:Pixel;version?:string;disablePushState?:boolean};
 export type MetaPixelConfig={enabled:boolean;mode:string;datasetId:string;policyVersion:string;choice:string};
 export function metaPublicLocation(path:string,search:string){
   const params=new URLSearchParams(search);
   return metaPublicPath(path)&&!['order','token','email','proof','request','shared','conversation','thread','session','message','assessment','consult_ref','apply','view','preview'].some(key=>params.has(key));
 }
-type Host={get:()=>Pixel|undefined;set:(pixel:Pixel)=>void;appendScript:(url:string)=>void;eventId:()=>string};
+type Host={get:()=>Pixel|undefined;set:(pixel:Pixel)=>void;appendScript:(url:string,ready:()=>void)=>void;eventId:()=>string;location?:()=>{path:string;search:string}};
+type View=[MetaPixelConfig|undefined,string,string,boolean,string?];
 /** Explicit events only: no automatic matching, no automatic form/button capture. */
 export function createMetaPixel(host:Host){
-  let initialized='',lastView='',lastContent='';
-  const stop=()=>{host.get()?.('consent','revoke');lastView='';lastContent='';};
-  const track=(config:MetaPixelConfig|undefined,path:string,search:string,blocked:boolean,viewedClass?:string)=>{
-    if(!metaPublicLocation(path,search)||!config?.enabled||config.choice!=='accepted'||blocked||config.policyVersion!==metaPolicyVersion||config.mode==='simulation'||!/^\d{5,32}$/.test(config.datasetId)){
+  let initialized='',lastView='',lastContent='',ready=Boolean(host.get()?.callMethod),pending:View|undefined;
+  const stop=()=>{pending=undefined;host.get()?.('consent','revoke');lastView='';lastContent='';};
+  const track=(...view:View)=>{
+    pending=view;
+    const [config,path,search,blocked,viewedClass]=view,current=host.location?.();
+    if(current&&(current.path!==path||!metaPublicLocation(current.path,current.search))||!metaPublicLocation(path,search)||!config?.enabled||config.choice!=='accepted'||blocked||config.policyVersion!==metaPolicyVersion||config.mode==='simulation'||!/^\d{5,32}$/.test(config.datasetId)){
       stop();return;
     }
     if(initialized&&initialized!==config.datasetId){stop();return;}
@@ -21,11 +24,21 @@ export function createMetaPixel(host:Host){
       const fn:Pixel=function(...args){if(fn.callMethod)fn.callMethod(...args);else fn.queue!.push(args);};
       fn.queue=[];fn.loaded=true;fn.version='2.0';fn.push=fn;pixel=fn;host.set(fn);
     }
+    // The real SDK otherwise injects automatic PageViews into history.pushState /
+    // replaceState, before React can revoke consent on a private route. autoConfig
+    // alone does not disable those requests. Set this before loading the SDK.
+    pixel.disablePushState=true;
     pixel('consent','grant');
     if(!initialized){
       pixel('set','autoConfig',false,config.datasetId);pixel('init',config.datasetId);initialized=config.datasetId;
-      host.appendScript('https://connect.facebook.net/en_US/fbevents.js');
+      if(!ready)host.appendScript('https://connect.facebook.net/en_US/fbevents.js',()=>{
+        ready=Boolean(host.get()?.callMethod);
+        if(pending)track(...pending);
+      });
     }
+    // Do not queue public visits inside a not-yet-loaded SDK: it would read the
+    // later page URL while draining them, potentially after private navigation.
+    if(!ready)return;
     if(key!==lastView){lastView=key;pixel('trackSingle',config.datasetId,'PageView',{}, {eventID:host.eventId()});}
     if(viewedClass&&path==='/enrollment/'+viewedClass&&key!==lastContent){
       lastContent=key;pixel('trackSingle',config.datasetId,'ViewContent',{content_ids:[viewedClass],content_type:'product'},{eventID:host.eventId()});

@@ -4,7 +4,7 @@ import {createMetaPixel,metaPublicLocation,type Pixel} from '../src/services/met
 const config={enabled:true,mode:'test_events',datasetId:'123456789',policyVersion:'2026-12-03',choice:'accepted'};
 function fixture(){
   let pixel:Pixel|undefined,sequence=0;const scripts:string[]=[],calls:unknown[][]=[];
-  const runtime=createMetaPixel({get:()=>pixel,set:p=>{pixel=p;p.callMethod=(...args)=>calls.push(args);},appendScript:url=>scripts.push(url),eventId:()=>String(++sequence)});
+  const runtime=createMetaPixel({get:()=>pixel,set:p=>{pixel=p;p.callMethod=(...args)=>calls.push(args);},appendScript:(url,ready)=>{scripts.push(url);ready();},eventId:()=>String(++sequence)});
   return {runtime,scripts,calls};
 }
 test('unknown/rejected/revoked choices and simulation never load Pixel or emit events',()=>{
@@ -32,4 +32,32 @@ test('course views have only class ID; Purchase and Lead are never browser-emitt
 test('configuration refresh does not duplicate a view and target changes require a fresh page',()=>{
   const f=fixture();f.runtime.track(config,'/chat','',false);f.runtime.track({...config},'/chat','',false);assert.equal(f.scripts.length,1);assert.equal(f.calls.filter(call=>call[2]==='PageView').length,1);
   f.runtime.track({...config,datasetId:'987654321'},'/chat','',false);assert.equal(f.scripts.length,1);assert.deepEqual(f.calls.at(-1),['consent','revoke']);
+});
+test('SDK automatic history tracking is disabled before loading, so private navigation emits no PageView',()=>{
+  let pixel:Pixel|undefined,automaticHistoryView:(()=>void)|undefined;
+  const calls:unknown[][]=[];
+  const runtime=createMetaPixel({get:()=>pixel,set:value=>{pixel=value;value.callMethod=(...args)=>calls.push(args);},eventId:()=> 'explicit-view',appendScript:(_url,ready)=>{
+    assert.equal(pixel?.disablePushState,true);
+    // This is the public SDK's independent history hook, not the application's track call.
+    if(!pixel?.disablePushState)automaticHistoryView=()=>calls.push(['automatic','PageView']);
+    ready();
+  }});
+  runtime.track(config,'/enrollment','',false);
+  runtime.track(config,'/enrollment/class-123','?apply=1',false);
+  automaticHistoryView?.();
+  assert.equal(calls.filter(call=>call[2]==='PageView').length,1);
+  assert.equal(calls.some(call=>call[0]==='automatic'),false);
+  assert.deepEqual(calls.at(-1),['consent','revoke']);
+});
+test('slow SDK load discards old visits after private navigation and checks the actual current URL',()=>{
+  for(const reactObserved of [true,false]){
+    let pixel:Pixel|undefined,loaded!:()=>void,location={path:'/chat',search:''};const calls:unknown[][]=[];
+    const runtime=createMetaPixel({get:()=>pixel,set:value=>{pixel=value;},eventId:()=> 'never-private',location:()=>location,appendScript:(_url,ready)=>{loaded=ready;}});
+    runtime.track(config,'/chat','',false);
+    assert.equal(pixel?.queue?.some((entry:any)=>entry[0]==='trackSingle'),false);
+    location={path:'/enrollment/payment',search:'?order=private'};
+    if(reactObserved)runtime.track(config,location.path,location.search,false);
+    pixel!.callMethod=(...args)=>calls.push(args);loaded();
+    assert.equal(calls.some(call=>call[0]==='trackSingle'),false);
+  }
 });
