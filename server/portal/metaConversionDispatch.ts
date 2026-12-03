@@ -14,28 +14,24 @@ export function metaResponseOutcome(status:number,body:any,attempts:number):Outc
   return {state:'unknown',reason:'provider_result_unknown',httpStatus:status};
 }
 export async function maintainMetaPrivacy(db:MetaDb,env:MetaEnvironment,clock=new Date()){
-  // All privacy mutations lock a consent before its events/touches, matching withdrawal and send.
-  // A broad UPDATE JOIN of events -> consents would invert this order and deadlock dispatchers.
-  const expired=(await db.query(`SELECT id FROM meta_conversion_consents c WHERE environment=:p1
-    AND (expires_at<=:p2 OR choice<>'accepted') AND (payload IS NOT NULL OR actor_key IS NOT NULL
-      OR EXISTS(SELECT 1 FROM meta_conversion_touches t WHERE t.environment=c.environment AND t.consent_id=c.id AND t.payload IS NOT NULL))
-    ORDER BY expires_at,id LIMIT 50 FOR UPDATE SKIP LOCKED`,[env,clock])).rows;
-  for(const row of expired){
-    await db.query('UPDATE meta_conversion_consents SET payload=NULL,actor_key=NULL WHERE environment=:p1 AND id=:p2',[env,row.id]);
-    await db.query("UPDATE meta_conversion_events SET reason='consent_expired',state='cancelled',payload=NULL WHERE environment=:p1 AND consent_id=:p2 AND state IN ('pending','sending')",[env,row.id]);
-    await db.query('UPDATE meta_conversion_touches SET payload=NULL,consent_id=NULL WHERE environment=:p1 AND consent_id=:p2',[env,row.id]);
-  }
-  await db.query("UPDATE meta_conversion_events SET state='expired',reason='event_too_old',payload=NULL WHERE environment=:p1 AND state='pending' AND occurred_at<:p2",[env,new Date(clock.getTime()-7*86400000)]);
+  await db.query('UPDATE meta_conversion_consents SET payload=NULL,actor_key=NULL WHERE environment=:p1 AND expires_at<=:p2',[env,clock]);
+  await db.query('UPDATE meta_conversion_touches SET payload=NULL,consent_id=NULL WHERE environment=:p1 AND updated_at<=:p2',[env,new Date(clock.getTime()-180*86400000)]);
+  const expired=(await db.query("SELECT id FROM meta_conversion_events FORCE INDEX (PRIMARY) WHERE environment=:p1 AND state='pending' AND occurred_at<:p2 ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED",[env,new Date(clock.getTime()-7*86400000)])).rows;
+  for(const row of expired)await db.query("UPDATE meta_conversion_events SET state='expired',reason='event_too_old',payload=NULL WHERE environment=:p1 AND id=:p2",[env,row.id]);
 }
 export async function dispatchMetaConversions({transaction,request=fetch,clock=new Date(),environment=metaEnvironment()}:{transaction:Transaction;request?:typeof fetch;clock?:Date;environment?:MetaEnvironment}){
   const candidate=await transaction(async db=>{
     const settings=await readMetaSettings(db,environment);if(!settings.revision)return;
     await maintainMetaPrivacy(db,environment,clock);
     // A previous process may have sent before losing its response. Never automatically replay it.
-    await db.query("UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL WHERE environment=:p1 AND state='sending' AND claimed_at<:p2",[environment,new Date(clock.getTime()-60_000)]);
-    await db.query(`UPDATE meta_conversion_attempts a JOIN meta_conversion_events e ON e.environment=a.environment AND e.id=a.event_id
-      SET a.outcome='unknown',a.reason='interrupted_delivery',a.finished_at=:p2 WHERE a.environment=:p1 AND a.outcome='sending' AND e.state='unknown'`,[environment,clock]);
-    if(!settings.enabled)return;
+    // Lock the primary record before changing secondary status indexes, matching finalization.
+    // A broad status-index UPDATE takes the opposite order and can deadlock a live sender.
+    const interrupted=(await db.query("SELECT id,attempt_id FROM meta_conversion_events FORCE INDEX (PRIMARY) WHERE environment=:p1 AND state='sending' AND claimed_at<:p2 ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED",[environment,new Date(clock.getTime()-60_000)])).rows;
+    for(const row of interrupted){
+      await db.query("UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL WHERE environment=:p1 AND id=:p2",[environment,row.id]);
+      if(row.attempt_id)await db.query("UPDATE meta_conversion_attempts SET outcome='unknown',reason='interrupted_delivery',finished_at=:p3 WHERE environment=:p1 AND id=:p2 AND outcome='sending'",[environment,row.attempt_id,clock]);
+    }
+    if(!settings.datasetId)return;
     const row=(await db.query(`SELECT * FROM meta_conversion_events WHERE environment=:p1 AND state='pending' AND next_at<=:p2
       ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`,[environment,clock])).rows[0];
     if(!row)return;
@@ -45,20 +41,18 @@ export async function dispatchMetaConversions({transaction,request=fetch,clock=n
     return {...row,attempt_id:attemptId,attempts:Number(row.attempts)+1};
   });
   if(!candidate)return;
-  // Hold the consent/configuration rows during the bounded request. A committed withdrawal wins
-  // before sending; an in-flight send finishes before a withdrawal can report success.
+  // Hold configuration during the bounded request so target changes cannot race delivery.
   return transaction(async db=>{
     await db.query('SELECT value FROM portal_settings WHERE id=:p1 FOR SHARE',['meta_conversions_v1:'+environment]);
     const settings=await readMetaSettings(db,environment);
-    const consent=candidate.consent_id?(await db.query('SELECT * FROM meta_conversion_consents WHERE environment=:p1 AND id=:p2 FOR UPDATE',[environment,candidate.consent_id])).rows[0]:null;
     const event=(await db.query('SELECT state,attempt_id FROM meta_conversion_events WHERE environment=:p1 AND id=:p2 FOR UPDATE',[environment,candidate.id])).rows[0];
     if(event?.state!=='sending'||event.attempt_id!==candidate.attempt_id)return;
-    const invalid=!settings.enabled||settings.generation!==candidate.generation||settings.datasetId!==candidate.dataset_id||settings.mode!==candidate.mode||
-      environment!=='prod'&&settings.mode==='live'||!consent||consent.choice!=='accepted'||consent.policy_version!==metaPolicyVersion||metaTimestamp(consent.expires_at)<=clock.getTime();
+    const invalid=!settings.datasetId||settings.generation!==candidate.generation||settings.datasetId!==candidate.dataset_id||settings.mode!==candidate.mode||
+      environment!=='prod'&&settings.mode==='live';
     let outcome:Outcome|{state:'cancelled'|'simulated'|'expired';reason:string|null};
     const firstAttempt=candidate.attempts>1?(await db.query('SELECT MIN(started_at) AS started_at FROM meta_conversion_attempts WHERE environment=:p1 AND event_id=:p2',[environment,candidate.id])).rows[0]?.started_at:undefined;
     if(invalid)outcome={state:'cancelled',reason:'eligibility_changed'};
-    else if(settings.mode==='simulation')outcome={state:'simulated',reason:null};
+    else if(environment!=='prod'&&!settings.testEventCode)outcome={state:'failed',reason:'test_code_missing'};
     else {
       const credentials=await metaCredential(db,settings,environment);
       if(!credentials?.key)outcome={state:'failed',reason:'credential_unavailable'};

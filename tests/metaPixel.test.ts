@@ -7,16 +7,13 @@ function fixture(){
   const runtime=createMetaPixel({get:()=>pixel,set:p=>{pixel=p;p.callMethod=(...args)=>calls.push(args);},appendScript:(url,ready)=>{scripts.push(url);ready();},eventId:()=>String(++sequence)});
   return {runtime,scripts,calls};
 }
-test('unknown/rejected/revoked choices and disabled Pixel never load SDK or emit events',()=>{
-  for(const choice of ['unknown','rejected','revoked']){const f=fixture();f.runtime.track({...config,choice},'/enrollment','',false);assert.equal(f.scripts.length,0);assert.equal(f.calls.length,0);}
-  for(const pixelEnabled of [false,undefined]){const f=fixture();f.runtime.track({...config,pixelEnabled,mode:'live'},'/chat','',false);assert.equal(f.scripts.length,0);}
+test('automatic Pixel ignores retired choices and switches but still requires a valid target',()=>{
+ for(const choice of ['unknown','rejected','revoked']){const f=fixture();f.runtime.track({...config,choice,enabled:false,pixelEnabled:false},'/enrollment','',true);assert.equal(f.scripts.length,1);assert.equal(f.calls.filter(c=>c[2]==='PageView').length,1);}
+ for(const datasetId of ['', 'invalid']){const f=fixture();f.runtime.track({...config,datasetId},'/chat','',false);assert.equal(f.scripts.length,0);}
 });
-test('Pixel alone can emit after consent while CAPI remains disabled and simulated',()=>{
-  const f=fixture();f.runtime.track({...config,enabled:false,mode:'simulation'},'/chat','',false);
-  assert.equal(f.scripts.length,1);assert.equal(f.calls.filter(call=>call[2]==='PageView').length,1);
-  f.runtime.track({...config,enabled:false,mode:'simulation',pixelEnabled:false},'/enrollment','',false);
-  assert.deepEqual(f.calls.at(-1),['consent','revoke']);assert.equal(f.calls.filter(call=>call[2]==='PageView').length,1);
-});
+
+test('private pages stop Pixel independently of the removed user controls',()=>{const f=fixture();f.runtime.track(config,'/chat','',false);f.runtime.track(config,'/enrollment/payment','?order=private',false);assert.deepEqual(f.calls.at(-1),['consent','revoke']);assert.equal(f.calls.filter(c=>c[2]==='PageView').length,1);});
+
 test('only public pages emit PageView; private identifiers and admin routes stay excluded',()=>{
   for(const path of ['/crm','/system','/cms','/chat/session','/enrollment/mine','/enrollment/payment','/enrollment/assist'])assert.equal(metaPublicLocation(path,''),false,path);
   assert.equal(metaPublicLocation('/enrollment','?order=private'),false);assert.equal(metaPublicLocation('/chat','?token=private'),false);
@@ -33,7 +30,7 @@ test('course views have only class ID; Purchase and Lead are never browser-emitt
   f.runtime.track(config,'/enrollment/class-123','?lang=id',false,'class-123');
   assert.equal(f.calls.filter(call=>call[2]==='ViewContent').length,1);
   assert.ok(!f.calls.some(call=>call[2]==='Lead'||call[2]==='Purchase'||call[2]==='InitiateCheckout'));
-  f.runtime.track(config,'/chat','',true);assert.deepEqual(f.calls.at(-1),['consent','revoke']);
+  f.runtime.track(config,'/chat','',true);assert.equal(f.calls.filter(c=>c[2]==='PageView').length,2);
 });
 test('configuration refresh does not duplicate a view and target changes require a fresh page',()=>{
   const f=fixture();f.runtime.track(config,'/chat','',false);f.runtime.track({...config},'/chat','',false);assert.equal(f.scripts.length,1);assert.equal(f.calls.filter(call=>call[2]==='PageView').length,1);

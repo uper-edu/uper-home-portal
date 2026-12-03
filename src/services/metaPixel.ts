@@ -1,4 +1,4 @@
-import {metaPolicyVersion,metaPublicPath} from '../utils/metaConversions';
+import {metaPublicPath} from '../utils/metaConversions';
 export type Pixel=((...args:unknown[])=>void)&{queue?:unknown[];callMethod?:(...args:unknown[])=>void;loaded?:boolean;push?:Pixel;version?:string;disablePushState?:boolean};
 export type MetaPixelConfig={enabled:boolean;pixelEnabled?:boolean;mode:string;datasetId:string;policyVersion:string;choice:string};
 export function metaPublicLocation(path:string,search:string){
@@ -13,8 +13,8 @@ export function createMetaPixel(host:Host){
   const stop=()=>{pending=undefined;host.get()?.('consent','revoke');lastView='';lastContent='';};
   const track=(...view:View)=>{
     pending=view;
-    const [config,path,search,blocked,viewedClass]=view,current=host.location?.();
-    if(current&&(current.path!==path||!metaPublicLocation(current.path,current.search))||!metaPublicLocation(path,search)||config?.pixelEnabled!==true||config.choice!=='accepted'||blocked||config.policyVersion!==metaPolicyVersion||!/^\d{5,32}$/.test(config.datasetId)){
+    const [config,path,search,_blocked,viewedClass]=view,current=host.location?.();
+    if(current&&(current.path!==path||!metaPublicLocation(current.path,current.search))||!metaPublicLocation(path,search)||!config||!/^\d{5,32}$/.test(config.datasetId)){
       stop();return;
     }
     if(initialized&&initialized!==config.datasetId){stop();return;}
@@ -25,7 +25,7 @@ export function createMetaPixel(host:Host){
       fn.queue=[];fn.loaded=true;fn.version='2.0';fn.push=fn;pixel=fn;host.set(fn);
     }
     // The real SDK otherwise injects automatic PageViews into history.pushState /
-    // replaceState, before React can revoke consent on a private route. autoConfig
+    // replaceState, before React can stop tracking on a private route. autoConfig
     // alone does not disable those requests. Set this before loading the SDK.
     pixel.disablePushState=true;
     pixel('consent','grant');

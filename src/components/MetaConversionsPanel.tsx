@@ -3,7 +3,6 @@ import type {CrmLanguage} from '../utils/crmLanguage';
 import {metaAdLink,metaEventStates,type MetaSettings} from '../utils/metaConversions';
 import {AdminForm,AdminField,AdminRequiredNote} from './AdminForm';
 import {AdminFormSection,AdminFormGrid,AdminFormFeedback,AdminStaticField} from './AdminFormLayout';
-import {AdminSingleSelect} from './admin/AdminSingleSelect';
 import {AdminDisclosure} from './admin/AdminDisclosure';
 import {AdminListTable,AdminListState} from './admin/AdminList';
 import {AdminStatus} from './AdminStatus';
@@ -26,7 +25,7 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
   const [feedback,setFeedback]=useState<'saved'|'error'|'unknown'>(),[error,setError]=useState(''),[busy,setBusy]=useState(false),[credentialDirty,setCredentialDirty]=useState(false),[credentialBusy,setCredentialBusy]=useState(false);
   const [credential,setCredential]=useState<IntegrationCredentialStatus|null>(null);
   const [credentialRefresh,setCredentialRefresh]=useState(0);
-  const formId=useId(),deliveryHelp=useId(),targetHelp=useId(),testCodeHelp=useId();
+  const formId=useId(),testCodeHelp=useId();
   const pending=useRef<Operation|null>(null);
   const retain=(operation:Operation|null)=>{pending.current=operation;try{if(operation)sessionStorage.setItem(pendingKey,JSON.stringify(operation));else sessionStorage.removeItem(pendingKey);}catch{/* the in-memory receipt is still usable */}};
   const dirty=!!data&&!!draft&&JSON.stringify(data.settings)!==JSON.stringify(draft);
@@ -38,7 +37,7 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
     save_test_code:t('Enter and save a test event code to verify the token or send CAPI test events.','Isi dan simpan kode uji untuk memverifikasi token atau mengirim peristiwa uji CAPI.','请填写并保存测试事件代码，用于核验 Token 或发送 CAPI 测试事件。'),
     save_connection:t('Save the changed website ID and test code before verifying the token.','Simpan perubahan ID situs dan kode uji sebelum memverifikasi token.','网站 ID 或测试代码有未保存修改，请先保存，再核验 Token。'),
     credential_loading:t('Token status is unconfirmed. Refresh to check.','Status token belum terkonfirmasi. Segarkan untuk memeriksa.','尚未确认 Token 状态，请刷新核对。'),
-    verify_token:t('Verify a token for the saved website ID, then enable CAPI. Pixel does not need this token.','Verifikasi token untuk ID situs tersimpan, lalu aktifkan CAPI. Pixel tidak memerlukan token ini.','请先核验此网站 ID 的 Token，再开启 CAPI。Pixel 不需要此 Token。'),
+    verify_token:t('Verify a token for the saved website ID, CAPI starts automatically when ready. Pixel does not need this token.','Verifikasi token untuk ID situs tersimpan, CAPI berjalan otomatis saat siap. Pixel tidak memerlukan token ini.','请先核验此网站 ID 的 Token。Pixel 不需要此 Token。'),
   }[reason]):undefined;
   const stateLabels:Record<string,string>={
     suppressed:t('Not eligible','Tidak memenuhi syarat','未满足条件'),pending:t('Pending','Menunggu','待发送'),sending:t('Sending','Mengirim','发送中'),accepted:t('API accepted','Diterima API','API 已接受'),simulated:t('Simulated','Disimulasikan','已模拟'),
@@ -62,7 +61,7 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
   useEffect(()=>{onDraftChange(dirty||credentialDirty||!!pending.current);return ()=>onDraftChange(false);},[dirty,credentialDirty,feedback]);
   useEffect(()=>{onBusyChange(busy||credentialBusy);return ()=>onBusyChange(false);},[busy,credentialBusy]);
   async function save(retry=false){
-    if(!draft||!data||busy||loading||credentialBusy||credentialDirty||pending.current&&!retry||!retry&&draft.enabled&&setup?.deliveryBlock)return;
+    if(!draft||!data||busy||loading||credentialBusy||credentialDirty||pending.current&&!retry)return;
     const operation=retry?pending.current:{id:crypto.randomUUID(),settings:draft,actorId:data.actorId,environment:data.environment};
     if(!operation)return;retain(operation);
     setBusy(true);setFeedback(undefined);setError('');
@@ -76,7 +75,7 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
   }
   async function refreshDraftRevision(){
     if(blocked||credentialDirty)return;setBusy(true);
-    try{const next:State=await api();setData(next);setDraft(previous=>previous?{...next.settings,enabled:previous.enabled,pixelEnabled:previous.pixelEnabled,mode:previous.mode,datasetId:previous.datasetId,testEventCode:previous.testEventCode}:next.settings);setCredentialRefresh(value=>value+1);setError('');setFeedback(undefined);}
+    try{const next:State=await api();setData(next);setDraft(previous=>previous?{...next.settings,datasetId:previous.datasetId,testEventCode:previous.testEventCode}:next.settings);setCredentialRefresh(value=>value+1);setError('');setFeedback(undefined);}
     catch{setFeedback('error');setError('refresh_failed');}finally{setBusy(false);}
   }
   const diagnostics=t('Delivery records and troubleshooting','Catatan pengiriman dan pemecahan masalah','回传记录与排查');
@@ -90,50 +89,36 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
       renderSummary={({status,manage})=>
     <AdminFormSection className="meta-conversion-settings" title={<>{t('Website conversions','Konversi situs web','网站转化')}<AdminRequiredNote lang={lang} inline/></>} variant="card" actions={<>
       <button className="admin-list-control" type="button" disabled={busy||loading||credentialBusy} onClick={()=>void load()}>{t('Refresh / check result','Segarkan / periksa hasil','刷新／核对结果')}</button>
-      {data&&<button className="admin-primary-action" type="submit" form={formId} disabled={!dirty||blocked||credentialDirty||draft?.enabled&&!!setup?.deliveryBlock}>{busy?t('Saving…','Menyimpan…','保存中…'):t('Save settings','Simpan pengaturan','保存配置')}</button>}
+      {data&&<button className="admin-primary-action" type="submit" form={formId} disabled={!dirty||blocked||credentialDirty}>{busy?t('Saving…','Menyimpan…','保存中…'):t('Save settings','Simpan pengaturan','保存配置')}</button>}
     </>}
-      description={t('Save the website ID first. Pixel needs no token; CAPI requires a verified token before delivery.','Simpan ID situs terlebih dahulu. Pixel tidak memerlukan token; CAPI memerlukan token terverifikasi sebelum mengirim.','先保存网站 ID。Pixel 无需 Token；CAPI 先核验 Token，再开启回传。')}>
+      description={t('Pixel runs automatically with the website ID; CAPI requires a verified token.','Pixel berjalan otomatis dengan ID situs; CAPI memerlukan token terverifikasi.','保存网站 ID 后 Pixel 自动工作；CAPI 在 Token 有效时自动回传。')}>
       {failure&&<AdminListState lang={lang} state={failure} onRetry={load}/>}
       <AdminForm id={formId} lang={lang} onSubmit={e=>{e.preventDefault();void save();}}>
         <div data-admin-stack>
         <AdminFormGrid>
           <AdminStaticField label={t('Environment','Lingkungan','环境')} value={data.environment}/>
-          <AdminStaticField label={t('Currently applied','Saat ini berlaku','当前已生效')} value={`Pixel ${data.settings.pixelEnabled?t('On','Aktif','开启'):t('Off','Nonaktif','关闭')} · CAPI ${data.settings.enabled?(data.settings.mode==='simulation'?t('Simulation','Simulasi','模拟'):data.settings.mode==='test_events'?t('Test events','Peristiwa uji','测试回传'):t('Live','Produksi','生产实发')):t('Off','Nonaktif','关闭')}`}/>
+          <AdminStaticField label={t('Delivery','Pengiriman','回传方式')} value={data.environment==='prod'?t('Automatic production delivery','Pengiriman produksi otomatis','自动生产回传'):t('Automatic test events','Peristiwa uji otomatis','自动测试回传')}/>
+
         </AdminFormGrid>
         <AdminFormSection title={t('1. Website connection','1. Koneksi situs','1. 网站连接')} variant="subgroup"
-          description={t('Pixel and CAPI use the same website ID. Saving this ID alone starts no tracking and sends no test event.','Pixel dan CAPI menggunakan ID situs yang sama. Menyimpan ID saja tidak memulai pelacakan atau mengirim uji.','Pixel 和 CAPI 共用此网站 ID。仅保存 ID 不会开启追踪，也不会发送测试事件。')}>
+          description={t('Pixel and CAPI use the same website ID. Saving the ID enables automatic public-page tracking, without a diagnostic send.','Pixel dan CAPI menggunakan ID situs yang sama. Menyimpan ID memulai pencatatan halaman publik otomatis, tanpa uji diagnostik.','Pixel 和 CAPI 共用此网站 ID。保存网站 ID 后会自动记录公开页面访问；保存配置本身不发送诊断事件。')}>
           <AdminFormGrid>
-            <AdminField required={!!draft.pixelEnabled||draft.enabled&&draft.mode!=='simulation'}>{t('Website Dataset / Pixel ID','ID Dataset / Pixel situs','网站 Dataset／Pixel ID')}
-              <input className="admin-text-input" aria-label={t('Website Dataset / Pixel ID','ID Dataset / Pixel situs','网站 Dataset／Pixel ID')} aria-describedby={setup.targetLocked?targetHelp:undefined} value={draft.datasetId} inputMode="numeric" pattern="[0-9]{5,32}" maxLength={32} disabled={blocked||setup.targetLocked} onChange={e=>edit({datasetId:e.target.value})}/>
-              {setup.targetLocked&&<small id={targetHelp}>{t('To change the website ID, turn off Pixel and CAPI and save first.','Untuk mengganti ID situs, nonaktifkan Pixel dan CAPI lalu simpan terlebih dahulu.','更换网站 ID 前，请先关闭 Pixel 和 CAPI 并保存。')}</small>}
+            <AdminField required>{t('Website Dataset / Pixel ID','ID Dataset / Pixel situs','网站 Dataset／Pixel ID')}
+              <input className="admin-text-input" aria-label={t('Website Dataset / Pixel ID','ID Dataset / Pixel situs','网站 Dataset／Pixel ID')} value={draft.datasetId} inputMode="numeric" pattern="[0-9]{5,32}" maxLength={32} disabled={blocked} onChange={e=>edit({datasetId:e.target.value})}/>
             </AdminField>
-            <AdminField required={draft.enabled&&draft.mode==='test_events'}>{t('Test event code','Kode peristiwa uji','测试事件代码')}
+            <AdminField required={data.environment!=='prod'}>{t('Test event code','Kode peristiwa uji','测试事件代码')}
               <input className="admin-text-input" aria-label={t('Test event code','Kode peristiwa uji','测试事件代码')} aria-describedby={testCodeHelp} value={draft.testEventCode} pattern="[A-Za-z0-9_]{0,100}" maxLength={100} disabled={blocked} onChange={e=>edit({testEventCode:e.target.value})}/>
               <small id={testCodeHelp}>{t('Needed for token verification and CAPI test events. Production CAPI events omit it; it does not control Pixel.','Diperlukan untuk verifikasi token dan uji CAPI. Tidak disertakan pada CAPI produksi dan tidak mengatur Pixel.','核验 Token 和 CAPI 测试回传时使用；生产 CAPI 实发不携带，不控制 Pixel。')}</small>
             </AdminField>
           </AdminFormGrid>
           {setup.connectionDirty&&<p>{t('Save settings above before verifying the token.','Simpan pengaturan di atas sebelum memverifikasi token.','请先点击上方“保存配置”，再核验 Token。')}</p>}
         </AdminFormSection>
-        <AdminFormSection title={t('2. Browser Pixel','2. Pixel browser','2. 浏览器 Pixel')} variant="subgroup"
-          description={t('Records public-page visits and class views only after visitor consent. No CAPI token required.','Mencatat kunjungan halaman publik dan tampilan kelas setelah izin pengunjung. Tidak memerlukan token CAPI.','仅在访客同意后记录公开页面访问、课程详情浏览；无需 CAPI Token。')}>
-          <AdminField>{t('Browser Pixel','Pixel browser','浏览器 Pixel')}<AdminSingleSelect lang={lang} isLight={isLight} label={t('Browser Pixel','Pixel browser','浏览器 Pixel')} value={draft.pixelEnabled?'on':'off'} disabled={blocked} options={[
-            {value:'off',label:t('Off','Nonaktif','关闭')},{value:'on',label:t('On, after visitor consent','Aktif setelah izin pengunjung','开启，仅在访客同意后')}]} onChange={value=>edit({pixelEnabled:value==='on'})}/></AdminField>
-        </AdminFormSection>
+        <AdminFormSection title="Pixel" variant="subgroup"><p>{t('Public page and course views are recorded automatically when the website ID is configured.','Kunjungan halaman publik dan kelas dicatat otomatis setelah ID situs dikonfigurasi.','配置网站 ID 后，自动记录公开页面及课程浏览。')}</p></AdminFormSection>
         <AdminFormSection title={t('3. Server CAPI','3. CAPI server','3. 服务端 CAPI')} variant="subgroup"
-          description={t('Sends eligible Leads, checkouts and fully verified purchases. Verify a token before enabling real delivery.','Mengirim Lead, checkout, dan pembelian lunas terverifikasi yang memenuhi syarat. Verifikasi token sebelum pengiriman nyata.','回传符合条件的客户登记、报名建单及足额核款。实际回传前，先核验 Token。')}>
+          description={t('Sends eligible Leads, checkouts and fully verified purchases. A verified token is required for real delivery.','Mengirim Lead, checkout, dan pembelian lunas terverifikasi yang memenuhi syarat. Token terverifikasi diperlukan untuk pengiriman nyata.','回传符合条件的客户登记、报名建单及足额核款。实际回传前，先核验 Token。')}>
           <div className="integration-setting-row"><div><strong>{t('CAPI token','Token CAPI','CAPI 回传凭证')}</strong>{status}</div>{manage}</div>
           {setup.tokenSetupBlock&&<p>{blockMessage(setup.tokenSetupBlock)}</p>}
-          <AdminFormGrid>
-            <AdminField>{t('CAPI mode','Mode CAPI','CAPI 发送模式')}<AdminSingleSelect lang={lang} isLight={isLight} label={t('CAPI mode','Mode CAPI','CAPI 发送模式')} value={draft.mode} disabled={blocked} options={[
-              {value:'simulation',label:t('Simulation — no Meta requests','Simulasi — tanpa permintaan Meta','模拟，不向 Meta 发送')},
-              {value:'test_events',label:t('Meta test events','Peristiwa uji Meta','Meta 测试事件')},
-              {value:'live',label:t('Production delivery','Pengiriman produksi','生产实发'),disabled:data.environment!=='prod',description:t('Production only','Khusus produksi','仅生产环境可用')}]} onChange={value=>edit({mode:value as MetaSettings['mode']})}/></AdminField>
-            <AdminField>{t('Server CAPI delivery','Pengiriman CAPI server','服务端 CAPI 回传')}<AdminSingleSelect lang={lang} isLight={isLight} label={t('Server CAPI delivery','Pengiriman CAPI server','服务端 CAPI 回传')} value={draft.enabled?'on':'off'} disabled={blocked} describedBy={deliveryHelp} options={[
-              {value:'off',label:t('Off','Nonaktif','关闭')},{value:'on',label:t('On','Aktif','开启'),disabled:!!setup.deliveryBlock,description:blockMessage(setup.deliveryBlock)}]} onChange={value=>edit({enabled:value==='on'})}/></AdminField>
-          </AdminFormGrid>
-          <p id={deliveryHelp}>{setup.deliveryBlock?blockMessage(setup.deliveryBlock):draft.mode==='simulation'?t('Simulation does not send to Meta and requires no token.','Simulasi tidak mengirim ke Meta dan tidak memerlukan token.','模拟模式不向 Meta 发送，无需 Token。'):t('Token verified for this website ID. You can enable CAPI and save settings.','Token untuk ID situs ini terverifikasi. Anda dapat mengaktifkan CAPI dan menyimpan pengaturan.','此网站 ID 的 Token 已核验，可以开启 CAPI 并保存配置。')}</p>
-          {draft.enabled&&setup.deliveryBlock&&<AdminFormFeedback state="error" lang={lang}>{t('To prepare the connection, turn off CAPI and save first; then verify the token and enable delivery.','Untuk menyiapkan koneksi, nonaktifkan CAPI dan simpan; lalu verifikasi token dan aktifkan pengiriman.','请先把 CAPI 回传设为关闭并保存，完成 Token 核验后再开启。')}</AdminFormFeedback>}
-          <small>{t('Disabling CAPI cancels queued events. Re-enabling never replays history. Saving settings sends no diagnostic event; token verification requires a separate confirmation.','Menonaktifkan CAPI membatalkan antrean. Mengaktifkannya tidak mengirim ulang riwayat. Menyimpan pengaturan tidak mengirim uji; verifikasi token memerlukan konfirmasi terpisah.','关闭 CAPI 会取消待发送事件，重新开启不补发历史。保存配置不会发送诊断事件；核验 Token 会另行确认发送。')}</small>
+          <p>{t('Eligible business events are sent automatically with a verified token. Development and test use test events; production omits the test code.','Peristiwa bisnis yang memenuhi syarat dikirim otomatis dengan token terverifikasi. Pengembangan dan pengujian memakai peristiwa uji; produksi tanpa kode uji.','有效 Token 配置后，符合条件的业务事件自动回传。开发及测试固定使用测试事件，生产不携带测试代码。')}</p>
         </AdminFormSection>
         {dirty&&!feedback&&<AdminFormFeedback state="dirty" lang={lang}/>}
         {feedback&&<AdminFormFeedback state={feedback} lang={lang}>{error?metaDiagnosticLabel(error,lang):undefined}</AdminFormFeedback>}

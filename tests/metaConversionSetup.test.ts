@@ -34,8 +34,8 @@ test('an accepted token permits a test-code update without another setup loop; l
   assert.equal(metaConversionSetup(saved,{...saved,testEventCode:''},verified).deliveryBlock,'save_test_code');
   assert.equal(metaConversionSetup(saved,{...saved,mode:'live',testEventCode:''},verified).deliveryBlock,undefined);
 });
-test('active connections lock their website ID until their switches have been saved off',()=>{
-  assert.equal(metaConversionSetup({...saved,pixelEnabled:true},saved,verified).targetLocked,true);
-  assert.equal(metaConversionSetup({...saved,enabled:true},saved,verified).targetLocked,true);
+test('website connection is editable without retired switches',()=>{
+  assert.equal(metaConversionSetup({...saved,pixelEnabled:true},saved,verified).targetLocked,false);
+  assert.equal(metaConversionSetup({...saved,enabled:true},saved,verified).targetLocked,false);
   assert.equal(metaConversionSetup(saved,{...saved,pixelEnabled:true},verified).targetLocked,false);
 });

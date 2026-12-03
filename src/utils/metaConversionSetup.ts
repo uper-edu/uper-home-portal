@@ -15,5 +15,5 @@ export function metaConversionSetup(saved:MetaSettings,draft:MetaSettings,creden
   return {connectionDirty,tokenSetupBlock,tokenReady,
     // Simulation is useful before any Meta connection exists and sends nothing externally.
     deliveryBlock:draft.mode==='simulation'?undefined:deliveryBlock,
-    targetLocked:saved.enabled||saved.pixelEnabled===true};
+    targetLocked:false};
 }

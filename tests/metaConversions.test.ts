@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {metaSource,metaSourceHeader,metaSourceFromHeader,metaAdLink,emptyMetaSettings,metaRetentionMs} from '../src/utils/metaConversions.ts';
 import {metaEventId,metaContact,sealMetaData,openMetaData,queueMetaEvent,verifyMetaSource,metaTimestamp,usableMetaIdentifier} from '../server/portal/metaConversions.ts';
-import {saveMetaSettings,metaCredentialTarget} from '../server/portal/metaConversionSettings.ts';
+import {saveMetaSettings,metaCredentialTarget,automaticMetaGeneration} from '../server/portal/metaConversionSettings.ts';
 import {dispatchMetaConversions,metaResponseOutcome} from '../server/portal/metaConversionDispatch.ts';
 import {makeCredentialVersion,credentialSlot} from '../server/portal/integrationCredentials.ts';
 
@@ -19,17 +19,19 @@ before(()=>{
 after(()=>{if(oldEnv===undefined)delete process.env.PORTAL_ENV;else process.env.PORTAL_ENV=oldEnv;if(oldRing===undefined)delete process.env.PORTAL_CREDENTIAL_KEYRING_FILE;else process.env.PORTAL_CREDENTIAL_KEYRING_FILE=oldRing;rmSync(directory,{recursive:true,force:true});});
 const clock=()=>new Date();
 function fixture(){
-  const at=clock(),settings={...emptyMetaSettings(),revision:1,enabled:true,mode:'simulation' as 'simulation'|'test_events'|'live',generation:'generation-1',enabledAt:new Date(at.getTime()-3600000).toISOString(),datasetId:'1234567890'};
+  const at=clock(),settings={...emptyMetaSettings(),revision:1,enabled:true,mode:'simulation' as 'simulation'|'test_events'|'live',generation:'generation-1',enabledAt:new Date(at.getTime()-3600000).toISOString(),datasetId:'1234567890',testEventCode:'TEST_FIXTURE'};
   const consent:any={id:'consent-1',choice:'accepted',accepted_at:new Date(at.getTime()-10000),expires_at:new Date(at.getTime()+metaRetentionMs),policy_version:'2026-12-03',payload:sealMetaData('dev','consent-1',{userAgent:'Synthetic unit browser',fbp:'fb.1.1796270000000.123'})};
-  const touch={id:'touch-1',consent_id:consent.id,payload:sealMetaData('dev','touch-1',metaContact({email:'FAKE@example.invalid'})),last_source:metaSource('meta_ad_id=123','/enrollment')};
+  const touch={id:'touch-1',consent_id:consent.id,payload:sealMetaData('dev','touch-1',{...metaContact({email:'FAKE@example.invalid'}),userAgent:'Synthetic unit browser',fbp:'fb.1.1796270000000.123'}),last_source:metaSource('meta_ad_id=123','/enrollment')};
   const events=new Map<string,any>(),attempts:any[]=[],queries:string[]=[];
   const credential={managed:true,revision:1,active:makeCredentialVersion(credentialSlot('meta-capi','default'),metaCredentialTarget(settings.datasetId),{key:'synthetic-token'})};
   const db={query:async(sql:string,p:any[]=[])=>{
     queries.push(sql);let rows:any[]=[];
     if(sql.startsWith('SELECT id FROM meta_conversion_consents'))rows=[];
+    else if(sql.startsWith('INSERT INTO portal_settings')){Object.assign(settings,p[1]);}
     else if(sql.startsWith('SELECT value FROM portal_settings'))rows=p[0]==='meta_conversions_v1:dev'?[{value:settings}]:[];
     else if(sql.startsWith('SELECT MIN(started_at)'))rows=[{started_at:attempts[0]?.started_at??at}];
     else if(sql.startsWith('SELECT state FROM integration_credentials'))rows=[{state:credential}];
+    else if(sql.startsWith('SELECT id FROM meta_conversion_events FORCE')||sql.startsWith('SELECT id,attempt_id FROM meta_conversion_events FORCE'))rows=[];
     else if(sql.startsWith('SELECT * FROM meta_conversion_consents'))rows=[consent];
     else if(sql.startsWith('INSERT INTO meta_conversion_events')){if(!events.has(p[1]))events.set(p[1],{id:p[1],event_name:p[2],business_key:p[3],touch_id:p[4],consent_id:p[5],generation:p[6],dataset_id:p[7],mode:p[8],occurred_at:p[9],state:p[10],reason:p[11],payload:p[12],created_at:at,next_at:at,attempts:0});}
     else if(sql.startsWith('SELECT * FROM meta_conversion_events'))rows=[...events.values()].filter(e=>e.state==='pending');
@@ -91,26 +93,19 @@ test('queue uses canonical amount, original time and no page query or student pr
   assert.equal(payload.event_time,Math.floor(f.at.getTime()/1000));assert.equal(payload.event_source_url,'https://uperedu.com/enrollment');
   assert.deepEqual(Object.keys(payload.user_data).sort(),['client_user_agent','em','fbp']);
 });
-test('missing/withdrawn consent, disabled configuration and pre-consent events are suppressed',async()=>{
-  for(const reason of ['no_consent','no_contact','disabled','before_consent','consent_expired','policy_changed']){
-    const f=fixture();let touch:any=f.touch;
-    if(reason==='no_consent')touch={...touch,consent_id:null};
-    if(reason==='no_contact')touch={...touch,payload:null};
-    if(reason==='disabled')f.settings.enabled=false;
-    if(reason==='before_consent')f.consent.accepted_at=new Date(f.at.getTime()+1000);
-    if(reason==='consent_expired')f.consent.expires_at=new Date(f.at.getTime()-1000);
-    if(reason==='policy_changed')f.consent.policy_version='obsolete';
-    await queueMetaEvent(f.db,'Lead','lead:one',touch,{occurredAt:f.at});const e=[...f.events.values()][0];
-    assert.equal(e.state,'suppressed',reason);assert.equal(e.reason,reason);assert.equal(e.payload,null);
-  }
+test('legacy choice and switches do not block new events; matching data remains required',async()=>{
+ for(const choice of ['unknown','rejected','revoked']){const f=fixture();f.consent.choice=choice;f.settings.enabled=false;f.settings.pixelEnabled=false;await queueMetaEvent(f.db,'Lead','lead:auto',f.touch);assert.equal([...f.events.values()][0].state,'pending');}
+ const f=fixture();await queueMetaEvent(f.db,'Lead','lead:no-contact',{...f.touch,payload:null});assert.equal([...f.events.values()][0].reason,'no_contact');
 });
-test('simulation never calls Meta; completed event is not sent again',async()=>{
-  const f=fixture();await queueMetaEvent(f.db,'Lead','lead:one',f.touch,{occurredAt:f.at});let calls=0;
-  const run=()=>dispatchMetaConversions({transaction:work=>work(f.db),environment:'dev',clock:f.at,request:async()=>{calls++;throw Error('must not send');}});
-  assert.equal(await run(),'simulated');await run();assert.equal(calls,0);assert.equal(f.attempts.length,1);
+
+test('automatic delivery uses test events in dev and never repeats accepted events',async()=>{
+ const f=fixture();await queueMetaEvent(f.db,'Lead','lead:one',f.touch);let calls=0;
+ const run=()=>dispatchMetaConversions({transaction:w=>w(f.db),environment:'dev',request:async(_url,init)=>{calls++;const body=JSON.parse(String(init?.body));assert.equal(body.test_event_code,'TEST_FIXTURE');return new Response(JSON.stringify({events_received:1}));}});
+ assert.equal(await run(),'accepted');await run();assert.equal(calls,1);
 });
-test('sending rechecks consent and generation after claiming',async()=>{
-  for(const change of ['withdrawal','generation']){
+
+test('sending rechecks target generation after claiming',async()=>{
+  for(const change of ['generation']){
     const f=fixture();await queueMetaEvent(f.db,'Lead','lead:one',f.touch,{occurredAt:f.at});let transactions=0,calls=0;
     const transaction=async<T>(work:(db:typeof f.db)=>Promise<T>)=>{transactions++;if(transactions===2){if(change==='withdrawal')f.consent.choice='revoked';else f.settings.generation='new-target';}return work(f.db);};
     assert.equal(await dispatchMetaConversions({transaction,environment:'dev',clock:f.at,request:async()=>{calls++;throw Error('must not send');}}),'cancelled');assert.equal(calls,0);
@@ -138,45 +133,19 @@ test('definite rejection is distinct from retry and API acceptance',()=>{
   assert.equal(metaResponseOutcome(401,{error:{code:190}},1).reason,'token_rejected');
   assert.equal(metaResponseOutcome(200,{unexpected:'body'},1).state,'unknown');
 });
-test('settings enforce revision and non-production delivery boundaries without writes',async()=>{
-  const f=fixture();await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,mode:'live'},'dev'),/production_only/);
-  await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,datasetId:'1473811624874204'},'dev'),/website_dataset_required/);
-  await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,revision:9},'dev'),/conflict/);
-  assert.ok(!f.queries.some(s=>s.startsWith('INSERT INTO portal_settings')));
+test('connection revisions and production target separation remain enforced',async()=>{
+ const f=fixture();await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,revision:99},'dev'),/conflict/);
+ await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,datasetId:'1473811624874204'},'dev'),/website_dataset_required/);
+ const db={query:async(sql:string,p:any[]=[])=>p[0]==='meta_conversions_v1:prod'?{rows:[{value:{...emptyMetaSettings(),datasetId:f.settings.datasetId}}]}:f.db.query(sql,p)};
+ await assert.rejects(()=>saveMetaSettings(db,f.settings,'dev'),/environment_target_conflict/);
 });
-test('Pixel can be configured without CAPI credentials and does not activate server conversion events',async()=>{
-  const f=fixture();Object.assign(f.settings,{enabled:false,generation:'unchanged-capi-generation',enabledAt:null});
-  const db={query:async(sql:string,p:any[]=[])=>{
-    if(sql.startsWith('INSERT INTO portal_settings')){Object.assign(f.settings,p[1]);return {rows:[]};}
-    return f.db.query(sql,p);
-  }};
-  const next=await saveMetaSettings(db,{...f.settings,pixelEnabled:true},'dev');
-  assert.equal(next.pixelEnabled,true);assert.equal(next.enabled,false);assert.equal(next.mode,'simulation');
-  assert.equal(next.generation,f.settings.generation);assert.equal(next.enabledAt,null);
-  assert.ok(!f.queries.some(s=>s.includes('integration_credentials')||s.startsWith('UPDATE meta_conversion_events')));
-  await queueMetaEvent(f.db,'Lead','lead:pixel-only',f.touch,{occurredAt:f.at});
-  const event=[...f.events.values()][0];assert.equal(event.event_name,'Lead');assert.equal(event.business_key,'lead:pixel-only');
-  assert.equal(event.state,'suppressed');assert.equal(event.reason,'disabled');
+test('legacy off and simulation fields cannot disable or redirect automatic delivery',async()=>{
+ const f=fixture(),next=await saveMetaSettings(f.db,{...f.settings,enabled:false,pixelEnabled:false,mode:'live'},'dev');assert.equal(next.enabled,true);assert.equal(next.pixelEnabled,true);assert.equal(next.mode,'test_events');
 });
-test('Pixel requires a website target, rejects malformed switches and cannot reuse a production target',async()=>{
-  const f=fixture();
-  await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,enabled:false,pixelEnabled:true,datasetId:''},'dev'),/meta_target_required/);
-  await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,pixelEnabled:'yes'},'dev'),/meta_settings_invalid/);
-  const db={query:async(sql:string,p:any[]=[])=>p[0]==='meta_conversions_v1:prod'?{rows:[{value:{...emptyMetaSettings(),datasetId:f.settings.datasetId}}]}:f.db.query(sql,p)};
-  await assert.rejects(()=>saveMetaSettings(db,{...f.settings,enabled:false,pixelEnabled:true},'dev'),/environment_target_conflict/);
+test('connection can be saved before token setup; missing token fails delivery without any external call',async()=>{
+ const f=fixture();const db={query:async(sql:string,p:any[]=[])=>sql.startsWith('SELECT state FROM integration_credentials')?{rows:[]}:f.db.query(sql,p)};
+ await queueMetaEvent(db,'Lead','lead:no-token',f.touch);let calls=0;
+ assert.equal(await dispatchMetaConversions({transaction:w=>w(db),environment:'dev',request:async()=>{calls++;throw Error('Unexpected send');}}),'failed');assert.equal(calls,0);assert.equal([...f.events.values()][0].reason,'credential_unavailable');
 });
-test('saving a website connection does not require a token or enable delivery; real CAPI still rejects missing credentials',async()=>{
-  const f=fixture();Object.assign(f.settings,{enabled:false,datasetId:'',testEventCode:''});
-  let writes=0;
-  const db={query:async(sql:string,p:any[]=[])=>{
-    if(sql.startsWith('SELECT state FROM integration_credentials'))return {rows:[]};
-    if(sql.startsWith('INSERT INTO portal_settings')){writes++;Object.assign(f.settings,p[1]);return {rows:[]};}
-    return f.db.query(sql,p);
-  }};
-  const prepared=await saveMetaSettings(db,{...f.settings,datasetId:'1234567890',testEventCode:'TEST_FIXTURE',mode:'test_events'},'dev');
-  assert.equal(writes,1);assert.equal(prepared.enabled,false);assert.equal(prepared.pixelEnabled,false);assert.equal(prepared.enabledAt,null);
-  await assert.rejects(()=>saveMetaSettings(db,{...prepared,enabled:true},'dev'),/meta_key_required/);
-  assert.equal(writes,1);
-  const pixelOnly=await saveMetaSettings(db,{...prepared,pixelEnabled:true},'dev');
-  assert.equal(pixelOnly.pixelEnabled,true);assert.equal(pixelOnly.enabled,false);assert.equal(writes,2);
-});
+
+test('automatic generations fit the existing VARCHAR(36) and remain stable after configuration persistence',()=>{const original='12345678-1234-1234-1234-123456789012';const next=automaticMetaGeneration(original);assert.ok(next.length<=36);assert.notEqual(next,original);assert.equal(automaticMetaGeneration(next),next);assert.equal(automaticMetaGeneration(original),next);});
