@@ -47,7 +47,7 @@ https://uperedu.com/chat?lang=id&meta_campaign_id={{campaign.id}}&meta_adset_id=
 ## 管理配置与诊断
 
 1. 单独手动执行本版对应环境 SQL 后启动，启动只读核验结构。三环境交付目录见 [本版说明](../../releases/v20261203071737/README.md)。
-2. 在 Meta 端选定真正的网站 Pixel/Dataset；开发、测试与生产使用不同数据源。不能使用 `UPER Ads Reporting` App。跨独立数据库的环境分离仍需人工核对，不能仅依赖当前库的冲突检查。
+2. 在 Meta 端选定真正的网站 Pixel/Dataset；开发与测试共用专用的 `UPER Website DEV-TEST`，生产使用另一个数据源。不能使用 `UPER Ads Reporting` App。跨独立数据库的环境分离仍需人工核对，不能仅依赖当前库的冲突检查。
 3. 保持开关关闭，保存网站 ID，在下方配置独立 CAPI Access Token 并核验；凭证加密托管，诊断不返回密钥和匹配载荷。
 4. 本地默认模拟，无 Meta 请求。实际测试必须获得授权并确认测试 Dataset、Test Event Code 与虚构测试对象，才切换「Meta 测试事件」。非生产环境不能选生产实发。
 5. 生产启用另行授权；先核对源站域名、数据源所有权、凭证权限和实际隐私文案。
@@ -64,14 +64,16 @@ https://uperedu.com/chat?lang=id&meta_campaign_id={{campaign.id}}&meta_adset_id=
 
 回退：关闭网站转化后切回原构建；新增表和关闭配置可保留。恢复数据库或删除表另行授权。GitHub、test及生产发布分别确认，不随本地验收自动执行。
 
-## 创建独立开发与测试数据源
+## 创建开发与测试共用的数据源
 
-分别由有数据源管理权限的 Meta 管理员在 Events Manager 新建网站数据源，建议命名 `UPER Website DEV` 和 `UPER Website TEST`；记录各自 Dataset/Pixel ID。不要复用现有生产 Pixel，也不要将测试数据源用于当前广告的优化或再营销。
+由有数据源管理权限的 Meta 管理员在 Events Manager 新建一个网站数据源，命名为 `UPER Website DEV-TEST`，记录 Dataset/Pixel ID。开发与测试共用此 ID；生产使用独立数据源。创建时取消「将此业务主体的所有新旧数据源连接到 Conversions API」选项，避免修改其他数据源。不要将测试数据源用于当前广告的优化或再营销。
 
-每个数据源分别进入「Test Events／测试事件」，取得该数据源生成的 `Test Event Code`；再为对应数据源生成或分配独立的 CAPI 凭证。测试代码不是另一套数据源，不能靠给生产请求加一个测试代码来保证隔离。Meta 官方说明测试代码事件仍会流入 Events Manager，并可能用于投放衡量，因此独立数据源和不接生产广告同样必要。
+在新数据源的「Test Events／测试事件」中取得 `Test Event Code`，再为此数据源生成或分配专用 CAPI 凭证。DEV 与 TEST 的事件会在 Meta 中汇合；事件 ID 按环境生成，排查时需与对应环境的投递记录核对。Test Event Code 不能隔离生产数据：Meta 官方说明，这些事件仍会进入 Events Manager，并可能用于投放衡量。因此，仍需将此数据源与生产广告分开。
 
-当前本地报表凭证只具有 `ads_read`，不能承担数据源创建。管理员创建后提供两套 ID、测试代码；Access Token 通过本机私有文件交接，由系统管理加密托管，不写进本说明或聊天。
+当前本地报表凭证只具有 `ads_read`，不能承担数据源创建。管理员创建后提供这一个数据源的 ID、测试代码；Access Token 通过本机私有文件交接，由系统管理加密托管，不写进本说明或聊天。
 
-先在 DEV 上以虚构联系人及课程验证 Pixel 和 CAPI 收件，再核对 TEST 数据源；实际发送前逐项确认目标 ID、事件范围及虚构数据。生产保持关闭。本轮尚未创建上述两个资产，也未向现有 Pixel 发送事件。
+如果「Generate access token」不可用且提示业务主体缺少邮箱，先在 Business Settings 的 Business Info 中核对业务联系邮箱。由管理员确认邮箱后再保存，并按 Meta 提示完成验证。
+
+先在 DEV 上以虚构联系人及课程验证 Pixel 和 CAPI 收件，再核对 TEST 的配置指向同一测试数据源。实际发送前逐项确认目标 ID、事件范围及虚构数据。取得 ID 或凭证本身不代表已验证收件；生产保持关闭。
 
 参考：[Meta 获取测试代码及事件规则](https://developers.facebook.com/documentation/ads-commerce/conversions-api/using-the-api#testEvents)。
