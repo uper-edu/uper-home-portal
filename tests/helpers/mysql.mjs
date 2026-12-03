@@ -38,6 +38,13 @@ function applyManualSchema(socket, name, environment) {
     if (result.error) throw result.error;
     if (result.status !== 0) throw Error(file + " failed: " + String(result.stderr).slice(0, 500));
   }
+  // Fixture setup is an explicit manual SQL step, never part of application startup.
+  const increment = new URL("../../releases/v20261203071737/" + environment + "/sql/full.sql", import.meta.url);
+  const result = spawnSync(client, ["--no-defaults", ...loginPaths, "--protocol=SOCKET", "--socket=" + socket, "--user=root", "--batch", name], {
+    input: "SET @uper_expected_database=" + mysql.escape(name) + ", @uper_expected_environment=" + mysql.escape(environment) + ";\n" + fs.readFileSync(increment, "utf8"), encoding: "utf8", timeout: 120_000,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw Error("Manual Meta SQL fixture failed: " + String(result.stderr).slice(0, 500));
 }
 
 /** Startup initialized local staff accounts before mounting until it became read-only (99c9d87); production now

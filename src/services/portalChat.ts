@@ -1,3 +1,4 @@
+import {marketingHeaders} from './metaMarketing';
 import {createBrowserUuid} from '../utils/browserUuid';
 import {sameHskSubmission} from '../utils/hskSubmissionIdentity';
 import type {HskAttempt,HskLanguage,HskResult} from '../data/hskAssessment';
@@ -51,7 +52,7 @@ const responseScopes = new WeakMap<Response,string>();
 async function scopedFetch(url: string, init?: RequestInit) {
   const expected = visitorScope();
   assertVisitorScope(expected);
-  const response = await fetch(url, {...init, headers: {...Object.fromEntries(new Headers(init?.headers)), 'X-Visitor-Scope': expected}});
+  const response = await fetch(url, {...init, headers: {...marketingHeaders(),...Object.fromEntries(new Headers(init?.headers)), 'X-Visitor-Scope': expected}});
   assertVisitorScope(expected);
   if (response.status === 409 && (await response.clone().json().catch(()=>({}))).error === 'Visitor identity changed') {
     invalidateVisitorScope();

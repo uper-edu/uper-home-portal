@@ -235,6 +235,7 @@ for (const level of ['1','2','3','4']) publicPages['/hsk/'+level]={
  title:[`HSK ${level} Live Online Mandarin Course`,`Kursus Mandarin HSK ${level} Online Langsung`,`HSK ${level} 在线中文直播课程`],
  description:[`Explore UPER HSK ${level}: learning goals, course content and live online class options. View current schedules and tuition or ask an advisor.`,`Pelajari HSK ${level} bersama UPER: tujuan belajar, materi, dan pilihan kelas online langsung. Lihat jadwal dan biaya terkini atau konsultasikan pilihan kelas.`,`了解 UPER HSK ${level} 课程的适合人群、学习目标与内容，查看当前在线班次及学费，或咨询选课。`],
 };
+publicPages['/privacy']={title:['Privacy and ad measurement','Privasi dan pengukuran iklan','隐私与广告衡量'],description:['How UPER uses information for its services and optional Meta ad measurement.','Cara UPER menggunakan data untuk layanan dan pengukuran iklan Meta opsional.','了解 UPER 如何使用服务资料与可选的 Meta 广告衡量信息。']};
 publicPages['/chat']={title:['Mandarin Course Advice','Konsultasi Kursus Mandarin','中文课程咨询'],description:['Ask UPER about HSK levels, live online Mandarin classes, tuition and enrollment. Start an AI consultation or contact a human advisor.','Tanyakan kepada UPER tentang level HSK, kelas Mandarin online langsung, biaya, dan pendaftaran. Mulai konsultasi AI atau hubungi konsultan.','咨询 UPER 的 HSK 级别、在线中文直播课、学费和报名，开始 AI 咨询或联系人工顾问。']};
 export function isPrivatePath(pathname: string) {
   if (/^\/enrollment\//i.test(pathname)||/^\/chat\//i.test(pathname)) return true;

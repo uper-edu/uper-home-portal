@@ -4,7 +4,7 @@ import type {MetaAdsFailure} from './metaAdsCredential.ts';
 import type {MetaAdsAccount} from '../../src/utils/metaAdsIntegration.ts';
 import {openCredential, readCredentialKeyring, sealCredential, type CredentialScope} from './integrationCredentialCrypto.ts';
 
-export const credentialKinds = ['ai', 'smtp', 'lark-group', 'lark-app', 'ga', 'cos', 'meta-ads'] as const;
+export const credentialKinds = ['ai', 'smtp', 'lark-group', 'lark-app', 'ga', 'cos', 'meta-ads', 'meta-capi'] as const;
 export type CredentialKind = typeof credentialKinds[number];
 export type CredentialValues = Record<string, string>;
 export type CredentialClient = {query: (sql: string, params?: any[]) => Promise<{rows: any[]}>};

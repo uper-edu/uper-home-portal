@@ -113,6 +113,7 @@ export interface CrmLeadRecord {
   identityContactHold?:string[];
   identityReview?: {crossConflict?:boolean;pending:boolean;count:number;canReview:boolean;blocked:boolean;ownerAssignmentManagerOnly?:boolean;identityReviewManagerOnly?:boolean};
   rawPromotionLinkId?: string;
+  metaAdvertisingSource?: {first:import('../utils/metaConversions').MetaSource|null;last:import('../utils/metaConversions').MetaSource|null};
   rawPromotionParameters?: {key: string; value: string}[];
   promotionLinkId?: string;
   promotionLinkStatus?: 'verified' | 'unverified';

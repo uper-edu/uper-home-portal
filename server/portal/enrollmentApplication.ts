@@ -1,3 +1,4 @@
+import {recordMetaOrder,snapshotMetaAssistedOrder} from './metaConversions.ts';
 import {captureEnrollmentAssistedAttribution,recordEnrollmentAssistedAttribution} from './enrollmentAssistedAttribution.ts';
 import type {EnrollmentAssistedAttribution} from '../../src/utils/enrollmentAssistedAttribution.ts';
 import {classOpeningMidnight,classPaymentClock,classRecruitmentOpen} from './enrollmentClassTimeSql.ts';
@@ -436,6 +437,8 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       if(!assistance||!await recordEnrollmentAssistedAttribution(c,id,assistance.attribution))
         await recordEnrollmentAttribution(c,'order',id,source);
     }
+    if(!actor)await recordMetaOrder(c,id,source);
+    else await snapshotMetaAssistedOrder(c,id);
     await convertLearnerWaitlist(c,cohort.id,email,name,id);
     await reconcileWaitlist(c,cohort,seats+1);
     const reservedOrderSql='SELECT * FROM enrollment_orders WHERE id=:p1';

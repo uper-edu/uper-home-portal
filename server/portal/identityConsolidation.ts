@@ -1,3 +1,4 @@
+import {releaseMetaCustomer} from './metaConversions.ts';
 import {randomUUID} from 'node:crypto';
 import {taskDeadline,leadTier} from './followup.ts';
 import {initialTierProvenance} from './tierProvenance.ts';
@@ -24,6 +25,7 @@ export async function lockIdentityRegistry(db:any){
  await db.query('SELECT GET_LOCK(:p1,5)', ['crm-identity-registry-v1']);
 }
 export async function activateIdentityLead(db:any,profile:any,actor:string){
+ await releaseMetaCustomer(db,profile.id);
  if(profile.entryPoint==='enrollment'&&profile.enrollmentEmailVerified){
   const next={...profile,currentStage:'progress:unreached',tier:'Unqualified',stageUpdatedAt:profile.submittedAt,
     identityLifecycle:'independent',identityReleasedAt:new Date().toISOString()};

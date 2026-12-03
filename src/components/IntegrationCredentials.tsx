@@ -1,3 +1,4 @@
+import {MetaConversionsPanel} from './MetaConversionsPanel';
 import {AdminTopicHeader} from './admin/AdminTopicHeader';
 import {AdminSecondaryActions} from './admin/AdminRecordActions';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
@@ -165,7 +166,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     smtpProvider==='lark'?t('Dedicated password','Kata sandi khusus','专用密码'):t('SMTP password','Kata sandi SMTP','SMTP 密码');
   const labels={
     key:ai?t('API key','Kunci API','API 密钥'):larkApp?t('App secret','Rahasia aplikasi','应用密钥'):
-      kind==='ga'?'API Secret':t('Service secret','Rahasia layanan','服务密钥'),password:smtpPasswordLabel,
+      kind==='meta-capi'?'CAPI Access Token':kind==='ga'?'API Secret':t('Service secret','Rahasia layanan','服务密钥'),password:smtpPasswordLabel,
     webhook:t('Webhook URL','URL webhook','Webhook 地址'),signingKey:t('Signing secret','Rahasia tanda tangan','签名密钥'),
     secretId:'Secret ID',secretKey:'Secret Key',token:t('Temporary token (optional)','Token sementara (opsional)','临时 Token（选填）'),
   };
@@ -713,7 +714,8 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
   const [aiBusy,setAiBusy]=useState(false);
   const [metaDraft,setMetaDraft]=useState(false),[metaBusy,setMetaBusy]=useState(false);
   const [metaSyncBusy,setMetaSyncBusy]=useState(false);
-  const dirty=larkDraft||aiDraft||metaDraft,busy=larkBusy||aiBusy||metaBusy||metaSyncBusy;
+  const [conversionDirty,setConversionDirty]=useState(false),[conversionBusy,setConversionBusy]=useState(false);
+  const dirty=larkDraft||aiDraft||metaDraft||conversionDirty,busy=larkBusy||aiBusy||metaBusy||metaSyncBusy||conversionBusy;
   useEffect(()=>{
     setVisited(previous=>previous.includes(topic)?previous:[...previous,topic]);
   },[topic]);
@@ -773,6 +775,7 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
             <MetaAdsAccountSummary account={metaAds} lang={lang}/>
           </AdminFormSection>}/>
         <MetaAdsSyncPanel lang={lang} onBusyChange={setMetaSyncBusy}/>
+        <MetaConversionsPanel lang={lang} isLight={isLight} onDraftChange={setConversionDirty} onBusyChange={setConversionBusy}/>
       </div>}
       {show('readiness')&&<div hidden={topic!=='readiness'} className="integration-settings-body">
         <IntegrationReadiness lang={lang} isLight={isLight}/>

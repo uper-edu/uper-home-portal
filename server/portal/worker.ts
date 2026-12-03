@@ -1,3 +1,4 @@
+import {dispatchMetaConversions} from './metaConversionDispatch.ts';
 import {allowsLarkPersonal,LARK_GROUP,LARK_PERSONAL} from '../../src/utils/notificationGroupTargets.ts';
 import {policyLarkChannelConfig,policyLarkRecipients} from './notificationGroupChannels.ts';
 import {isolatedLarkRuntime,larkDeliveryEnabled} from './larkChannelModes.ts';
@@ -646,6 +647,7 @@ export async function tick(clock = new Date()) {
 }
 const workerRuns = new WeakMap<object, { stop: () => Promise<void> }>();
 export function startWorker({paymentAnalytics=false} = {}) {
+  let nextMetaDispatch=0;
   let running: Promise<void> | null = null,
     paymentAnalyticsRunning: Promise<void> | null = null,
     stopped = false;
@@ -656,6 +658,7 @@ export function startWorker({paymentAnalytics=false} = {}) {
       paymentAnalyticsRunning = (async () => {
         if ((await restoreState())?.required) return;
         await dispatchPaymentAnalytics({transaction:tx});
+        if(Date.now()>=nextMetaDispatch){nextMetaDispatch=Date.now()+10000;await dispatchMetaConversions({transaction:work=>tx(work,{isolation:'READ COMMITTED'})});}
       })().catch(() => log.error("worker.payment_analytics_dispatch_error"))
         .finally(() => { paymentAnalyticsRunning = null; });
     }

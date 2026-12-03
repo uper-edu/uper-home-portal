@@ -1,3 +1,4 @@
+import {MetaMarketing,PrivacyPage} from './components/MetaMarketing';
 import {PublicDiscoveryContext,readPublicDiscoveryDocument} from './utils/publicDiscoveryData';
 import {ServerRenderedFallback} from './components/ServerRenderedFallback';
 import ApplicationErrorBoundary from './components/ApplicationErrorBoundary';
@@ -123,6 +124,7 @@ export default function App() {
             <EnrollmentPreloadCleanup />
             <AnalyticsTracker />
             <PromotionOpenTracker />
+            <MetaMarketing />
             <Suspense fallback={<ServerRenderedFallback fallback={<PageLoading/>}/>}>
               <SiteChatRoutes><Routes>
                 {/* Standalone public link-in-bio hub */}
@@ -164,6 +166,7 @@ export default function App() {
                   <Route path="csca" element={<CSCA />} />
                   <Route path="consultancy" element={<StudyAbroad />} />
                   <Route path="contact" element={<Contact />} />
+                  <Route path="privacy" element={<PrivacyPage />} />
                   <Route path="news" element={<News />} />
                   <Route path="news/:slug" element={<NewsDetail />} />
                   <Route path="campaign/:slug" element={<CampaignDetail />} />

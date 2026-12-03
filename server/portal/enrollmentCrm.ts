@@ -1,3 +1,4 @@
+import {recordMetaCustomer} from './metaConversions.ts';
 import {classPaymentClock} from './enrollmentClassTimeSql.ts';
 import type { Express, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -85,6 +86,7 @@ async function identityForSubmission(c: Client, { email, phone, name, emailVerif
     // Pending identities are announced when released; staff-entered customers need no alert.
     await event(c,'lead.created',id,{source:'enrollment'});
   }
+  if(emailVerified)await recordMetaCustomer(c,id,{email,verifiedEmailOnly:true,isNew:true,pending:!!matched});
   return {id,profile:saved};
 }
 

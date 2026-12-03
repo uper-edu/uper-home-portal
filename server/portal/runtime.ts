@@ -1,6 +1,7 @@
 import {checkNotificationSettingsVersion,notificationGroupSettingsVersion,readNotificationSettingsReceipt,writeNotificationSettings} from './notificationSettingsOperations.ts';
 import {isAiAdministrator} from '../../src/utils/aiServicePolicy.ts';
 import {operationContext} from './operationContext.ts';
+import {metaRequestContext,mountMetaPublic,recordMetaCustomer,attachMetaCustomerSource} from './metaConversions.ts';
 import {mountIntegrationCredentials} from './integrationCredentialAdmin.ts';
 import {groupCredential,larkApplication} from './integrationCredentialTargets.ts';
 import {mountEnrollmentMail} from './enrollmentMail.ts';
@@ -315,6 +316,7 @@ async function attachLeadAttention(e: any, leads: any[], snapshot?: string) {
 
 }
 export async function mountPortal(app: Express) {
+  app.use(metaRequestContext);
   if (!databaseConfigured()) {
     app.use(
       [
@@ -353,6 +355,7 @@ export async function mountPortal(app: Express) {
   mountLarkSelfService(app);
   mountAiServiceConfig(app);
   mountIntegrationCredentials(app,{pool,tx: work => tx((db: any)=>operationContext.run(db,()=>work(db)))});
+  mountMetaPublic(app,{pool,tx:work=>tx(work),wrap});
   mountGoalReviewRoute(app,{wrap,leadAccess});
   app.use("/api", (req, res, next) => {
     if (
@@ -678,6 +681,7 @@ export async function mountPortal(app: Express) {
           sla: snapshot,
         });
       }
+      await recordMetaCustomer(c,leadId,{email,phone,age:b.age,isNew:!locked.lead_id,pending:profile.identityLifecycle==='pending'});
       // Anonymous follow-up messages are already saved; link them without copying messages.
       const pending = (
         await c.query(
@@ -978,6 +982,7 @@ export async function mountPortal(app: Express) {
       await attachPurchaseIntentSuggestions(pool,[l.profile],e);
       await attachFactMilestones(pool,[l.profile]);
       await attachPaymentSummaries(pool,[l.profile]);
+      await attachMetaCustomerSource(pool,l.profile);
       res.json({
         ...l.profile,
         lead: { ...l.profile, chatTranscript: transcript },

@@ -1,3 +1,4 @@
+import {queueMetaPurchase} from './metaConversions.ts';
 import {queuePaymentAnalytics} from './paymentAnalytics.ts';
 import {isPaymentMethod,paymentMethods,paymentExceptionNoteRequired,paymentImageTypes} from '../../src/utils/crmPaymentMethods.ts';
 import {validatePaymentImages,storePaymentImages} from './paymentImages.ts';
@@ -102,6 +103,7 @@ export async function savePayment(c:any,leadId:string,actorId:string,b:any){
   const at=new Date().toISOString();let before:any=null,after:any;
   const uploads=await validatePaymentImages(b.images);if(uploads.length&&!['submit','receive','refund','verify'].includes(b.action))invalid('payment_action_invalid');
   let project=ledger.projects.find(p=>p.id===b.projectId),entry=ledger.entries.find(e=>e.id===b.entryId);
+  const metaWasPaid=project?paymentSummary(ledger,project).state==='paid':false;
   if(b.action==='project'){
    after={id:randomUUID(),sourceLeadId:leadId,course:text(b.course,200),expected:b.expected===null?null:paymentAmount(b.expected,true),createdAt:at,createdBy:actorId};ledger.projects.push(after);
   }else if(b.action==='revise_project'){
@@ -159,6 +161,8 @@ export async function savePayment(c:any,leadId:string,actorId:string,b:any){
    after=entry;
   }
   if(project&&['receive','refund','verify','void'].includes(b.action))await queuePaymentAnalytics(c,ledger,project,after,b.action);
+  if(project&&!metaWasPaid&&['receive','verify'].includes(b.action)&&after.kind==='receipt'&&after.state==='verified'&&paymentSummary(ledger,project).state==='paid')
+    await queueMetaPurchase(c,'project',project.id,project.expected!,project.priceSnapshot?.courseId||project.id,new Date(at));
   const history={id:randomUUID(),action:b.action,actor:actorId,at,before,after:structuredClone(after),...(['verify','receive','refund'].includes(b.action)?{reason:after.verificationEvidence}:b.reason?{reason:b.reason}:{})};ledger.history.push(history);
   // Preserve archived ledgers verbatim; consolidate only identities already merged by the existing workflow.
   for(const row of rows.filter((r:any)=>r.lead_id!==leadId&&!r.value.transferredTo))await c.query('UPDATE crm_payment_ledgers SET value=:p1 WHERE lead_id=:p2',[{...row.value,transferredTo:leadId},row.lead_id]);

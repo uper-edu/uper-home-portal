@@ -1,0 +1,362 @@
+{
+  "tables": {
+    "meta_conversion_consents": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "varchar(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "token_hash": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "choice": [
+          "varchar(16)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "policy_version": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "accepted_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "expires_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "payload": [
+          "text",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "updated_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "actor_key": [
+          "varchar(64)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "meta_consent_token": [
+          0,
+          "environment,token_hash"
+        ],
+        "meta_consent_expiry": [
+          1,
+          "environment,expires_at"
+        ]
+      }
+    },
+    "meta_conversion_touches": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "varchar(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "business_kind": [
+          "varchar(16)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "business_id": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "lead_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "first_source": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "last_source": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "consent_id": [
+          "varchar(36)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "payload": [
+          "text",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "updated_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "meta_touch_business": [
+          0,
+          "environment,business_kind,business_id"
+        ],
+        "meta_touch_lead": [
+          1,
+          "environment,lead_id"
+        ],
+        "meta_touch_consent": [
+          1,
+          "environment,consent_id"
+        ]
+      }
+    },
+    "meta_conversion_events": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "event_name": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "business_key": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "touch_id": [
+          "varchar(36)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "consent_id": [
+          "varchar(36)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "generation": [
+          "varchar(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "dataset_id": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "mode": [
+          "varchar(16)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "occurred_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "state": [
+          "varchar(16)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "reason": [
+          "varchar(64)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "payload": [
+          "text",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "next_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "claimed_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "attempt_id": [
+          "varchar(36)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "attempts": [
+          "int unsigned",
+          "NO",
+          "0",
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "meta_event_business": [
+          0,
+          "environment,event_name,business_key"
+        ],
+        "meta_event_due": [
+          1,
+          "environment,state,next_at"
+        ],
+        "meta_event_consent": [
+          1,
+          "environment,consent_id"
+        ]
+      }
+    },
+    "meta_conversion_attempts": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "varchar(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "event_id": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "started_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "finished_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "outcome": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "http_status": [
+          "int unsigned",
+          "YES",
+          null,
+          null
+        ],
+        "reason": [
+          "varchar(64)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "meta_attempt_event": [
+          1,
+          "environment,event_id,started_at"
+        ]
+      }
+    }
+  }
+}

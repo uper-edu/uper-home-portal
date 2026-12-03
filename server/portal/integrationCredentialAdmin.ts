@@ -1,3 +1,5 @@
+import {readMetaSettings,saveMetaSettings,metaCredentialTarget,metaEnvironment} from './metaConversionSettings.ts';
+import {verifyMetaWebsiteCredential} from './metaConversionDispatch.ts';
 import {allowedGaMeasurementId,gaSettings,saveGaSettings} from './gaSettings.ts';
 import {createHash,createHmac,randomUUID} from 'node:crypto';
 import type {Express, Request, Response} from 'express';
@@ -43,6 +45,12 @@ type Target = {
 async function targetFor(db: CredentialClient, slot: Slot, lock=false,metaRequest:typeof fetch=fetch): Promise<Target> {
   const id = slot.resource;
   switch (slot.type) {
+    case 'meta-capi': {
+      if(id!=='default')return fail(404,'credential_not_found');
+      const settings=await readMetaSettings(db);
+      return {id:metaCredentialTarget(settings.datasetId),legacy:()=>undefined,fields:['key'],context:[settings.datasetId],validation:'provider',
+        validate:values=>verifyMetaWebsiteCredential(settings.datasetId,values.key,metaRequest)};
+    }
     case 'meta-ads': {
       if(id!=='default')return fail(404,'credential_not_found');
       return {id:metaAdsCredentialTarget(),legacy:()=>undefined,fields:['accountId','key','expiresAt'],context:[],
@@ -171,6 +179,39 @@ export function mountIntegrationCredentials(app: Express, {
     r.json({environment:credentialSlot('ga','default').environment,keyringReady:keyringReady(),
       bootstrap:{database:!!process.env.MYSQL_TRIAL_URL},
       gaEnabled:(await gaSettings(pool)).dispatchEnabled});
+  }));
+  const metaPath=path+'/meta-conversions';
+  app.get(metaPath,route(async(q,r)=>{
+    const actor=await requireAdministrator(q);
+    const environment=metaEnvironment(),settings=await readMetaSettings(pool,environment);
+    const counts=(await pool.query('SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state',[environment])).rows;
+    const events=(await pool.query(`SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events
+      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50`,[environment])).rows;
+    const sources=(await pool.query(`SELECT business_kind,business_id,lead_id,first_source,last_source FROM meta_conversion_touches
+      WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30`,[environment])).rows;
+    r.json({actorId:actor.id,environment,settings,counts,events,sources});
+  }));
+  app.get(metaPath+'/result',route(async(q,r)=>{
+    const actor=await requireAdministrator(q),id=String(q.query.id||'');
+    if(!uuid.test(id))return fail(400,'credential_invalid');
+    const row=(await pool.query('SELECT result FROM access_operations WHERE actor_id=:p1 AND operation_id=:p2',[actor.id,'meta-settings:'+id])).rows[0];
+    r.json({saved:!!row,...(row?{settings:row.result}:{})});
+  }));
+  app.post(metaPath,route(async(q,r)=>{
+    const actor=await requireAdministrator(q),id=q.body?.requestId;
+    if(typeof id!=='string'||!uuid.test(id))return fail(400,'credential_invalid');
+    const fingerprint=createHash('sha256').update(JSON.stringify(q.body?.settings??null)).digest('hex');
+    const settings=await tx(async db=>{
+      await db.query("SELECT value FROM access_state WHERE id='policy' FOR UPDATE");
+      if((await requireAdministrator(q)).id!==actor.id)return fail(403,'credential_forbidden');
+      const previous=(await db.query('SELECT fingerprint,result FROM access_operations WHERE actor_id=:p1 AND operation_id=:p2',[actor.id,'meta-settings:'+id])).rows[0];
+      if(previous){if(previous.fingerprint!==fingerprint)return fail(409,'credential_conflict');return previous.result;}
+      const next=await saveMetaSettings(db,q.body?.settings);
+      await db.query('INSERT INTO access_operations(actor_id,operation_id,action,fingerprint,result) VALUES(:p1,:p2,:p3,:p4,:p5)',[actor.id,'meta-settings:'+id,'meta.settings',fingerprint,next]);
+      await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',[actor.id,'access.integration.meta_conversions',next]);
+      return next;
+    });
+    r.json({settings});
   }));
   const gaPath=path+'/ga-settings';
   app.get(gaPath,route(async(q,r)=>{

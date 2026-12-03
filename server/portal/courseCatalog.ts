@@ -1,3 +1,4 @@
+import {snapshotMetaProject} from './metaConversions.ts';
 import courseBook from '../../src/data/crmCoursePrices.json' with {type:'json'};
 import {validMutationOrigin} from './accessTransport.ts';
 import {enrollmentTeaching,listEnrollmentTemplates} from './enrollmentTemplates.ts';
@@ -88,7 +89,7 @@ export async function enrollCourse(c:any,leadId:string,actorId:string,q:any,basi
  const ledger=emptyPaymentLedger(),at=new Date().toISOString(),id=randomUUID();
  const project={id,course:course.name,sourceLeadId:leadId,expected:price!.finalAmount,createdAt:at,createdBy:actorId,enrollmentFactId:factId,priceSnapshot:{courseId:course.id,courseRevision:course.revision,name:course.name,sessions:course.sessions,currency:'IDR',standardPrice:course.price,maxDiscountBps:course.maxDiscountBps,maxDiscountAmount:course.maxDiscountAmount,discountMode:q.discountMode,discountValue:q.discountValue,...price},basis:structuredClone(basis)};
  ledger.projects.push(project);ledger.history.push({id:randomUUID(),action:'enrollment',actor:actorId,at,before:null,after:project});
- await c.query('INSERT INTO crm_payment_ledgers(lead_id,revision,value) VALUES(:p1,1,:p2) ON DUPLICATE KEY UPDATE revision=revision+1,value=:p2',[leadId,ledger]);return {projectId:id,priceSnapshot:project.priceSnapshot};
+ await c.query('INSERT INTO crm_payment_ledgers(lead_id,revision,value) VALUES(:p1,1,:p2) ON DUPLICATE KEY UPDATE revision=revision+1,value=:p2',[leadId,ledger]);await snapshotMetaProject(c,leadId,id);return {projectId:id,priceSnapshot:project.priceSnapshot};
 }
 export function mountCourseRoutes(app:any,{wrap,staff,authenticate}:any){
  app.get('/api/crm/courses',wrap(async(q:any,r:any)=>{const e=await authenticate(q);if(!e)invalid('course_forbidden',401);const {tx}=await import('./store.ts');r.set('Cache-Control','no-store').json(await tx(c=>listCourses(c,e.id,q.query.stats==='1')));}));

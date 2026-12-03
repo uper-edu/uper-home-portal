@@ -1,3 +1,4 @@
+import {announceMetaClassView} from '../services/metaMarketing';
 import {EnrollmentAppointmentPreview} from '../components/EnrollmentAppointmentPreview';
 import {usePublicDiscovery} from '../utils/publicDiscoveryData';
 import {PublicCourseLinks} from '../components/PublicCourseContent';
@@ -398,6 +399,7 @@ export default function Enrollment() {
   const selected = classes?.find(row => row.id === classId);
   const viewedClass=!previewToken&&!application&&!rulesPage&&!failed?selected?.id:undefined;
   useEffect(()=>{
+    announceMetaClassView(viewedClass);
     if(viewedClass)trackEnrollmentStep('enrollment_class_view');
   },[viewedClass]);
   const {rows,privateLessons,levelCounts}=useMemo(()=>{
