@@ -11,7 +11,6 @@ import {formatCrmEventTime} from '../utils/crmOperatingTime';
 import {IntegrationCredentialControl,type IntegrationCredentialStatus} from './IntegrationCredentials';
 import {metaDiagnosticLabel} from '../utils/metaDiagnosticLabels';
 import {metaConversionSetup,type MetaSetupBlock} from '../utils/metaConversionSetup';
-import './meta-conversions.css';
 
 const endpoint='/api/admin/integration-credentials/meta-conversions';
 const pendingKey='uper-meta-settings-pending';

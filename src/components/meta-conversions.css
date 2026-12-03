@@ -1,9 +1,0 @@
-/* Keep the single configuration action visible while its own section is in view. */
-.meta-conversion-settings[data-admin-section=card]{overflow:visible}
-.meta-conversion-settings>.admin-form-section-heading{
-  position:sticky;
-  top:calc(var(--admin-shell-height,116px) + 8px);
-  z-index:16;
-  border-radius:13px 13px 0 0;
-}
-@media(max-height:420px){.meta-conversion-settings>.admin-form-section-heading{position:static}}
