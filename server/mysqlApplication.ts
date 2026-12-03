@@ -37,6 +37,7 @@ import {campaignContextMiddleware} from '../cloud/mysql/campaign-context.mjs';
 import {loadCampaigns,getCurrentCampaigns,saveCampaign,deleteCampaign,trackPromotionOpen,synthesizeCampaignAiAssets,getCampaignByIdOrCode} from './campaignStorage.ts';
 import {log} from './logger.ts';
 import {mountRequestTracing,requestErrorContext} from './requestTracing.ts';
+import {mountLocalCanonicalHost} from './localCanonicalHost.ts';
 export async function startMysqlApplication(runtimeVersion=createRuntimeVersion()){
 const company=companyConfiguration();
 const production=productionConfiguration();
@@ -69,6 +70,7 @@ if(process.env.TRIAL_MODEL_STUB==='true'||process.env.TRIAL_PRIMARY_FAILURE==='t
 const app=express();
 // First middleware: trace id adoption plus the per-request access-log line.
 mountRequestTracing(app);
+mountLocalCanonicalHost(app,{environment:runtimeVersion.environment,port,localDevelopment:activeLocal&&!deployment&&!remoteDev});
 mountMetadataHeaders(app);configureAccessTransport(app);mountRuntimeVersion(app,runtimeVersion);app.use('/api/client-diagnostics',express.json({limit:'12kb'}));mountClientDiagnostics(app);app.use(express.json({limit:'16mb'}));
 app.use('/api',passwordChangeGate);
 if(company){
