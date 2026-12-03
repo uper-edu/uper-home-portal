@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {metaSource,metaSourceHeader,metaSourceFromHeader,metaAdLink,emptyMetaSettings,metaRetentionMs} from '../src/utils/metaConversions.ts';
 import {metaEventId,metaContact,sealMetaData,openMetaData,queueMetaEvent,verifyMetaSource,metaTimestamp,usableMetaIdentifier} from '../server/portal/metaConversions.ts';
 import {saveMetaSettings,metaCredentialTarget} from '../server/portal/metaConversionSettings.ts';
-import {dispatchMetaConversions,metaResponseOutcome,verifyMetaWebsiteCredential} from '../server/portal/metaConversionDispatch.ts';
+import {dispatchMetaConversions,metaResponseOutcome} from '../server/portal/metaConversionDispatch.ts';
 import {makeCredentialVersion,credentialSlot} from '../server/portal/integrationCredentials.ts';
 
 const oldEnv=process.env.PORTAL_ENV,oldRing=process.env.PORTAL_CREDENTIAL_KEYRING_FILE;
@@ -143,10 +143,4 @@ test('settings enforce revision and non-production delivery boundaries without w
   await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,datasetId:'1473811624874204'},'dev'),/website_dataset_required/);
   await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,revision:9},'dev'),/conflict/);
   assert.ok(!f.queries.some(s=>s.startsWith('INSERT INTO portal_settings')));
-});
-test('website credential probe is GET only and rejects App data source',async()=>{
-  let calls=0;
-  assert.equal(await verifyMetaWebsiteCredential('1473811624874204','fake',async()=>{calls++;throw Error();}),false);
-  assert.equal(await verifyMetaWebsiteCredential('1234567890','fake',async(_url,init)=>{calls++;assert.equal(init?.method??'GET','GET');assert.equal(init?.body,undefined);return new Response(JSON.stringify({id:'1234567890',name:'Synthetic website',is_created_by_business:true}));}),true);
-  assert.equal(calls,1);
 });

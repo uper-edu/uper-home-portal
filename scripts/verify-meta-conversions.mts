@@ -14,7 +14,7 @@ import {builtInRoles} from '../src/utils/accessControl.ts';
 import {recordMetaCustomer,recordMetaOrder,releaseMetaCustomer,queueMetaEvent,queueMetaPurchase,mountMetaPublic,metaRequestContext,openMetaData,snapshotMetaAssistedOrder} from '../server/portal/metaConversions.ts';
 import {readMetaSettings,saveMetaSettings,metaCredentialTarget} from '../server/portal/metaConversionSettings.ts';
 import {dispatchMetaConversions,maintainMetaPrivacy} from '../server/portal/metaConversionDispatch.ts';
-import {credentialSlot,makeCredentialVersion} from '../server/portal/integrationCredentials.ts';
+import {credentialSlot,credentialState,credentialSource,makeCredentialVersion} from '../server/portal/integrationCredentials.ts';
 
 const {values}=parseArgs({options:{config:{type:'string'},keyring:{type:'string'},report:{type:'string'}}});
 if(!values.config||!values.keyring||!values.report)throw Error('Explicit --config, --keyring and --report paths required');
@@ -215,6 +215,45 @@ try{
     assert.equal((await invoke('POST',path,'admin',body,undefined,false)).status,403);
     const first=await invoke('POST',path,'admin',body),second=await invoke('POST',path,'admin',body);assert.equal(first.status,200);assert.deepEqual(first.data,second.data);
     assert.equal((await invoke('GET',path+'/result','admin',undefined,{id:requestId})).data.saved,true);
+  });
+  await check('real credential transactions require target confirmation, encrypt accepted uploads and preserve keys on unknown results',async()=>{
+    const {mountIntegrationCredentials}=await import('../server/portal/integrationCredentialAdmin.ts');
+    const admin={id:'fixture-admin',roles:['access_admin'],permissions:['access.read','access.users','access.roles','access.sessions','access.audit'],teams:[],scope:'all' as const,active:true};
+    let uploads=0,timeout=false,changeTarget=false;
+    mountIntegrationCredentials(app as any,{pool:db,tx,authenticate:async(q:any)=>q.headers['x-fixture-user']==='admin'?admin:null,metaRequest:async(_url,init)=>{
+      if(init?.method==='GET')return new Response(JSON.stringify({error:{code:100}}),{status:400});
+      uploads++;assert.equal(JSON.parse(String(init?.body)).data[0].event_name,'UPERConnectionCheck');
+      if(timeout)throw Error('synthetic timeout');
+      if(changeTarget)await tx(async c=>saveMetaSettings(c,{...await readMetaSettings(c),testEventCode:'CHANGED'},'dev'));
+      return new Response(JSON.stringify({events_received:1}));
+    }});
+    const route='/api/admin/integration-credentials/:kind/:resource';
+    const invoke=(method:string,body:any={},id?:string)=>new Promise<{status:number;data:any}>((resolve,reject)=>{
+      const q:any=request('',body,method,route);q.params={kind:'meta-capi',resource:'default',id};q.headers['x-fixture-user']='admin';
+      let status=200;const timer=setTimeout(()=>reject(Error('credential handler did not respond')),10000);
+      const r:any={set:()=>r,status:(value:number)=>{status=value;return r;},json:(data:any)=>{clearTimeout(timer);resolve({status,data});return r;}};
+      routes.get(method+' '+route+(id?'/results/:id':''))!(q,r);
+    });
+    const input=async()=>{const settings=await readMetaSettings(db);return {action:'set',revision:(await credentialState(db,slot)).revision,requestId:randomUUID(),confirmed:true,targetContext:[settings.datasetId,settings.testEventCode,'dev'],values:{key:'new-synthetic-credential'}};};
+    const currentKey=async()=>credentialSource(await credentialState(db,slot),slot,metaCredentialTarget((await readMetaSettings(db)).datasetId),()=>undefined).value?.key;
+    const first=await input();assert.equal((await invoke('POST',{...first,confirmed:false})).status,403);
+    assert.equal((await invoke('POST',{...first,targetContext:['9999999999','WRONG','dev']})).status,403);assert.equal(uploads,0);
+    const accepted=await invoke('POST',first);assert.equal(accepted.data.outcome,'verified');assert.equal(uploads,1);
+    assert.equal(await currentKey(),'new-synthetic-credential');
+    assert.deepEqual((await invoke('POST',first)).data,accepted.data);assert.equal(uploads,1);
+    const read=await invoke('GET');assert.equal(read.data.metaCapi.metadataRead,'permission_denied');assert.doesNotMatch(JSON.stringify(read),/new-synthetic-credential|sealed/);
+    assert.equal((await invoke('GET',{},first.requestId)).data.state,'committed');
+    const raw=(await db.query("SELECT state FROM integration_credentials WHERE environment='dev' AND kind='meta-capi' AND resource='default'")).rows[0].state;
+    assert.doesNotMatch(JSON.stringify(raw),/new-synthetic-credential/);assert.ok(raw.active.sealed);
+    timeout=true;const unknown=await input(),result=await invoke('POST',unknown);assert.equal(result.data.diagnostic.kind,'capi_result_unknown');
+    assert.equal(await currentKey(),'new-synthetic-credential');assert.deepEqual((await invoke('POST',unknown)).data,result.data);assert.equal(uploads,2);
+    timeout=false;changeTarget=true;const interrupted=await input();assert.equal((await invoke('POST',interrupted)).status,503);
+    assert.equal((await invoke('GET',{},interrupted.requestId)).data.state,'unconfirmed');assert.equal(await currentKey(),'new-synthetic-credential');
+    assert.equal((await invoke('POST',interrupted)).data.diagnostic.kind,'capi_result_unknown');assert.equal(uploads,3);
+    const receipt=(await db.query('SELECT result FROM access_operations WHERE actor_id=:p1 AND operation_id=:p2',[admin.id,'integration:'+interrupted.requestId])).rows[0].result;
+    assert.ok(receipt.probeClaim);assert.equal(receipt.diagnostic.kind,'capi_result_unknown');
+    const settings=await readMetaSettings(db);assert.equal(settings.enabled,false);
+    await tx(c=>saveMetaSettings(c,{...settings,testEventCode:'FICTIONAL_TEST'},'dev'));
   });
   await check('concurrent financial queuing and consent withdrawal keep a consistent lock order',async()=>{
     const sameActor=await choice('','accepted');

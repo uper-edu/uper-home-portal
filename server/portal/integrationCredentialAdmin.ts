@@ -1,5 +1,5 @@
 import {readMetaSettings,saveMetaSettings,metaCredentialTarget,metaEnvironment} from './metaConversionSettings.ts';
-import {verifyMetaWebsiteCredential} from './metaConversionDispatch.ts';
+import {verifyMetaCapiCredential,type MetaCapiVerification,type MetaCapiReceipt} from './metaCapiCredential.ts';
 import {allowedGaMeasurementId,gaSettings,saveGaSettings} from './gaSettings.ts';
 import {createHash,createHmac,randomUUID} from 'node:crypto';
 import type {Express, Request, Response} from 'express';
@@ -39,7 +39,7 @@ type Target = {
   context: string[];
   validation: 'provider'|'manual';
   legacyMiniMaxInUse?: boolean;
-  validate: (values: CredentialValues) => Promise<VerificationResult|MetaAdsVerification>;
+  validate: (values: CredentialValues,probe?:{requestId:string}) => Promise<VerificationResult|MetaAdsVerification|MetaCapiVerification>;
 };
 
 async function targetFor(db: CredentialClient, slot: Slot, lock=false,metaRequest:typeof fetch=fetch): Promise<Target> {
@@ -47,9 +47,12 @@ async function targetFor(db: CredentialClient, slot: Slot, lock=false,metaReques
   switch (slot.type) {
     case 'meta-capi': {
       if(id!=='default')return fail(404,'credential_not_found');
-      const settings=await readMetaSettings(db);
-      return {id:metaCredentialTarget(settings.datasetId),legacy:()=>undefined,fields:['key'],context:[settings.datasetId],validation:'provider',
-        validate:values=>verifyMetaWebsiteCredential(settings.datasetId,values.key,metaRequest)};
+      const settings=await readMetaSettings(db,slot.environment as 'dev'|'test'|'prod');
+      for(const other of (slot.environment==='prod'?['dev','test']:['prod']) as ('dev'|'test'|'prod')[]){
+        if(settings.datasetId&&(await readMetaSettings(db,other)).datasetId===settings.datasetId)return fail(409,'credential_meta_environment_target_conflict');
+      }
+      return {id:metaCredentialTarget(settings.datasetId),legacy:()=>undefined,fields:['key'],context:[settings.datasetId,settings.testEventCode,slot.environment],validation:'provider',
+        validate:(values,probe)=>verifyMetaCapiCredential({datasetId:settings.datasetId,testEventCode:settings.testEventCode,environment:slot.environment,requestId:probe?.requestId??''},values.key,metaRequest)};
     }
     case 'meta-ads': {
       if(id!=='default')return fail(404,'credential_not_found');
@@ -306,6 +309,7 @@ export function mountIntegrationCredentials(app: Express, {
     const destination=await target(pool,slot);
     r.json({...safeCredentialState(state,!usesDirectCredentialSetup(slot.type)),source:credentialSource(state,slot,destination.id,destination.legacy).source,
       ...(slot.type==='meta-ads'?{metaAds:state.active?.metaAds}:{}),
+      ...(slot.type==='meta-capi'?{metaCapi:state.active?.metaCapi}:{}),
       keyringReady:keyringReady(),
       context:destination.context,fields:destination.fields,validation:destination.validation});
   }));
@@ -315,6 +319,7 @@ export function mountIntegrationCredentials(app: Express, {
     const {rows}=await pool.query('SELECT result FROM access_operations WHERE actor_id=:p1 AND operation_id=:p2',
       [employee.id,'integration:'+q.params.id]);
     const result=rows[0]?.result;
+    if(result?.probeClaim)return r.json({state:'unconfirmed'});
     r.json(result?.slot===JSON.stringify(slot)?{state:'committed',revision:result.revision,outcome:result.outcome,diagnostic:result.diagnostic}:{state:'unconfirmed'});
   }));
   app.post(item,route(async(q,r)=>{
@@ -327,13 +332,14 @@ export function mountIntegrationCredentials(app: Express, {
       typeof requestId!=='string' || !uuid.test(requestId)) return fail(400,'credential_invalid');
     const opId='integration:'+requestId;
     const setupId=action==='set'?randomUUID():undefined;
-    let fingerprint=createHash('sha256').update(JSON.stringify([slot,action,revision,q.body.version,q.body.confirmed])).digest('hex');
+    let fingerprint=createHash('sha256').update(JSON.stringify([slot,action,revision,q.body.version,q.body.confirmed,...(slot.type==='meta-capi'?[q.body.targetContext]:[])])).digest('hex');
     if(action==='stage'||action==='set'){
       if(!keyringReady())return fail(422,'credential_keyring_unavailable');
       const keyring=readCredentialKeyring();
       fingerprint=createHmac('sha256',keyring.keys.get(keyring.active)!).update(fingerprint).update(JSON.stringify(q.body.values??null)).digest('hex');
     }
     let metaAds:MetaAdsAccount|undefined;
+    let metaCapi:MetaCapiReceipt|undefined;
     const run=async(db:CredentialClient,verification?:VerificationResult,expectedTarget?:string)=>{
       await db.query("SELECT value FROM access_state WHERE id='policy' FOR UPDATE");
       const current=await requireAdministrator(q);
@@ -342,7 +348,7 @@ export function mountIntegrationCredentials(app: Express, {
       const {rows}=await db.query('SELECT fingerprint,result FROM access_operations WHERE actor_id=:p1 AND operation_id=:p2',[current.id,opId]);
       if (rows[0]) {
         if(rows[0].fingerprint!==fingerprint) return fail(409,'credential_conflict');
-        return rows[0].result;
+        if(!(slot.type==='meta-capi'&&action==='set'&&rows[0].result.probeClaim===setupId))return rows[0].result;
       }
       if(state.revision!==revision)return fail(409,'credential_conflict');
       const destination=await target(db,slot,true);
@@ -362,6 +368,7 @@ export function mountIntegrationCredentials(app: Express, {
           next.managed=true;
           next.active=makeCredentialVersion(slot,destination.id,parseValues(destination.fields,q.body.values));
           if(slot.type==='meta-ads'&&metaAds)next.active.metaAds=metaAds;
+          if(slot.type==='meta-capi'&&metaCapi)next.active.metaCapi=metaCapi;
         }else if(canReplace)next.updatedAt=state.updatedAt;
         delete next.setup;
         delete next.smtpSetup;
@@ -406,10 +413,11 @@ export function mountIntegrationCredentials(app: Express, {
       const result={slot:JSON.stringify(slot),revision:next.revision,
         outcome:action==='set'?verification===true?'verified':'failed':next.candidate?.receipt?.outcome,
         diagnostic:action==='set'&&typeof verification==='object'?verification:next.candidate?.receipt?.diagnostic};
-      await db.query('INSERT INTO access_operations(actor_id,operation_id,action,fingerprint,result) VALUES(:p1,:p2,:p3,:p4,:p5)',
+      if(slot.type==='meta-capi'&&action==='set')await db.query('UPDATE access_operations SET result=:p3 WHERE actor_id=:p1 AND operation_id=:p2',[current.id,opId,result]);
+      else await db.query('INSERT INTO access_operations(actor_id,operation_id,action,fingerprint,result) VALUES(:p1,:p2,:p3,:p4,:p5)',
         [current.id,opId,'access.integration.'+action,fingerprint,result]);
       await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',[current.id,'access.integration.'+action,
-        {environment:slot.environment,kind:slot.type,resource:slot.resource,revision:next.revision,requestId,outcome:result.outcome,diagnostic:result.diagnostic}]);
+        {environment:slot.environment,kind:slot.type,resource:slot.resource,revision:next.revision,requestId,outcome:result.outcome,diagnostic:result.diagnostic,...(metaCapi?{metaCapi}:{})}]);
       return result;
     };
     let verification:VerificationResult|undefined,expectedTarget:string|undefined;
@@ -428,6 +436,8 @@ export function mountIntegrationCredentials(app: Express, {
         if(state.revision!==revision)return fail(409,'credential_conflict');
         if(action==='set'&&destination.legacyMiniMaxInUse)return fail(409,'credential_minimax_legacy_in_use');
         if(destination.validation==='manual'&&q.body.confirmed!==true)return fail(403,'credential_manual_confirmation_required');
+        if(slot.type==='meta-capi'&&(q.body.confirmed!==true||JSON.stringify(q.body.targetContext)!==JSON.stringify(destination.context)))
+          return fail(403,'credential_capi_confirmation_required');
         if(setupId){
           if(!canReplace&&(state.active||!state.managed&&destination.legacy()))return fail(409,'credential_revoke_current_required');
           const setupTarget=credentialTarget([destination.id,...destination.context]);
@@ -435,6 +445,12 @@ export function mountIntegrationCredentials(app: Express, {
           if(previousSetup?.target===setupTarget&&previousSetup.until>Date.now())return fail(409,'credential_verification_running');
           const values=parseValues(destination.fields,q.body.values);
           await storeCredentialState(db,slot,{...state,candidate:undefined,smtpSetup:undefined,setup:{id:setupId,target:setupTarget,until:Date.now()+180_000}});
+          if(slot.type==='meta-capi'){
+            // A durable claim precedes the external request. Interruption never authorizes replay.
+            const result={slot:JSON.stringify(slot),revision:state.revision,outcome:'failed',diagnostic:{kind:'capi_result_unknown'},probeClaim:setupId};
+            await db.query('INSERT INTO access_operations(actor_id,operation_id,action,fingerprint,result) VALUES(:p1,:p2,:p3,:p4,:p5)',[current.id,opId,'access.integration.meta_capi_probe',fingerprint,result]);
+            await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',[current.id,'access.integration.meta_capi_probe_started',{environment:slot.environment,datasetId:destination.context[0],requestId}]);
+          }
           return {target:destination,values};
         }
         const candidate=state.candidate;
@@ -448,15 +464,23 @@ export function mountIntegrationCredentials(app: Express, {
       if(work.previous)return r.json({revision:work.previous.result.revision,outcome:work.previous.result.outcome,diagnostic:work.previous.result.diagnostic});
       expectedTarget=credentialTarget(action==='set'?[work.target.id,...work.target.context]:work.target.context);
       try {
-        const result=await work.target.validate(work.values);
+        const result=await work.target.validate(work.values,{requestId});
         if(typeof result==='object'&&'metaAds' in result){
           if(slot.type!=='meta-ads')return fail(409,'credential_conflict');
           metaAds=result.metaAds;verification=true;
+        }else if(typeof result==='object'&&'metaCapi' in result){
+          if(slot.type!=='meta-capi')return fail(409,'credential_conflict');
+          metaCapi=result.metaCapi;verification=true;
         }else verification=result;
       }
-      catch { verification=slot.type==='smtp'?{kind:'smtp_unknown'}:slot.type==='ai'?{kind:'ai_check_failed'}:false; }
+      catch { verification=slot.type==='smtp'?{kind:'smtp_unknown'}:slot.type==='ai'?{kind:'ai_check_failed'}:slot.type==='meta-capi'?{kind:'capi_result_unknown'}:false; }
     }
-    const result=await tx((db:CredentialClient)=>run(db,verification,expectedTarget));
+    const result=await tx((db:CredentialClient)=>run(db,verification,expectedTarget)).catch(error=>{
+      // The probe may have succeeded before the final transaction failed. Keep its
+      // durable claim and make the UI reconcile it instead of treating it as unsent.
+      if(slot.type==='meta-capi'&&action==='set')return fail(503,'credential_capi_probe_unconfirmed');
+      throw error;
+    });
     r.json({revision:result.revision,outcome:result.outcome,diagnostic:result.diagnostic});
   }));
 }

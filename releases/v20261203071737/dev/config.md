@@ -5,3 +5,5 @@
 - dev/test 只能 simulation 或 test_events；测试 Dataset 不得与生产绑定相同。生产实发保持关闭，须另行授权启用。
 - 新增环境变量、容器变更：无。使用现有环境标识、数据库和凭证密钥环注入路径。
 - 本文件不包含凭证。没有配置或凭证不可用时拒绝外发。
+
+凭证核验：先保存 Dataset 和 Test Event Code，再在确认框核对环境与目标。确认后实际发送一个虚构的 `UPERConnectionCheck`；API 接受才替换加密凭证，不改变业务投递开关。资料读取权限与上传能力分别显示；未知结果不自动重发。实际发送须另行授权，不能用配置保存代替发送授权。详见 `docs/operations/meta-conversions.md`。

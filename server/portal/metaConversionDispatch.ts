@@ -84,14 +84,3 @@ export async function dispatchMetaConversions({transaction,request=fetch,clock=n
     return outcome.state;
   });
 }
-
-/** Read-only target check; it does not submit a test or production conversion. */
-export async function verifyMetaWebsiteCredential(datasetId:string,key:string,request:typeof fetch=fetch){
-  if(!/^\d{5,32}$/.test(datasetId)||datasetId==='1473811624874204'||!key)return false;
-  try{
-    const url=new URL(`https://graph.facebook.com/${metaGraphVersion}/${datasetId}`);url.searchParams.set('fields','id,name,is_created_by_business,last_fired_time');
-    const response=await request(url,{headers:{Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(10_000)});
-    const body=await response.json();
-    return response.ok&&!body.error&&body.id===datasetId&&typeof body.name==='string'&&typeof body.is_created_by_business==='boolean';
-  }catch{return false;}
-}
