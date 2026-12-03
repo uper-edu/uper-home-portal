@@ -91,8 +91,9 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
         {feedback==='unknown'&&<p>{t('Check the result first. If it remains unknown, resend the same save request; this cannot create a second configuration change.','Periksa hasil terlebih dahulu. Jika belum pasti, kirim ulang permintaan simpan yang sama; perubahan konfigurasi tidak akan diduplikasi.','请先核对结果；若仍未知，可重试同一笔保存请求，不会重复修改配置。')} <button className="admin-list-control" type="button" disabled={busy||loading} onClick={()=>void save(true)}>{t('Retry same save','Ulangi simpan yang sama','重试同一笔保存')}</button></p>}
         {error==='credential_conflict'&&<button className="admin-list-control" type="button" disabled={busy} onClick={()=>void refreshDraftRevision()}>{t('Recheck version, keep my draft','Periksa versi, pertahankan draf','重新核对版本并保留草稿')}</button>}
       </AdminForm>}
+      {data&&<IntegrationCredentialControl kind="meta-capi" resource="default" lang={lang} isLight={isLight} subject={t('Website conversions','Konversi situs web','网站转化')} onDraftChange={setCredentialDirty} onBusyChange={setCredentialBusy}
+        renderSummary={({status,manage})=><div className="integration-setting-row"><div><strong>{t('CAPI token','Token CAPI','CAPI 回传凭证')}</strong>{status}</div>{manage}</div>}/>}
     </AdminFormSection>
-    {data&&<IntegrationCredentialControl kind="meta-capi" resource="default" lang={lang} isLight={isLight} subject={t('Website CAPI','CAPI situs web','网站 CAPI')} onDraftChange={setCredentialDirty} onBusyChange={setCredentialBusy}/>}
     {data&&<AdminFormSection title={diagnostics} variant="card">
       <div className="admin-form-summary"><dl>{metaEventStates.map(state=><div key={state}><dt>{stateLabels[state]}</dt><dd>{Number(data.counts.find(row=>row.state===state)?.count??0)}</dd></div>)}</dl></div>
       <AdminListTable label={diagnostics} headers={[t('Event','Peristiwa','事件'),t('Business record','Catatan bisnis','业务记录'),t('Occurred','Terjadi','发生时间'),t('Status','Status','状态'),t('Reason / attempts','Alasan / upaya','原因／尝试数')]}>

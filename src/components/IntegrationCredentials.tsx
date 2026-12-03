@@ -238,7 +238,9 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     larkApp?t('Set app key','Atur kunci aplikasi','设置密钥'):manualSetup?t('Set credential','Atur kredensial','设置凭证'):
     t('Enter candidate','Masukkan kredensial calon','录入候选凭证');
   const replaceKey=t('Replace key','Ganti kunci','更换密钥');
-  const manage=t('Manage credentials','Kelola kredensial','管理凭证');
+  const manage=meta?t('Manage ad reporting token','Kelola token laporan iklan','管理广告报表 Token'):
+    capi?t('Manage conversion token','Kelola token konversi','管理转化回传 Token'):
+    t('Manage credentials','Kelola kredensial','管理凭证');
   const currentCredential=t('Current credential','Kredensial saat ini','当前凭证');
   const expired=meta&&data?.source==='managed'&&data.metaAds?.expiresAt&&Date.parse(data.metaAds.expiresAt)<=Date.now();
   const currentStatus=data&&<AdminStatus tone={expired?'danger':['managed','legacy'].includes(data.source)?'success':'neutral'}>
@@ -790,10 +792,11 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
       </div>}
       {show('meta')&&<div hidden={topic!=='meta'} className="integration-settings-body">
         <AdminTopicHeader isLight={isLight} title={t(...integrationTopics.meta.labels)}
-          subtitle={t('Verify ad account access and manage read-only spend synchronization.','Verifikasi akses akun iklan dan kelola sinkronisasi belanja hanya-baca.','核验广告账户读取权限，管理实花定时同步。')}/>
-        <IntegrationCredentialControl kind="meta-ads" resource="default" lang={lang} isLight={isLight} subject={t(...integrationTopics.meta.labels)}
+          subtitle={t('Read ad reports and send website conversions through separate connections.','Baca laporan iklan dan kirim konversi situs melalui koneksi terpisah.','广告报表读取与网站转化回传分别配置。')}/>
+        <IntegrationCredentialControl kind="meta-ads" resource="default" lang={lang} isLight={isLight} subject={t('Ad reporting','Laporan iklan','广告报表')}
           onDraftChange={setMetaDraft} onBusyChange={setMetaBusy}
-          renderSummary={({status,manage,metaAds})=><AdminFormSection title={t('Ad account connection','Koneksi akun iklan','广告账户连接')} variant="card">
+          renderSummary={({status,manage,metaAds})=><AdminFormSection title={t('Ad reporting','Laporan iklan','广告报表')} variant="card"
+            description={t('Read campaigns, ads and spend from the ad account. This token does not configure conversion delivery.','Baca kampanye, iklan, dan belanja dari akun iklan. Token ini tidak mengatur pengiriman konversi.','从广告账户读取活动、广告和花费；转化回传使用下方独立凭证。')}>
             <div className="integration-setting-row"><div><strong>{credentialStatus}</strong>{status}</div>{manage}</div>
             <MetaAdsAccountSummary account={metaAds} lang={lang}/>
           </AdminFormSection>}/>
