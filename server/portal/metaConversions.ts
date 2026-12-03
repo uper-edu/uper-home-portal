@@ -193,7 +193,7 @@ export function mountMetaPublic(app:Express,{pool,tx,wrap}:{pool:MetaDb;tx:Trans
     const env=metaEnvironment(),settings=await readMetaSettings(pool,env),token=cookieToken(q);
     const consent=settings.revision>0&&validToken(token)?(await pool.query('SELECT choice,policy_version,expires_at FROM meta_conversion_consents WHERE environment=:p1 AND token_hash=:p2',[env,digest(token)])).rows[0]:null;
     const choice=consent&&consent.policy_version===metaPolicyVersion&&metaTimestamp(consent.expires_at)>Date.now()?consent.choice:'unknown';
-    r.set('Cache-Control','no-store').json({enabled:settings.enabled,mode:settings.mode,datasetId:settings.datasetId,policyVersion:metaPolicyVersion,choice});
+    r.set('Cache-Control','no-store').json({enabled:settings.enabled,pixelEnabled:settings.pixelEnabled===true,mode:settings.mode,datasetId:settings.datasetId,policyVersion:metaPolicyVersion,choice});
   }));
   app.post(base+'/consent',wrap(async(q:Request,r:Response)=>{
     if(!validMutationOrigin(q))throw Object.assign(Error('meta_origin_rejected'),{status:403});

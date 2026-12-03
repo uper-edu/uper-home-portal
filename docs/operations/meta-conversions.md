@@ -4,6 +4,8 @@
 
 页面的「广告报表」区域通过「管理广告报表 Token」维护读取凭证；「网站转化」区域通过「管理转化回传 Token」维护 CAPI 凭证。报表 App 与转化 Dataset 是不同类型的资源，不能合并为一个 Dataset。DEV／TEST 共用测试 Dataset，生产 Dataset 继续独立；页面分区调整不修改已有凭证、数据源或投递开关。
 
+网站转化中的「浏览器 Pixel」与「服务端 CAPI 回传」独立控制。`pixelEnabled` 缺少时默认关闭；通过后台保存到同一数据库配置，不在启动时补写，也不需要新增字段或一次性 DML。「CAPI 发送模式」只控制服务端事件，不能用于模拟 Pixel。Pixel 开启后，只有访客明确同意才加载 SDK；仅浏览器 Pixel 开启不要求 CAPI Token，也不会启用 Lead／InitiateCheckout／Purchase 回传。
+
 ## 广告入口与内部来源
 
 在 Meta Ads Manager 的广告链接中使用以下参数，保留花括号，语言按活动需要选择 `id`、`en` 或 `zh`：
@@ -55,6 +57,8 @@ https://uperedu.com/chat?lang=id&meta_campaign_id={{campaign.id}}&meta_adset_id=
 3. 保持开关关闭，先保存网站 ID 和 Test Event Code，再配置独立 CAPI Access Token。点击「发送测试并保存」后，核对确认框里的数据源、测试代码与环境；确认会实际发送一个虚构的 `UPERConnectionCheck` 自定义诊断事件，不发送 Lead/Purchase 或客户数据。只有 API 明确接受事件才替换加密凭证；保存凭证不改变业务投递开关。
 4. 本地默认模拟；业务投递关闭时不发业务事件。凭证核验是单独确认的实际请求，仍须获得授权。业务联调另行确认测试 Dataset、Test Event Code 与虚构测试对象，才切换「Meta 测试事件」。非生产环境不能选生产实发。
 5. 生产启用另行授权；先核对源站域名、数据源所有权、凭证权限和实际隐私文案。
+
+只启用生产 Pixel：保存生产 Dataset ID，设置「浏览器 Pixel」开启、「服务端 CAPI 回传」关闭、「CAPI 发送模式」模拟。无需导入或核验 CAPI Token。Meta 端的自动事件、自动高级匹配、页面／商品自动详细采集应保持关闭，以只发送显式 PageView／ViewContent；上线前检查该数据源的实际设置。管理员保存与外部 Pixel 收件验证分开核对，拒绝、未选择、撤回和私密页面不得发送。
 
 诊断区分未满足条件、待发送、发送中、已模拟、API已接受、拒绝、失败、结果未知、取消、过期。**API接受不等于匹配成功，也不等于广告归因成功。** Meta Events Manager 的测试事件、匹配质量与广告报表是后续独立核验。
 

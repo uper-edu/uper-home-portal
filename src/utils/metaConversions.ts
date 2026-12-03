@@ -1,7 +1,7 @@
 /** Meta source evidence is never an identity, permission, or a verified CRM campaign. */
 export type MetaEnvironment = 'dev'|'test'|'prod';
 export type MetaMode = 'simulation'|'test_events'|'live';
-export type MetaSettings = {revision:number;enabled:boolean;mode:MetaMode;datasetId:string;testEventCode:string;generation:string;enabledAt:string|null;policyVersion:string};
+export type MetaSettings = {revision:number;enabled:boolean;pixelEnabled?:boolean;mode:MetaMode;datasetId:string;testEventCode:string;generation:string;enabledAt:string|null;policyVersion:string};
 export const metaPolicyVersion='2026-12-03';
 export const metaRetentionMs=180*24*60*60*1000;
 export const metaSourceKeys=['p','utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_id','meta_campaign_id','meta_adset_id','meta_ad_id'] as const;
@@ -37,7 +37,7 @@ export function metaSourceFromHeader(input:unknown):MetaSource {
     if(source.conflicts.length)source.status='conflict';return source;
   }catch{return metaSource('');}
 }
-export function emptyMetaSettings():MetaSettings{return {revision:0,enabled:false,mode:'simulation',datasetId:'',testEventCode:'',generation:'',enabledAt:null,policyVersion:metaPolicyVersion};}
+export function emptyMetaSettings():MetaSettings{return {revision:0,enabled:false,pixelEnabled:false,mode:'simulation',datasetId:'',testEventCode:'',generation:'',enabledAt:null,policyVersion:metaPolicyVersion};}
 export type MetaEventName='Lead'|'InitiateCheckout'|'Purchase';
 export type MetaEventState='suppressed'|'pending'|'sending'|'accepted'|'simulated'|'rejected'|'failed'|'unknown'|'cancelled'|'expired';
 export const metaEventStates:MetaEventState[]=['suppressed','pending','sending','accepted','simulated','rejected','failed','unknown','cancelled','expired'];

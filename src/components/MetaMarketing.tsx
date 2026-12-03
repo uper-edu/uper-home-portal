@@ -7,7 +7,7 @@ import {locallyBlockMeta,metaChoiceSaved,metaLocallyBlocked,observeMarketingSour
 import './meta-marketing.css';
 
 type Choice='unknown'|'accepted'|'rejected'|'revoked';
-type Config={enabled:boolean;mode:string;datasetId:string;policyVersion:string;choice:Choice};
+type Config={enabled:boolean;pixelEnabled?:boolean;mode:string;datasetId:string;policyVersion:string;choice:Choice};
 declare global {interface Window {fbq?:Pixel;_fbq?:Pixel}}
 let runtime:ReturnType<typeof createMetaPixel>|undefined;
 function pixelRuntime(){
@@ -66,7 +66,7 @@ export function MetaMarketing(){
     }catch{suspendMetaPixel();locallyBlockMeta();setNotice(t.error);}finally{setBusy(false);}
   }
   if(!publicPage&&!privacyPage)return null;
-  const show=open||!!config?.enabled&&config.choice==='unknown';
+  const show=open||!!(config?.pixelEnabled||config?.enabled)&&config?.choice==='unknown';
   return <>
     {!show&&<button className={'meta-privacy-entry'+(pathname.startsWith('/enrollment/')?' meta-privacy-entry--above-actions':'')} type="button" onClick={()=>{setOpen(true);setNotice('');}}>{t.manage}</button>}
     {show&&<section className="meta-consent" aria-labelledby="meta-consent-title" aria-busy={busy}>

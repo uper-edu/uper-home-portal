@@ -61,7 +61,7 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
   }
   async function refreshDraftRevision(){
     if(busy||pending.current)return;setBusy(true);
-    try{const next:State=await api();setData(next);setDraft(previous=>previous?{...next.settings,enabled:previous.enabled,mode:previous.mode,datasetId:previous.datasetId,testEventCode:previous.testEventCode}:next.settings);setError('');setFeedback(undefined);}
+    try{const next:State=await api();setData(next);setDraft(previous=>previous?{...next.settings,enabled:previous.enabled,pixelEnabled:previous.pixelEnabled,mode:previous.mode,datasetId:previous.datasetId,testEventCode:previous.testEventCode}:next.settings);setError('');setFeedback(undefined);}
     catch{setFeedback('error');setError('refresh_failed');}finally{setBusy(false);}
   }
   const diagnostics=t('Delivery diagnostics','Diagnostik pengiriman','投递诊断');
@@ -74,18 +74,20 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
         <AdminRequiredNote lang={lang}/>
         <AdminFormGrid>
           <AdminStaticField label={t('Environment','Lingkungan','环境')} value={data.environment}/>
-          <AdminField>{t('Delivery','Pengiriman','投递开关')}<AdminSingleSelect lang={lang} isLight={isLight} label={t('Delivery','Pengiriman','投递开关')} value={draft.enabled?'on':'off'} disabled={busy||!!pending.current} options={[
+          <AdminField>{t('Browser Pixel','Pixel browser','浏览器 Pixel')}<AdminSingleSelect lang={lang} isLight={isLight} label={t('Browser Pixel','Pixel browser','浏览器 Pixel')} value={draft.pixelEnabled?'on':'off'} disabled={busy||!!pending.current} options={[
+            {value:'off',label:t('Off','Nonaktif','关闭')},{value:'on',label:t('On, after visitor consent','Aktif setelah izin pengunjung','开启，仅在访客同意后')}]} onChange={value=>setDraft({...draft,pixelEnabled:value==='on'})}/></AdminField>
+          <AdminField>{t('Server CAPI delivery','Pengiriman CAPI server','服务端 CAPI 回传')}<AdminSingleSelect lang={lang} isLight={isLight} label={t('Server CAPI delivery','Pengiriman CAPI server','服务端 CAPI 回传')} value={draft.enabled?'on':'off'} disabled={busy||!!pending.current} options={[
             {value:'off',label:t('Off','Nonaktif','关闭')},{value:'on',label:t('On','Aktif','开启')}]} onChange={value=>setDraft({...draft,enabled:value==='on'})}/></AdminField>
-          <AdminField>{t('Mode','Mode','发送模式')}<AdminSingleSelect lang={lang} isLight={isLight} label={t('Mode','Mode','发送模式')} value={draft.mode} disabled={busy||!!pending.current} options={[
+          <AdminField>{t('CAPI mode','Mode CAPI','CAPI 发送模式')}<AdminSingleSelect lang={lang} isLight={isLight} label={t('CAPI mode','Mode CAPI','CAPI 发送模式')} value={draft.mode} disabled={busy||!!pending.current} options={[
             {value:'simulation',label:t('Simulation — no Meta requests','Simulasi — tanpa permintaan Meta','模拟，不向 Meta 发送')},
             {value:'test_events',label:t('Meta test events','Peristiwa uji Meta','Meta 测试事件')},
             {value:'live',label:t('Production delivery','Pengiriman produksi','生产实发'),disabled:data.environment!=='prod',description:t('Production only','Khusus produksi','仅生产环境可用')}]} onChange={value=>setDraft({...draft,mode:value as MetaSettings['mode']})}/></AdminField>
-          <AdminField required={draft.enabled&&draft.mode!=='simulation'}>{t('Website Dataset / Pixel ID','ID Dataset / Pixel situs','网站 Dataset／Pixel ID')}
+          <AdminField required={!!draft.pixelEnabled||draft.enabled&&draft.mode!=='simulation'}>{t('Website Dataset / Pixel ID','ID Dataset / Pixel situs','网站 Dataset／Pixel ID')}
             <input className="admin-text-input" value={draft.datasetId} inputMode="numeric" disabled={busy||!!pending.current} onChange={e=>setDraft({...draft,datasetId:e.target.value})}/></AdminField>
           <AdminField required={draft.enabled&&draft.mode==='test_events'}>{t('Test event code','Kode peristiwa uji','测试事件代码')}
             <input className="admin-text-input" value={draft.testEventCode} disabled={busy||!!pending.current} onChange={e=>setDraft({...draft,testEventCode:e.target.value})}/></AdminField>
         </AdminFormGrid>
-        <p>{t('Save the website ID with delivery off, then verify the dedicated CAPI credential below. Turning off cancels queued events; turning on never replays history.','Simpan ID situs saat nonaktif, lalu verifikasi kredensial CAPI khusus di bawah. Menonaktifkan membatalkan antrean; mengaktifkan tidak memutar ulang riwayat.','先在关闭状态保存网站 ID，再核验下方独立 CAPI 凭证。关闭会取消待发送事件，重新开启不补发历史。')}</p>
+        <p>{t('Pixel uses the website ID and visitor consent; it does not need a CAPI token. Pixel and CAPI are independent. CAPI mode applies only to server events. Disabling CAPI cancels queued events; enabling it never replays history.','Pixel menggunakan ID situs dan izin pengunjung, tanpa token CAPI. Pixel dan CAPI terpisah. Mode CAPI hanya berlaku untuk peristiwa server. Menonaktifkan CAPI membatalkan antrean; mengaktifkannya tidak mengirim ulang riwayat.','Pixel 仅需网站 ID 和访客同意，不需要 CAPI Token。两项开关独立；CAPI 发送模式只作用于服务端事件。关闭 CAPI 会取消待发送事件，重新开启不补发历史。')}</p>
         <AdminFormActions><button className="admin-primary-action" type="submit" disabled={!dirty||busy||!!pending.current}>{busy?t('Saving…','Menyimpan…','保存中…'):t('Save','Simpan','保存')}</button></AdminFormActions>
         {feedback&&<AdminFormFeedback state={feedback} lang={lang}>{error?metaDiagnosticLabel(error,lang):undefined}</AdminFormFeedback>}
         {feedback==='unknown'&&<p>{t('Check the result first. If it remains unknown, resend the same save request; this cannot create a second configuration change.','Periksa hasil terlebih dahulu. Jika belum pasti, kirim ulang permintaan simpan yang sama; perubahan konfigurasi tidak akan diduplikasi.','请先核对结果；若仍未知，可重试同一笔保存请求，不会重复修改配置。')} <button className="admin-list-control" type="button" disabled={busy||loading} onClick={()=>void save(true)}>{t('Retry same save','Ulangi simpan yang sama','重试同一笔保存')}</button></p>}

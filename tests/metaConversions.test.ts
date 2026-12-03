@@ -144,3 +144,24 @@ test('settings enforce revision and non-production delivery boundaries without w
   await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,revision:9},'dev'),/conflict/);
   assert.ok(!f.queries.some(s=>s.startsWith('INSERT INTO portal_settings')));
 });
+test('Pixel can be configured without CAPI credentials and does not activate server conversion events',async()=>{
+  const f=fixture();Object.assign(f.settings,{enabled:false,generation:'unchanged-capi-generation',enabledAt:null});
+  const db={query:async(sql:string,p:any[]=[])=>{
+    if(sql.startsWith('INSERT INTO portal_settings')){Object.assign(f.settings,p[1]);return {rows:[]};}
+    return f.db.query(sql,p);
+  }};
+  const next=await saveMetaSettings(db,{...f.settings,pixelEnabled:true},'dev');
+  assert.equal(next.pixelEnabled,true);assert.equal(next.enabled,false);assert.equal(next.mode,'simulation');
+  assert.equal(next.generation,f.settings.generation);assert.equal(next.enabledAt,null);
+  assert.ok(!f.queries.some(s=>s.includes('integration_credentials')||s.startsWith('UPDATE meta_conversion_events')));
+  await queueMetaEvent(f.db,'Lead','lead:pixel-only',f.touch,{occurredAt:f.at});
+  const event=[...f.events.values()][0];assert.equal(event.event_name,'Lead');assert.equal(event.business_key,'lead:pixel-only');
+  assert.equal(event.state,'suppressed');assert.equal(event.reason,'disabled');
+});
+test('Pixel requires a website target, rejects malformed switches and cannot reuse a production target',async()=>{
+  const f=fixture();
+  await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,enabled:false,pixelEnabled:true,datasetId:''},'dev'),/meta_target_required/);
+  await assert.rejects(()=>saveMetaSettings(f.db,{...f.settings,pixelEnabled:'yes'},'dev'),/meta_settings_invalid/);
+  const db={query:async(sql:string,p:any[]=[])=>p[0]==='meta_conversions_v1:prod'?{rows:[{value:{...emptyMetaSettings(),datasetId:f.settings.datasetId}}]}:f.db.query(sql,p)};
+  await assert.rejects(()=>saveMetaSettings(db,{...f.settings,enabled:false,pixelEnabled:true},'dev'),/environment_target_conflict/);
+});

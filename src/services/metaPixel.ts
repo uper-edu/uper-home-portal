@@ -1,6 +1,6 @@
 import {metaPolicyVersion,metaPublicPath} from '../utils/metaConversions';
 export type Pixel=((...args:unknown[])=>void)&{queue?:unknown[];callMethod?:(...args:unknown[])=>void;loaded?:boolean;push?:Pixel;version?:string;disablePushState?:boolean};
-export type MetaPixelConfig={enabled:boolean;mode:string;datasetId:string;policyVersion:string;choice:string};
+export type MetaPixelConfig={enabled:boolean;pixelEnabled?:boolean;mode:string;datasetId:string;policyVersion:string;choice:string};
 export function metaPublicLocation(path:string,search:string){
   const params=new URLSearchParams(search);
   return metaPublicPath(path)&&!['order','token','email','proof','request','shared','conversation','thread','session','message','assessment','consult_ref','apply','view','preview'].some(key=>params.has(key));
@@ -14,7 +14,7 @@ export function createMetaPixel(host:Host){
   const track=(...view:View)=>{
     pending=view;
     const [config,path,search,blocked,viewedClass]=view,current=host.location?.();
-    if(current&&(current.path!==path||!metaPublicLocation(current.path,current.search))||!metaPublicLocation(path,search)||!config?.enabled||config.choice!=='accepted'||blocked||config.policyVersion!==metaPolicyVersion||config.mode==='simulation'||!/^\d{5,32}$/.test(config.datasetId)){
+    if(current&&(current.path!==path||!metaPublicLocation(current.path,current.search))||!metaPublicLocation(path,search)||config?.pixelEnabled!==true||config.choice!=='accepted'||blocked||config.policyVersion!==metaPolicyVersion||!/^\d{5,32}$/.test(config.datasetId)){
       stop();return;
     }
     if(initialized&&initialized!==config.datasetId){stop();return;}
