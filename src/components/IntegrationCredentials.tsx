@@ -36,18 +36,19 @@ async function request(path:string,body?:object) {
   return data;
 }
 type CredentialDiagnostic={kind:string;replyCode?:number};
-type SlotStatus = {revision:number;updatedAt?:string;activeVersion?:string;source:string;keyringReady:boolean;
+export type IntegrationCredentialStatus = {revision:number;updatedAt?:string;activeVersion?:string;source:string;keyringReady:boolean;
   metaAds?:MetaAdsAccount;
   metaCapi?:{datasetId:string;eventId:string;acceptedAt:string;metadataRead:string};
   context:string[];fields:string[];validation:'manual'|'provider';
   candidate?:{version:string;outcome?:'verified'|'failed';createdAt:string;validating?:boolean;diagnostic?:CredentialDiagnostic}};
 type Action='set'|'stage'|'import'|'verify'|'activate'|'revoke';
 
-export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabel,rowDetails,rowInfo,subject,onDismiss,onChange,renderSummary,onDraftChange,onBusyChange}:{
+export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabel,rowDetails,rowInfo,subject,onDismiss,onChange,renderSummary,onDraftChange,onBusyChange,onStatusChange,refreshKey,disabled=false,setupBlockedReason}:{
   kind:string;resource:string;lang:CrmLanguage;isLight:boolean;rowLabel?:string;rowDetails?:ReactNode;rowInfo?:ReactNode;
   subject?:string;onDismiss?:()=>void;onChange?:()=>void;
   renderSummary?:(state:{status:ReactNode;manage:ReactNode;candidate?:string;metaAds?:MetaAdsAccount})=>ReactNode;
   onDraftChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void;
+  onStatusChange?:(status:IntegrationCredentialStatus|null)=>void;refreshKey?:number;disabled?:boolean;setupBlockedReason?:string;
 }){
   const t=translate(lang);
   const smtp=kind==='smtp';
@@ -60,7 +61,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const manualSetup=directSetup&&(kind==='lark-group'||kind==='ga');
   const path=endpoint+'/'+encodeURIComponent(kind)+'/'+encodeURIComponent(resource);
   const pendingKey='uper-credential-op:'+kind+':'+resource;
-  const [data,setData]=useState<SlotStatus|null>(null),[failure,setFailure]=useState<'denied'|'error'>(),[notice,setNotice]=useState('');
+  const [data,setData]=useState<IntegrationCredentialStatus|null>(null),[failure,setFailure]=useState<'denied'|'error'>(),[notice,setNotice]=useState('');
   const [diagnostic,setDiagnostic]=useState<CredentialDiagnostic>();
   const [busy,setBusy]=useState(false),[editing,setEditing]=useState(false);
   const [savedReadFailed,setSavedReadFailed]=useState(false);
@@ -73,16 +74,21 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const [managing,setManaging]=useState(false);
   const dialogRef=useRef<HTMLDialogElement>(null);
   const previousEditing=useRef(false);
+  const statusRequest=useRef(0);
+  const lastRefresh=useRef(refreshKey);
   useLayoutEffect(()=>{
     if(previousEditing.current===editing)return;
     previousEditing.current=editing;
     dialogRef.current?.querySelector<HTMLElement>(editing?meta?'input[type="text"]':'input[type="password"]':'[data-admin-form-title]')?.focus({preventScroll:true});
   },[editing]);
   async function load(){
-    try{setData(await request(path));setFailure(undefined);return true;}
-    catch(error){setFailure([401,403].includes((error as {status?:number}).status??0)?'denied':'error');setData(null);return false;}
+    const serial=++statusRequest.current;
+    try{const next=await request(path);if(serial!==statusRequest.current)return false;setData(next);setFailure(undefined);return true;}
+    catch(error){if(serial!==statusRequest.current)return false;setFailure([401,403].includes((error as {status?:number}).status??0)?'denied':'error');setData(null);return false;}
   }
-  useEffect(()=>{setData(null);setValues({});setEditing(false);setNotice('');setDiagnostic(undefined);setSavedReadFailed(false);void load();},[path]);
+  useEffect(()=>{setData(null);setValues({});setEditing(false);setNotice('');setDiagnostic(undefined);setSavedReadFailed(false);void load();return ()=>{statusRequest.current++;};},[path]);
+  useEffect(()=>{if(refreshKey!==lastRefresh.current){lastRefresh.current=refreshKey;setData(null);void load();}},[refreshKey]);
+  useEffect(()=>{onStatusChange?.(data);},[data,onStatusChange]);
   function close(){
     if(unsaved)setDiscard(true);
     else clearEditor();
@@ -115,7 +121,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     try{await reloadSaved();}finally{setBusy(false);}
   }
   async function change(action:Action,extra:object={}){
-    if(!data||pending||busy||savedReadFailed)return;
+    if(!data||pending||busy||savedReadFailed||disabled||action==='set'&&!!setupBlockedReason)return;
     setConfirm(null);setBusy(true);setNotice('');setDiagnostic(undefined);
     const requestId=crypto.randomUUID();
     sessionStorage.setItem(pendingKey,requestId);
@@ -236,8 +242,8 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const stage=ai?t('Set API key','Atur kunci API','设置 API 密钥'):smtp?t('Set password','Atur kata sandi','设置密码'):
     meta?t('Set access token','Atur access token','设置 Access Token'):
     larkApp?t('Set app key','Atur kunci aplikasi','设置密钥'):manualSetup?t('Set credential','Atur kredensial','设置凭证'):
-    t('Enter candidate','Masukkan kredensial calon','录入候选凭证');
-  const replaceKey=t('Replace key','Ganti kunci','更换密钥');
+    capi?t('Enter and verify token','Masukkan dan verifikasi token','录入并核验 Token'):t('Enter candidate','Masukkan kredensial calon','录入候选凭证');
+  const replaceKey=capi?t('Replace and verify token','Ganti dan verifikasi token','更换并核验 Token'):t('Replace key','Ganti kunci','更换密钥');
   const manage=meta?t('Manage ad reporting token','Kelola token laporan iklan','管理广告报表 Token'):
     capi?t('Manage conversion token','Kelola token konversi','管理转化回传 Token'):
     t('Manage credentials','Kelola kredensial','管理凭证');
@@ -248,7 +254,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       t('Read access verified','Akses baca terverifikasi','读取权限已核验'):capi&&data.source==='managed'&&data.metaCapi?
       t('Test event API accepted','Peristiwa uji diterima API','测试事件 API 已接受'):credentialStatuses[data.source]}</AdminStatus>;
   const openDialog=()=>{setManaging(true);if(!savedReadFailed)void load();};
-  const manageAction=failure!=='denied'&&<button type="button" className="crm-work-button" aria-haspopup="dialog" onClick={event=>{
+  const manageAction=failure!=='denied'&&<button type="button" className="crm-work-button" aria-haspopup="dialog" disabled={disabled} onClick={event=>{
     event.currentTarget.focus({preventScroll:true});
     openDialog();
   }}>{manage}</button>;
@@ -302,17 +308,18 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       onChange={event=>setValues({...values,[field]:event.target.value})}/>
   </AdminField>);
   const confirmAndSave=t('Confirm and save','Konfirmasi dan simpan','核对并保存');
-  const saveCredential=<button type="submit" data-primary disabled={busy||!!pending||capi&&(!data?.context[0]||!data.context[1])}>{capi?t('Send test and save','Kirim uji dan simpan','发送测试并保存'):manualSetup?confirmAndSave:directSetup?
+  const saveCredential=<button type="submit" data-primary disabled={busy||!!pending||disabled||!!setupBlockedReason||capi&&(!data?.context[0]||!data.context[1])}>{capi?t('Send test and save','Kirim uji dan simpan','发送测试并保存'):manualSetup?confirmAndSave:directSetup?
     t('Verify and save','Verifikasi dan simpan','核验并保存'):t('Save candidate','Simpan kredensial calon','保存候选凭证')}</button>;
   const submitCredential=(event:React.FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
+    if(disabled||setupBlockedReason)return;
     if(meta&&expiryError)return;
     if(manualSetup||capi)setConfirm('set');
     else void change(directSetup?'set':'stage',{values});
   };
   const closeDialog=()=>{if(busy)return;if(editing)close();else if(onDismiss)onDismiss();else setManaging(false);};
-  const blocked=busy||!!pending;
-  const unavailable=blocked||!data?.keyringReady||!!candidate?.validating;
+  const blocked=busy||!!pending||disabled;
+  const unavailable=blocked||!data?.keyringReady||!!candidate?.validating||!!setupBlockedReason;
   const verifyCandidate=()=>{if(data?.validation==='manual')setConfirm('verify');else void change('verify');};
   const verifyLabel=data?.validation==='manual'?t('Confirm target','Konfirmasi tujuan','核对目标'):
     t('Verify candidate','Verifikasi kredensial calon','验证候选凭证');
@@ -360,6 +367,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
         {t('Ask operations to provision the credential keyring.','Minta tim operasional menyiapkan keyring.','请运维配置凭证主密钥文件。')}
       </AdminFormFeedback>}
       {feedback}
+      {setupBlockedReason&&<p role="status">{setupBlockedReason}</p>}
       {operationCheck}
     </AdminEditor>}
     {discard&&<AdminConfirmation light={isLight} title={t('Discard unsaved changes?','Buang perubahan?','放弃未保存的更改？')}
@@ -389,7 +397,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
             'Pengiriman peristiwa GA dari server memerlukan API Secret. Pengaturan pengiriman tetap sama.','服务端 GA 外发需要配置 API Secret。撤销不会改变外发开关。'):
           t('This integration will stop using the credential, including its legacy source.','Integrasi akan berhenti menggunakan kredensial, termasuk sumber lama.','此集成将停止使用当前凭证和旧来源。'):
         t('This operation applies to the displayed target.','Operasi ini berlaku untuk tujuan yang ditampilkan.','此操作将应用于当前目标。')}
-      cancelLabel={cancel} confirmLabel={confirm==='set'?t('Save','Simpan','保存'):t('Confirm','Konfirmasi','确认')} onCancel={()=>setConfirm(null)}
+      cancelLabel={cancel} confirmLabel={confirm==='set'&&capi?t('Send one test event','Kirim satu peristiwa uji','确认发送 1 个测试事件'):confirm==='set'?t('Save','Simpan','保存'):t('Confirm','Konfirmasi','确认')} onCancel={()=>setConfirm(null)}
       onConfirm={()=>void change(confirm,confirm==='set'?{confirmed:true,values}:{confirmed:true})}/>}
   </>;
   if(rowLabel)return <>

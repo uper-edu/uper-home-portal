@@ -165,3 +165,18 @@ test('Pixel requires a website target, rejects malformed switches and cannot reu
   const db={query:async(sql:string,p:any[]=[])=>p[0]==='meta_conversions_v1:prod'?{rows:[{value:{...emptyMetaSettings(),datasetId:f.settings.datasetId}}]}:f.db.query(sql,p)};
   await assert.rejects(()=>saveMetaSettings(db,{...f.settings,enabled:false,pixelEnabled:true},'dev'),/environment_target_conflict/);
 });
+test('saving a website connection does not require a token or enable delivery; real CAPI still rejects missing credentials',async()=>{
+  const f=fixture();Object.assign(f.settings,{enabled:false,datasetId:'',testEventCode:''});
+  let writes=0;
+  const db={query:async(sql:string,p:any[]=[])=>{
+    if(sql.startsWith('SELECT state FROM integration_credentials'))return {rows:[]};
+    if(sql.startsWith('INSERT INTO portal_settings')){writes++;Object.assign(f.settings,p[1]);return {rows:[]};}
+    return f.db.query(sql,p);
+  }};
+  const prepared=await saveMetaSettings(db,{...f.settings,datasetId:'1234567890',testEventCode:'TEST_FIXTURE',mode:'test_events'},'dev');
+  assert.equal(writes,1);assert.equal(prepared.enabled,false);assert.equal(prepared.pixelEnabled,false);assert.equal(prepared.enabledAt,null);
+  await assert.rejects(()=>saveMetaSettings(db,{...prepared,enabled:true},'dev'),/meta_key_required/);
+  assert.equal(writes,1);
+  const pixelOnly=await saveMetaSettings(db,{...prepared,pixelEnabled:true},'dev');
+  assert.equal(pixelOnly.pixelEnabled,true);assert.equal(pixelOnly.enabled,false);assert.equal(writes,2);
+});
