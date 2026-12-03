@@ -285,7 +285,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     ...(showTarget?[[targetLabel,target,'wide'] as const]:[]),
     ...(capi&&data.source==='managed'&&data.metaCapi?.datasetId===data.context[0]?[
       [t('Last accepted connection test','Uji koneksi terakhir diterima','最近一次连接测试被接受'),formatCrmEventTime(data.metaCapi.acceptedAt)] as const,
-      [t('Data-source metadata','Metadata sumber data','数据源资料读取'),data.metaCapi.metadataRead==='available'?t('Readable','Dapat dibaca','可读取'):data.metaCapi.metadataRead==='permission_denied'?t('No read permission; event upload accepted','Tanpa izin baca; pengiriman peristiwa diterima','无读取权限；事件上传已接受'):t('Unavailable; event upload accepted','Tidak tersedia; pengiriman peristiwa diterima','未能读取；事件上传已接受')] as const,
+      [t('Data-source metadata','Metadata sumber data','数据源资料读取'),data.metaCapi.metadataRead==='available'?t('Readable','Dapat dibaca','可读取'):t('Data-source details could not be read; Meta accepted the connection test event','Detail sumber data tidak dapat dibaca; Meta menerima peristiwa uji koneksi','数据源资料未能读取；连接测试事件已被 Meta 接受')] as const,
       [t('Connection test event ID','ID peristiwa uji koneksi','连接测试事件 ID'),data.metaCapi.eventId,'wide'] as const,
     ]:[]),
   ]}/>{meta&&<MetaAdsAccountSummary account={data.metaAds} lang={lang}/>}</>:savedReadFailed&&failure!=='denied'?<AdminSavedReadError lang={lang} busy={busy} onRetry={()=>void retrySavedRead()}/>:
