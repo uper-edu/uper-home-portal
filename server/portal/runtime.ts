@@ -5,7 +5,8 @@ import {metaRequestContext,mountMetaPublic,recordMetaCustomer,attachMetaCustomer
 import {mountIntegrationCredentials} from './integrationCredentialAdmin.ts';
 import {groupCredential,larkApplication} from './integrationCredentialTargets.ts';
 import {mountEnrollmentMail} from './enrollmentMail.ts';
-import {promotionEntryPoint,promotionEvidenceKeys} from '../../src/utils/promotionNavigation.ts';
+import {promotionEntryPoint} from '../../src/utils/promotionNavigation.ts';
+import {chatLandingPage} from '../../src/utils/chatLanding.ts';
 import {mountCourseRoutes} from './courseCatalog.ts';
 import { mountEnrollmentManagement } from './enrollmentManagement.ts';
 import { mountEnrollmentCatalog } from './enrollmentCatalog.ts';
@@ -202,15 +203,6 @@ export async function conversationSnapshot(row: {id:string;source:string;attribu
     [row.id],
   )).rows;
   return {conversation:{id:row.id,source:row.source,attribution:row.attribution},messages};
-}
-function sharedChatLanding(page: unknown) {
-  if (typeof page !== 'string' || !page.startsWith('/') || page.startsWith('//')) return '';
-  const url = new URL(page, 'https://portal.invalid');
-  if (url.origin !== 'https://portal.invalid') return '';
-  const params = new URLSearchParams();
-  const entries = promotionEvidenceKeys.flatMap(key => url.searchParams.getAll(key).map(value => [key,value.slice(0,191)] as const));
-  for (const [key,value] of entries.slice(0,24)) params.append(key,value);
-  return url.pathname.slice(0,300) + (params.size ? '?' + params : '');
 }
 async function chatEntrySurface(value: unknown, conv: {id:string;visitor_id:string;source:string}, db: Pick<typeof pool,'query'>) {
   if (value === undefined) return conv.source;
@@ -455,9 +447,7 @@ export async function mountPortal(app: Express) {
               visitorRow.lead_id,
               source,
               {
-                page: shared
-                  ? current?.attribution?.page ?? sharedChatLanding(req.body.page)
-                  : String(req.body.page || "").slice(0, 300),
+                page: chatLandingPage(shared ? current?.attribution?.page ?? req.body.page : req.body.page),
                 ...(shared && {chatStartOrder, chatRestarted:startFresh, chatOriginSource:current?.attribution?.chatOriginSource ?? current?.source ?? source}),
               },
             ],

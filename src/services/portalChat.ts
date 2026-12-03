@@ -1,4 +1,5 @@
 import {marketingHeaders} from './metaMarketing';
+import {chatLandingPage} from '../utils/chatLanding';
 import {createBrowserUuid} from '../utils/browserUuid';
 import {sameHskSubmission} from '../utils/hskSubmissionIdentity';
 import type {HskAttempt,HskLanguage,HskResult} from '../data/hskAssessment';
@@ -85,7 +86,7 @@ async function openConversation(source:ChatSource,newSession:boolean,shared?:Sha
       method: "POST",
       headers: { "Content-Type": "application/json" },
       signal: shared?.signal ? AbortSignal.any([shared.signal,AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
-      body: JSON.stringify({ source, page: shared?.page ?? location.pathname + location.search,
+      body: JSON.stringify({ source, page: chatLandingPage(shared?.page ?? location.pathname + location.search),
         ...(newSession && {newSession}), ...(shared && {shared:true, previousConversationId:shared.previous, ...history}) }),
     }),
   );
