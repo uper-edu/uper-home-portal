@@ -26,7 +26,7 @@ import { activeLearnerOrder, convertLearnerWaitlist } from './enrollmentLearners
 import { startEnrollmentPriorityTransferSimulation } from './enrollmentTransferOffers.ts';
 import { canSelectTransfer, enrollmentRefundEstimate } from '../../src/utils/enrollmentAftercare.ts';
 import { enrollmentAftercareStatus, mountEnrollmentResolution } from './enrollmentResolution.ts';
-import { assistedEnrollmentOpportunity, mountEnrollmentCrm, recordEnrollmentCustomer, validateAssistedContacts } from './enrollmentCrm.ts';
+import { assistedEnrollmentOpportunity, mountEnrollmentCrm, type EnrollmentVisitorContext,recordEnrollmentCustomer, validateAssistedContacts } from './enrollmentCrm.ts';
 import { lockIdentityRegistry } from './identityConsolidation.ts';
 import { saveSimpleSalesWorkflow } from './simpleSalesWorkflow.ts';
 import { isEnrollmentProofAmount,proofTransferDetails } from './enrollmentProofTotals.ts';
@@ -414,10 +414,10 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   post(base + '/assistance/email/verify',verifyEmailCode(true));
 
   async function reserveSeat(c:Client,cohort:Awaited<ReturnType<typeof lockClass>>,seats:number,input:{
-    email:string;name:string;phone:string;requestId:string;fingerprint:string;price:number;priority:boolean;source?:unknown;actor?:string;assistance?:{id:string;customerId:string;opportunityId:string;attribution?:EnrollmentAssistedAttribution};
+    email:string;name:string;phone:string;requestId:string;fingerprint:string;price:number;priority:boolean;source?:unknown;actor?:string;visitorContext?:EnrollmentVisitorContext;assistance?:{id:string;customerId:string;opportunityId:string;attribution?:EnrollmentAssistedAttribution};
   }) {
     const id=randomUUID();
-    const {email,name,phone,requestId,fingerprint,price,priority,source,actor,assistance}=input;
+    const {email,name,phone,requestId,fingerprint,price,priority,source,actor,assistance,visitorContext}=input;
     const {paymentHours}=await readEnrollmentRules(c);
     const {readiness,bank}=await readEnrollmentIntake(c,undefined,true);
     if(!readiness.accepting)invalid('enrollment_intake_'+readiness.reasons[0],503);
@@ -429,7 +429,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       await c.query(`INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at)
         VALUES('order',:p1,:p2,:p3,UTC_TIMESTAMP(6))`,[id,assistance.customerId,assistance.opportunityId]);
       await c.query(`UPDATE enrollment_assisted_applications SET order_id=:p2,confirmed_at=UTC_TIMESTAMP(6) WHERE id=:p1`,[assistance.id,id]);
-    }else await recordEnrollmentCustomer(c,{kind:'order',id,email,phone,name,level:cohort.data.level,emailVerified:!actor});
+    }else await recordEnrollmentCustomer(c,{kind:'order',id,email,phone,name,level:cohort.data.level,emailVerified:!actor},!actor?visitorContext:undefined);
     if(actor){
       await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.order.insert',:p2)",
         [actor,{orderId:id,classId:cohort.id,price}]);
@@ -578,7 +578,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         typeof requestId !== 'string' || !uuid.test(requestId) ||
         typeof name !== 'string' || name.trim().length < 1 || name.length > 120 ||
         !phone ||
-        typeof priority !== 'boolean') invalid('enrollment_invalid_application');
+        typeof priority !== 'boolean'||q.body.forAnother!==undefined&&typeof q.body.forAnother!=='boolean') invalid('enrollment_invalid_application');
     const result = await measureEnrollmentPhase(r,'transaction',()=>moneyTx(async (c: Client) => {
       const email = await session(c, q);
       const fingerprint = sha(JSON.stringify([classId, name.trim(), phone.trim(), priority]));
@@ -597,7 +597,8 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       if (existingSeat) return view(existingSeat,cohort.state,cohort.data.timeZone);
       const seats = await takenSeats(c,classId);
       if (Number(seats) >= cohort.data.capacity) invalid('enrollment_class_full', 409);
-      return reserveSeat(c,cohort,seats,{email,name:name.trim(),phone,requestId,fingerprint,price:cohort.data.price,priority,source:q.body.source});
+      return reserveSeat(c,cohort,seats,{email,name:name.trim(),phone,requestId,fingerprint,price:cohort.data.price,priority,source:q.body.source,
+        visitorContext:q.body.forAnother===false?{cookies:q.headers.cookie,scope:q.get('X-Visitor-Scope')}:undefined});
     }));
     r.json(result);
   });

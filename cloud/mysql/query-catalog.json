@@ -2728,6 +2728,12 @@
       "server/portal/mysqlCampaignStorage.ts"
     ]
   },
+  "SELECT id FROM portal_leads WHERE id<>:p1 AND\n    (LOWER(TRIM(profile->>'$.email'))=:p2 OR REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','')\n      IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE": {
+    "sql": "SELECT id FROM portal_leads WHERE id<>:p1 AND\n    (LOWER(TRIM(profile->>'$.email'))=:p2 OR REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','')\n      IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
   "SELECT id FROM portal_leads WHERE id=:p1": {
     "sql": "SELECT id FROM portal_leads WHERE id=:p1",
     "sources": [
@@ -3141,6 +3147,12 @@
       "server/portal/inappInbox.ts"
     ]
   },
+  "SELECT id,profile FROM portal_leads WHERE id=:p1 FOR UPDATE": {
+    "sql": "SELECT id,profile FROM portal_leads WHERE id=:p1 FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
   "SELECT id,profile FROM portal_leads WHERE JSON_LENGTH(profile->'$.commitments')>0": {
     "sql": "SELECT id,profile FROM portal_leads WHERE JSON_LENGTH(profile->'$.commitments')>0",
     "sources": [
@@ -3376,6 +3388,18 @@
     "sql": "SELECT lead_id FROM enrollment_customer_records WHERE kind='order' AND record_id=:p1",
     "sources": [
       "server/portal/metaConversions.ts"
+    ]
+  },
+  "SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE": {
+    "sql": "SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT lead_id,candidate_id FROM identity_candidates\n    WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared') FOR UPDATE": {
+    "sql": "SELECT lead_id,candidate_id FROM identity_candidates\n    WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared') FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
     ]
   },
   "SELECT lead_id,candidate_id,decision,reason,decided_by FROM identity_candidates WHERE ((lead_id=:p1 AND candidate_id=:p2) OR (lead_id=:p2 AND candidate_id=:p1)) AND decision IN ('shared','different')": {
