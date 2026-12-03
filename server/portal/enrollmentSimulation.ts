@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, isAbsolute } from 'node:path';
+import {localAcceptanceConfiguration} from '../localAcceptance.mjs';
 
 export function approvedLocalEnrollmentSocketOrWindows(
   env: Record<string, string | undefined> = process.env,
@@ -27,6 +28,7 @@ export function isLocalEnrollmentRuntime(
 }
 
 function isIsolatedTestMailbox(env: Record<string, string | undefined>) {
+  if(localAcceptanceConfiguration(env))return true;
   if (env.PORTAL_ENV !== 'test' || env.PORTAL_DEPLOYMENT !== 'company-trial' ||
       env.TRIAL_DATASET !== 'synthetic') return false;
   const database = env.PORTAL_ENROLLMENT_SIMULATION_DATABASE;

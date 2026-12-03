@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import {internalMysqlDirect} from '../cloud/mysql/transport.mjs';
 import {portalWorkerEnabled} from './environment.mjs';
+import {localAcceptanceConfiguration} from './localAcceptance.mjs';
 
 export const companyOrigin = 'https://home.prototype.uperedu.com';
 export const isCompanyTrial = (env = process.env) => env.PORTAL_DEPLOYMENT === 'company-trial';
@@ -15,12 +16,14 @@ export function publicOrigins(env = process.env) {
   for (const value of values) {
     let parsed: URL;
     try { parsed = new URL(value); } catch { throw Error('Public origins must be explicit HTTPS origins'); }
-    const local = env.PORTAL_ENV === 'dev' && !env.ACCESS_ALLOWED_ORIGINS &&
-      !env.ACCESS_TRUSTED_PROXIES && parsed.origin === 'http://localhost:3000';
+    const acceptance=localAcceptanceConfiguration(env);
+    const local = !env.ACCESS_ALLOWED_ORIGINS && !env.ACCESS_TRUSTED_PROXIES &&
+      (env.PORTAL_ENV === 'dev' && parsed.origin === 'http://localhost:3000'||
+        acceptance&&parsed.origin===env.APP_URL);
     if ((!local && parsed.protocol !== 'https:') || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash)
       throw Error('Public origins must be explicit HTTPS origins');
     origins.add(parsed.origin);
-    if (local) origins.add('http://127.0.0.1:3000');
+    if (local) origins.add(acceptance?`http://127.0.0.1:${acceptance.port}`:'http://127.0.0.1:3000');
   }
   return [...origins];
 }

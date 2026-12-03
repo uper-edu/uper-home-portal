@@ -2,6 +2,7 @@ import {readPrivateFile} from './privateFile.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
+import {localAcceptanceConfiguration} from './localAcceptance.mjs';
 
 export const environments = ['dev', 'test', 'prod'];
 export function environmentName(value = 'dev') {
@@ -43,6 +44,7 @@ function mysqlEnvironment(values) {
 export function portalWorkerEnabled(env = process.env) {
   env = normalizePortalEnvironment(env);
   if (env.PORTAL_DEPLOYMENT === 'remote-dev' || env.ACCESS_RECOVERY_MAINTENANCE === 'true') return false;
+  if(localAcceptanceConfiguration(env))return true;
   if (env.PORTAL_DEPLOYMENT === 'company-trial')
     return !env.PORTAL_ENROLLMENT_SIMULATION_DATABASE;
   // Standalone synthetic fixtures have no delivery worker.
