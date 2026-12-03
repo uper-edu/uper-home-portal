@@ -1,8 +1,8 @@
 # test 增量配置
 
 - 数据库配置 `meta_conversions_v1:test`：首次只初始化关闭、simulation；重跑保留现有值。
-- 系统管理 → 集成配置 → Meta → 网站转化：另行配置网站 Dataset 与加密托管 CAPI Token。广告报表 App 已更名为 `UPER-CRM-REPORTING`（App ID `1473811624874204`），不能用它作为网站 Dataset。
-- 测试使用 `UPER-CRM-DEV/TEST`（`1636263164937261`），与生产 `UPER-CRM-PRODUCT`（`1137126925705823`）分开。本轮只更新说明，不修改测试数据库、发送模式或凭证。报表 App ID、凭证目标和接口不变。
+- 系统管理 → 集成配置 → Meta → 网站转化：另行配置网站 Dataset 与加密托管 CAPI Token。广告报表 App 已更名为 `UPER-CRM-REPORTING-APP`（App ID `1473811624874204`），不能用它作为网站 Dataset。
+- 测试使用 `UPER-CRM-DEV/TEST-DATASET`（`1636263164937261`），与生产 `UPER-CRM-PRODUCT-DATASET`（`1137126925705823`）分开。本轮只更新说明，不修改测试数据库、发送模式或凭证。报表 App ID、凭证目标和接口不变。
 - dev/test 只能 simulation 或 test_events；测试 Dataset 不得与生产绑定相同。生产实发保持关闭，须另行授权启用。
 - 新增环境变量、容器变更：无。使用现有环境标识、数据库和凭证密钥环注入路径。
 - 本文件不包含凭证。没有配置或凭证不可用时拒绝外发。

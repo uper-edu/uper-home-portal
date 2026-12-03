@@ -51,7 +51,7 @@ https://uperedu.com/chat?lang=id&meta_campaign_id={{campaign.id}}&meta_adset_id=
 ## 管理配置与诊断
 
 1. 单独手动执行本版对应环境 SQL 后启动，启动只读核验结构。三环境交付目录见 [本版说明](../../releases/v20261203071737/README.md)。
-2. 在 Meta 端选定真正的网站 Pixel/Dataset；开发与测试共用 `UPER-CRM-DEV/TEST`（`1636263164937261`），生产使用 `UPER-CRM-PRODUCT`（`1137126925705823`）。不能使用 `UPER-CRM-REPORTING` App（`1473811624874204`）代替网站 Dataset。跨独立数据库的环境分离仍需人工核对，不能仅依赖当前库的冲突检查。
+2. 在 Meta 端选定真正的网站 Pixel/Dataset；开发与测试共用 `UPER-CRM-DEV/TEST-DATASET`（`1636263164937261`），生产使用 `UPER-CRM-PRODUCT-DATASET`（`1137126925705823`）。不能使用 `UPER-CRM-REPORTING-APP` App（`1473811624874204`）代替网站 Dataset。跨独立数据库的环境分离仍需人工核对，不能仅依赖当前库的冲突检查。
 3. 保持开关关闭，先保存网站 ID 和 Test Event Code，再配置独立 CAPI Access Token。点击「发送测试并保存」后，核对确认框里的数据源、测试代码与环境；确认会实际发送一个虚构的 `UPERConnectionCheck` 自定义诊断事件，不发送 Lead/Purchase 或客户数据。只有 API 明确接受事件才替换加密凭证；保存凭证不改变业务投递开关。
 4. 本地默认模拟；业务投递关闭时不发业务事件。凭证核验是单独确认的实际请求，仍须获得授权。业务联调另行确认测试 Dataset、Test Event Code 与虚构测试对象，才切换「Meta 测试事件」。非生产环境不能选生产实发。
 5. 生产启用另行授权；先核对源站域名、数据源所有权、凭证权限和实际隐私文案。
@@ -72,7 +72,7 @@ CAPI 专用 Token 可能能上传事件，却不能读取数据源资料；「�
 
 ## 创建开发与测试共用的数据源
 
-当前业务主体使用已存在的 `UPER-CRM-DEV/TEST`（`1636263164937261`，原名 `UPER Website DEV-TEST`），不要重复创建。开发与测试共用此 ID；生产使用独立的 `UPER-CRM-PRODUCT`。为其他业务主体新建数据源时，由有数据源管理权限的 Meta 管理员记录 Dataset/Pixel ID，并取消「将此业务主体的所有新旧数据源连接到 Conversions API」选项，避免修改其他数据源。不要将测试数据源用于当前广告的优化或再营销。
+当前业务主体使用已存在的 `UPER-CRM-DEV/TEST-DATASET`（`1636263164937261`，原名 `UPER Website DEV-TEST`），不要重复创建。开发与测试共用此 ID；生产使用独立的 `UPER-CRM-PRODUCT-DATASET`。为其他业务主体新建数据源时，由有数据源管理权限的 Meta 管理员记录 Dataset/Pixel ID，并取消「将此业务主体的所有新旧数据源连接到 Conversions API」选项，避免修改其他数据源。不要将测试数据源用于当前广告的优化或再营销。
 
 在新数据源的「Test Events／测试事件」中取得 `Test Event Code`，再为此数据源生成或分配专用 CAPI 凭证。DEV 与 TEST 的事件会在 Meta 中汇合；事件 ID 按环境生成，排查时需与对应环境的投递记录核对。Test Event Code 不能隔离生产数据：Meta 官方说明，这些事件仍会进入 Events Manager，并可能用于投放衡量。因此，仍需将此数据源与生产广告分开。
 

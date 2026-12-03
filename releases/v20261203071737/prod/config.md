@@ -1,7 +1,7 @@
 # prod 增量配置
 
 - 数据库配置 `meta_conversions_v1:prod`：首次只初始化关闭、simulation；重跑保留现有值。
-- 系统管理 → 集成配置 → Meta → 网站转化：另行配置网站 Dataset 与加密托管 CAPI Token。广告报表 App 已更名为 `UPER-CRM-REPORTING`（App ID `1473811624874204`），不能用它作为网站 Dataset。
+- 系统管理 → 集成配置 → Meta → 网站转化：另行配置网站 Dataset 与加密托管 CAPI Token。广告报表 App 已更名为 `UPER-CRM-REPORTING-APP`（App ID `1473811624874204`），不能用它作为网站 Dataset。
 - dev/test 只能 simulation 或 test_events；测试 Dataset 不得与生产绑定相同。生产实发保持关闭，须另行授权启用。
 - 新增环境变量、容器变更：无。使用现有环境标识、数据库和凭证密钥环注入路径。
 - 本文件不包含凭证。没有配置或凭证不可用时拒绝外发。
@@ -10,7 +10,7 @@
 
 ## 已准备的生产接入对象（保持关闭）
 
-- Meta 业务主体：`2201905653936730`；网站 Dataset：`UPER-CRM-PRODUCT`，ID `1137126925705823`。
+- Meta 业务主体：`2201905653936730`；网站 Dataset：`UPER-CRM-PRODUCT-DATASET`，ID `1137126925705823`。
 - 现有广告账户：`Career Uper China`，ID `27856981617269632`；已在 Meta 关联生产 Dataset。关联权限不会自动修改现有广告组的 Pixel 或优化事件。
 - 待管理员录入的数据库配置：`meta_conversions_v1:prod`，`datasetId=1137126925705823`、`enabled=false`、`mode=simulation`、`testEventCode=`（空）。`revision`、`generation` 和 `enabledAt` 由现有保存流程维护，不手工覆盖。
 - 本轮只准备配置，不执行生产 SQL、不保存生产业务配置、不加载生产 Pixel、不发送连接诊断或业务事件。现有部署和广告组不变。
