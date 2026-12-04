@@ -12,7 +12,7 @@ const sectionTitles = [
   ["Executive summary", "Ringkasan eksekutif"],
   ["Architecture and data flow", "Arsitektur dan alur data"],
   ["Concepts and UPER examples", "Konsep dan contoh UPER"],
-  ["Ad placements and consultation channels", "Penempatan iklan dan kanal konsultasi"],
+  ["Website / Purchase campaigns, ad sets and ads", "Kampanye, ad set, dan iklan Website / Purchase"],
   ["Lead qualification and feedback boundaries", "Kualifikasi Lead dan batas umpan balik"],
   ["Customers, opportunities, states and events", "Pelanggan, peluang, status, dan peristiwa"],
   ["Meta events and CRM mapping", "Peristiwa Meta dan pemetaan CRM"],
@@ -44,19 +44,19 @@ export function CrmMarketingPlaybook({ lang, onChoose }: {
     <section className="crm-doc-card crm-doc-section" id="crm-guide-marketing-playbook" tabIndex={-1}>
       <h3>{content.title}</h3>
       <div className="crm-doc-playbook-overview" lang="zh-CN">
-        <p className="crm-doc-playbook-subtitle">从概念澄清、数据流转，到现状诊断与行动路线</p>
-        <p className="crm-doc-playbook-meta">v2.0 · 2026-10-30 · 管理／运营／销售／工程 · 事实／建议／待验证分开</p>
+        <p className="crm-doc-playbook-subtitle">五个官网事件、CRM回传字段与Purchase投放操作</p>
+        <p className="crm-doc-playbook-meta">{content.version} · 修订 {content.revisionDate} · 历史资料 {content.sourceDate} · 本地实现／生产待核验／经营建议分开</p>
         <dl className="crm-doc-playbook-stats">
           <div><dt>Campaign</dt><dd><strong>3</strong><p>报告涉及的广告活动</p></dd></div>
           <div><dt>Conversations</dt><dd><strong>245</strong><p>确切指标口径仍需核实</p></dd></div>
           <div><dt>CSV行接收成功</dt><dd><strong>46</strong><p>不等于匹配、归因或优化成功</p></dd></div>
         </dl>
-        <p className="crm-doc-playbook-stat-note">以上为广告团队阶段报告陈述，非后台独立审计。详见第10节证据台账。</p>
+        <p className="crm-doc-playbook-stat-note">以上为2026-10阶段报告陈述，非当前账户统计、非后台独立审计。详见第10节证据台账。</p>
       </div>
       {lang !== "zh" && <p className="crm-doc-source-language">
         {lang === "en"
-          ? "Source document in Chinese · Integrated review edition. The text describes facts, proposals and items pending verification; it does not confirm implementation."
-          : "Dokumen sumber berbahasa Mandarin · Edisi tinjauan terpadu. Teks membedakan fakta, usulan, dan hal yang perlu diverifikasi; bukan konfirmasi implementasi."}
+          ? "Chinese source document · Updated for website events and Purchase advertising. Local implementation, production verification, recommendations and historical evidence are stated separately."
+          : "Dokumen sumber berbahasa Mandarin · Diperbarui untuk peristiwa situs web dan iklan Purchase. Implementasi lokal, verifikasi produksi, rekomendasi, dan bukti historis dijelaskan secara terpisah."}
       </p>}
       <div className="crm-doc-playbook" lang="zh-CN" onClick={event => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
