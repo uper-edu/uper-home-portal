@@ -10,8 +10,15 @@ export function currentMetaClassView(){return viewedClass;}
 /** Source evidence is attached only to business submissions. */
 export function observeMarketingSource(path=location.pathname||'/',search=location.search||''){
   const rawClick=new URLSearchParams(search).get('fbclid');
-  if(rawClick&&/^[A-Za-z0-9_-]{1,500}$/.test(rawClick)&&click?.value!==rawClick)click={value:rawClick,at:Date.now()};
-  if(click&&typeof document!=='undefined')document.cookie='_fbc=fb.1.'+click.at+'.'+click.value+'; Path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
+  const stored=typeof document==='undefined'||typeof document.cookie!=='string'?undefined:document.cookie.split(';').map(s=>s.trim()).find(s=>s.startsWith('_fbc='))?.slice(5);
+  if(rawClick&&/^[A-Za-z0-9_-]{1,500}$/.test(rawClick)&&click?.value!==rawClick){
+    const parts=stored?.match(/^fb\.\d\.(\d{13})\.([A-Za-z0-9_-]{1,500})$/),at=Number(parts?.[1]),now=Date.now();
+    click={value:rawClick,at:parts?.[2]===rawClick&&at<=now&&now-at<90*86400000?at:now};
+  }
+  if(click&&typeof document!=='undefined'){
+    const value='fb.1.'+click.at+'.'+click.value,remaining=Math.floor((click.at+90*86400000-Date.now())/1000);
+    if(value!==stored&&remaining>0)document.cookie='_fbc='+value+'; Path=/; Max-Age='+remaining+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
+  }
   const source=metaSource(search,path);
   if(hasMetaSource(source)){first??=source;last=source;}
   return {first,last};

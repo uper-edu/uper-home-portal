@@ -429,7 +429,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       await c.query(`INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at)
         VALUES('order',:p1,:p2,:p3,UTC_TIMESTAMP(6))`,[id,assistance.customerId,assistance.opportunityId]);
       await c.query(`UPDATE enrollment_assisted_applications SET order_id=:p2,confirmed_at=UTC_TIMESTAMP(6) WHERE id=:p1`,[assistance.id,id]);
-    }else await recordEnrollmentCustomer(c,{kind:'order',id,email,phone,name,level:cohort.data.level,emailVerified:!actor},!actor?visitorContext:undefined);
+    }else await recordEnrollmentCustomer(c,{kind:'order',id,email,phone,name,level:cohort.data.level,emailVerified:!actor,selfEnrollment:!!visitorContext},!actor?visitorContext:undefined);
     if(actor){
       await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.order.insert',:p2)",
         [actor,{orderId:id,classId:cohort.id,price}]);
@@ -437,7 +437,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       if(!assistance||!await recordEnrollmentAssistedAttribution(c,id,assistance.attribution))
         await recordEnrollmentAttribution(c,'order',id,source);
     }
-    if(!actor)await recordMetaOrder(c,id,source);
+    if(!actor)await recordMetaOrder(c,id,source,{selfEnrollment:!!visitorContext});
     else await snapshotMetaAssistedOrder(c,id);
     await convertLearnerWaitlist(c,cohort.id,email,name,id);
     await reconcileWaitlist(c,cohort,seats+1);

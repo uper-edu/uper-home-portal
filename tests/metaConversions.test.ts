@@ -74,7 +74,7 @@ test('MySQL UTC timestamps do not depend on the computer timezone; browser IDs r
 });
 test('matching excludes names, sensitive fields, known children and normalizes Indonesian phone',()=>{
   const contact=metaContact({email:' FAKE@EXAMPLE.INVALID ',phone:'081234567890'});
-  assert.equal(contact.em?.length,64);assert.equal(contact.ph,undefined);assert.equal(metaContact({phone:'081234567890'}).ph,metaContact({phone:'+6281234567890'}).ph);
+  assert.equal(contact.em?.length,64);assert.equal(contact.ph?.length,64);assert.equal(metaContact({phone:'081234567890'}).ph,metaContact({phone:'+6281234567890'}).ph);
   assert.deepEqual(metaContact({email:'fake@example.invalid',age:12}),{});
   assert.deepEqual(metaContact({email:'fake@example.invalid',age:17}),{});
   assert.equal(metaContact({email:'fake@example.invalid',phone:'+6281234567890',verifiedEmailOnly:true}).ph,undefined);
@@ -102,6 +102,11 @@ test('automatic delivery uses test events in dev and never repeats accepted even
  const f=fixture();await queueMetaEvent(f.db,'Lead','lead:one',f.touch);let calls=0;
  const run=()=>dispatchMetaConversions({transaction:w=>w(f.db),environment:'dev',request:async(_url,init)=>{calls++;const body=JSON.parse(String(init?.body));assert.equal(body.test_event_code,'TEST_FIXTURE');return new Response(JSON.stringify({events_received:1}));}});
  assert.equal(await run(),'accepted');await run();assert.equal(calls,1);
+});
+
+test('dispatcher serializes public customer IP and all available match keys without substitution',async()=>{
+ const f=fixture(),now=Date.now(),matching={...metaContact({email:'fake@example.invalid',phone:'+6281234567890'}),userAgent:'Customer browser',clientIp:'198.51.100.9',fbp:'fb.1.'+now+'.123',fbc:'fb.1.'+now+'.FictionalClick',external_id:'d'.repeat(64)};f.touch.payload=sealMetaData('dev',f.touch.id,matching);await queueMetaEvent(f.db,'Lead','lead:all-keys',f.touch);let sent:any;
+ assert.equal(await dispatchMetaConversions({transaction:w=>w(f.db),environment:'dev',request:async(_url,init)=>{sent=JSON.parse(String(init?.body)).data[0];return new Response(JSON.stringify({events_received:1}));}}),'accepted');assert.deepEqual(Object.keys(sent.user_data).sort(),['client_ip_address','client_user_agent','em','external_id','fbc','fbp','ph']);assert.equal(sent.user_data.client_ip_address,matching.clientIp);assert.equal(sent.user_data.fbc,matching.fbc);assert.equal(sent.user_data.ph,matching.ph);
 });
 
 test('sending rechecks target generation after claiming',async()=>{

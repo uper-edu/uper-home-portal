@@ -30,7 +30,7 @@ import { lockPurchaseIntentSuggestion, purchaseIntentReviewable, readOpportunity
 
 type Client = { query: (sql: string, params?: unknown[]) => Promise<{rows: any[];rowCount?:number}> };
 type RecordKind = 'order' | 'waitlist' | 'demand';
-type Submission = { kind: RecordKind; id: string; email: string; phone: string; name?: string; level?: string; emailVerified?: boolean };
+type Submission = { kind: RecordKind; id: string; email: string; phone: string; name?: string; level?: string; emailVerified?: boolean; selfEnrollment?:boolean };
 
 async function activeOpportunityCandidates(c:Client,lead:{id:string;profile:any},level:string) {
   const rows=(await c.query(`SELECT o.* FROM enrollment_opportunities o JOIN portal_leads l ON l.id=o.lead_id
@@ -77,7 +77,7 @@ async function consultationIdentity(c:Client,record:Submission,visitor?:Enrollme
   return lead;
 }
 
-async function identityForSubmission(c: Client, { email, phone, name, emailVerified = true }: Submission) {
+async function identityForSubmission(c: Client, { email, phone, name, emailVerified = true, selfEnrollment=false }: Submission) {
   const normalized = normalizeContactPhone(phone);
   const anchors = emailVerified ? (await c.query(`SELECT id,profile FROM portal_leads
     WHERE LOWER(profile->>'$.email')=:p1 AND profile->>'$.enrollmentEmailVerified'='true'`, [email])).rows : [];
@@ -122,7 +122,7 @@ async function identityForSubmission(c: Client, { email, phone, name, emailVerif
     // Pending identities are announced when released; staff-entered customers need no alert.
     await event(c,'lead.created',id,{source:'enrollment'});
   }
-  if(emailVerified)await recordMetaCustomer(c,id,{email,verifiedEmailOnly:true,isNew:true,pending:!!matched});
+  if(emailVerified)await recordMetaCustomer(c,id,{email,phone,verifiedEmailOnly:!selfEnrollment,isNew:true,pending:!!matched});
   return {id,profile:saved};
 }
 
