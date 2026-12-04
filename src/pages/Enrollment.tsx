@@ -1,3 +1,7 @@
+import {announceMetaClassView} from '../services/metaMarketing';
+import {EnrollmentAppointmentPreview} from '../components/EnrollmentAppointmentPreview';
+import {usePublicDiscovery} from '../utils/publicDiscoveryData';
+import {PublicCourseLinks} from '../components/PublicCourseContent';
 import {EnrollmentClassName} from '../components/EnrollmentClassName';
 import {EnrollmentWhatsAppLink} from '../components/EnrollmentWhatsAppLink';
 import {SocialProfileIcon} from '../components/SocialProfileIcon';
@@ -31,7 +35,6 @@ import {normalizeEnrollmentChatSelection} from '../utils/enrollmentChatJourney';
 import {isPlainLinkClick,readChatRecommendation,readEnrollmentPosition,rememberEnrollment,rememberEnrollmentPosition,returnAlongJourney,type ChatJourneyState,type EnrollmentPosition} from '../utils/chatJourneyNavigation';
 import {trackEnrollmentStep,trackEvent} from '../utils/analytics';
 import {enrollmentOrderReturnParam,EnrollmentJourneyLink,useEnrollmentJourneyState,useEnrollmentRecordReturn} from '../components/EnrollmentJourneyLink';
-import './enrollment.css';
 
 const EnrollmentForm = lazyEnrollmentModule(() => loadEnrollmentIntake().then(module => module.EnrollmentIntake));
 const EnrollmentPaymentForm = lazyEnrollmentModule(() => loadEnrollmentApplication().then(module => module.EnrollmentForm));
@@ -182,7 +185,11 @@ export default function Enrollment() {
   const classApplication = !!routeClassId && application && !hasOrder;
   const catalogKey = catalogUrl && (classApplication ? catalogUrl+'#apply' : catalogUrl);
   const readinessKey = readinessUrl && (classApplication ? readinessUrl+'#apply:'+routeClassId : readinessUrl);
-  const [loadedCatalog,setCatalog]=useState<{key:string;revision:number;data:ReturnType<typeof parseEnrollmentCatalog>;receivedAt:number}>();
+  const discovery=usePublicDiscovery();
+  const [loadedCatalog,setCatalog]=useState<{key:string;revision:number;data:ReturnType<typeof parseEnrollmentCatalog>;receivedAt:number}>(()=>{
+    if(pathname!=='/enrollment'||hasOrder||previewToken||!catalogKey||discovery?.path!==pathname||!discovery.classes)return;
+    try{return {key:catalogKey,revision:-1,data:parseEnrollmentCatalog({classes:discovery.classes,appointments:discovery.appointments??[]}),receivedAt:performance.now()};}catch{return;}
+  });
   const [failedKey,setFailedKey]=useState<string>();
   const [reload, setReload] = useState(0);
   const [readinessReload,setReadinessReload]=useState(0);
@@ -392,8 +399,9 @@ export default function Enrollment() {
   const selected = classes?.find(row => row.id === classId);
   const viewedClass=!previewToken&&!application&&!rulesPage&&!failed?selected?.id:undefined;
   useEffect(()=>{
+    announceMetaClassView(viewedClass?selected?.metaCourse:undefined);
     if(viewedClass)trackEnrollmentStep('enrollment_class_view');
-  },[viewedClass]);
+  },[viewedClass,selected?.metaCourse]);
   const {rows,privateLessons,levelCounts}=useMemo(()=>{
     const rows:PublicEnrollmentClass[]=[];
     const privateLessons:PublicEnrollmentAppointment[]=[];
@@ -746,27 +754,7 @@ export default function Enrollment() {
       {privateLessons.map(item=>{
         const to=appointmentPath(item);
         const onClick=(event:ReactMouseEvent<HTMLAnchorElement>)=>openAppointment(event,item.id);
-        return <article key={item.id} className="enrollment-class-card enrollment-appointment-card">
-          <Link className="enrollment-card-heading" id={`appointment:${item.id}`} to={to} state={chatReturnState} onClick={onClick}>
-            <div className="enrollment-card-identity">
-              <h2><EnrollmentClassName title={enrollmentPrivateLessonTitle(item.level,language)}/></h2>
-              {item.teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={item.teacherType} language={language}/>}
-            </div>
-            <ChevronRight size={15} aria-hidden="true"/>
-          </Link>
-          <p className="enrollment-schedule">{t('appointment')}</p>
-          <p>{enrollmentFixedLessonDuration(item.lessons,item.minutes,language)}</p>
-          <div className="enrollment-class-bottom">
-            <div className="enrollment-prices">
-              <strong>{formatCurrency(item.price*item.lessons,language)}</strong>
-              {item.standardPrice>item.price&&<div className="enrollment-class-saving">
-                <del className="enrollment-reference-price"><span className="sr-only">{enrollmentCopy(language,['标准价','Standard price','Harga standar'])}{' '}</span>{formatCurrency(item.standardPrice*item.lessons,language)}</del>
-                <EnrollmentPriceSaving amount={item.price*item.lessons} standardPrice={item.standardPrice*item.lessons} language={language}/>
-              </div>}
-            </div>
-            <Link className="enrollment-primary" to={to} state={chatReturnState} onClick={onClick}>{t('appointmentAction')}</Link>
-          </div>
-        </article>;
+        return <EnrollmentAppointmentPreview key={item.id} item={item} language={language} to={to} navigationState={chatReturnState} onNavigate={onClick}/>;
       })}
     </div>
       : classes&&!failed&&<div className="enrollment-class-card enrollment-empty">
@@ -783,5 +771,6 @@ export default function Enrollment() {
         </div>
       </div>}
     {accepting && (classes || failed) && <div className="enrollment-interest-link"><p>{t('noMatch')}</p><Link className="enrollment-quiet" to={interestPath} state={chatReturnState} onClick={prepareEnrollmentNavigation}>{t('interest')}<ArrowUpRight size={15} aria-hidden="true"/></Link></div>}
+  <PublicCourseLinks lang={language} search={params.toString()}/>
   </section>;
 }

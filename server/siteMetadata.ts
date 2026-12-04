@@ -1,3 +1,10 @@
+import {renderPublicDocument} from './publicPageRenderer.tsx';
+import {privateDiscoveryRequest,publicCourseLevel,courseDiscoverySchema,type PublicCourse} from '../src/utils/publicDiscovery.ts';
+import type {PublicHomeContent} from "../src/utils/publicHomeContent.ts";
+import type {PublicDiscoveryData} from '../src/utils/publicDiscoveryData.ts';
+import type {PublicEnrollmentAppointment} from '../src/services/enrollmentClassDetails.ts';
+import {promotionEvidenceKeys} from '../src/utils/promotionNavigation.ts';
+import type {PublicEnrollmentClass} from '../src/utils/enrollmentCatalog.ts';
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Express } from "express";
@@ -78,12 +85,16 @@ export function mountMetadataHeaders(app: Express) {
     next();
   });
 }
-export function mountMetadataHtml(app: Express, directory: string, db: any) {
+export function mountMetadataHtml(app: Express, directory: string, db: any, readers?:{home?:()=>Promise<PublicHomeContent>;courses:()=>Promise<PublicCourse[]>;catalog:()=>Promise<PublicEnrollmentClass[]>;appointments?:()=>Promise<PublicEnrollmentAppointment[]>;promotion?:(p:string)=>Promise<'id'|'en'|'zh'|undefined>}) {
   app.get("/{*path}", async (q, r, next) => {
     try {
       // Asset misses must never masquerade as HTML pages.
       if (/\.[a-z0-9]{1,6}$/i.test(q.path)) return r.status(404).end();
       const route = cleanPath(q.path);
+      const params=new URL(q.originalUrl,'https://uperedu.com').searchParams;
+      if(route!==q.path && !isPrivatePath(route))return r.redirect(308,route+(params.size?'?'+params:''));
+      if(route==='/consult')return r.redirect(302,'/chat/session'+(params.size?'?'+params:''));
+
       const admin = /^\/(crm|academics|finance|sales|cms|system)(\/|$)/i.test(route);
       const cookieName = admin ? "uper_admin_ui_lang=" : "uper_public_ui_lang=";
       const preference = (q.headers.cookie || "")
@@ -91,8 +102,10 @@ export function mountMetadataHtml(app: Express, directory: string, db: any) {
         .map((v) => v.trim())
         .find((v) => v.startsWith(cookieName))
         ?.slice(cookieName.length);
+      let promotionLanguage:'id'|'en'|'zh'|undefined;
+      if(readers?.promotion&&params.get('p')&&!params.has('lang')){try{promotionLanguage=await readers.promotion(params.get('p')!);}catch{r.status(503).send('Public information temporarily unavailable');return;}}
       const lang = resolveSiteLanguage(
-        new URLSearchParams(typeof q.query.lang==='string'?{lang:q.query.lang}:{}).toString(),preference,
+        new URLSearchParams(typeof q.query.lang==='string'?{lang:q.query.lang}:{}).toString(),preference,promotionLanguage,
       );
       let options: Parameters<typeof resolveMetadata>[2] =
         route.toLowerCase() === "/crm" &&
@@ -113,7 +126,7 @@ export function mountMetadataHtml(app: Express, directory: string, db: any) {
               : rows[0]?.items || [];
           const item = items.find(
             (x: any) =>
-              (x.slug?.current || x.slug) === decodeURIComponent(dynamic[2]),
+              x.isActive!==false && (x.slug?.current || x.slug) === decodeURIComponent(dynamic[2]),
           );
           options = item
             ? {
@@ -125,8 +138,36 @@ export function mountMetadataHtml(app: Express, directory: string, db: any) {
           options = { unavailable: true };
         }
       }
+      let discovery:PublicDiscoveryData|undefined;
+      const publiclyRendered=route==='/'||route==='/hsk'||route==='/chat'||route==='/enrollment'||!!publicCourseLevel(route);
+      if(readers&&publiclyRendered&&!privateDiscoveryRequest(route,params)){
+        discovery={path:route,lang,courses:[]};
+        try{
+          if(route!=='/chat'){
+            const [courses,home]=await Promise.all([readers.courses(),route==='/'?readers.home?.():undefined]);
+            discovery.courses=courses;
+            if(home)discovery.home=home;
+          }
+          if(publicCourseLevel(route)){
+            const course=discovery.courses.find(c=>c.level===publicCourseLevel(route));
+            if(!course){options={notFound:true};discovery.notFound=true;}
+            else if(!course.introduction[lang]){options={notFound:true};discovery.notFound=true;}
+            else options={...options,schema:courseDiscoverySchema(course,lang),languages:(['id','en','zh'] as const).filter(language=>!!course.introduction[language])};
+          }
+          if(route==='/enrollment'){
+            [discovery.classes,discovery.appointments]=await Promise.all([readers.catalog(),readers.appointments?.()??Promise.resolve([])]);
+          }
+        }catch{discovery.unavailable=true;options={unavailable:true};}
+      }
+      // A class URL must be backed by the same public catalogue filter as its API.
+      if(readers&&/^\/enrollment\/[a-zA-Z0-9-]{1,64}$/.test(route)&&!['mine','payment','assist','interest'].includes(route.split('/')[2])&&!params.has('order')){
+        try{if(!(await readers.catalog()).some(row=>row.id===route.split('/')[2]))options={notFound:true};}
+        catch{options={unavailable:true};}
+      }
       const meta = resolveMetadata(route, lang, options);
-      if(process.env.PORTAL_DEPLOYMENT === 'company-trial'){
+      if(privateDiscoveryRequest(route,params)){meta.indexable=false;meta.canonical=undefined;meta.alternates=[];meta.schema=[];meta.image=undefined;}
+
+      if(process.env.PORTAL_DEPLOYMENT === 'company-trial'||process.env.PORTAL_ENV==='dev'||process.env.PORTAL_ENV==='test'){
         meta.indexable=false;meta.canonical=undefined;meta.alternates=[];meta.schema=[];meta.image=undefined;
       }
       r.setHeader("Cache-Control", "private, no-store");
@@ -135,9 +176,20 @@ export function mountMetadataHtml(app: Express, directory: string, db: any) {
         path.join(directory, "index.html"),
         "utf8",
       );
-      r.status(meta.status || 200)
-        .type("html")
-        .send(injectMetadata(template, meta));
+      let html=injectMetadata(template,meta);
+      if(discovery){
+        const journey=new URLSearchParams();
+        for(const key of [...promotionEvidenceKeys,'level','period','format'] as const){for(const value of params.getAll(key))journey.append(key,value);}
+        journey.set('lang',lang);
+        const body=await renderPublicDocument(discovery,journey.toString());
+        // Replace only the application shell, never a nested div or the bundle script.
+        html=html.replace(/<div id="root">[\s\S]*<\/div>(\s*<script type="module")/,(_all,tail)=>'<div id="root">'+body+'</div>'+tail);
+        // Build output places its module script in head, unlike the source template.
+        if(!html.includes('data-public-document'))html=html.replace(/<div id="root">[\s\S]*<\/div>(\s*<\/body>)/,(_all,tail)=>'<div id="root">'+body+'</div>'+tail);
+        const json=JSON.stringify(discovery).replace(/</g,'\\u003c');
+        html=html.replace('</body>','<script id="uper-public-data" type="application/json">'+json+'</script></body>');
+      }
+      r.status(meta.status || 200).type('html').send(html);
     } catch (e) {
       next(e);
     }

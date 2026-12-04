@@ -28,6 +28,7 @@ function creditFixture(related: Order[], target = current) {
   const analytics: unknown[][] = [];
   const db = {
     async query(sql: string, args: unknown[] = []) {
+      if(sql==='SELECT value FROM portal_settings WHERE id=:p1'&&typeof args[0]==='string'&&/^meta_conversions_v1:(dev|test|prod)$/.test(args[0]))return {rows:[]};
       if (sql.startsWith('SELECT GET_LOCK')) return {rows:[{acquired:true}]};
       if (sql.includes('FROM enrollment_customer_records root')) {
         assert.deepEqual(args.slice(1),[current.email,cohort.data.level]);

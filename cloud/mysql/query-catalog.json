@@ -640,6 +640,24 @@
       "server/portal/chat.ts"
     ]
   },
+  "INSERT INTO meta_conversion_attempts(environment,id,event_id,started_at,outcome) VALUES(:p1,:p2,:p3,:p4,'sending')": {
+    "sql": "INSERT INTO meta_conversion_attempts(environment,id,event_id,started_at,outcome) VALUES(:p1,:p2,:p3,:p4,'sending')",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)\n    VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11,:p12,:p13,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))\n    ON DUPLICATE KEY UPDATE id=id": {
+    "sql": "INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)\n    VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11,:p12,:p13,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))\n    ON DUPLICATE KEY UPDATE id=id",
+    "sources": [
+      "server/portal/metaConversions.ts"
+    ]
+  },
+  "INSERT INTO meta_conversion_touches(environment,id,business_kind,business_id,lead_id,first_source,last_source,consent_id,payload,created_at,updated_at)\n    VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))\n    ON DUPLICATE KEY UPDATE last_source=:p7,consent_id=:p8,payload=:p9,updated_at=UTC_TIMESTAMP(6)": {
+    "sql": "INSERT INTO meta_conversion_touches(environment,id,business_kind,business_id,lead_id,first_source,last_source,consent_id,payload,created_at,updated_at)\n    VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))\n    ON DUPLICATE KEY UPDATE last_source=:p7,consent_id=:p8,payload=:p9,updated_at=UTC_TIMESTAMP(6)",
+    "sources": [
+      "server/portal/metaConversions.ts"
+    ]
+  },
   "INSERT INTO notification_channels VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE config=:p2": {
     "sql": "INSERT INTO notification_channels VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE config=:p2",
     "sources": [
@@ -1055,6 +1073,7 @@
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",
       "server/portal/metaAdsSpend.ts",
+      "server/portal/metaConversionSettings.ts",
       "server/portal/operationsDashboardTeacherSettlements.ts"
     ]
   },
@@ -1598,6 +1617,30 @@
       "server/portal/runtime.ts"
     ]
   },
+  "SELECT * FROM meta_conversion_events WHERE environment=:p1 AND state='pending' AND next_at<=:p2\n      ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED": {
+    "sql": "SELECT * FROM meta_conversion_events WHERE environment=:p1 AND state='pending' AND next_at<=:p2\n      ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3": {
+    "sql": "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3",
+    "sources": [
+      "server/portal/metaConversions.ts"
+    ]
+  },
+  "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3 FOR UPDATE": {
+    "sql": "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3 FOR UPDATE",
+    "sources": [
+      "server/portal/metaConversions.ts"
+    ]
+  },
+  "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2": {
+    "sql": "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",
+    "sources": [
+      "server/portal/metaConversions.ts"
+    ]
+  },
   "SELECT * FROM notification_channels": {
     "sql": "SELECT * FROM notification_channels",
     "sources": [
@@ -1850,6 +1893,12 @@
     "sql": "SELECT b.data,p.payload FROM enrollment_classes b\n          JOIN enrollment_notification_receipts p ON p.event_key=CONCAT('lark:class:',b.id) WHERE b.id=:p1",
     "sources": [
       "server/portal/enrollmentCardTargets.ts"
+    ]
+  },
+  "SELECT business_kind,business_id,lead_id,first_source,last_source FROM meta_conversion_touches\n      WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30": {
+    "sql": "SELECT business_kind,business_id,lead_id,first_source,last_source FROM meta_conversion_touches\n      WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30",
+    "sources": [
+      "server/portal/integrationCredentialAdmin.ts"
     ]
   },
   "SELECT business_number FROM portal_leads WHERE id=:p1": {
@@ -2216,6 +2265,12 @@
     "sql": "SELECT e.id AS class_id FROM enrollment_classes e\n        LEFT JOIN enrollment_vacancy_cycles v ON v.class_id=e.id\n        WHERE (e.state='published' AND (e.data->>'$.recruitmentPausedAt' IS NULL) AND EXISTS (\n          SELECT 1 FROM enrollment_orders o WHERE o.class_id=e.id AND o.state='awaiting_payment' AND o.received=0\n            AND o.payment_due_at<UTC_TIMESTAMP(6) AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6))\n        )) OR ((v.is_full=TRUE OR e.state='cancelled'\n          OR LEAST(e.enrollment_closes_at, TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))<=UTC_TIMESTAMP(6))\n          AND EXISTS (SELECT 1 FROM enrollment_waitlist w WHERE w.class_id=e.id AND w.state='waiting'))\n        ORDER BY e.id",
     "sources": [
       "server/portal/enrollmentInterests.ts"
+    ]
+  },
+  "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)\n    WHERE e.environment=:p1 AND e.event_name='Lead' AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1": {
+    "sql": "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)\n    WHERE e.environment=:p1 AND e.event_name='Lead' AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1",
+    "sources": [
+      "server/portal/metaConversions.ts"
     ]
   },
   "SELECT e.id,e.data FROM enrollment_classes e JOIN crm_courses c ON c.id=e.course_id\n        WHERE e.id<>:p1 AND e.state='published' AND (e.data->>'$.recruitmentPausedAt' IS NULL) AND LEAST(e.enrollment_closes_at, TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))>UTC_TIMESTAMP(6)\n          AND JSON_EXTRACT(c.value,'$.active')=true AND e.data->>'$.level'=:p2 AND e.data->>'$.format'=:p3\n          AND (SELECT COUNT(*) FROM enrollment_orders o WHERE o.class_id=e.id AND o.state NOT IN ('expired','ended','refunding','refunded')\n            AND (o.state<>'awaiting_payment' OR o.payment_due_at>=UTC_TIMESTAMP(6) OR o.received>0 OR o.upload_expires_at>=UTC_TIMESTAMP(6))) + (SELECT COUNT(*) FROM enrollment_transfer_invitations i\n          WHERE i.target_class_id=e.id AND i.state='offered' AND i.expires_at>UTC_TIMESTAMP(6))\n            < CAST(e.data->>'$.capacity' AS UNSIGNED)\n        ORDER BY e.first_lesson_at,e.id": {
@@ -2636,6 +2691,12 @@
       "server/portal/notificationTarget.ts"
     ]
   },
+  "SELECT id FROM meta_conversion_events FORCE INDEX (PRIMARY) WHERE environment=:p1 AND state='pending' AND occurred_at<:p2 ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED": {
+    "sql": "SELECT id FROM meta_conversion_events FORCE INDEX (PRIMARY) WHERE environment=:p1 AND state='pending' AND occurred_at<:p2 ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
   "SELECT id FROM notification_channels WHERE id=:p1 AND COALESCE(config->>'$.deleted','false')<>'true' FOR SHARE": {
     "sql": "SELECT id FROM notification_channels WHERE id=:p1 AND COALESCE(config->>'$.deleted','false')<>'true' FOR SHARE",
     "sources": [
@@ -2665,6 +2726,12 @@
     "sql": "SELECT id FROM portal_audit WHERE action='campaign.promotion.review' AND data->>'$.after.status'='linked' AND data->>'$.after.campaignId'=:p1 LIMIT 1",
     "sources": [
       "server/portal/mysqlCampaignStorage.ts"
+    ]
+  },
+  "SELECT id FROM portal_leads WHERE id<>:p1 AND\n    (LOWER(TRIM(profile->>'$.email'))=:p2 OR REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','')\n      IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE": {
+    "sql": "SELECT id FROM portal_leads WHERE id<>:p1 AND\n    (LOWER(TRIM(profile->>'$.email'))=:p2 OR REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','')\n      IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
     ]
   },
   "SELECT id FROM portal_leads WHERE id=:p1": {
@@ -2737,6 +2804,12 @@
     "sql": "SELECT id,actor,sales_stage AS stage,note,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') AS createdAt\n      FROM enrollment_opportunity_progress WHERE opportunity_id=:p1 ORDER BY created_at DESC,id DESC",
     "sources": [
       "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT id,attempt_id FROM meta_conversion_events FORCE INDEX (PRIMARY) WHERE environment=:p1 AND state='sending' AND claimed_at<:p2 ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED": {
+    "sql": "SELECT id,attempt_id FROM meta_conversion_events FORCE INDEX (PRIMARY) WHERE environment=:p1 AND state='sending' AND claimed_at<:p2 ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
     ]
   },
   "SELECT id,business_number,profile FROM portal_leads WHERE NULLIF(profile->>'$.identityMergedInto','null') IS NULL ORDER BY created_at DESC": {
@@ -2914,6 +2987,12 @@
       "server/portal/enrollmentInterests.ts"
     ]
   },
+  "SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50": {
+    "sql": "SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50",
+    "sources": [
+      "server/portal/integrationCredentialAdmin.ts"
+    ]
+  },
   "SELECT id,input_hash,visitor_id FROM site_submissions WHERE kind='application' AND request_id=?": {
     "sql": "SELECT id,input_hash,visitor_id FROM site_submissions WHERE kind='application' AND request_id=?",
     "sources": [
@@ -3066,6 +3145,12 @@
     "sources": [
       "server/portal/identityConsolidation.ts",
       "server/portal/inappInbox.ts"
+    ]
+  },
+  "SELECT id,profile FROM portal_leads WHERE id=:p1 FOR UPDATE": {
+    "sql": "SELECT id,profile FROM portal_leads WHERE id=:p1 FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
     ]
   },
   "SELECT id,profile FROM portal_leads WHERE JSON_LENGTH(profile->'$.commitments')>0": {
@@ -3299,6 +3384,18 @@
       "server/portal/enrollmentCrm.ts"
     ]
   },
+  "SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE": {
+    "sql": "SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT lead_id,candidate_id FROM identity_candidates\n    WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared') FOR UPDATE": {
+    "sql": "SELECT lead_id,candidate_id FROM identity_candidates\n    WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared') FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
   "SELECT lead_id,candidate_id,decision,reason,decided_by FROM identity_candidates WHERE ((lead_id=:p1 AND candidate_id=:p2) OR (lead_id=:p2 AND candidate_id=:p1)) AND decision IN ('shared','different')": {
     "sql": "SELECT lead_id,candidate_id,decision,reason,decided_by FROM identity_candidates WHERE ((lead_id=:p1 AND candidate_id=:p2) OR (lead_id=:p2 AND candidate_id=:p1)) AND decision IN ('shared','different')",
     "sources": [
@@ -3309,6 +3406,12 @@
     "sql": "SELECT lead_id,data FROM crm_facts\n  WHERE JSON_CONTAINS(:p1,JSON_QUOTE(lead_id)) AND kind='purchase_intent.reviewed'",
     "sources": [
       "server/portal/purchaseIntentSuggestions.ts"
+    ]
+  },
+  "SELECT lead_id,first_source,last_source,created_at,updated_at FROM meta_conversion_touches\n    WHERE environment=:p1 AND business_kind='lead' AND lead_id IN (:p2) ORDER BY created_at,id": {
+    "sql": "SELECT lead_id,first_source,last_source,created_at,updated_at FROM meta_conversion_touches\n    WHERE environment=:p1 AND business_kind='lead' AND lead_id IN (:p2) ORDER BY created_at,id",
+    "sources": [
+      "server/portal/metaConversions.ts"
     ]
   },
   "SELECT lead_id,state FROM crm_engagements WHERE kind='task_request' AND state='pending' AND JSON_CONTAINS(:p1,JSON_QUOTE(lead_id))": {
@@ -3445,6 +3548,12 @@
       "cloud/mysql/site.mjs"
     ]
   },
+  "SELECT MIN(started_at) AS started_at FROM meta_conversion_attempts WHERE environment=:p1 AND event_id=:p2": {
+    "sql": "SELECT MIN(started_at) AS started_at FROM meta_conversion_attempts WHERE environment=:p1 AND event_id=:p2",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
   "SELECT model,status,completed_at FROM crm_ai_extractions WHERE model IS NOT NULL ORDER BY completed_at DESC LIMIT 8": {
     "sql": "SELECT model,status,completed_at FROM crm_ai_extractions WHERE model IS NOT NULL ORDER BY completed_at DESC LIMIT 8",
     "sources": [
@@ -3515,6 +3624,12 @@
     "sql": "SELECT o.*,e.state AS class_state,e.first_lesson_at AS firstLessonAt,\n        e.data->>'$.level' AS level,e.data->>'$.format' AS format,e.data->>'$.period' AS period,e.data->>'$.firstLesson' AS firstLesson,e.data->>'$.timeZone' AS timeZone,e.data->>'$.teacherType' AS teacherType,\n        EXISTS(SELECT 1 FROM enrollment_class_openings g WHERE g.class_id=o.class_id) AS opened,\n        latest_proof.id AS proof_id,latest_proof.mime AS proof_mime\n      FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id\n      LEFT JOIN LATERAL (SELECT p.id,p.mime FROM enrollment_proofs p\n        WHERE p.order_id=o.id ORDER BY p.created_at DESC,p.id DESC LIMIT 1) latest_proof ON TRUE\n      WHERE (:p1='' OR o.id=:p1) AND (:p2=1 OR o.state IN ('proof_review','partial','paid','recovered','refunding','refunded')\n        OR (o.state IN ('ended','expired') AND (o.received>0 OR o.data->>'$.creditOut' IS NOT NULL)) OR latest_proof.id IS NOT NULL)\n      ORDER BY o.created_at DESC LIMIT 150",
     "sources": [
       "server/portal/enrollmentApplication.ts"
+    ]
+  },
+  "SELECT o.*,r.lead_id,b.id AS meta_class_id,b.course_id AS meta_course_id,b.data AS meta_class_data\n    FROM enrollment_orders o LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n    LEFT JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1": {
+    "sql": "SELECT o.*,r.lead_id,b.id AS meta_class_id,b.course_id AS meta_course_id,b.data AS meta_class_data\n    FROM enrollment_orders o LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n    LEFT JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1",
+    "sources": [
+      "server/portal/metaConversions.ts"
     ]
   },
   "SELECT o.email,o.data,o.state,b.data AS class_data,a.attribution,\n    DATE_FORMAT(o.payment_due_at,'%Y-%m-%dT%H:%i:%sZ') AS deadline\n    FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id\n    LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id WHERE o.id=:p1": {
@@ -3923,16 +4038,34 @@
       "server/portal/recordAmendments.ts"
     ]
   },
+  "SELECT state FROM integration_credentials WHERE environment=:p1 AND kind='meta-ads' AND resource='default'": {
+    "sql": "SELECT state FROM integration_credentials WHERE environment=:p1 AND kind='meta-ads' AND resource='default'",
+    "sources": [
+      "server/portal/metaConversions.ts"
+    ]
+  },
   "SELECT state,account,started_ms FROM enrollment_mail_attempts\n      WHERE environment=:p1 AND event_key=:p2 AND state<>'rejected' LIMIT 1": {
     "sql": "SELECT state,account,started_ms FROM enrollment_mail_attempts\n      WHERE environment=:p1 AND event_key=:p2 AND state<>'rejected' LIMIT 1",
     "sources": [
       "server/portal/enrollmentMail.ts"
     ]
   },
+  "SELECT state,attempt_id FROM meta_conversion_events WHERE environment=:p1 AND id=:p2 FOR UPDATE": {
+    "sql": "SELECT state,attempt_id FROM meta_conversion_events WHERE environment=:p1 AND id=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
   "SELECT state,channel,attempts,snapshot,completed_at FROM notification_jobs WHERE id=:p1": {
     "sql": "SELECT state,channel,attempts,snapshot,completed_at FROM notification_jobs WHERE id=:p1",
     "sources": [
       "server/portal/larkNotificationV2.ts"
+    ]
+  },
+  "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state": {
+    "sql": "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state",
+    "sources": [
+      "server/portal/integrationCredentialAdmin.ts"
     ]
   },
   "SELECT state,criteria FROM enrollment_demands WHERE id=:p1 AND email=:p2 FOR UPDATE": {
@@ -4112,6 +4245,12 @@
       "server/portal/faculty.ts"
     ]
   },
+  "SELECT value FROM portal_settings WHERE id LIKE :p1 ORDER BY id DESC LIMIT 180": {
+    "sql": "SELECT value FROM portal_settings WHERE id LIKE :p1 ORDER BY id DESC LIMIT 180",
+    "sources": [
+      "server/portal/metaConversions.ts"
+    ]
+  },
   "SELECT value FROM portal_settings WHERE id=:p1": {
     "sql": "SELECT value FROM portal_settings WHERE id=:p1",
     "sources": [
@@ -4121,6 +4260,7 @@
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",
       "server/portal/metaAdsSpend.ts",
+      "server/portal/metaConversionSettings.ts",
       "server/portal/operationsDashboardKpi.ts",
       "server/portal/paymentAnalyticsDispatch.ts"
     ]
@@ -4129,7 +4269,8 @@
     "sql": "SELECT value FROM portal_settings WHERE id=:p1 FOR SHARE",
     "sources": [
       "server/portal/enrollmentTemplates.ts",
-      "server/portal/faculty.ts"
+      "server/portal/faculty.ts",
+      "server/portal/metaConversionDispatch.ts"
     ]
   },
   "SELECT value FROM portal_settings WHERE id=:p1 FOR UPDATE": {
@@ -4289,6 +4430,12 @@
     "sql": "UPDATE access_handovers SET state=:p2,revision=revision+1,updated_at=UTC_TIMESTAMP(6) WHERE id=:p1",
     "sources": [
       "server/portal/accessHandovers.ts"
+    ]
+  },
+  "UPDATE access_operations SET result=:p3 WHERE actor_id=:p1 AND operation_id=:p2": {
+    "sql": "UPDATE access_operations SET result=:p3 WHERE actor_id=:p1 AND operation_id=:p2",
+    "sources": [
+      "server/portal/integrationCredentialAdmin.ts"
     ]
   },
   "UPDATE access_roles SET config=:p2,enabled=:p3,revision=revision+1 WHERE id=:p1": {
@@ -4931,6 +5078,60 @@
     "sql": "UPDATE messages SET status='interrupted',error='request_interrupted' WHERE id=:p1 AND status='generating'",
     "sources": [
       "server/portal/chat.ts"
+    ]
+  },
+  "UPDATE meta_conversion_attempts SET finished_at=:p3,outcome=:p4,http_status=:p5,reason=:p6 WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE meta_conversion_attempts SET finished_at=:p3,outcome=:p4,http_status=:p5,reason=:p6 WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "UPDATE meta_conversion_attempts SET outcome='unknown',reason='interrupted_delivery',finished_at=:p3 WHERE environment=:p1 AND id=:p2 AND outcome='sending'": {
+    "sql": "UPDATE meta_conversion_attempts SET outcome='unknown',reason='interrupted_delivery',finished_at=:p3 WHERE environment=:p1 AND id=:p2 AND outcome='sending'",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "UPDATE meta_conversion_consents SET payload=NULL,actor_key=NULL WHERE environment=:p1 AND expires_at<=:p2": {
+    "sql": "UPDATE meta_conversion_consents SET payload=NULL,actor_key=NULL WHERE environment=:p1 AND expires_at<=:p2",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "UPDATE meta_conversion_events SET state=:p3,reason=:p4,next_at=:p5,payload=:p6 WHERE environment=:p1 AND id=:p2 AND attempt_id=:p7": {
+    "sql": "UPDATE meta_conversion_events SET state=:p3,reason=:p4,next_at=:p5,payload=:p6 WHERE environment=:p1 AND id=:p2 AND attempt_id=:p7",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "UPDATE meta_conversion_events SET state='cancelled',reason='configuration_changed',payload=NULL WHERE environment=:p1 AND state IN ('pending','sending')": {
+    "sql": "UPDATE meta_conversion_events SET state='cancelled',reason='configuration_changed',payload=NULL WHERE environment=:p1 AND state IN ('pending','sending')",
+    "sources": [
+      "server/portal/metaConversionSettings.ts"
+    ]
+  },
+  "UPDATE meta_conversion_events SET state='expired',reason='event_too_old',payload=NULL WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE meta_conversion_events SET state='expired',reason='event_too_old',payload=NULL WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "UPDATE meta_conversion_events SET state='sending',claimed_at=:p3,attempt_id=:p4,attempts=attempts+1 WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE meta_conversion_events SET state='sending',claimed_at=:p3,attempt_id=:p4,attempts=attempts+1 WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "UPDATE meta_conversion_touches SET payload=NULL,consent_id=NULL WHERE environment=:p1 AND updated_at<=:p2": {
+    "sql": "UPDATE meta_conversion_touches SET payload=NULL,consent_id=NULL WHERE environment=:p1 AND updated_at<=:p2",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
     ]
   },
   "UPDATE notification_channels SET config=:p2 WHERE id=:p1": {

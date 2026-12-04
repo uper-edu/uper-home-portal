@@ -112,6 +112,7 @@ export default function AIChatbot({expanded,returnScroll,navbarRef,launchRequest
     const entry = promotionEntryPoint(params.get('entry_point')) ??
       (origin.source === 'standalone_chat' ? 'direct' : 'homepage_widget');
     const url = new URL(websitePromotionUrl('/chat',params,entry),window.location.origin);
+    url.pathname='/chat/session';
     url.searchParams.set('lang',language);
     trackEvent('link_click',{target:'consultation',entry_point:'homepage_widget'});
     const scrollY = window.scrollY;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
 import {buildPortalPackage} from '../scripts/package-portal.mjs';
 import {loadCmsSeed,cmsSeedRoot} from '../cloud/mysql/cms-seed.mjs';
 import {mediaDigest} from '../cloud/mysql/cms-media-storage.mjs';
@@ -33,6 +34,19 @@ test('COS-18: COS migration is additive, packaged, and contains no new foreign k
  const directory=await fs.mkdtemp(path.join('build','cos-migration-test-'));
  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
  const release=await buildPortalPackage({directory});
+ // Public React modules also have to load from the compiled Node ESM graph.
+ // Source tests alone cannot detect an unresolved directory import in a release.
+ const renderer=pathToFileURL(path.join(release.directory,'runtime/server/publicPageRenderer.mjs')).href;
+ const output=execFileSync(process.execPath,['--input-type=module','-e',`
+   const {renderPublicDocument}=await import(${JSON.stringify(renderer)});
+   for(const path of ['/','/chat','/enrollment']){
+     const html=await renderPublicDocument({path,lang:'zh',courses:[],classes:[],appointments:[]});
+     if(!html.includes('<h1')||!html.includes('data-public-document'))throw Error('Public HTML missing');
+   }
+   console.log('public-runtime-ok');
+ `],{encoding:'utf8'});
+ assert.match(output,/public-runtime-ok/);
+
  const packaged=await fs.readFile(path.join(release.directory,'runtime','cloud','mysql',migration));
  assert.deepEqual(packaged,source);
  const marker=JSON.parse(await fs.readFile(path.join(directory,'.uper-release.json'),'utf8'));

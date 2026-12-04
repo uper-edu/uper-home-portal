@@ -1,3 +1,6 @@
+import {readPublicHomeContent} from './publicHomeContent.ts';
+import {mountPublicDiscoveryRoutes} from './publicDiscoveryRoutes.ts';
+import {readPublicEnrollmentAppointments,readPublicEnrollmentClasses} from './portal/enrollmentCatalog.ts';
 import {passwordChangeGate} from './portal/localAuth.ts';
 import {mountClientDiagnostics} from './clientDiagnostics.ts';
 import {listPromotionReviews,promotionReviewCounts,reviewPromotion,promotionReviewResult} from "./portal/promotionReviews.ts";
@@ -34,6 +37,7 @@ import {campaignContextMiddleware} from '../cloud/mysql/campaign-context.mjs';
 import {loadCampaigns,getCurrentCampaigns,saveCampaign,deleteCampaign,trackPromotionOpen,synthesizeCampaignAiAssets,getCampaignByIdOrCode} from './campaignStorage.ts';
 import {log} from './logger.ts';
 import {mountRequestTracing,requestErrorContext} from './requestTracing.ts';
+import {mountLocalCanonicalHost} from './localCanonicalHost.ts';
 export async function startMysqlApplication(runtimeVersion=createRuntimeVersion()){
 const company=companyConfiguration();
 const production=productionConfiguration();
@@ -66,6 +70,7 @@ if(process.env.TRIAL_MODEL_STUB==='true'||process.env.TRIAL_PRIMARY_FAILURE==='t
 const app=express();
 // First middleware: trace id adoption plus the per-request access-log line.
 mountRequestTracing(app);
+mountLocalCanonicalHost(app,{environment:runtimeVersion.environment,port,localDevelopment:activeLocal&&!deployment&&!remoteDev});
 mountMetadataHeaders(app);configureAccessTransport(app);mountRuntimeVersion(app,runtimeVersion);app.use('/api/client-diagnostics',express.json({limit:'12kb'}));mountClientDiagnostics(app);app.use(express.json({limit:'16mb'}));
 app.use('/api',passwordChangeGate);
 if(company){
@@ -108,6 +113,11 @@ app.post('/api/promotion-links/:p/open',wrap(async(q:any,r:any)=>{
 }));
 app.use('/api',campaignContextMiddleware(pool));
 await mountPortal(app);mountChat(app);
+const readHome=async()=>{
+  const [content,classes]=await Promise.all([readPublicHomeContent(nativePool),readPublicEnrollmentClasses(pool,{summaryOnly:true})]);
+  return {...content,classes};
+};
+mountPublicDiscoveryRoutes(app,pool,nativePool,{home:readHome});
 await mountSite(app,{db:nativePool,platform,visitor,portalTx:tx,leadTier,taskDeadline,runtimeVersion});
 app.get(['/api/crm/campaigns','/api/campaigns'],wrap(async(q:any,r:any)=>r.json({success:true,campaigns:q.path.startsWith('/api/crm')?await getCurrentCampaigns(r.locals.crmEmployee):loadCampaigns().map(({stats,...c})=>c)})));
 app.get('/api/crm/campaigns/sources/promotions',wrap(async(q:any,r:any)=>{
@@ -146,7 +156,7 @@ if(process.env.TRIAL_FRONTEND_DIRECTORY){
   const directory=path.resolve(process.env.TRIAL_FRONTEND_DIRECTORY);
   app.use(frontendStaticCompression);
   app.use(express.static(directory,frontendStaticOptions(directory)));
-  mountMetadataHtml(app,directory,nativePool);
+  mountMetadataHtml(app,directory,nativePool,{home:readHome,courses:()=>import('./publicDiscovery.ts').then(m=>m.readPublicCourses(pool)),catalog:()=>readPublicEnrollmentClasses(pool),appointments:()=>readPublicEnrollmentAppointments(pool),promotion:async p=>(await resolvePromotion(pool,p))?.link.language});
 }
 app.use((e:any,q:any,r:any,_next:any)=>{const status=e.status||503;log[status<500?'warn':'error']('http.error',{method:q.method,status,traceId:r.locals.traceId,...requestErrorContext(q,e)});r.status(status).json({error:status===413?'Request too large':'Request could not be processed'});});
 if(workerEnabled&&!activeLocal&&!company&&!production){

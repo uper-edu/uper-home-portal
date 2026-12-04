@@ -8,7 +8,7 @@ test('public enrollment and Chat reads proceed without loading campaign rows', a
     queries++;
     throw new Error('Campaign storage unavailable');
   }});
-  for (const path of ['/enrollment/classes', '/enrollment/availability', '/portal/session']) {
+  for (const path of ['/enrollment/classes', '/enrollment/availability', '/portal/session', '/public/home']) {
     for (const method of ['GET', 'HEAD']) {
       let calls = 0;
       await middleware({method, path}, null, error => {

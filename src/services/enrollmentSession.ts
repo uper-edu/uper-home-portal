@@ -1,3 +1,4 @@
+import {marketingHeaders} from './metaMarketing';
 import {createBrowserUuid} from '../utils/browserUuid';
 import {visitorScope} from './visitorScope';
 import {validContactEmail} from '../utils/contactEmail';
@@ -160,6 +161,7 @@ export function postEnrollmentProof(path:string,file:File,metadata:import('../ut
 
 async function postEnrollmentBody(path:string,body:BodyInit,headers:Record<string,string>,expectedEmail?:string,signal?:AbortSignal) {
   const owner=visitorScope();
+  Object.assign(headers,marketingHeaders());
   if(owner)headers['X-Visitor-Scope']=owner;
   if(expectedEmail)headers['X-Enrollment-Email']=expectedEmail;
   const response = await fetch(path, { method: 'POST', headers, body, ...(signal&&{signal}) });

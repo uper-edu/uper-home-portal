@@ -1,19 +1,20 @@
 import {createHash, randomUUID} from 'node:crypto';
 import type {SmtpVerificationFailure} from './integrationCredentialTargets.ts';
+import type {MetaCapiFailure,MetaCapiReceipt} from './metaCapiCredential.ts';
 import type {MetaAdsFailure} from './metaAdsCredential.ts';
 import type {MetaAdsAccount} from '../../src/utils/metaAdsIntegration.ts';
 import {openCredential, readCredentialKeyring, sealCredential, type CredentialScope} from './integrationCredentialCrypto.ts';
 
-export const credentialKinds = ['ai', 'smtp', 'lark-group', 'lark-app', 'ga', 'cos', 'meta-ads'] as const;
+export const credentialKinds = ['ai', 'smtp', 'lark-group', 'lark-app', 'ga', 'cos', 'meta-ads', 'meta-capi'] as const;
 export type CredentialKind = typeof credentialKinds[number];
 export type CredentialValues = Record<string, string>;
 export type CredentialClient = {query: (sql: string, params?: any[]) => Promise<{rows: any[]}>};
 export type Slot = CredentialScope & {type: CredentialKind};
-export type CredentialVerificationFailure = SmtpVerificationFailure|MetaAdsFailure|{kind:
+export type CredentialVerificationFailure = SmtpVerificationFailure|MetaAdsFailure|MetaCapiFailure|{kind:
   'ai_auth_rejected'|'ai_rate_limited'|'ai_response_invalid'|'ai_check_failed'};
 export {usesDirectCredentialSetup} from '../../src/utils/integrationCredentialPolicy.ts';
 type CredentialSetup={id:string;target:string;until:number};
-type Version = {id: string; target: string; sealed: string; createdAt: string; metaAds?:MetaAdsAccount; validation?: {requestId:string; until:number}; receipt?: {outcome: 'verified'|'failed'; at: number; scope:string;diagnostic?:CredentialVerificationFailure}};
+type Version = {id: string; target: string; sealed: string; createdAt: string; metaAds?:MetaAdsAccount; metaCapi?:MetaCapiReceipt; validation?: {requestId:string; until:number}; receipt?: {outcome: 'verified'|'failed'; at: number; scope:string;diagnostic?:CredentialVerificationFailure}};
 type State = {revision: number; active?: Version; candidate?: Version; setup?:CredentialSetup; smtpSetup?:CredentialSetup; managed?: boolean; updatedAt?: string};
 export const emptyCredentialState = (): State => ({revision: 0});
 export const credentialError = (status: number, message: string): never => { throw Object.assign(Error(message), {status}); };

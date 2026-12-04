@@ -1,4 +1,5 @@
 import {publicEnrollmentEnabledSql} from './enrollmentOpeningSql.ts';
+import {enrollmentMetaCourse} from '../../src/utils/metaCourseContext.ts';
 import {academicManagePermission} from '../../src/utils/accessControl.ts';
 import {enrollmentTimeZone,isEnrollmentClassTimeZone} from '../../src/utils/enrollmentDateFormat.ts';
 import {classRecruitmentOpen,classEnrollmentDeadline} from './enrollmentClassTimeSql.ts';
@@ -112,6 +113,7 @@ export async function readPublicEnrollmentAppointments(c: Parameters<Parameters<
   return rows.flatMap(({template,course})=>{
     if(!template.saleUnitPrice||!template.standardUnitPrice||!course?.active||!course.teaching)return [];
     return [{id:template.id,level:course.teaching.level,course:course.name,teacherType:template.teacherType,
+      metaCourse:enrollmentMetaCourse({courseId:template.courseId,templateId:template.id,level:course.teaching.level,format:'one-on-one',teacherType:template.teacherType}),
       lessons:course.sessions,minutes:course.teaching.minutes,price:template.saleUnitPrice,standardPrice:template.standardUnitPrice,
       ...(appointmentId && {introduction:course.teaching.introduction,material:course.teaching.material})}];
   });

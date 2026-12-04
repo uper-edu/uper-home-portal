@@ -1,0 +1,86 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {randomUUID} from 'node:crypto';
+import {createPrivateFile} from '../server/privateFile.mjs';
+import {mountIntegrationCredentials} from '../server/portal/integrationCredentialAdmin.ts';
+import {credentialSlot,credentialSource,makeCredentialVersion} from '../server/portal/integrationCredentials.ts';
+import {metaCredentialTarget} from '../server/portal/metaConversionSettings.ts';
+import {emptyMetaSettings} from '../src/utils/metaConversions.ts';
+
+test('CAPI credential setup binds confirmation, preserves old keys, and never replays an interrupted probe',async t=>{
+  const directory=mkdtempSync(join(tmpdir(),'uper-capi-admin-')),keyring=join(directory,'keys.json');
+  createPrivateFile(keyring,JSON.stringify({environment:'dev',active:'fixture',keys:{fixture:'b'.repeat(64)}}));
+  const oldEnv=process.env.PORTAL_ENV,oldRing=process.env.PORTAL_CREDENTIAL_KEYRING_FILE;
+  process.env.PORTAL_ENV='dev';process.env.PORTAL_CREDENTIAL_KEYRING_FILE=keyring;
+  t.after(()=>{if(oldEnv===undefined)delete process.env.PORTAL_ENV;else process.env.PORTAL_ENV=oldEnv;if(oldRing===undefined)delete process.env.PORTAL_CREDENTIAL_KEYRING_FILE;else process.env.PORTAL_CREDENTIAL_KEYRING_FILE=oldRing;rmSync(directory,{recursive:true,force:true});});
+  const settings={...emptyMetaSettings(),revision:1,datasetId:'1234567890',testEventCode:'TEST_FIXTURE'};
+  const slot=credentialSlot('meta-capi','default','dev');
+  let state:any={revision:1,managed:true,active:makeCredentialVersion(slot,metaCredentialTarget(settings.datasetId),{key:'previous-synthetic-key'})};
+  const operations=new Map<string,any>(),audit:any[]=[];
+  const db={async query(sql:string,params:any[]=[]){
+    let rows:any[]=[];
+    if(sql.includes('SELECT value FROM portal_settings'))rows=[{value:params[0]==='meta_conversions_v1:dev'?structuredClone(settings):emptyMetaSettings()}];
+    if(sql.includes('SELECT state FROM integration_credentials'))rows=[{state:structuredClone(state)}];
+    if(sql.startsWith('UPDATE integration_credentials'))state=structuredClone(params[3]);
+    const op=params.slice(0,2).join('/');
+    if(sql.includes('FROM access_operations')&&operations.has(op))rows=[structuredClone(operations.get(op))];
+    if(sql.startsWith('INSERT INTO access_operations')){assert.ok(!operations.has(op));operations.set(op,{fingerprint:params[3],result:structuredClone(params[4])});}
+    if(sql.startsWith('UPDATE access_operations'))operations.get(op).result=structuredClone(params[2]);
+    if(sql.startsWith('INSERT INTO portal_audit'))audit.push(structuredClone(params[2]));
+    return {rows};
+  }};
+  let tail=Promise.resolve();
+  const tx=<T>(work:(client:typeof db)=>Promise<T>)=>{const next=tail.then(()=>work(db));tail=next.then(()=>undefined,()=>undefined);return next;};
+  let uploads=0,behavior:'accepted'|'timeout'|'reject'|'change'='accepted';
+  let gate:Promise<void>|undefined;
+  const routes=new Map<string,Function>();
+  const app={get:(p:string,f:Function)=>routes.set('GET '+p,f),post:(p:string,f:Function)=>routes.set('POST '+p,f)};
+  const admin={id:'fixture-admin',roles:['access_admin'],permissions:['access.read','access.users','access.roles','access.sessions','access.audit'],teams:[],scope:'all' as const,active:true};
+  mountIntegrationCredentials(app as any,{pool:db,tx,authenticate:async(q:any)=>q.actor,metaRequest:async(_url,init)=>{
+    if(init?.method==='GET')return new Response(JSON.stringify({error:{code:100}}),{status:400});
+    uploads++;await gate;
+    if(behavior==='timeout')throw Error('synthetic unknown result');
+    if(behavior==='change')settings.testEventCode='CHANGED';
+    if(behavior==='reject')return new Response(JSON.stringify({error:{code:190}}),{status:401});
+    return new Response(JSON.stringify({events_received:1}));
+  }});
+  const route='/api/admin/integration-credentials/:kind/:resource';
+  const call=(method:string,body:any={},actor:any=admin,origin='http://localhost:3000',operation?:string)=>new Promise<{status:number;data:any}>(resolve=>{
+    let status=200;const response:any={set:()=>response,status:(value:number)=>{status=value;return response;},json:(data:any)=>resolve({status,data})};
+    routes.get(method+' '+route+(operation?'/results/:id':''))!({method,body,actor,params:{kind:'meta-capi',resource:'default',id:operation},headers:{origin,host:'localhost:3000'},protocol:'http',get:()=> 'localhost:3000',is:()=>true},response);
+  });
+  const input=()=>({action:'set',revision:state.revision,requestId:randomUUID(),confirmed:true,targetContext:[settings.datasetId,settings.testEventCode,'dev'],values:{key:'new-synthetic-key'}});
+  const current=()=>credentialSource(state,slot,metaCredentialTarget(settings.datasetId),()=>undefined).value?.key;
+  assert.equal((await call('POST',input(),null)).status,401);
+  assert.equal((await call('POST',input(),{...admin,roles:['sales'],permissions:['crm.read']})).status,403);
+  assert.equal((await call('POST',input(),admin,'https://other.invalid')).status,403);
+  assert.equal((await call('POST',{...input(),confirmed:false})).status,403);
+  assert.equal((await call('POST',{...input(),targetContext:['9999999999','TEST_FIXTURE','dev']})).status,403);
+  assert.equal(uploads,0);
+  const first=input(),accepted=await call('POST',first);
+  assert.equal(accepted.data.outcome,'verified');assert.equal(current(),'new-synthetic-key');assert.equal(uploads,1);
+  assert.deepEqual((await call('POST',first)).data,accepted.data);assert.equal(uploads,1);
+  assert.equal((await call('POST',{...first,values:{key:'different-synthetic-key'}})).status,409);
+  const read=await call('GET');assert.equal(read.data.metaCapi.metadataRead,'permission_denied');
+  assert.equal(read.data.metaCapi.datasetId,settings.datasetId);assert.match(read.data.metaCapi.eventId,/^uper_dev_connection_/);
+  assert.doesNotMatch(JSON.stringify(read.data),/new-synthetic-key|sealed|probeClaim/);
+  behavior='timeout';const uncertain=input();const unknown=await call('POST',uncertain);
+  assert.equal(unknown.data.diagnostic.kind,'capi_result_unknown');assert.equal(current(),'new-synthetic-key');
+  assert.deepEqual((await call('POST',uncertain)).data,unknown.data);assert.equal(uploads,2);
+  behavior='reject';assert.equal((await call('POST',input())).data.diagnostic.kind,'capi_token_rejected');assert.equal(current(),'new-synthetic-key');
+  behavior='change';const interrupted=input();assert.equal((await call('POST',interrupted)).status,503);assert.equal(current(),'new-synthetic-key');
+  assert.equal((await call('GET',{},admin,undefined,interrupted.requestId)).data.state,'unconfirmed');
+  state.setup.until=0;settings.testEventCode='TEST_FIXTURE';
+  const count=uploads;
+  const replay=await call('POST',interrupted);assert.equal(replay.data.diagnostic.kind,'capi_result_unknown');assert.equal(uploads,count);
+  assert.ok(audit.length>=4);assert.doesNotMatch(JSON.stringify([...operations.values(),audit]),/new-synthetic-key|previous-synthetic-key/);
+  // Separate requests cannot concurrently start two probes for the same slot.
+  delete state.setup;behavior='accepted';let resume!:()=>void;gate=new Promise<void>(r=>{resume=r;});
+  const concurrent=call('POST',input());
+  for(let i=0;i<50&&uploads===count;i++)await new Promise(r=>setTimeout(r,2));
+  assert.equal((await call('POST',input())).status,409);resume();assert.equal((await concurrent).data.outcome,'verified');
+  assert.equal(uploads,count+1);
+});

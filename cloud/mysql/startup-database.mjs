@@ -1,4 +1,5 @@
 import contract from './startup-schema.json' with {type:'json'};
+import metaContract from './meta-conversion-schema.json' with {type:'json'};
 import {collections} from './content-query.mjs';
 import {verifyCmsMediaSchema} from './cms-media-schema.mjs';
 import {verifyPaymentAnalyticsSchema} from './payment-analytics-schema.mjs';
@@ -14,16 +15,17 @@ export async function verifyStartupDatabase(db,name,env){
   const rows=async(sql,params=[]) => (await db.query(sql,params))[0];
   const [server]=await rows('SELECT DATABASE() AS db, VERSION() AS version');
   requireReady(server.db===name && /^8\./.test(server.version) && !/MariaDB/i.test(server.version),'wrong database or unsupported MySQL version');
+  const requiredTables={...contract.tables,...metaContract.tables};
   const tables=new Map((await rows('SELECT TABLE_NAME AS name, ENGINE AS engine FROM information_schema.tables WHERE table_schema=DATABASE()')).map(t=>[t.name,t.engine]));
   requireReady(![...tables.keys()].some(t=>t.startsWith('access_restore_guard_')),'interrupted restore');
-  for(const t of [...contract.baseline,...Object.keys(contract.tables)])requireReady(tables.get(t)==='InnoDB',`missing or incompatible table ${t}`);
+  for(const t of [...contract.baseline,...Object.keys(requiredTables)])requireReady(tables.get(t)==='InnoDB',`missing or incompatible table ${t}`);
   const versions=await rows('SELECT version,state FROM trial_schema_versions ORDER BY version');
   requireReady(versions.length===20 && versions.every((v,i)=>Number(v.version)===i+1 && v.state==='ready'),'expected clean schema versions 1–20 (no offline copy, partial or newer version)');
   const columns=new Map((await rows(`SELECT table_name AS tbl,column_name AS col,LOWER(column_type) AS typ,is_nullable AS nullable,
     LOWER(column_default) AS def,collation_name AS coll FROM information_schema.columns WHERE table_schema=DATABASE()`)).map(r=>[r.tbl+'.'+r.col,r]));
   const indexes=new Map((await rows(`SELECT table_name AS tbl,index_name AS idx,MAX(non_unique) AS nu,COUNT(sub_part) AS prefixes,
     GROUP_CONCAT(column_name ORDER BY seq_in_index) AS cols FROM information_schema.statistics WHERE table_schema=DATABASE() GROUP BY table_name,index_name`)).map(r=>[r.tbl+'.'+r.idx,r]));
-  for(const [table,spec] of Object.entries(contract.tables)){
+  for(const [table,spec] of Object.entries(requiredTables)){
     for(const [col,[type,nullable,defaultValue,collation]] of Object.entries(spec.columns)){
       const actual=columns.get(table+'.'+col);
       requireReady(actual && actual.typ===type && actual.nullable===nullable && actual.def===defaultValue && (!collation||actual.coll===collation),`${table}.${col}`);

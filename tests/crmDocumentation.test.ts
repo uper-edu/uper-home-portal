@@ -418,7 +418,7 @@ test("Chinese WhatsApp reference matches the online content", () => {
   assert.deepEqual(urls(content.id), urls(content.zh));
 });
 
-test("Fourth part preserves the reviewed playbook, all diagrams, tables and resolvable references", async () => {
+test("Fourth part preserves a continuous playbook, all diagrams and resolvable references", async () => {
   const content = JSON.parse(fs.readFileSync("src/components/crm/marketingPlaybook.json", "utf8"));
   const source = fs.readFileSync("docs/reference/UPER_Marketing_CRM_Playbook_v2.0.html");
   assert.equal(createHash("sha256").update(source).digest("hex"), content.sourceSha256);
@@ -431,7 +431,8 @@ test("Fourth part preserves the reviewed playbook, all diagrams, tables and reso
   }
   const html = renderToStaticMarkup(React.createElement(CrmUserGuide, {lang: "zh", isLight: true, initialChapter: "marketing-playbook-sec-10"}));
   const body = html.slice(html.indexOf('class="crm-doc-playbook"'));
-  assert.equal((body.match(/<table /g) || []).length, 52);
+  const sourceTables = (content.preamble + content.sections.map((s: {html: string}) => s.html).join("")).match(/<table /g) || [];
+  assert.equal((body.match(/<table /g) || []).length, sourceTables.length, "The continuous document renders every reviewed table");
   assert.equal((body.match(/<svg /g) || []).length, 4);
   assert.equal((body.match(/<h4>/g) || []).length, 13);
   assert.ok(html.indexOf('id="crm-doc-nav-whatsapp"') < html.indexOf('id="crm-doc-nav-marketing"'));
@@ -450,8 +451,9 @@ test("Fourth part preserves the reviewed playbook, all diagrams, tables and reso
   assert.match(body, /建议设计/);
 });
 
-test("Playbook import keeps original article text while removing duplicate navigation and standalone scripts", () => {
-  const content = JSON.parse(fs.readFileSync("src/components/crm/marketingPlaybook.json", "utf8"));
+test("Archived v2.0 keeps the original article while the current revision remains separately traceable", () => {
+  const content = JSON.parse(fs.readFileSync("docs/reference/marketingPlaybook.v2.0.json", "utf8"));
+  const current = JSON.parse(fs.readFileSync("src/components/crm/marketingPlaybook.json", "utf8"));
   const source = fs.readFileSync("docs/reference/UPER_Marketing_CRM_Playbook_v2.0.html", "utf8");
   const text = (value: string) => value.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]*>/g, "")
     .replace(/&(?:amp|lt|gt|quot|#x27|#39|nbsp);/g, v => ({"&amp;":"&", "&lt;":"<", "&gt;":">", "&quot;":'"', "&#x27;":"'", "&#39;":"'", "&nbsp;":" "}[v]!))
@@ -461,6 +463,32 @@ test("Playbook import keeps original article text while removing duplicate navig
     .replace(/<h2>[\s\S]*?<\/h2>/g, "");
   const imported = content.preamble + content.sections.map((s: {html: string}) => s.html).join("");
   assert.equal(text(imported), text(article));
+  assert.equal(content.version, "v2.0");
+  assert.equal((imported.match(/<table /g) || []).length, 52);
+  assert.equal(current.sourceSha256, content.sourceSha256);
+  assert.equal(current.version, "v2.1");
+  assert.equal(current.revisionDate, "2026-12-03");
+  assert.deepEqual(current.sections.map((s: {key: string}) => s.key), content.sections.map((s: {key: string}) => s.key));
+  // The four original diagrams remain source evidence, rather than being redrawn as deployed flows.
+  const diagrams = (value: string) => value.match(/<svg [\s\S]*?<\/svg>/g);
+  assert.deepEqual(diagrams(current.sections.map((s: {html: string}) => s.html).join("")), diagrams(imported));
+});
+
+test("Playbook defines the current five-event contract and keeps production decisions separate", () => {
+  const content = JSON.parse(fs.readFileSync("src/components/crm/marketingPlaybook.json", "utf8"));
+  const events = content.sections[6].html;
+  for (const event of ["PageView", "ViewContent", "Lead", "InitiateCheckout", "Purchase"]) assert.ok(events.includes(`<code>${event}</code>`));
+  for (const field of ["content_ids", "course_id", "template_id", "class_id", "hsk_level", "class_format", "teacher_origin", "value", "currency", "external_id", "client_ip_address"]) assert.ok(events.includes(field), field);
+  assert.match(events, /两项浏览器Pixel上报＋三项服务端CAPI回传/);
+  assert.match(events, /部分付款、上传证明、财务待核验均不算/);
+  assert.match(events, /UPERConnectionCheck/);
+  assert.match(events, /不作为优化目标/);
+  const ads = content.sections[3].html;
+  for (const label of ["Sales／销售", "Website／网站", "UPER-CRM-PRODUCT-DATASET", "Purchase／购买", "URL parameters"]) assert.ok(ads.includes(label), label);
+  assert.match(ads, /不要求先建CRM Campaign／Link/);
+  assert.match(content.sections[7].html, /复用规则，不复制活动/);
+  assert.match(content.sections[9].html, /历史资料，非当前统计/);
+  assert.match(content.sections[11].html, /不修改报名、身份、核款、权限或Meta发送逻辑/);
 });
 
 test("Playbook has a distinct document-start link, separate from its first section", () => {

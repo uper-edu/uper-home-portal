@@ -1,3 +1,7 @@
+@import './components/enrollment-class-card.css';
+@import './pages/enrollment.css';
+@import './pages/standalone-chat.css';
+@import './components/public-course-content.css';
 @import "tailwindcss";
 @import "./components/admin-colors.css";
 @import "./components/public-link-actions.css";
@@ -566,3 +570,10 @@ body, .glass-card, button, a, div, section, input, select, textarea {
 
 .uper-logo { object-fit:contain; flex-shrink:0; }
 :is([data-theme=dark],footer) .uper-logo { background:#fff; padding:2px; border-radius:4px; }
+
+/* Homepage reuses the authoritative enrollment card without changing catalogue layout. */
+.home-public-classes { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+.home-public-classes .enrollment-class-card { padding:18px; gap:5px; }
+.home-public-classes .enrollment-class-bottom { margin-top:auto; padding-top:10px; }
+.home-public-classes :focus-visible { outline:2px solid var(--enrollment-accent); outline-offset:3px; }
+@media (min-width:768px) { .home-public-classes { grid-template-columns:repeat(2,minmax(0,1fr)); } }

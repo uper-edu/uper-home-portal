@@ -22,6 +22,7 @@ import {isEnrollmentMailMode,matchesEnrollmentMailDelivery,type EnrollmentMailMo
 import {enrollmentServicePolicy} from './enrollmentRuntime.ts';
 import type {Employee} from './identity.ts';
 import {portalWorkerEnabled} from '../environment.mjs';
+import {localAcceptanceConfiguration} from '../localAcceptance.mjs';
 import {log} from '../logger.ts';
 
 type Client={query:(sql:string,args?:unknown[])=>Promise<{rows:any[]}>};
@@ -37,8 +38,8 @@ let mailPollFailed=false;
 
 const transact=<T>(work:(c:Client)=>Promise<T>):Promise<T>=>tx(work,{isolation:'READ COMMITTED'});
 
-const smtpDeployment = () => (environment()==='prod'&&process.env.PORTAL_DEPLOYMENT==='production')||
-  environment()==='test'||isLocalEnrollmentRuntime();
+const smtpDeployment = () => !localAcceptanceConfiguration()&&((environment()==='prod'&&process.env.PORTAL_DEPLOYMENT==='production')||
+  environment()==='test'||isLocalEnrollmentRuntime());
 
 // Import the previous deployment setting once, before accepting requests.
 function legacyDeliveryMode():EnrollmentMailMode {

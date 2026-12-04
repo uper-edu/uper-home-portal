@@ -5,6 +5,7 @@ const publicReadsWithoutCampaignSnapshot = new Set([
   '/enrollment/availability',
   '/enrollment/classes',
   '/portal/session',
+  '/public/home',
 ]);
 
 // Mounted under /api. These reads do not consume the CRM campaign snapshot.

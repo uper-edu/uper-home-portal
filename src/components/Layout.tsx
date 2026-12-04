@@ -780,9 +780,9 @@ const Footer = ({ onOpenAppearance }: { onOpenAppearance: () => void }) => {
             <Link to="/contact" className={`transition-colors ${isApple ? 'hover:text-slate-800' : 'hover:text-white'}`}>
               {t('nav.contact')}
             </Link>
-            <a href="#" className={`transition-colors ${isApple ? 'hover:text-slate-800' : 'hover:text-white'}`}>
+            <Link to="/privacy" className={`transition-colors ${isApple ? 'hover:text-slate-800' : 'hover:text-white'}`}>
               {t('footer.privacyPolicy')}
-            </a>
+            </Link>
             <a href="#" className={`transition-colors ${isApple ? 'hover:text-slate-800' : 'hover:text-white'}`}>
               {t('footer.termsOfService')}
             </a>

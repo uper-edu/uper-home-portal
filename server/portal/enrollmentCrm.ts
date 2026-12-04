@@ -1,3 +1,7 @@
+import {createHash} from 'node:crypto';
+import {portalVisitorToken,readEnrollmentEmailSession} from './enrollmentVisitorSession.ts';
+import {recordMetaCustomer} from './metaConversions.ts';
+import type {MetaCourseContext} from '../../src/utils/metaCourseContext.ts';
 import {classPaymentClock} from './enrollmentClassTimeSql.ts';
 import type { Express, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -27,7 +31,7 @@ import { lockPurchaseIntentSuggestion, purchaseIntentReviewable, readOpportunity
 
 type Client = { query: (sql: string, params?: unknown[]) => Promise<{rows: any[];rowCount?:number}> };
 type RecordKind = 'order' | 'waitlist' | 'demand';
-type Submission = { kind: RecordKind; id: string; email: string; phone: string; name?: string; level?: string; emailVerified?: boolean };
+type Submission = { kind: RecordKind; id: string; email: string; phone: string; name?: string; level?: string; emailVerified?: boolean; selfEnrollment?:boolean; metaCourse?:MetaCourseContext };
 
 async function activeOpportunityCandidates(c:Client,lead:{id:string;profile:any},level:string) {
   const rows=(await c.query(`SELECT o.* FROM enrollment_opportunities o JOIN portal_leads l ON l.id=o.lead_id
@@ -40,7 +44,41 @@ async function activeOpportunityCandidates(c:Client,lead:{id:string;profile:any}
   return rows.filter(row=>isOpenOpportunity(projectOpportunity(row,records.get(row.id)??[],lead.profile)));
 }
 
-async function identityForSubmission(c: Client, { email, phone, name, emailVerified = true }: Submission) {
+/** Request context is supplied by the self-enrollment route, never by a client customer ID. */
+export type EnrollmentVisitorContext = {cookies?:string;scope?:string};
+async function consultationIdentity(c:Client,record:Submission,visitor?:EnrollmentVisitorContext){
+  if(record.kind!=='order'||record.emailVerified!==true||!visitor||!record.name?.trim())return null;
+  const token=portalVisitorToken(visitor.cookies);
+  if(!token||visitor.scope!==createHash('sha256').update(token).digest('hex'))return null;
+  if(await readEnrollmentEmailSession(c,visitor.cookies,record.email)!==record.email)return null;
+  // The identity-registry lock is already held. Lock the visitor next, as registration does,
+  // so a concurrent contact edit cannot change the person while the order is associated.
+  const session=(await c.query('SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE',[token])).rows[0];
+  if(!session?.lead_id)return null;
+  const lead=(await c.query('SELECT id,profile FROM portal_leads WHERE id=:p1 FOR UPDATE',[session.lead_id])).rows[0];
+  if(!lead||lead.profile.identityMergedInto||lead.profile.identityLifecycle==='pending')return null;
+  const profile=lead.profile,phone=normalizeContactPhone(record.phone);
+  if(!phone||normalizeContactPhone(profile.whatsapp)!==phone||
+    typeof profile.email!=='string'||profile.email.trim().toLowerCase()!==record.email||
+    typeof profile.fullName!=='string'||enrollmentLearnerNameKey(profile.fullName)!==enrollmentLearnerNameKey(record.name))return null;
+  const decisions=(await c.query(`SELECT lead_id,candidate_id FROM identity_candidates
+    WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared') FOR UPDATE`,[lead.id])).rows;
+  if(decisions.length)return null;
+  const others=(await c.query(`SELECT id FROM portal_leads WHERE id<>:p1 AND
+    (LOWER(TRIM(profile->>'$.email'))=:p2 OR REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','')
+      IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE`,
+    [lead.id,record.email,JSON.stringify(contactPhoneLookupDigits(record.phone))])).rows;
+  if(others.length)return null;
+  // Only persist the newly proven email fact. Keep ownership, first source, tasks and sales state.
+  if(profile.enrollmentEmailVerified!==true){
+    lead.profile={...profile,enrollmentEmailVerified:true};
+    await c.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,lead.profile]);
+    await fact(c,lead.id,'enrollment.email_verified','visitor',{kind:record.kind,recordId:record.id,via:'current_visitor'});
+  }
+  return lead;
+}
+
+async function identityForSubmission(c: Client, { email, phone, name, emailVerified = true, selfEnrollment=false,metaCourse }: Submission) {
   const normalized = normalizeContactPhone(phone);
   const anchors = emailVerified ? (await c.query(`SELECT id,profile FROM portal_leads
     WHERE LOWER(profile->>'$.email')=:p1 AND profile->>'$.enrollmentEmailVerified'='true'`, [email])).rows : [];
@@ -85,17 +123,19 @@ async function identityForSubmission(c: Client, { email, phone, name, emailVerif
     // Pending identities are announced when released; staff-entered customers need no alert.
     await event(c,'lead.created',id,{source:'enrollment'});
   }
+  if(emailVerified)await recordMetaCustomer(c,id,{email,phone,verifiedEmailOnly:!selfEnrollment,isNew:true,pending:!!matched,course:metaCourse});
   return {id,profile:saved};
 }
 
 /** Keep the learner-facing ownership unchanged. This association follows CRM identity consolidation only on staff reads. */
-export async function recordEnrollmentCustomer(c: Client, record: Submission) {
+export async function recordEnrollmentCustomer(c: Client, record: Submission, visitor?:EnrollmentVisitorContext) {
   await lockIdentityRegistry(c);
   const existing = (await c.query(`SELECT r.lead_id,r.opportunity_id,o.level FROM enrollment_customer_records r
     LEFT JOIN enrollment_opportunities o ON o.id=r.opportunity_id WHERE r.kind=:p1 AND r.record_id=:p2`,
   [record.kind,record.id])).rows[0];
   if (existing && record.level === (existing.level ?? undefined)) return;
-  const lead = existing ? await canonicalIdentity(c,existing.lead_id) : await identityForSubmission(c,record);
+  const lead = existing ? await canonicalIdentity(c,existing.lead_id) :
+    await consultationIdentity(c,record,visitor) ?? await identityForSubmission(c,record);
   if (!lead) invalid('enrollment_customer_unavailable',409);
   const leadId = existing?.lead_id ?? lead.id;
   let opportunityId: string | null = null;

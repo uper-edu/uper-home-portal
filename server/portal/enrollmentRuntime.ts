@@ -1,5 +1,6 @@
 import {enrollmentSimulation,isLocalEnrollmentRuntime} from './enrollmentSimulation.ts';
 import {portalWorkerEnabled} from '../environment.mjs';
+import {localAcceptanceConfiguration} from '../localAcceptance.mjs';
 
 import type {EnrollmentMailMode} from '../../src/utils/enrollmentMailMode.ts';
 
@@ -18,7 +19,7 @@ export function enrollmentServicePolicy(
   const configuredService =
     env.PORTAL_ENV === 'prod' && env.PORTAL_DEPLOYMENT === 'production' ||
     env.PORTAL_ENV === 'test' && env.PORTAL_DEPLOYMENT === 'company-trial';
-  const servicing = isLocalEnrollmentRuntime(env, platform) || configuredService;
+  const servicing = isLocalEnrollmentRuntime(env, platform) || configuredService || Boolean(localAcceptanceConfiguration(env));
   // Local OTP delivery does not process pre-existing orders or queued mail.
   const isolatedTestSimulation = env.PORTAL_ENV==='test' && !portalWorkerEnabled(env);
   const maintenance = !isolatedTestSimulation && configuredService;

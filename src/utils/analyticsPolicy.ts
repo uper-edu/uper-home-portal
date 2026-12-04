@@ -22,6 +22,11 @@ const knownPaths = new Set([
   "/",
   "/link",
   "/chat",
+  "/chat/session",
+  "/hsk/1",
+  "/hsk/2",
+  "/hsk/3",
+  "/hsk/4",
   "/consult",
   "/about",
   "/faq",
@@ -131,7 +136,7 @@ export function analyticsContext(input: AnalyticsInput): AnalyticsParams {
     ...(content ? {campaign_content: content} : {}),
     ...(term ? {campaign_term: term} : {}),
     ...(verified ? {promotion_link_id: verified.id, promotion_kind: verified.promotionKind} : {}),
-    ...(entry || url.pathname === "/chat" || url.pathname === "/consult" ? {entry_point: entry ?? "direct"} : {}),
+    ...(entry || url.pathname.startsWith("/chat") || url.pathname === "/consult" ? {entry_point: entry ?? "direct"} : {}),
     source_basis: verified ? "verified_promotion" : unresolved ? (input.promotionState ?? "unverified")
       : campaign || source || medium
         ? "campaign_parameter"

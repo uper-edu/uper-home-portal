@@ -767,7 +767,7 @@ test('explicit Chat inspection scopes the availability lookup and keeps referenc
 
 test('public appointments preserve quoted prices and exclude incomplete or inactive entries',async()=>{
   const {readPublicEnrollmentAppointments}=await import('../server/portal/enrollmentCatalog');
-  const template={id:'valid',teacherType:'local',saleUnitPrice:125000,standardUnitPrice:150000};
+  const template={id:'valid',courseId:'course-valid',teacherType:'local',saleUnitPrice:125000,standardUnitPrice:150000};
   const introduction={en:{audience:'Beginners'},id:{audience:'Pemula'},zh:{audience:'零基础学员'}};
   const course={name:'Mandarin',sessions:12,active:true,teaching:{level:'HSK 1',minutes:45,material:'New Concept Chinese',introduction}};
   const result=await readPublicEnrollmentAppointments({query:async(sql:string)=>{
@@ -781,6 +781,7 @@ test('public appointments preserve quoted prices and exclude incomplete or inact
     ]};
   }});
   assert.deepEqual(result,[{id:'valid',level:'HSK 1',course:'Mandarin',teacherType:'local',
+    metaCourse:{courseId:'course-valid',templateId:'valid',level:'HSK 1',format:'one-on-one',teacherOrigin:'indonesia'},
     lessons:12,minutes:45,price:125000,standardPrice:150000}]);
   const detail=await readPublicEnrollmentAppointments({query:async(sql:string,args:unknown[])=>{
     assert.match(sql,/t.id=:p2/);

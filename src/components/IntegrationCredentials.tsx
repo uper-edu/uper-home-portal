@@ -1,3 +1,4 @@
+import {MetaConversionsPanel} from './MetaConversionsPanel';
 import {AdminTopicHeader} from './admin/AdminTopicHeader';
 import {AdminSecondaryActions} from './admin/AdminRecordActions';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
@@ -35,29 +36,32 @@ async function request(path:string,body?:object) {
   return data;
 }
 type CredentialDiagnostic={kind:string;replyCode?:number};
-type SlotStatus = {revision:number;updatedAt?:string;activeVersion?:string;source:string;keyringReady:boolean;
+export type IntegrationCredentialStatus = {revision:number;updatedAt?:string;activeVersion?:string;source:string;keyringReady:boolean;
   metaAds?:MetaAdsAccount;
+  metaCapi?:{datasetId:string;eventId:string;acceptedAt:string;metadataRead:string};
   context:string[];fields:string[];validation:'manual'|'provider';
   candidate?:{version:string;outcome?:'verified'|'failed';createdAt:string;validating?:boolean;diagnostic?:CredentialDiagnostic}};
 type Action='set'|'stage'|'import'|'verify'|'activate'|'revoke';
 
-export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabel,rowDetails,rowInfo,subject,onDismiss,onChange,renderSummary,onDraftChange,onBusyChange}:{
+export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabel,rowDetails,rowInfo,subject,onDismiss,onChange,renderSummary,onDraftChange,onBusyChange,onStatusChange,refreshKey,disabled=false,setupBlockedReason}:{
   kind:string;resource:string;lang:CrmLanguage;isLight:boolean;rowLabel?:string;rowDetails?:ReactNode;rowInfo?:ReactNode;
   subject?:string;onDismiss?:()=>void;onChange?:()=>void;
   renderSummary?:(state:{status:ReactNode;manage:ReactNode;candidate?:string;metaAds?:MetaAdsAccount})=>ReactNode;
   onDraftChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void;
+  onStatusChange?:(status:IntegrationCredentialStatus|null)=>void;refreshKey?:number;disabled?:boolean;setupBlockedReason?:string;
 }){
   const t=translate(lang);
   const smtp=kind==='smtp';
   const ai=kind==='ai';
   const larkApp=kind==='lark-app';
   const meta=kind==='meta-ads';
+  const capi=kind==='meta-capi';
   const canReplace=canReplaceCurrentCredential(kind);
   const directSetup=usesDirectCredentialSetup(kind);
   const manualSetup=directSetup&&(kind==='lark-group'||kind==='ga');
   const path=endpoint+'/'+encodeURIComponent(kind)+'/'+encodeURIComponent(resource);
   const pendingKey='uper-credential-op:'+kind+':'+resource;
-  const [data,setData]=useState<SlotStatus|null>(null),[failure,setFailure]=useState<'denied'|'error'>(),[notice,setNotice]=useState('');
+  const [data,setData]=useState<IntegrationCredentialStatus|null>(null),[failure,setFailure]=useState<'denied'|'error'>(),[notice,setNotice]=useState('');
   const [diagnostic,setDiagnostic]=useState<CredentialDiagnostic>();
   const [busy,setBusy]=useState(false),[editing,setEditing]=useState(false);
   const [savedReadFailed,setSavedReadFailed]=useState(false);
@@ -70,16 +74,21 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const [managing,setManaging]=useState(false);
   const dialogRef=useRef<HTMLDialogElement>(null);
   const previousEditing=useRef(false);
+  const statusRequest=useRef(0);
+  const lastRefresh=useRef(refreshKey);
   useLayoutEffect(()=>{
     if(previousEditing.current===editing)return;
     previousEditing.current=editing;
     dialogRef.current?.querySelector<HTMLElement>(editing?meta?'input[type="text"]':'input[type="password"]':'[data-admin-form-title]')?.focus({preventScroll:true});
   },[editing]);
   async function load(){
-    try{setData(await request(path));setFailure(undefined);return true;}
-    catch(error){setFailure([401,403].includes((error as {status?:number}).status??0)?'denied':'error');setData(null);return false;}
+    const serial=++statusRequest.current;
+    try{const next=await request(path);if(serial!==statusRequest.current)return false;setData(next);setFailure(undefined);return true;}
+    catch(error){if(serial!==statusRequest.current)return false;setFailure([401,403].includes((error as {status?:number}).status??0)?'denied':'error');setData(null);return false;}
   }
-  useEffect(()=>{setData(null);setValues({});setEditing(false);setNotice('');setDiagnostic(undefined);setSavedReadFailed(false);void load();},[path]);
+  useEffect(()=>{setData(null);setValues({});setEditing(false);setNotice('');setDiagnostic(undefined);setSavedReadFailed(false);void load();return ()=>{statusRequest.current++;};},[path]);
+  useEffect(()=>{if(refreshKey!==lastRefresh.current){lastRefresh.current=refreshKey;setData(null);void load();}},[refreshKey]);
+  useEffect(()=>{onStatusChange?.(data);},[data,onStatusChange]);
   function close(){
     if(unsaved)setDiscard(true);
     else clearEditor();
@@ -92,7 +101,8 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     if(read)onChange?.();
   }
   async function showResult(result:{revision?:number;outcome?:string;diagnostic?:CredentialDiagnostic}){
-    clearOperation();
+    if(capi&&result.diagnostic?.kind==='capi_result_unknown')setCanResume(true);
+    else clearOperation();
     const rejected=result.outcome==='failed';
     setDiagnostic(directSetup&&rejected?result.diagnostic:undefined);
     setNotice(rejected&&(directSetup||!result.diagnostic)?'verification_failed':'');
@@ -111,14 +121,14 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     try{await reloadSaved();}finally{setBusy(false);}
   }
   async function change(action:Action,extra:object={}){
-    if(!data||pending||busy||savedReadFailed)return;
+    if(!data||pending||busy||savedReadFailed||disabled||action==='set'&&!!setupBlockedReason)return;
     setConfirm(null);setBusy(true);setNotice('');setDiagnostic(undefined);
     const requestId=crypto.randomUUID();
     sessionStorage.setItem(pendingKey,requestId);
     sessionStorage.setItem(pendingKey+':started',String(Date.now()));
     setPending(requestId);
     try{
-      const result=await request(path,{action,requestId,revision:data.revision,version:data.candidate?.version,...extra});
+      const result=await request(path,{action,requestId,revision:data.revision,version:data.candidate?.version,...(capi?{targetContext:data.context}:{}),...extra});
       await showResult(result);
     }catch(error){
       const failure=error as Error & {status?:number};
@@ -165,7 +175,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     smtpProvider==='lark'?t('Dedicated password','Kata sandi khusus','专用密码'):t('SMTP password','Kata sandi SMTP','SMTP 密码');
   const labels={
     key:ai?t('API key','Kunci API','API 密钥'):larkApp?t('App secret','Rahasia aplikasi','应用密钥'):
-      kind==='ga'?'API Secret':t('Service secret','Rahasia layanan','服务密钥'),password:smtpPasswordLabel,
+      kind==='meta-capi'?'CAPI Access Token':kind==='ga'?'API Secret':t('Service secret','Rahasia layanan','服务密钥'),password:smtpPasswordLabel,
     webhook:t('Webhook URL','URL webhook','Webhook 地址'),signingKey:t('Signing secret','Rahasia tanda tangan','签名密钥'),
     secretId:'Secret ID',secretKey:'Secret Key',token:t('Temporary token (optional)','Token sementara (opsional)','临时 Token（选填）'),
   };
@@ -178,6 +188,14 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const candidate=directSetup?undefined:data?.candidate;
   const replyCode=(directSetup?diagnostic:candidate?.diagnostic)?.replyCode;
   const diagnosticMessages:Record<string,string>={
+    capi_test_code_required:t('Save a test event code first. No event was sent.','Simpan kode peristiwa uji terlebih dahulu. Tidak ada peristiwa yang dikirim.','请先保存测试事件代码。本次未发送事件。'),
+    capi_target_invalid:t('Check the website Dataset / Pixel ID.','Periksa ID Dataset / Pixel situs.','请核对网站 Dataset／Pixel ID。'),
+    capi_target_mismatch:t('Meta returned a different or unsupported data source. No test was sent.','Meta mengembalikan sumber data berbeda atau tidak didukung. Tidak ada uji yang dikirim.','Meta 返回的数据源不一致或不受支持，未发送测试事件。'),
+    capi_token_rejected:t('Meta rejected this CAPI token. The current credential is unchanged.','Meta menolak token CAPI ini. Kredensial saat ini tidak berubah.','Meta 拒绝此 CAPI Token，原凭证保持不变。'),
+    capi_permission_denied:t('Meta rejected event upload to this data source. Check the token and target.','Meta menolak pengiriman ke sumber data ini. Periksa token dan tujuan.','Meta 拒绝向此数据源上传事件，请核对 Token 和目标。'),
+    capi_rate_limited:t('Meta rate limit reached. The test was not retried.','Batas permintaan Meta tercapai. Uji tidak diulang.','Meta 请求频率受限，未重试测试。'),
+    capi_rejected:t('Meta rejected the test event. The current credential is unchanged.','Meta menolak peristiwa uji. Kredensial saat ini tidak berubah.','Meta 拒绝测试事件，原凭证保持不变。'),
+    capi_result_unknown:t('The test may have been received. Check Meta and this operation result before starting another test. No automatic retry.','Uji mungkin telah diterima. Periksa Meta dan hasil operasi ini sebelum memulai uji lain. Tidak ada pengulangan otomatis.','测试可能已被接收。请先核对 Meta 和本次操作结果，再决定是否重新测试；不会自动重试。'),
     meta_auth_rejected:t('Meta rejected this token. The saved credential is unchanged.','Meta menolak token ini. Kredensial tersimpan tidak berubah.','Meta 拒绝了此 Token，原凭证保持不变。'),
     meta_expired:t('This token has expired or its entered expiry has passed.','Token sudah kedaluwarsa atau melewati waktu kedaluwarsa yang diisi.','Token 已过期或已超过所填到期时间。'),
     meta_permission_denied:t('Grant ads_read and View performance for this ad account. The saved credential is unchanged.','Berikan ads_read dan View performance untuk akun ini. Kredensial tersimpan tidak berubah.','请授予 ads_read，并为该广告账户分配 View performance 权限。原凭证保持不变。'),
@@ -198,6 +216,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   };
   const failureReason=diagnosticMessages[(directSetup?diagnostic:candidate?.diagnostic)?.kind??''];
   const notices:Record<string,string>={
+    credential_capi_confirmation_required:t('The confirmed target changed. Refresh and confirm the test destination again.','Tujuan yang dikonfirmasi berubah. Segarkan dan konfirmasikan tujuan uji lagi.','已确认的目标发生变化，请刷新并重新确认测试目的地。'),
     verification_failed:directSetup&&failureReason?failureReason:smtp?t('SMTP verification failed. Check the password.',
       'Verifikasi SMTP gagal. Periksa kata sandi.','SMTP 核验失败，请核对密码。'):ai?t('API key verification failed.',
       'Verifikasi kunci API gagal.','API 密钥核验失败。'):
@@ -223,16 +242,19 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const stage=ai?t('Set API key','Atur kunci API','设置 API 密钥'):smtp?t('Set password','Atur kata sandi','设置密码'):
     meta?t('Set access token','Atur access token','设置 Access Token'):
     larkApp?t('Set app key','Atur kunci aplikasi','设置密钥'):manualSetup?t('Set credential','Atur kredensial','设置凭证'):
-    t('Enter candidate','Masukkan kredensial calon','录入候选凭证');
-  const replaceKey=t('Replace key','Ganti kunci','更换密钥');
-  const manage=t('Manage credentials','Kelola kredensial','管理凭证');
+    capi?t('Enter and verify token','Masukkan dan verifikasi token','录入并核验 Token'):t('Enter candidate','Masukkan kredensial calon','录入候选凭证');
+  const replaceKey=capi?t('Replace and verify token','Ganti dan verifikasi token','更换并核验 Token'):t('Replace key','Ganti kunci','更换密钥');
+  const manage=meta?t('Manage ad reporting token','Kelola token laporan iklan','管理广告报表 Token'):
+    capi?t('Manage conversion token','Kelola token konversi','管理转化回传 Token'):
+    t('Manage credentials','Kelola kredensial','管理凭证');
   const currentCredential=t('Current credential','Kredensial saat ini','当前凭证');
   const expired=meta&&data?.source==='managed'&&data.metaAds?.expiresAt&&Date.parse(data.metaAds.expiresAt)<=Date.now();
   const currentStatus=data&&<AdminStatus tone={expired?'danger':['managed','legacy'].includes(data.source)?'success':'neutral'}>
     {expired?t('Entered expiry passed','Waktu kedaluwarsa terlewati','已过所填到期时间'):meta&&data.source==='managed'?
-      t('Read access verified','Akses baca terverifikasi','读取权限已核验'):credentialStatuses[data.source]}</AdminStatus>;
+      t('Read access verified','Akses baca terverifikasi','读取权限已核验'):capi&&data.source==='managed'&&data.metaCapi?
+      t('Test event API accepted','Peristiwa uji diterima API','测试事件 API 已接受'):credentialStatuses[data.source]}</AdminStatus>;
   const openDialog=()=>{setManaging(true);if(!savedReadFailed)void load();};
-  const manageAction=failure!=='denied'&&<button type="button" className="crm-work-button" aria-haspopup="dialog" onClick={event=>{
+  const manageAction=failure!=='denied'&&<button type="button" className="crm-work-button" aria-haspopup="dialog" disabled={disabled} onClick={event=>{
     event.currentTarget.focus({preventScroll:true});
     openDialog();
   }}>{manage}</button>;
@@ -247,20 +269,25 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const target=data?.context.filter(Boolean).join(' · ')||'—';
   const showTarget=target!=='—'&&target!==dialogSubject;
   const feedback=busy?<AdminFormFeedback lang={lang} state="saving"/>:notice&&
-    <AdminFormFeedback lang={lang} state={['unknown','query_failed'].includes(notice)?'unknown':'error'}>
+    <AdminFormFeedback lang={lang} state={['unknown','query_failed'].includes(notice)||diagnostic?.kind==='capi_result_unknown'?'unknown':'error'}>
       {notices[notice]||t('Credential operation failed.','Operasi kredensial gagal.','凭证操作失败。')}
     </AdminFormFeedback>;
   const operationCheck=pending&&!busy&&<AdminFormActions>
     <button type="button" onClick={()=>void check()}>{t('Check operation result','Periksa hasil operasi','核对操作结果')}</button>
     {canResume&&<button type="button" onClick={()=>{clearOperation();void load();}}>
       {t('Reload current configuration','Muat ulang konfigurasi saat ini','重新读取当前配置')}</button>}
-    <small>{pending}</small>
+    <small>{capi?`uper_${data?.context[2]}_connection_${pending}`:pending}</small>
   </AdminFormActions>;
   const management=data?<><AdminFormSummary fields={[
     [statusLabel,currentStatus],
     ...(!directSetup?[[t('Candidate','Kredensial calon','候选凭证'),candidateStatus] as const]:[]),
     ...(data.updatedAt?[[t('Last change','Perubahan terakhir','最后变更'),formatCrmEventTime(data.updatedAt)] as const]:[]),
     ...(showTarget?[[targetLabel,target,'wide'] as const]:[]),
+    ...(capi&&data.source==='managed'&&data.metaCapi?.datasetId===data.context[0]?[
+      [t('Last accepted connection test','Uji koneksi terakhir diterima','最近一次连接测试被接受'),formatCrmEventTime(data.metaCapi.acceptedAt)] as const,
+      [t('Data-source metadata','Metadata sumber data','数据源资料读取'),data.metaCapi.metadataRead==='available'?t('Readable','Dapat dibaca','可读取'):t('Data-source details could not be read; Meta accepted the connection test event','Detail sumber data tidak dapat dibaca; Meta menerima peristiwa uji koneksi','数据源资料未能读取；连接测试事件已被 Meta 接受')] as const,
+      [t('Connection test event ID','ID peristiwa uji koneksi','连接测试事件 ID'),data.metaCapi.eventId,'wide'] as const,
+    ]:[]),
   ]}/>{meta&&<MetaAdsAccountSummary account={data.metaAds} lang={lang}/>}</>:savedReadFailed&&failure!=='denied'?<AdminSavedReadError lang={lang} busy={busy} onRetry={()=>void retrySavedRead()}/>:
     <AdminListState lang={lang} state={failure??'loading'} onRetry={savedReadFailed?retrySavedRead:load}/>;
   const fields=data?.fields.map(field=>meta&&field==='expiresAt'?<div key={field}>
@@ -281,17 +308,18 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       onChange={event=>setValues({...values,[field]:event.target.value})}/>
   </AdminField>);
   const confirmAndSave=t('Confirm and save','Konfirmasi dan simpan','核对并保存');
-  const saveCredential=<button type="submit" data-primary disabled={busy||!!pending}>{manualSetup?confirmAndSave:directSetup?
+  const saveCredential=<button type="submit" data-primary disabled={busy||!!pending||disabled||!!setupBlockedReason||capi&&(!data?.context[0]||!data.context[1])}>{capi?t('Send test and save','Kirim uji dan simpan','发送测试并保存'):manualSetup?confirmAndSave:directSetup?
     t('Verify and save','Verifikasi dan simpan','核验并保存'):t('Save candidate','Simpan kredensial calon','保存候选凭证')}</button>;
   const submitCredential=(event:React.FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
+    if(disabled||setupBlockedReason)return;
     if(meta&&expiryError)return;
-    if(manualSetup)setConfirm('set');
+    if(manualSetup||capi)setConfirm('set');
     else void change(directSetup?'set':'stage',{values});
   };
   const closeDialog=()=>{if(busy)return;if(editing)close();else if(onDismiss)onDismiss();else setManaging(false);};
-  const blocked=busy||!!pending;
-  const unavailable=blocked||!data?.keyringReady||!!candidate?.validating;
+  const blocked=busy||!!pending||disabled;
+  const unavailable=blocked||!data?.keyringReady||!!candidate?.validating||!!setupBlockedReason;
   const verifyCandidate=()=>{if(data?.validation==='manual')setConfirm('verify');else void change('verify');};
   const verifyLabel=data?.validation==='manual'?t('Confirm target','Konfirmasi tujuan','核对目标'):
     t('Verify candidate','Verifikasi kredensial calon','验证候选凭证');
@@ -326,16 +354,20 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
           {t('Revoke current credential','Cabut kredensial saat ini','撤销当前凭证')}</button>}
         {editing?saveCredential:canReplace&&hasCurrent?<button type="button" data-primary disabled={unavailable} onClick={editCredential}>{replaceKey}</button>:nextAction}
       </>}>
-      {editing?<>{(manualSetup||larkApp)&&showTarget&&<AdminFormSummary fields={[
+      {editing?<>{(manualSetup||larkApp||capi)&&showTarget&&<AdminFormSummary fields={[
         [kind==='ga'?t('Measurement ID','ID Pengukuran','衡量 ID'):targetLabel,target,'wide'],
       ]}/>}<div data-admin-stack>{meta?<AdminFormSection title={t('Connection settings','Pengaturan koneksi','连接设置')} variant="subgroup"
         description={t('Use an ads_read token with View performance access to this account. Verification only reads Meta data.',
           'Gunakan token ads_read dengan akses View performance ke akun ini. Verifikasi hanya membaca data Meta.',
-          '使用具备 ads_read 和该账户 View performance 权限的 Token。核验仅读取 Meta 数据。')}>{fields}</AdminFormSection>:fields}</div></>:management}
+          '使用具备 ads_read 和该账户 View performance 权限的 Token。核验仅读取 Meta 数据。')}>{fields}</AdminFormSection>:fields}</div>
+      {capi&&<p>{t('Save the website ID and test event code first. Verification sends one synthetic UPERConnectionCheck event, not a business conversion. Reading data-source metadata is not required. Saving does not change the business delivery switch.',
+        'Simpan ID situs dan kode uji terlebih dahulu. Verifikasi mengirim satu UPERConnectionCheck sintetis, bukan konversi bisnis. Izin baca metadata tidak wajib. Penyimpanan tidak mengubah pengaturan pengiriman bisnis.',
+        '请先保存网站 ID 和测试事件代码。核验会发送 1 个虚构的 UPERConnectionCheck 诊断事件，不计作业务成交；不要求读取数据源资料的权限。保存不会改变业务投递开关。')}</p>}</>:management}
       {!editing&&data&&!data.keyringReady&&<AdminFormFeedback lang={lang} state="error">
         {t('Ask operations to provision the credential keyring.','Minta tim operasional menyiapkan keyring.','请运维配置凭证主密钥文件。')}
       </AdminFormFeedback>}
       {feedback}
+      {setupBlockedReason&&<p role="status">{setupBlockedReason}</p>}
       {operationCheck}
     </AdminEditor>}
     {discard&&<AdminConfirmation light={isLight} title={t('Discard unsaved changes?','Buang perubahan?','放弃未保存的更改？')}
@@ -343,7 +375,9 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       cancelLabel={t('Keep editing','Lanjutkan pengeditan','继续编辑')} confirmLabel={t('Discard','Buang','放弃')}
       onCancel={()=>setDiscard(false)} onConfirm={clearEditor}/>}
     {confirm&&<AdminConfirmation light={isLight} danger={confirm==='revoke'} title={t('Confirm credential operation','Konfirmasi operasi kredensial','确认凭证操作')}
-      description={confirm==='set'&&kind==='ga'?t('Confirm the Measurement ID and API Secret belong to the same GA data stream. Saving does not send an event.',
+      description={confirm==='set'&&capi?t(`Send one synthetic UPERConnectionCheck to ${target}. It uses a fictional hashed contact and no customer data. Meta acceptance verifies upload only, not matching or attribution. The saved credential changes only on acceptance.`,
+        `Kirim satu UPERConnectionCheck sintetis ke ${target}. Kontak fiktif di-hash, tanpa data pelanggan. Penerimaan Meta hanya memverifikasi pengiriman, bukan pencocokan atau atribusi. Kredensial tersimpan berubah hanya jika diterima.`,
+        `将向 ${target} 发送 1 个虚构的 UPERConnectionCheck 诊断事件，仅使用虚构联系信息的哈希，不含客户数据。Meta 接受仅证明可上传，不证明匹配或广告归因；仅接受成功后才更换所存凭证。`):confirm==='set'&&kind==='ga'?t('Confirm the Measurement ID and API Secret belong to the same GA data stream. Saving does not send an event.',
         'Pastikan ID Pengukuran dan API Secret berasal dari aliran data GA yang sama. Penyimpanan tidak mengirim peristiwa.',
         '请确认衡量 ID 和 API Secret 属于同一个 GA 数据流。保存不会发送 GA 事件。'):
         confirm==='set'||confirm==='verify'?t('Confirm the displayed target and the credential from its provider. This check does not send a message or event.',
@@ -363,7 +397,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
             'Pengiriman peristiwa GA dari server memerlukan API Secret. Pengaturan pengiriman tetap sama.','服务端 GA 外发需要配置 API Secret。撤销不会改变外发开关。'):
           t('This integration will stop using the credential, including its legacy source.','Integrasi akan berhenti menggunakan kredensial, termasuk sumber lama.','此集成将停止使用当前凭证和旧来源。'):
         t('This operation applies to the displayed target.','Operasi ini berlaku untuk tujuan yang ditampilkan.','此操作将应用于当前目标。')}
-      cancelLabel={cancel} confirmLabel={confirm==='set'?t('Save','Simpan','保存'):t('Confirm','Konfirmasi','确认')} onCancel={()=>setConfirm(null)}
+      cancelLabel={cancel} confirmLabel={confirm==='set'&&capi?t('Send one test event','Kirim satu peristiwa uji','确认发送 1 个测试事件'):confirm==='set'?t('Save','Simpan','保存'):t('Confirm','Konfirmasi','确认')} onCancel={()=>setConfirm(null)}
       onConfirm={()=>void change(confirm,confirm==='set'?{confirmed:true,values}:{confirmed:true})}/>}
   </>;
   if(rowLabel)return <>
@@ -713,7 +747,8 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
   const [aiBusy,setAiBusy]=useState(false);
   const [metaDraft,setMetaDraft]=useState(false),[metaBusy,setMetaBusy]=useState(false);
   const [metaSyncBusy,setMetaSyncBusy]=useState(false);
-  const dirty=larkDraft||aiDraft||metaDraft,busy=larkBusy||aiBusy||metaBusy||metaSyncBusy;
+  const [conversionDirty,setConversionDirty]=useState(false),[conversionBusy,setConversionBusy]=useState(false);
+  const dirty=larkDraft||aiDraft||metaDraft||conversionDirty,busy=larkBusy||aiBusy||metaBusy||metaSyncBusy||conversionBusy;
   useEffect(()=>{
     setVisited(previous=>previous.includes(topic)?previous:[...previous,topic]);
   },[topic]);
@@ -765,14 +800,16 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
       </div>}
       {show('meta')&&<div hidden={topic!=='meta'} className="integration-settings-body">
         <AdminTopicHeader isLight={isLight} title={t(...integrationTopics.meta.labels)}
-          subtitle={t('Verify ad account access and manage read-only spend synchronization.','Verifikasi akses akun iklan dan kelola sinkronisasi belanja hanya-baca.','核验广告账户读取权限，管理实花定时同步。')}/>
-        <IntegrationCredentialControl kind="meta-ads" resource="default" lang={lang} isLight={isLight} subject={t(...integrationTopics.meta.labels)}
+          subtitle={t('Read ad reports and send website conversions through separate connections.','Baca laporan iklan dan kirim konversi situs melalui koneksi terpisah.','广告报表读取与网站转化回传分别配置。')}/>
+        <IntegrationCredentialControl kind="meta-ads" resource="default" lang={lang} isLight={isLight} subject={t('Ad reporting','Laporan iklan','广告报表')}
           onDraftChange={setMetaDraft} onBusyChange={setMetaBusy}
-          renderSummary={({status,manage,metaAds})=><AdminFormSection title={t('Ad account connection','Koneksi akun iklan','广告账户连接')} variant="card">
+          renderSummary={({status,manage,metaAds})=><AdminFormSection title={t('Ad reporting','Laporan iklan','广告报表')} variant="card"
+            description={t('Read campaigns, ads and spend from the ad account. This token does not configure conversion delivery.','Baca kampanye, iklan, dan belanja dari akun iklan. Token ini tidak mengatur pengiriman konversi.','从广告账户读取活动、广告和花费；转化回传使用下方独立凭证。')}>
             <div className="integration-setting-row"><div><strong>{credentialStatus}</strong>{status}</div>{manage}</div>
             <MetaAdsAccountSummary account={metaAds} lang={lang}/>
           </AdminFormSection>}/>
         <MetaAdsSyncPanel lang={lang} onBusyChange={setMetaSyncBusy}/>
+        <MetaConversionsPanel lang={lang} isLight={isLight} onDraftChange={setConversionDirty} onBusyChange={setConversionBusy}/>
       </div>}
       {show('readiness')&&<div hidden={topic!=='readiness'} className="integration-settings-body">
         <IntegrationReadiness lang={lang} isLight={isLight}/>

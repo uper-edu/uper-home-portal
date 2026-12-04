@@ -376,6 +376,15 @@
 .integration-setting-row {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;min-width:0}
 .integration-setting-row > div {display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
 .integration-note {margin:0;color:var(--admin-muted);font-size:13px;line-height:1.6}
+/* Keep the single configuration action visible while its own section is in view. */
+.meta-conversion-settings[data-admin-section=card]{overflow:visible}
+.meta-conversion-settings>.admin-form-section-heading{
+  position:sticky;
+  top:calc(var(--admin-shell-height,116px) + 8px);
+  z-index:16;
+  border-radius:13px 13px 0 0;
+}
+@media(max-height:420px){.meta-conversion-settings>.admin-form-section-heading{position:static}}
 .access-record-permissions { margin-block: 16px; }
 @media (min-width:1120px) {
   .access-record-split { grid-template-columns: var(--admin-record-sidebar-width) minmax(0,1fr); }

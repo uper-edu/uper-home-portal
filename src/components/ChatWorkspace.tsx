@@ -393,7 +393,7 @@ export default function ChatWorkspace({
     const conversationId=thread?.conversationId;
     const contacts=step==='preferences'&&profile?{fullName:profile.fullName,whatsapp:profile.whatsapp,email:profile.email}:{};
     const origin=fromEnrollment&&thread?{source:thread.source,page:fromEnrollment.url}:thread;
-    const registration=await registerContact({...answers,...contacts,language:selectedLang},{...options,chatOrigin:origin,contactConversion:step==='contact'});
+    const registration=await registerContact({...answers,...contacts,language:selectedLang,enrollmentContext:fromEnrollment?.selection},{...options,chatOrigin:origin,contactConversion:step==='contact'});
     // The saved profile belongs to the visitor; the follow-up belongs to the conversation that submitted it.
     if(visitorScope()!==owner||appliedSnapshot.current?.thread?.conversationId!==conversationId)return;
     const savedProfile={...profile,...registration.lead};
@@ -642,6 +642,20 @@ export default function ChatWorkspace({
     else handleStartVoluntaryAssessment();
   },[hasRetainedReport,hasAssessmentDraft,handleStartVoluntaryAssessment]);
   const busy=isTyping||starting||chatFailed;
+  const publicEntryConsumed=useRef(false);
+  useEffect(()=>{
+    const entry=state?.publicChatEntry;
+    if(!entry||publicEntryConsumed.current||presentation!=='page'||starting||chatFailed||!thread)return;
+    publicEntryConsumed.current=true;
+    const {publicChatEntry:consumed,...remainingState}=state;
+    navigate({pathname,search,hash:location.hash},{replace:true,state:remainingState});
+    // A question is sent only after an explicit submit on the public composer.
+    if(typeof entry.draft==='string'&&entry.draft.trim()){
+      if(entry.send===true)void handleSendMessage(entry.draft);
+      else {writeChatInputDraft(owner,thread.conversationId,entry.draft,'');inputRef.current?.focus({preventScroll:true});}
+    }else if(entry.assessment===true)assessmentAction();
+  },[state,presentation,starting,chatFailed,thread?.conversationId]);
+
   const openLearningProfile=useCallback(()=>setShowOnboardingModal(true),[]);
   const hasProfile=Boolean(profile);
   const messageEntry=useCallback<MessageEntry>((value)=>{

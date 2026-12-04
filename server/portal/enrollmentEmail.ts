@@ -3,6 +3,7 @@ import {enrollmentClassTitle,enrollmentTeacherLabel,enrollmentFixedLessonDuratio
 import { enrollmentRuleDefaults } from '../../src/utils/enrollmentRules.ts';
 import { formatCurrency } from '../../src/utils/currency.ts';
 import { enrollmentAssistancePath, enrollmentPreviewOrigin } from '../../src/utils/enrollmentAssistance.ts';
+import {localAcceptanceConfiguration} from '../localAcceptance.mjs';
 export { enrollmentPreviewOrigin };
 
 export function portalPublicOrigin(env=process.env){
@@ -11,7 +12,8 @@ export function portalPublicOrigin(env=process.env){
   try {
     const url=new URL(configured);
     if (url.username||url.password||url.pathname!=='/'||url.search||url.hash) return undefined;
-    if (url.protocol==='https:'||env.PORTAL_ENV==='dev'&&url.origin===enrollmentPreviewOrigin) return url.origin;
+    if (url.protocol==='https:'||env.PORTAL_ENV==='dev'&&url.origin===enrollmentPreviewOrigin||
+      localAcceptanceConfiguration(env)&&url.origin===env.APP_URL) return url.origin;
   } catch {
     return undefined;
   }

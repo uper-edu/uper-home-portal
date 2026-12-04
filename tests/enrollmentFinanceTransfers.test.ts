@@ -111,6 +111,7 @@ test('the finance routes can locate a proofless order and link existing receipts
     let confirmationTime:unknown;
     let writes=0,reads=0,inserted=0;
     const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args:unknown[]=[])=>{
+      if(sql==='SELECT value FROM portal_settings WHERE id=:p1'&&typeof args[0]==='string'&&/^meta_conversions_v1:(dev|test|prod)$/.test(args[0]))return {rows:[]};
       reads++;
       if(sql.startsWith('SELECT ranked.*')){
         assert.deepEqual(args,['','all',0,25]);

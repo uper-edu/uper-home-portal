@@ -87,7 +87,7 @@ export const publicPages: Record<string, { title: Words; description: Words }> =
       ],
     },
     "/enrollment": {
-      title: ["Course Enrollment", "Pendaftaran Kelas", "课程报名"],
+      title: ["Live Online Mandarin Course Enrollment", "Pendaftaran Kursus Mandarin Online Langsung", "在线中文直播课程报名"],
       description: ["Browse UPER classes, schedules and tuition.", "Lihat kelas, jadwal, dan biaya UPER.", "查看 UPER HSK 课程班次、每周上课时间和学费，选择适合的班次申请报名。"],
     },
     "/csca": {
@@ -231,11 +231,15 @@ export function workspaceMetadata(
     ),
   };
 }
+for (const level of ['1','2','3','4']) publicPages['/hsk/'+level]={
+ title:[`HSK ${level} Live Online Mandarin Course`,`Kursus Mandarin HSK ${level} Online Langsung`,`HSK ${level} 在线中文直播课程`],
+ description:[`Explore UPER HSK ${level}: learning goals, course content and live online class options. View current schedules and tuition or ask an advisor.`,`Pelajari HSK ${level} bersama UPER: tujuan belajar, materi, dan pilihan kelas online langsung. Lihat jadwal dan biaya terkini atau konsultasikan pilihan kelas.`,`了解 UPER HSK ${level} 课程的适合人群、学习目标与内容，查看当前在线班次及学费，或咨询选课。`],
+};
+publicPages['/privacy']={title:['Privacy and ad measurement','Privasi dan pengukuran iklan','隐私与广告衡量'],description:['How UPER uses information for its services and optional Meta ad measurement.','Cara UPER menggunakan data untuk layanan dan pengukuran iklan Meta opsional.','了解 UPER 如何使用服务资料与可选的 Meta 广告衡量信息。']};
+publicPages['/chat']={title:['Mandarin Course Advice','Konsultasi Kursus Mandarin','中文课程咨询'],description:['Ask UPER about HSK levels, live online Mandarin classes, tuition and enrollment. Start an AI consultation or contact a human advisor.','Tanyakan kepada UPER tentang level HSK, kelas Mandarin online langsung, biaya, dan pendaftaran. Mulai konsultasi AI atau hubungi konsultan.','咨询 UPER 的 HSK 级别、在线中文直播课、学费和报名，开始 AI 咨询或联系人工顾问。']};
 export function isPrivatePath(pathname: string) {
-  if (/^\/enrollment\/(?:mine|payment|help)(?:\/|$)/i.test(pathname)) return true;
-  return /^\/(?:crm|academics|finance|sales|cms|system|studio|chat|consult|style-guide|api)(?:\/|$)/i.test(
-    pathname,
-  );
+  if (/^\/enrollment\//i.test(pathname)||/^\/chat\//i.test(pathname)) return true;
+  return /^\/(?:crm|academics|finance|sales|cms|system|studio|consult|style-guide|api)(?:\/|$)/i.test(pathname);
 }
 export function cleanPath(pathname: string) {
   const p = pathname.replace(/\/{2,}/g, "/").replace(/\/$/, "") || "/";
@@ -308,6 +312,7 @@ export function resolveMetadata(
     notFound?: boolean;
     unavailable?: boolean;
     schema?: object[];
+    languages?: SiteLanguage[];
   } = {},
 ): Metadata {
   const normalizedPath = cleanPath(pathname),
@@ -323,7 +328,7 @@ export function resolveMetadata(
       !!page ||
       enrollmentHelp ||
       dynamic ||
-      /^\/(crm|academics|finance|sales|cms|system|chat|consult|style-guide)$/i.test(path);
+      /^\/(crm|academics|finance|sales|cms|system|chat|consult|style-guide|chat\/session)$/i.test(path);
   let title: string, description: string;
   if (workspaceNames[workspace])
     ({ title, description } = workspaceMetadata(
@@ -360,7 +365,7 @@ export function resolveMetadata(
       ],
       lang,
     );
-  } else if (/^\/(chat|consult)$/i.test(path)) {
+  } else if (/^\/(chat(?:\/session)?|consult)$/i.test(path)) {
     title = metadataWords(
       [
         "Learning Consultation | UPER",
@@ -420,15 +425,15 @@ export function resolveMetadata(
         lang,
       ) + " | UPER";
   }
-  const trial = typeof window !== 'undefined' && window.location.hostname === 'home.prototype.uperedu.com';
+  const trial = typeof window !== 'undefined' && !['uperedu.com','www.uperedu.com'].includes(window.location.hostname);
   const indexable =
     !trial && !privatePage && known && !options.notFound && !options.unavailable;
   const canonical = indexable ? publicUrl(path, lang, !dynamic) : undefined;
   const alternates =
     indexable && !dynamic
       ? [
-          ...languageCodes.map((l) => ({ lang: l, href: publicUrl(path, l) })),
-          { lang: "x-default", href: publicUrl(path, "en") },
+          ...(options.languages??languageCodes).map((l) => ({ lang: l, href: publicUrl(path, l) })),
+          { lang: "x-default", href: publicUrl(path, options.languages?.includes("en")===false?options.languages[0]:"en") },
         ]
       : [];
   const schema: object[] = indexable

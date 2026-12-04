@@ -974,7 +974,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     setPendingApplication(true);
     let result;
     try {
-      result=await enrollmentPost(base+'/applications',{classId,name,phone,priority,requestId,source:sourceQuery()},
+      result=await enrollmentPost(base+'/applications',{classId,name,phone,priority,forAnother,requestId,source:sourceQuery()},
         currentEmail||recordsEmail.current,AbortSignal.timeout(15000));
     } catch(cause){
       if(!formActive())return;

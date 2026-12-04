@@ -1,0 +1,157 @@
+.public-course-content,
+.public-course-links,
+.public-course-questions {
+  max-width: 72rem;
+  margin: 2rem auto;
+  padding: 1.25rem;
+  color: #172d35;
+}
+.public-course-content {
+  max-width: 54rem;
+  padding-top: 7rem;
+}
+.public-course-content h1 {
+  font-size: clamp(1.8rem, 4vw, 2.7rem);
+  font-weight: 750;
+  line-height: 1.2;
+  margin: 1.5rem 0;
+}
+.public-course-content h2,
+.public-course-links h2,
+.public-course-questions h2 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin: 1.5rem 0 0.75rem;
+}
+.public-course-content h3 {
+  font-weight: 700;
+  margin: 1rem 0 0.4rem;
+}
+.public-course-content p {
+  line-height: 1.75;
+  margin: 0.5rem 0;
+}
+.public-course-links nav,
+.public-course-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.public-course-links a,
+.public-course-actions a {
+  display: inline-flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.8rem 1.1rem;
+  border: 1px solid #c8deda;
+  border-radius: 0.7rem;
+  color: #007a6e;
+  font-weight: 650;
+  background: #f6fbfa;
+}
+.public-course-content a:focus-visible,
+.public-course-links a:focus-visible {
+  outline: 3px solid #008d80;
+  outline-offset: 3px;
+}
+.public-course-content > .public-course-links,
+.public-course-content > .public-course-questions {
+  padding: 0;
+}
+.public-course-questions details {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid #d9e5e4;
+}
+.public-course-questions summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.public-discovery-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 2rem;
+  border-bottom: 1px solid #d9e5e4;
+  background: white;
+}
+.public-discovery-header img {
+  height: 2.5rem;
+  width: auto;
+}
+.public-discovery-header nav {
+  display: flex;
+  gap: 1rem;
+}
+.public-discovery-summary {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+.public-discovery-summary h1 {
+  font-size: 2rem;
+  font-weight: 750;
+}
+.public-discovery-summary article {
+  padding: 1rem 0;
+  border-bottom: 1px solid #d9e5e4;
+}
+.public-discovery-summary h2 {
+  font-weight: 700;
+  font-size: 1.2rem;
+}
+.public-discovery-summary p {
+  margin: 0.5rem 0;
+  line-height: 1.6;
+}
+.public-discovery-summary a {
+  color: #007a6e;
+  text-decoration: underline;
+}
+.public-chat-introduction {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+.public-chat-introduction p {
+  line-height: 1.7;
+}
+.public-discovery-frame [style*="opacity:0"] {
+  opacity: 1 !important;
+  transform: none !important;
+}
+@media (max-width: 40rem) {
+  .public-discovery-header {
+    padding: 1rem;
+  }
+  .public-discovery-header nav {
+    gap: 0.6rem;
+    font-size: 0.85rem;
+  }
+  .public-course-content {
+    padding-top: 5rem;
+  }
+}
+
+.public-discovery-catalog {
+  padding-top: 1rem;
+}
+.public-chat-introduction h2 {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+.public-chat-introduction > a {
+  display: inline-flex;
+  align-items: center;
+  margin: 0.75rem 0.75rem 0 0;
+}
+.public-chat-introduction p {
+  margin: 0.75rem 0;
+}
+.public-chat-introduction {
+  border-top: 1px solid #d7e7e1;
+}
+.public-chat-introduction > a:focus-visible {
+  outline: 3px solid #08796e;
+  outline-offset: 3px;
+}
