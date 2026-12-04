@@ -4,6 +4,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import {verifyStartupDatabase} from '../cloud/mysql/startup-database.mjs';
 import spec from '../cloud/mysql/startup-schema.json' with {type:'json'};
 import metaSpec from '../cloud/mysql/meta-conversion-schema.json' with {type:'json'};
+import intentSpec from '../cloud/mysql/enrollment-intent-schema.json' with {type:'json'};
 import {collections} from '../cloud/mysql/content-query.mjs';
 import notificationDefaults from '../src/data/system-defaults/notifications.ts';
 import evergreenLinks from '../src/data/evergreenPromotionLinks.json' with {type:'json'};
@@ -13,7 +14,7 @@ import {SYSTEM_LARK_GROUP_NAME} from '../server/portal/larkSystemChannels.ts';
 import {canonicalCampaignPromotionId} from '../src/utils/threadsPromotion.ts';
 
 function fixture(){
-  const readyTables={...spec.tables,...metaSpec.tables};
+  const readyTables={...spec.tables,...metaSpec.tables,...intentSpec.tables};
   const tables=[...spec.baseline,...Object.keys(readyTables)].map(name=>({name,engine:'InnoDB'}));
   const columns=[],indexes=[];
   for(const [tbl,{columns:cs,indexes:ix}] of Object.entries(readyTables)){

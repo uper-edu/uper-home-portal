@@ -1,3 +1,4 @@
+import {mountEnrollmentIntentReporting} from './enrollmentIntentReporting.ts';
 import {recordMetaOrder,snapshotMetaAssistedOrder} from './metaConversions.ts';
 import {enrollmentMetaCourse} from '../../src/utils/metaCourseContext.ts';
 import {captureEnrollmentAssistedAttribution,recordEnrollmentAssistedAttribution} from './enrollmentAssistedAttribution.ts';
@@ -44,6 +45,7 @@ import { lockEnrollmentEmail } from './enrollmentEmailAccess.ts';
 import { hasConfiguredEnrollmentBank,mountEnrollmentBank,readEnrollmentBank,readEnrollmentReceivingAccounts } from './enrollmentBank.ts';
 import {enrollmentReceivingAccountMaxLength} from '../../src/utils/enrollmentBank.ts';
 import {enrollmentManagementScopes} from '../../src/utils/crmEnrollmentManagement.ts';
+import {createEnrollmentIntent,ownedEnrollmentIntent,beginEnrollmentIntentMail,finishEnrollmentIntentMail,verifyEnrollmentIntent,linkEnrollmentIntentOrder} from './enrollmentIntents.ts';
 
 type Route = (q: Request, r: Response) => Promise<unknown>;
 type Client = { query: (sql: string, args?: unknown[]) => Promise<{ rows: any[] }> };
@@ -205,6 +207,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   visitor: (q:Request,r:Response)=>Promise<{id:string}>;
 }) {
   const policy = enrollmentServicePolicy();
+  mountEnrollmentIntentReporting(app,{wrap,staff,transact:enrollTx});
   mountEnrollmentRules(app,{wrap,transact:enrollTx,authorize:q=>staff(q,'crm.operations.manage')});
   const financeActor = async (q: Request) => {
     const actor = await staff(q, 'crm.payments.verify');
@@ -263,6 +266,22 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   }));
   mountEnrollmentClassActions({post,staff,transact:moneyTx,lockClass,servicing:policy.servicing});
   if (!policy.servicing) return;
+
+  post(base+'/application-intents',async(q,r)=>{
+    const scope=await visitor(q,r);
+    const result=await enrollTx(async c=>{
+      if(!(await readEnrollmentRules(c)).enrollmentEnabled)invalid('enrollment_class_unavailable',409);
+      return createEnrollmentIntent(c,scope.id,q.body,q);
+    });
+    r.json(result);
+  });
+  post(base+'/application-intents/:id/verify',async(q,r)=>{
+    const scope=await visitor(q,r);
+    r.json(await enrollTx(async c=>{
+      const email=await session(c,q);
+      return verifyEnrollmentIntent(c,q.params.id,scope.id,email,{cookies:q.headers.cookie,scope:q.get('X-Visitor-Scope')});
+    }));
+  });
 
   post('/api/crm/enrollment/consultation/link',async(q,r)=>{
     const actor=await consultationStaff(q);
@@ -323,11 +342,19 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const suppliedEmail=assisted?undefined:contact(q.body.email);
     const id = randomUUID();
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    const {resendDeadline,pending}=await measureEnrollmentPhase(r,'transaction',()=>enrollTx(async (c: Client) => {
+    const intent=q.body.intentId;
+    if(intent!==undefined&&(assisted||q.body.purpose!=='apply'))invalid('enrollment_intent_invalid');
+    const intentVisitor=intent!==undefined?await visitor(q,r):undefined;
+    const {resendDeadline,pending,unavailable}=await measureEnrollmentPhase(r,'transaction',()=>enrollTx(async (c: Client) => {
       const email=suppliedEmail??await readAssistanceEmail(c,q.body);
       const {delivery,configured}=await enrollmentMailDeliveryState(c);
       const local=enrollmentMailbox(delivery.mode);
-      if(delivery.mode==='disabled'||delivery.mode==='simulation'&&!local)invalid('enrollment_email_unavailable',503);
+      if(delivery.mode==='disabled'||delivery.mode==='simulation'&&!local){
+        if(intent===undefined)invalid('enrollment_email_unavailable',503);
+        await beginEnrollmentIntentMail(c,intent,intentVisitor!.id,email,id);
+        await finishEnrollmentIntentMail(c,intent,intentVisitor!.id,id,'rejected');
+        return {resendDeadline:performance.now(),unavailable:true};
+      }
       await lockEnrollmentEmail(c, email);
       await c.query(`INSERT INTO enrollment_email_challenges(email,challenge_id,digest,expires_at,resend_at)
         VALUES(:p1,:p2,:p3,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE email=email`, [email, id, otpHash(id, code)]);
@@ -342,14 +369,18 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       const message=renderEnrollmentEmail(!assisted&&q.body.purpose==='mine'?'otp_mine':'otp_apply',{
         language:q.body.language,code,codeMinutes:emailCodeMinutes,
       });
+      if(intent!==undefined)await beginEnrollmentIntentMail(c,intent,intentVisitor!.id,email,id);
       if(configured)return {resendDeadline,pending:{message,delivery,email}};
       if(!local)invalid('enrollment_email_unavailable',503);
       await local.deliver(id,email,code,message);
+      if(intent!==undefined)await finishEnrollmentIntentMail(c,intent,intentVisitor!.id,id,'simulated');
       return {resendDeadline};
     }));
+    if(unavailable)invalid('enrollment_email_unavailable',503);
     if(pending){
       const {email}=pending;
       const result=await measureEnrollmentPhase(r,'mail_dispatch',()=>dispatchEnrollmentMail('otp:'+id,email,pending.message,{code,deliveryId:id,expected:pending.delivery}));
+      if(intent!==undefined)await enrollTx(c=>finishEnrollmentIntentMail(c,intent,intentVisitor!.id,id,result.state));
       if(result.state!=='accepted'&&result.state!=='simulated'){
         await enrollTx(c=>c.query(`UPDATE enrollment_email_challenges SET used=TRUE,
           resend_at=IF(:p3,UTC_TIMESTAMP(6),resend_at) WHERE email=:p1 AND challenge_id=:p2`,
@@ -405,6 +436,11 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       await revokeEnrollmentEmailSession(c,q.headers.cookie);
       await c.query('INSERT INTO enrollment_email_sessions(digest,email,expires_at) VALUES(:p1,:p2,TIMESTAMPADD(HOUR,:p3,UTC_TIMESTAMP(6)))',
         [enrollmentVisitorDigest(token,scope.id),email,rules.emailSessionHours]);
+      if(!assisted&&q.body.intentId!==undefined){
+        // The new session is already proven in this transaction, but its cookie is not in the incoming request yet.
+        const cookies=(q.headers.cookie??'').split(';').filter(x=>!/^\s*uper_(?:enrollment_session|visitor)=/.test(x)).concat('uper_visitor='+scope.id,enrollmentSessionCookie+'=v2.'+token).join('; ');
+        await verifyEnrollmentIntent(c,q.body.intentId,scope.id,email,{cookies,scope:sha(scope.id)},challengeId);
+      }
       return rules.emailSessionHours;
     });
     if (sessionHours===null) invalid('enrollment_invalid_code', 401);
@@ -581,8 +617,11 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         typeof name !== 'string' || name.trim().length < 1 || name.length > 120 ||
         !phone ||
         typeof priority !== 'boolean'||q.body.forAnother!==undefined&&typeof q.body.forAnother!=='boolean') invalid('enrollment_invalid_application');
+    const intentVisitor=q.body.intentId!==undefined?await visitor(q,r):undefined;
     const result = await measureEnrollmentPhase(r,'transaction',()=>moneyTx(async (c: Client) => {
       const email = await session(c, q);
+      const linkIntent=async(id:string)=>{if(q.body.intentId!==undefined)await linkEnrollmentIntentOrder(c,q.body.intentId,intentVisitor!.id,email,id,
+        {classId,name,phone,priority,forAnother:q.body.forAnother===true});};
       const fingerprint = sha(JSON.stringify([classId, name.trim(), phone.trim(), priority]));
       const cohort = await lockClass(c, classId);
       await expireSeats(c, classId);
@@ -591,16 +630,19 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         if (existing.fingerprint !== fingerprint) invalid('enrollment_request_conflict', 409);
         const registeredClass=existing.class_id===classId?cohort:
           (await c.query('SELECT state,data FROM enrollment_classes WHERE id=:p1',[existing.class_id])).rows[0];
+        await linkIntent(existing.id);
         return view({...existing,recruitment_paused_at:registeredClass?.data?.recruitmentPausedAt},registeredClass?.state,registeredClass?.data?.timeZone);
       }
       const active = (await c.query("SELECT value FROM crm_courses WHERE id=:p1 FOR SHARE", [cohort.course_id])).rows[0]?.value.active;
       if (!allowsEnrollment(cohort) || active !== true) invalid('enrollment_class_unavailable', 409);
       const existingSeat = await activeLearnerOrder(c,classId,email,name);
-      if (existingSeat) return view(existingSeat,cohort.state,cohort.data.timeZone);
+      if (existingSeat){await linkIntent(existingSeat.id);return view(existingSeat,cohort.state,cohort.data.timeZone);}
       const seats = await takenSeats(c,classId);
       if (Number(seats) >= cohort.data.capacity) invalid('enrollment_class_full', 409);
-      return reserveSeat(c,cohort,seats,{email,name:name.trim(),phone,requestId,fingerprint,price:cohort.data.price,priority,source:q.body.source,
+      const reserved=await reserveSeat(c,cohort,seats,{email,name:name.trim(),phone,requestId,fingerprint,price:cohort.data.price,priority,source:q.body.source,
         visitorContext:q.body.forAnother===false?{cookies:q.headers.cookie,scope:q.get('X-Visitor-Scope')}:undefined});
+      await linkIntent(reserved.id);
+      return reserved;
     }));
     r.json(result);
   });

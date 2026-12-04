@@ -1,0 +1,252 @@
+{
+  "tables": {
+    "enrollment_intent_customers": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "varchar(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "contact_key": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "name": [
+          "varchar(120)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "email": [
+          "varchar(254)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "phone": [
+          "varchar(40)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "for_another": [
+          "tinyint(1)",
+          "NO",
+          null,
+          null
+        ],
+        "lead_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "updated_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "verified_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "enrollment_intent_customer_contact": [
+          0,
+          "environment,contact_key"
+        ],
+        "enrollment_intent_customer_lead": [
+          1,
+          "environment,lead_id"
+        ],
+        "enrollment_intent_customer_created": [
+          1,
+          "environment,created_at"
+        ]
+      }
+    },
+    "enrollment_application_intents": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "varchar(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "customer_id": [
+          "varchar(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "visitor_id": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "request_id": [
+          "varchar(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "class_id": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "fingerprint": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "state": [
+          "varchar(24)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "source": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "mail_state": [
+          "varchar(24)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "mail_attempts": [
+          "int",
+          "NO",
+          null,
+          null
+        ],
+        "last_challenge_id": [
+          "varchar(36)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "updated_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "last_mail_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "verified_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "identity_ready_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "order_id": [
+          "varchar(36)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "ordered_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "lead_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "enrollment_intent_request": [
+          0,
+          "environment,visitor_id,request_id"
+        ],
+        "enrollment_intent_visitor_fingerprint": [
+          1,
+          "environment,visitor_id,fingerprint,created_at"
+        ],
+        "enrollment_intent_customer": [
+          1,
+          "environment,customer_id,created_at"
+        ],
+        "enrollment_intent_cohort": [
+          1,
+          "environment,created_at,state"
+        ],
+        "enrollment_intent_order": [
+          1,
+          "environment,order_id"
+        ],
+        "enrollment_intent_lead": [
+          1,
+          "environment,lead_id,created_at"
+        ]
+      }
+    }
+  }
+}

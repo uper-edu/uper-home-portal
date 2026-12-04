@@ -182,10 +182,10 @@ async function postEnrollmentBody(path:string,body:BodyInit,headers:Record<strin
   return data;
 }
 
-export async function verifyEnrollmentEmail(email:string,challengeId:string,code:string) {
+export async function verifyEnrollmentEmail(email:string,challengeId:string,code:string,intentId?:string) {
   const scope=visitorScope();
   try {
-    const result=await enrollmentPost('/api/enrollment/email/verify',{email,challengeId,code},undefined,AbortSignal.timeout(15000));
+    const result=await enrollmentPost('/api/enrollment/email/verify',{email,challengeId,code,...(intentId?{intentId}:{})},undefined,AbortSignal.timeout(15000));
     if(result?.verified===true)return;
   } catch (cause) {
     if(scope!==visitorScope())throw Error('enrollment_verification_required');
@@ -221,8 +221,8 @@ type EmailCodeRequest = {challengeId:string;resendAt?:number};
 const pendingCodeSends = new Map<string,Promise<EmailCodeRequest>>();
 type AssistanceLookup = {applicationId:string} | {token:string};
 
-export function requestEnrollmentEmailCode(email:string,language:string,purpose:'mine'|'apply') {
-  return requestEmailCode('/api/enrollment/email/request',[email.trim().toLowerCase(),purpose],{email,language,purpose});
+export function requestEnrollmentEmailCode(email:string,language:string,purpose:'mine'|'apply',intentId?:string) {
+  return requestEmailCode('/api/enrollment/email/request',[email.trim().toLowerCase(),purpose,intentId??null],{email,language,purpose,...(intentId?{intentId}:{})});
 }
 
 export function requestAssistanceEmailCode(lookup:AssistanceLookup,language:string) {

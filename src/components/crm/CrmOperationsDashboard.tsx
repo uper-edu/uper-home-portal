@@ -1,3 +1,4 @@
+import {EnrollmentIntentJourney} from './CrmEnrollmentIntents';
 import {lazyWithRetry} from '../../utils/lazyWithRetry';
 import {enrollmentClassStartLabel} from '../../utils/enrollmentCatalog';
 import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
@@ -1169,6 +1170,7 @@ function Acquisition({data,t,lang,isLight,canManageCampaigns,filtered}:{data:Das
   const cohorts:[DashboardWord,number][]=[['completedWindow',current.mature],['paidInTime',current.paidWithinWindow],['observing',current.observing]];
   return <>
     <AcquisitionTraffic data={data.traffic} t={t} filtered={filtered}/>
+    {data.intentJourney&&<EnrollmentIntentJourney data={data.intentJourney} lang={lang} isLight={isLight}/>}
     <AcquisitionEnrollmentFunnel data={data.enrollmentFunnel} t={t} lang={lang} filtered={filtered}/>
     {canManageCampaigns&&data.metaAds&&<MetaAdsSpendDashboard data={data.metaAds} lang={lang} isLight={isLight}/>}
     {canManageCampaigns&&(!data.metaAds||data.adSpend)&&<AcquisitionAdSpend data={data.adSpend??null} t={t} lang={lang} filtered={filtered}/>}

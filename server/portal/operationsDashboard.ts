@@ -1,3 +1,4 @@
+import {readEnrollmentIntentRecords,enrollmentIntentAnalytics} from './enrollmentIntentReporting.ts';
 import {classPaymentClock} from './enrollmentClassTimeSql.ts';
 import type {Express,Request,Response} from 'express';
 import {canManageDashboardKpi,dashboardChannelKey,dashboardScopes,readDashboardFilters,type DashboardCash,type DashboardChange,type DashboardChannelOutcome,type DashboardCohort,type DashboardFilters,
@@ -449,6 +450,7 @@ export async function readOperationsDashboardSnapshot(c:Client,actor:Employee,fi
   const environment=trafficEnvironment(process.env.PORTAL_ENV??'dev');
   const traffic=reportTopic==='acquisition'||reportTopic==='wallboard'?await readGaTraffic(c,environment,from,to,now):undefined;
   const enrollmentFunnel=reportTopic==='acquisition'?await readEnrollmentFunnel(c,environment,from,to,now):undefined;
+  const intentJourney=reportTopic==='acquisition'?{...enrollmentIntentAnalytics(await readEnrollmentIntentRecords(c,actor,{...windows.current,now,level:filters.level,format:filters.format}),now),from:new Date(windows.current.start).toISOString(),to:new Date(windows.current.end).toISOString(),level:filters.level,format:filters.format}:undefined;
   const completeMonthEnd=date(windows.today.start-1);
   const monthFrom=date(windows.current.start);
   const adSpend=scope.marketing&&(reportTopic==='acquisition'||television)?
@@ -470,7 +472,7 @@ export async function readOperationsDashboardSnapshot(c:Client,actor:Employee,fi
   const economicsView=reportTopic==='economics'&&scope.operations&&scope.finance;
   const teachingView=reportTopic==='teaching'&&scope.operations;
   const lessonReport=teachingView||economicsView?await readDashboardTeaching(c,environment,{from,to,level:filters.level,format:filters.format,now},economicsView):null;
-  return {asOf:new Date(now).toISOString(),period:periods(windows),trafficPeriod:shortWindow(windows.latest),traffic,enrollmentFunnel,adSpend,metaAds,wallboard,
+  return {asOf:new Date(now).toISOString(),period:periods(windows),trafficPeriod:shortWindow(windows.latest),traffic,enrollmentFunnel,intentJourney,adSpend,metaAds,wallboard,
     teaching:teachingView?lessonReport?.teaching:undefined,economics:economicsView?lessonReport?.economics:undefined,
     current:current.metrics,compare:compare.metrics,today:today.metrics,
     sources:current.sources,compareSources:compare.sources,latestSources:latest.sources,entries:current.entries,latestEntries:latest.entries,

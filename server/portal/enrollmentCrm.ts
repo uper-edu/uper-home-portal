@@ -31,7 +31,8 @@ import { lockPurchaseIntentSuggestion, purchaseIntentReviewable, readOpportunity
 
 type Client = { query: (sql: string, params?: unknown[]) => Promise<{rows: any[];rowCount?:number}> };
 type RecordKind = 'order' | 'waitlist' | 'demand';
-type Submission = { kind: RecordKind; id: string; email: string; phone: string; name?: string; level?: string; emailVerified?: boolean; selfEnrollment?:boolean; metaCourse?:MetaCourseContext };
+type Submission = { kind: RecordKind; id: string; email: string; phone: string; name?: string; level?: string; emailVerified?: boolean; selfEnrollment?:boolean; metaCourse?:MetaCourseContext;metaIntentId?:string };
+type IdentitySubmission=Omit<Submission,'kind'>&{kind:RecordKind|'intent'};
 
 async function activeOpportunityCandidates(c:Client,lead:{id:string;profile:any},level:string) {
   const rows=(await c.query(`SELECT o.* FROM enrollment_opportunities o JOIN portal_leads l ON l.id=o.lead_id
@@ -46,8 +47,8 @@ async function activeOpportunityCandidates(c:Client,lead:{id:string;profile:any}
 
 /** Request context is supplied by the self-enrollment route, never by a client customer ID. */
 export type EnrollmentVisitorContext = {cookies?:string;scope?:string};
-async function consultationIdentity(c:Client,record:Submission,visitor?:EnrollmentVisitorContext){
-  if(record.kind!=='order'||record.emailVerified!==true||!visitor||!record.name?.trim())return null;
+async function consultationIdentity(c:Client,record:IdentitySubmission,visitor?:EnrollmentVisitorContext){
+  if(!['order','intent'].includes(record.kind)||record.emailVerified!==true||!visitor||!record.name?.trim())return null;
   const token=portalVisitorToken(visitor.cookies);
   if(!token||visitor.scope!==createHash('sha256').update(token).digest('hex'))return null;
   if(await readEnrollmentEmailSession(c,visitor.cookies,record.email)!==record.email)return null;
@@ -78,7 +79,7 @@ async function consultationIdentity(c:Client,record:Submission,visitor?:Enrollme
   return lead;
 }
 
-async function identityForSubmission(c: Client, { email, phone, name, emailVerified = true, selfEnrollment=false,metaCourse }: Submission) {
+async function identityForSubmission(c: Client, { email, phone, name, emailVerified = true, selfEnrollment=false,metaCourse,metaIntentId }: IdentitySubmission) {
   const normalized = normalizeContactPhone(phone);
   const anchors = emailVerified ? (await c.query(`SELECT id,profile FROM portal_leads
     WHERE LOWER(profile->>'$.email')=:p1 AND profile->>'$.enrollmentEmailVerified'='true'`, [email])).rows : [];
@@ -123,8 +124,14 @@ async function identityForSubmission(c: Client, { email, phone, name, emailVerif
     // Pending identities are announced when released; staff-entered customers need no alert.
     await event(c,'lead.created',id,{source:'enrollment'});
   }
-  if(emailVerified)await recordMetaCustomer(c,id,{email,phone,verifiedEmailOnly:!selfEnrollment,isNew:true,pending:!!matched,course:metaCourse});
+  if(emailVerified)await recordMetaCustomer(c,id,{email,phone,verifiedEmailOnly:!selfEnrollment,isNew:true,pending:!!matched,course:metaCourse,intentId:metaIntentId});
   return {id,profile:saved};
+}
+
+/** Promotion from a saved intent creates/reuses a customer but never creates an opportunity. */
+export async function resolveEnrollmentIntentCustomer(c:Client,record:Omit<IdentitySubmission,'kind'>,visitor?:EnrollmentVisitorContext){
+ const input:IdentitySubmission={...record,kind:'intent'};
+ return await consultationIdentity(c,input,visitor)??await identityForSubmission(c,input);
 }
 
 /** Keep the learner-facing ownership unchanged. This association follows CRM identity consolidation only on staff reads. */

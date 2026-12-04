@@ -66,7 +66,8 @@ type ApplicationClass = EnrollmentClassIdentity & {teacherType?:'local'|'foreign
 type InterestRecord = { kind: 'waitlist' | 'demands'; id: string };
 
 type LearnerDraft={email?:string;name?:string;phone?:string};
-type ContactDraft=LearnerDraft & {forAnother?:boolean;priority?:boolean;personal?:LearnerDraft;delegate?:LearnerDraft;applicationRequestId?:string};
+type IntentDraft={requestId:string;fingerprint:string;id?:string;previousIntentId?:string};
+type ContactDraft=LearnerDraft & {forAnother?:boolean;priority?:boolean;personal?:LearnerDraft;delegate?:LearnerDraft;applicationRequestId?:string;intent?:IntentDraft};
 type ApplicationEmailDraft = {email:string; verifying:boolean; challengeId?:string; sendId?:string; resendAt?:number};
 const enrollmentCodeReceivedEvent='uper:enrollment-code-received';
 const emptyRecordClasses: ReadonlyMap<string,PublicEnrollmentClass> = new Map();
@@ -219,6 +220,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const [savedDraft]=useState(()=>readEnrollmentDraft<ContactDraft>(owner,formKey)??{});
   const draftRef=useRef(savedDraft);
   const submittedApplication=useRef<ContactDraft|undefined>(savedDraft.applicationRequestId?savedDraft:undefined);
+  const applicationIntent=useRef<IntentDraft|undefined>(savedDraft.intent);
   const [contact]=useState(()=>readVisitorContact(owner)??getStudentContext()?.leadProfile??{});
   function saveDraft(patch:ContactDraft) {
     if(submittedApplication.current&&!Object.hasOwn(patch,'applicationRequestId'))return;
@@ -230,6 +232,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     draftRef.current={};
     writeEnrollmentDraft(owner,formKey);
     writeEnrollmentDraft(owner,emailDraftKey);
+    applicationIntent.current=undefined;
   }
   const [forAnother,setForAnother]=useState(!!savedDraft.forAnother);
   const [editingContact,setEditingContact]=useState(false);
@@ -835,6 +838,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         window.scrollTo(0,0);
       }
       if (message==='enrollment_seat_available') setHasNoSeat(false);
+      if(!pendingApplication&&['enrollment_intent_unavailable','enrollment_intent_changed'].includes(message)){
+        applicationIntent.current=undefined;saveDraft({intent:undefined});setChallenge(undefined);setCode('');
+      }
       if (message==='enrollment_verification_required') requireEmailVerification();
       setError(message);
     }
@@ -847,7 +853,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     persistEmailStep(!!applicationClass,challenge,sendId);
     setSendingCode(true);
     try {
-      const sent=await requestEnrollmentEmailCode(email,language,!classId&&!demandOnly?'mine':'apply');
+      const intentId=applicationClass&&!pendingApplication?await ensureApplicationIntent():undefined;
+      const sent=await requestEnrollmentEmailCode(email,language,!classId&&!demandOnly?'mine':'apply',intentId);
       // Another visit to the same form may have changed the address or sent a newer code.
       if(!currentSend())return;
       setChallenge(sent.challengeId);
@@ -866,9 +873,11 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   function beginApplicationVerification() {
     return run(async()=>{
       saveDraft({email,name,phone,priority});
+      const previous=applicationIntent.current?.id;
+      const intent=await ensureApplicationIntent();
       setVerificationStep(true);
-      if(challenge)persistEmailStep(true,challenge);
-      else await requestCode();
+      if(challenge&&previous===intent)persistEmailStep(true,challenge);
+      else {setChallenge(undefined);setCode('');await requestCode();}
     });
   }
   function verify() {
@@ -974,7 +983,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     setPendingApplication(true);
     let result;
     try {
-      result=await enrollmentPost(base+'/applications',{classId,name,phone,priority,forAnother,requestId,source:sourceQuery()},
+      result=await enrollmentPost(base+'/applications',{classId,name,phone,priority,forAnother,requestId,source:sourceQuery(),
+        ...(applicationIntent.current?.id?{intentId:applicationIntent.current.id}:{})},
         currentEmail||recordsEmail.current,AbortSignal.timeout(15000));
     } catch(cause){
       if(!formActive())return;
@@ -997,15 +1007,36 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     await confirmApplicationReceipt();
   }
   const apply = () => phoneField.check() && run(submitApplication);
+  async function ensureApplicationIntent(){
+    if(!applicationClass)return undefined;
+    if(pendingApplication&&applicationIntent.current?.id)return applicationIntent.current.id;
+    const fingerprint=JSON.stringify([classId,email.trim().toLowerCase(),name.trim(),phone.trim(),forAnother,priority]);
+    let intent=applicationIntent.current;
+    if(!intent||intent.fingerprint!==fingerprint){
+      intent={requestId:createBrowserUuid(),fingerprint,...(intent?.id?{previousIntentId:intent.id}:{})};
+      applicationIntent.current=intent;saveDraft({intent});
+    }
+    if(!intent.id){
+      let saved:{intentId?:string};
+      try{saved=await enrollmentPost(base+'/application-intents',{...intent,classId,email,name,phone,priority,forAnother,language,source:sourceQuery()},undefined,AbortSignal.timeout(15000));}
+      catch(error){const status=(error as {status?:number}).status;if(status&&status>=400&&status<500&&status!==408)throw error;throw Error('enrollment_intent_unconfirmed');}
+      if(!formActive()||applicationIntent.current?.requestId!==intent.requestId)throw Error('enrollment_intent_changed');
+      if(typeof saved?.intentId!=='string'||!saved.intentId)throw Error('enrollment_intent_unconfirmed');
+      intent={...intent,id:saved.intentId};applicationIntent.current=intent;saveDraft({intent});
+    }
+    return intent.id;
+  }
   async function verifyEnteredEmail() {
     if (emailConfirmed) return;
     if (!challenge || code.length!==6) throw Error('enrollment_verification_required');
-    await verifyEnrollmentEmail(email,challenge,code);
+    await verifyEnrollmentEmail(email,challenge,code,pendingApplication?undefined:applicationIntent.current?.id);
     markEmailVerified();
   }
   function verifyApplication() {
     return run(async () => {
+      const intentId=await ensureApplicationIntent();
       await verifyEnteredEmail();
+      if(intentId)await enrollmentPost(base+'/application-intents/'+encodeURIComponent(intentId)+'/verify',{},email,AbortSignal.timeout(15000));
       await submitApplication();
     });
   }
@@ -1239,6 +1270,11 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     enrollment_cancel_reason_invalid:['请选择取消原因，或填写不超过 300 字的说明。','Select a cancellation reason or enter up to 300 characters.','Pilih alasan pembatalan atau masukkan keterangan hingga 300 karakter.'],
     enrollment_cancel_not_available:['当前报名无法自行取消。请刷新核对是否已提交凭证、已到账或已超时。','This enrollment can no longer be canceled here. Refresh to check whether a proof was submitted, payment was verified, or the deadline passed.','Pendaftaran ini tidak lagi bisa dibatalkan di sini. Muat ulang untuk memeriksa bukti, pembayaran, atau tenggat.'],
     enrollment_invalid_code:['验证码无效或已过期。','The code is invalid or expired.','Kode tidak berlaku atau kedaluwarsa.'],
+    enrollment_intent_invalid:['请核对报名资料后再继续。','Check your enrollment details before continuing.','Periksa data pendaftaran sebelum melanjutkan.'],
+    enrollment_intent_changed:['报名资料或验证步骤已变化，请返回资料页核对后继续。','The enrollment details or verification step changed. Return to your details and review them.','Data atau langkah verifikasi berubah. Kembali dan periksa data pendaftaran.'],
+    enrollment_intent_unavailable:['本次报名意向暂不可用，请重新核对资料。','This enrollment submission is unavailable. Review your details again.','Pengajuan ini tidak tersedia. Periksa kembali data Anda.'],
+    enrollment_intent_unconfirmed:['暂时无法确认资料是否保存。请重试，我们会核对同一次提交。','We could not confirm that your details were saved. Retry to check the same submission.','Data belum dapat dikonfirmasi tersimpan. Coba lagi untuk memeriksa pengajuan yang sama.'],
+    enrollment_intent_rate_limited:['提交过于频繁，请稍后重试。','Too many submissions. Try again later.','Terlalu banyak pengajuan. Coba lagi nanti.'],
     enrollment_email_verification_unconfirmed:['暂时无法确认邮箱验证结果。请重试验证，或重新获取验证码。','We could not confirm email verification. Try verifying again or request a new code.','Verifikasi email belum dapat dikonfirmasi. Coba verifikasi lagi atau minta kode baru.'],
     enrollment_email_signout_unconfirmed:['暂时无法确认是否已退出报名邮箱，请重试退出。','We could not confirm sign-out. Try signing out again.','Status keluar belum dapat dikonfirmasi. Coba keluar lagi.'],
     enrollment_verification_required:['请验证当前邮箱后继续。','Verify this email address to continue.','Verifikasi alamat email ini untuk melanjutkan.'],
@@ -1489,6 +1525,11 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
           ?['提交申请','Submit application','Ajukan pendaftaran']
           :['验证邮箱并继续','Verify email and continue','Verifikasi email dan lanjutkan'])}</button>
       </div>
+      {!emailConfirmed&&<p className="enrollment-journey-note">{t([
+        '点击后将保存本次报名资料，并向你的邮箱发送验证码。验证通过后继续提交申请。',
+        'We will save this enrollment submission and email you a code. Verify your email to continue the application.',
+        'Data pengajuan ini akan disimpan dan kode dikirim melalui email. Verifikasi email untuk melanjutkan pendaftaran.',
+      ])}</p>}
     </form>}
   </div>;
   function classTitle(level: string, firstLesson: string, id: string,timeZone?:EnrollmentClassTimeZone,identity?:EnrollmentClassIdentity) {

@@ -1,3 +1,4 @@
+import {CrmCustomerAreas,CrmEnrollmentIntents} from '../components/crm/CrmEnrollmentIntents';
 import {lazyWithRetry} from '../utils/lazyWithRetry';
 import '../components/crm/crm-detail-workspace.css';
 import '../components/crm/campaign-workspace.css';
@@ -548,10 +549,12 @@ function CrmWorkspace({
     };
     if (discardDraft(finish)) finish();
   };
+  const intentArea=new URLSearchParams(window.location.search).get("customerArea")==="preverification";
+  const changeCustomerArea=(href:string)=>{const finish=()=>window.location.assign(href);if(discardDraft(finish))finish();};
   const changeModule = (module: typeof crmModule) => {
     const finish = () => {leadRouteVersion.current++;const url=new URL(window.location.href);url.searchParams.set("tab",module);
       if(module!=="dashboard")for(const key of [...url.searchParams.keys()])if(key.startsWith('dashboard'))url.searchParams.delete(key);
-      if(module!=="opportunities")url.searchParams.delete("opportunity");if(module!=="enrollment-management"||crmModule!==module){url.searchParams.delete("classId");url.searchParams.delete("classStatus");}if(module!==crmModule&&(crmModule==="policy"||module==="policy")){url.searchParams.delete("policyTopic");url.searchParams.delete("enrollmentClass");url.searchParams.delete("enrollmentReturn");url.searchParams.delete("job");url.searchParams.delete("deliveryState");url.searchParams.delete("deliveryPage");}url.searchParams.delete("leadArea");setLeadAnalysis(false);if(module!=="leads"){url.searchParams.delete("lead");url.searchParams.delete("leadView");}if(module!=="campaigns"){url.searchParams.delete("campaign");url.searchParams.delete("campaignView");}url.hash="";window.history.pushState({},"",url);lastWorkspaceUrl.current=url.href;if(module==="policy")setConfigurationLocation(url.search);setCrmModule(module);};
+      if(module!=="opportunities")url.searchParams.delete("opportunity");if(module!=="enrollment-management"||crmModule!==module){url.searchParams.delete("classId");url.searchParams.delete("classStatus");}if(module!==crmModule&&(crmModule==="policy"||module==="policy")){url.searchParams.delete("policyTopic");url.searchParams.delete("enrollmentClass");url.searchParams.delete("enrollmentReturn");url.searchParams.delete("job");url.searchParams.delete("deliveryState");url.searchParams.delete("deliveryPage");}url.searchParams.delete("customerArea");url.searchParams.delete("intent");url.searchParams.delete("intentStage");url.searchParams.delete("leadArea");setLeadAnalysis(false);if(module!=="leads"){url.searchParams.delete("lead");url.searchParams.delete("leadView");}if(module!=="campaigns"){url.searchParams.delete("campaign");url.searchParams.delete("campaignView");}url.hash="";window.history.pushState({},"",url);lastWorkspaceUrl.current=url.href;if(module==="policy")setConfigurationLocation(url.search);setCrmModule(module);};
     const proceed=()=>{if(discardDraft(finish))finish();};
     if(crmModule==="campaigns"&&module!==crmModule&&!window.dispatchEvent(new CustomEvent("crm-campaign-before-leave",{cancelable:true,detail:{proceed}})))return;
     proceed();
@@ -1448,7 +1451,8 @@ function CrmWorkspace({
         {crmModule === 'policy'&&!leadPanel&&<AdminPageHeader title={t('Sales Operations Settings','销售运营设置')}
           subtitle={adminText(lang,'Set working hours, assignment rules, follow-up policies and notifications.',
             'Atur jam kerja, aturan penugasan, kebijakan tindak lanjut, dan notifikasi.','设置工作日历、分配规则、跟进策略和通知。')}/>}
-        {crmModule === 'leads'&&!leadPanel&&<AdminPageHeader
+        {crmModule === 'leads'&&!leadPanel&&<CrmCustomerAreas lang={lang} pending={intentArea} canAnalyze={canDashboard} onNavigate={changeCustomerArea}/>}
+        {crmModule === 'leads'&&!intentArea&&!leadPanel&&<AdminPageHeader
               title={leadAnalysis ? adminText(lang,"Customer statistics and analysis","Statistik dan analisis pelanggan","客户统计与分析") : adminText(lang, "Customer follow-up", "Tindak lanjut pelanggan", "客户跟进")}
               subtitle={leadAnalysis ? adminText(lang,"Analyse the current filtered customer cohort.","Analisis pelanggan sesuai filter saat ini.","查看当前筛选范围内的客户与联系情况，点击数据返回客户列表。") : t("Prioritize customers, record outcomes and plan the next step.", "明确优先客户，记录沟通结果，安排下一步。")}
               actions={<>
@@ -1523,7 +1527,7 @@ function CrmWorkspace({
             lang={lang}
             onNavigateTab={(tab) => changeModule(tab)}
           />
-        ) : (
+        ) : crmModule==='leads'&&intentArea ? <CrmEnrollmentIntents lang={lang} isLight={isLight}/> : (
           <>
             {leadAnalysis && !leadPanel && leadFilterControls}
             {!leadPanel && <CrmProcessOverview mode={leadAnalysis ? "analysis" : "summary"} metrics={processOverview} error={Boolean(refreshProblem&&!processOverview)} lang={lang} isLight={isLight} timezone={filterTimezone} leader={canAssign} employees={employees} selectedMetrics={filters.overview||[]} selectedCommunication={filters.communication} onMetric={key=>{setFilters(f=>({...f,overview:key?(f.overview?.includes(key)?f.overview.filter(v=>v!==key):[...(f.overview||[]),key]):undefined}));if(leadAnalysis)navigateLeadAnalysis(false);}} onCommunication={key=>{setFilters(f=>({...f,communication:key?(f.communication.includes(key)?[]:[key]):[]}));if(leadAnalysis)navigateLeadAnalysis(false);}}/>}

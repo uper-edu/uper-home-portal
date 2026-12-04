@@ -1,3 +1,4 @@
+import type {EnrollmentIntentAnalytics} from './enrollmentIntent';
 import {permittedRecord,type AccessEmployee} from './accessControl';
 import type {EnrollmentClassSummary} from './crmEnrollmentManagement';
 import {enrollmentLevels} from './enrollmentCatalog';
@@ -245,6 +246,7 @@ export type DashboardWallboard={
   kpiPlan?:DashboardKpiPlan;
 };
 export type DashboardSnapshot={
+  intentJourney?:EnrollmentIntentAnalytics;
   asOf:string;
   period:{from:string;to:string;compareFrom:string;compareTo:string};
   trafficPeriod:{from:string;to:string};
