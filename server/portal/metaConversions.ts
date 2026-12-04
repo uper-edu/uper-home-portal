@@ -4,6 +4,8 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {createHash,randomUUID} from 'node:crypto';
 import {BlockList,isIP} from 'node:net';
 import type {Request,Response,Express} from 'express';
+import {enrollmentMetaCourse,metaCourseContext,metaCourseData,type MetaCourseContext} from '../../src/utils/metaCourseContext.ts';
+import {normalizeEnrollmentChatSelection} from '../../src/utils/enrollmentChatJourney.ts';
 import {metaRetentionMs,metaPolicyVersion,metaSource,metaSourceFromHeader,hasMetaSource,type MetaSource,type MetaEventName,type MetaEnvironment} from '../../src/utils/metaConversions.ts';
 
 import {openCredential,readCredentialKeyring,sealCredential} from './integrationCredentialCrypto.ts';
@@ -103,7 +105,14 @@ async function writeTouch(db:MetaDb,kind:string,id:string,leadId:string|null,sou
     ON DUPLICATE KEY UPDATE last_source=:p7,consent_id=:p8,payload=:p9,updated_at=UTC_TIMESTAMP(6)`,[env,touchId,kind,id,leadId,first,last,consentId,payload]);
   return {id:touchId,consent_id:consentId,payload,first_source:first,last_source:last};
 }
-export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;occurredAt?:Date;actionSource?:string}={}){
+function capturedCourse(contact:Record<string,string>):MetaCourseContext {
+  try{return metaCourseContext(JSON.parse(contact.courseContext||'null'));}catch{return {};}
+}
+function withCourse(contact:Record<string,string>,course:unknown){
+  const {courseContext:_previous,...matching}=contact,selected=metaCourseContext(course);
+  return {...matching,...(Object.keys(selected).length?{courseContext:JSON.stringify(selected)}:{})};
+}
+export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string}={}){
   const config=await installed(db);if(!config)return;
   const {env,settings}=config,at=options.occurredAt??new Date(),id=metaEventId(env,event,key);
   let reason=!settings.datasetId?'target_missing':!touch?.payload?'no_contact':null;
@@ -117,9 +126,11 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
     else {
       const source=options.actionSource??'website';
       const userData={...(/^[a-f0-9]{64}$/.test(contact.external_id||'')?{external_id:contact.external_id}:{}),...(contact.em?{em:contact.em}:{}),...(contact.ph?{ph:contact.ph}:{}),...(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())?{fbc:browser.fbc}:{}),...(usableMetaIdentifier(browser.fbp,'fbp',at.getTime())?{fbp:browser.fbp}:{}),...(source==='website'?{client_user_agent:browser.userAgent,...(metaClientIp(browser.clientIp)?{client_ip_address:metaClientIp(browser.clientIp)}:{})}:{})};
+      const course=metaCourseData(options.course??{courseId:options.courseId});
+      const customData={...course,...(options.amount!==undefined?{currency:'IDR',value:options.amount}:{})};
       const eventPayload={event_name:event,event_id:id,event_time:Math.floor(at.getTime()/1000),action_source:source,user_data:userData,
         ...(source==='website'?{event_source_url:'https://uperedu.com'+(touch.last_source?.landingPath||'/enrollment')} : {}),
-        ...(options.amount!==undefined?{custom_data:{currency:'IDR',value:options.amount,...(options.courseId?{content_ids:[options.courseId],content_type:'product'}:{})}}:{})};
+        ...(Object.keys(customData).length?{custom_data:customData}:{})};
       try{payload=sealMetaData(env,id,{event:JSON.stringify(eventPayload)});}catch{reason='matching_unavailable';}
     }
   }
@@ -127,12 +138,20 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
     VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11,:p12,:p13,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
     ON DUPLICATE KEY UPDATE id=id`,[env,id,event,key,touch?.id??null,null,settings.generation,settings.datasetId,settings.mode,at,reason?'suppressed':'pending',reason,payload]);
 }
-export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unknown;phone?:unknown;age?:unknown;verifiedEmailOnly?:boolean;isNew:boolean;pending:boolean}){
+export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unknown;phone?:unknown;age?:unknown;verifiedEmailOnly?:boolean;isNew:boolean;pending:boolean;course?:MetaCourseContext;selection?:unknown}){
   const config=await installed(db);if(!config)return;
   const req=context.getStore();if(!req?.publicRequest)return;
   const contact=metaContact(input),source=await verifyMetaSource(db,config.env,req.source),consent=null;
-  const touch=await writeTouch(db,'lead',id,id,source,consent,requestMatching(contact),config.env);
-  if(input.isNew&&!input.pending)await queueMetaEvent(db,'Lead','lead:'+id,touch);
+  let course=metaCourseContext(input.course);
+  const selection=normalizeEnrollmentChatSelection(input.selection);
+  if(!Object.keys(course).length&&selection?.kind==='class'){
+    // Resolve the public selection on the server. Client-provided course attributes are never trusted.
+    const {readPublicEnrollmentClasses}=await import('./enrollmentCatalog.ts');
+    const [selected]=await readPublicEnrollmentClasses(db,{classIds:[selection.classId],includeAvailability:false,summaryOnly:true});
+    course=metaCourseContext(selected?.metaCourse);
+  }
+  const touch=await writeTouch(db,'lead',id,id,source,consent,withCourse(requestMatching(contact),course),config.env);
+  if(input.isNew&&!input.pending)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
 }
 export async function releaseMetaCustomer(db:MetaDb,id:string){
   const config=await installed(db);if(!config)return;
@@ -141,11 +160,18 @@ export async function releaseMetaCustomer(db:MetaDb,id:string){
   if(!touch)return;
   const previous=(await db.query(`SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)
     WHERE e.environment=:p1 AND e.event_name='Lead' AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1`,[config.env,id])).rows;
-  if(!previous.length)await queueMetaEvent(db,'Lead','lead:'+id,touch);
+  let course:MetaCourseContext={};if(touch.payload)try{course=capturedCourse(openMetaData(config.env,touch.id,touch.payload));}catch{/* keep the existing matching failure classification */}
+  if(!previous.length)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
 }
+async function metaOrder(db:MetaDb,orderId:string){
+  return (await db.query(`SELECT o.*,r.lead_id,b.id AS meta_class_id,b.course_id AS meta_course_id,b.data AS meta_class_data
+    FROM enrollment_orders o LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id
+    LEFT JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1`,[orderId])).rows[0];
+}
+function orderCourse(order:any){return enrollmentMetaCourse({...order?.meta_class_data,id:order?.meta_class_id,courseId:order?.meta_course_id});}
 export async function recordMetaOrder(db:MetaDb,orderId:string,query:unknown,options:{selfEnrollment?:boolean}={}){
   const config=await installed(db);if(!config)return;
-  const order=(await db.query(`SELECT o.*,r.lead_id FROM enrollment_orders o LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id WHERE o.id=:p1`,[orderId])).rows[0];
+  const order=await metaOrder(db,orderId);
   if(!order)return;
   const req=context.getStore();
   const fromQuery=metaSource(typeof query==='string'?query:'','/enrollment'),raw=hasMetaSource(fromQuery)?fromQuery:req?.source??fromQuery;
@@ -157,31 +183,35 @@ export async function recordMetaOrder(db:MetaDb,orderId:string,query:unknown,opt
     const previous=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,order.lead_id])).rows[0];
     if(previous?.payload)try{preserveMetaBrowser(matching,openMetaData(config.env,previous.id,previous.payload));}catch{/* unreadable history cannot replace current contact data */}
   }
-  const touch=await writeTouch(db,'order',orderId,order.lead_id??null,source,consent,matching,config.env);
-  await queueMetaEvent(db,'InitiateCheckout','order:'+orderId,touch,{amount:Number(order.price),actionSource:'website'});
+  const course=orderCourse(order);
+  const touch=await writeTouch(db,'order',orderId,order.lead_id??null,source,consent,withCourse(matching,course),config.env);
+  await queueMetaEvent(db,'InitiateCheckout','order:'+orderId,touch,{amount:Number(order.price),course,actionSource:'website'});
 }
-async function snapshotMetaBusiness(db:MetaDb,leadId:string,kind:'project'|'order',id:string){
+async function snapshotMetaBusiness(db:MetaDb,leadId:string,kind:'project'|'order',id:string,course?:MetaCourseContext){
   const config=await installed(db);if(!config)return;
   const touch=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,leadId])).rows[0];
   if(!touch)return;
   const consent=null;
   let contact:Record<string,string>={};try{contact=touch.payload?openMetaData(config.env,touch.id,touch.payload):{};}catch{/* no source matching is available */}
-  await writeTouch(db,kind,id,leadId,{...touch.last_source,conversionChannel:'other'} as MetaSource,consent,contact,config.env,touch.first_source);
+  // An earlier enquiry may concern a different course. A sale gets its own business snapshot.
+  await writeTouch(db,kind,id,leadId,{...touch.last_source,conversionChannel:'other'} as MetaSource,consent,withCourse(contact,course),config.env,touch.first_source);
 }
-export const snapshotMetaProject=(db:MetaDb,leadId:string,projectId:string)=>snapshotMetaBusiness(db,leadId,'project',projectId);
+export const snapshotMetaProject=(db:MetaDb,leadId:string,projectId:string,course?:MetaCourseContext)=>snapshotMetaBusiness(db,leadId,'project',projectId,course);
 /** Staff-created orders reuse only the customer's captured permission, never the employee's browser. */
 export async function snapshotMetaAssistedOrder(db:MetaDb,orderId:string){
   if(!await installed(db))return;
-  const row=(await db.query("SELECT lead_id FROM enrollment_customer_records WHERE kind='order' AND record_id=:p1",[orderId])).rows[0];
-  if(row?.lead_id)await snapshotMetaBusiness(db,row.lead_id,'order',orderId);
+  const row=await metaOrder(db,orderId);
+  if(row?.lead_id)await snapshotMetaBusiness(db,row.lead_id,'order',orderId,orderCourse(row));
 }
-export async function queueMetaPurchase(db:MetaDb,kind:'order'|'project',id:string,amount:number,courseId:string,at=new Date(),linkedOrderId?:string){
+export async function queueMetaPurchase(db:MetaDb,kind:'order'|'project',id:string,amount:number,courseInput:string|MetaCourseContext|undefined,at=new Date(),linkedOrderId?:string){
   if(!Number.isSafeInteger(amount)||amount<=0)return;
   const config=await installed(db);if(!config)return;
   const actualKind=linkedOrderId?'order':kind,actualId=linkedOrderId??id;
   // Read the original business snapshot; the unique event key prevents a second purchase.
   const touch=(await db.query('SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3',[config.env,actualKind,actualId])).rows[0];
-  await queueMetaEvent(db,'Purchase',actualKind+':'+actualId,touch,{amount,courseId,occurredAt:at,actionSource:actualKind==='order'&&touch?.last_source?.conversionChannel!=='other'?'website':'other'});
+  let course:MetaCourseContext={};if(touch?.payload)try{course=capturedCourse(openMetaData(config.env,touch.id,touch.payload));}catch{/* queueMetaEvent reports matching failures */}
+  if(!Object.keys(course).length)course=metaCourseContext(typeof courseInput==='string'?{courseId:courseInput}:courseInput);
+  await queueMetaEvent(db,'Purchase',actualKind+':'+actualId,touch,{amount,course,occurredAt:at,actionSource:actualKind==='order'&&touch?.last_source?.conversionChannel!=='other'?'website':'other'});
 }
 /** Call only after the normal CRM record-access check. This projection never changes first touch. */
 export async function attachMetaCustomerSource(db:MetaDb,profile:any){

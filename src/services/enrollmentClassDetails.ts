@@ -111,6 +111,7 @@ export type PublicEnrollmentAppointment = {
   standardPrice: number;
   introduction?: PublicEnrollmentClass['introduction'];
   material?: string;
+  metaCourse?: PublicEnrollmentClass['metaCourse'];
 };
 
 const classTextFields = ['format','period','firstLesson','teacherType','schedule','learningOutcomes','material','resources','teacher'] as const;

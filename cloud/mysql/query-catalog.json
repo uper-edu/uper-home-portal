@@ -3384,12 +3384,6 @@
       "server/portal/enrollmentCrm.ts"
     ]
   },
-  "SELECT lead_id FROM enrollment_customer_records WHERE kind='order' AND record_id=:p1": {
-    "sql": "SELECT lead_id FROM enrollment_customer_records WHERE kind='order' AND record_id=:p1",
-    "sources": [
-      "server/portal/metaConversions.ts"
-    ]
-  },
   "SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE": {
     "sql": "SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE",
     "sources": [
@@ -3632,8 +3626,8 @@
       "server/portal/enrollmentApplication.ts"
     ]
   },
-  "SELECT o.*,r.lead_id FROM enrollment_orders o LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id WHERE o.id=:p1": {
-    "sql": "SELECT o.*,r.lead_id FROM enrollment_orders o LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id WHERE o.id=:p1",
+  "SELECT o.*,r.lead_id,b.id AS meta_class_id,b.course_id AS meta_course_id,b.data AS meta_class_data\n    FROM enrollment_orders o LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n    LEFT JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1": {
+    "sql": "SELECT o.*,r.lead_id,b.id AS meta_class_id,b.course_id AS meta_course_id,b.data AS meta_class_data\n    FROM enrollment_orders o LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n    LEFT JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1",
     "sources": [
       "server/portal/metaConversions.ts"
     ]

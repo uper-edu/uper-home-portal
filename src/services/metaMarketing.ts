@@ -1,11 +1,12 @@
 import {hasMetaSource,metaSource,metaSourceHeader,type MetaSource} from '../utils/metaConversions';
+import type {MetaCourseContext} from '../utils/metaCourseContext';
 
 
 let first:MetaSource|undefined,last:MetaSource|undefined;
 let click:{value:string;at:number}|undefined;
 
-let viewedClass:string|undefined;
-export function announceMetaClassView(id:string|undefined){viewedClass=id;window.dispatchEvent(new Event('uper-meta-class-view'));}
+let viewedClass:MetaCourseContext|undefined;
+export function announceMetaClassView(value:MetaCourseContext|undefined){viewedClass=value;window.dispatchEvent(new Event('uper-meta-class-view'));}
 export function currentMetaClassView(){return viewedClass;}
 /** Source evidence is attached only to business submissions. */
 export function observeMarketingSource(path=location.pathname||'/',search=location.search||''){

@@ -1,4 +1,5 @@
 import {metaPublicPath} from '../utils/metaConversions';
+import {metaCourseContext,metaCourseData,type MetaCourseContext} from '../utils/metaCourseContext';
 export type Pixel=((...args:unknown[])=>void)&{queue?:unknown[];callMethod?:(...args:unknown[])=>void;loaded?:boolean;push?:Pixel;version?:string;disablePushState?:boolean};
 export type MetaPixelConfig={enabled:boolean;pixelEnabled?:boolean;mode:string;datasetId:string;policyVersion:string;choice:string};
 export function metaPublicLocation(path:string,search:string){
@@ -6,7 +7,7 @@ export function metaPublicLocation(path:string,search:string){
   return metaPublicPath(path)&&!['order','token','email','proof','request','shared','conversation','thread','session','message','assessment','consult_ref','apply','view','preview'].some(key=>params.has(key));
 }
 type Host={get:()=>Pixel|undefined;set:(pixel:Pixel)=>void;appendScript:(url:string,ready:()=>void)=>void;eventId:()=>string;location?:()=>{path:string;search:string}};
-type View=[MetaPixelConfig|undefined,string,string,boolean,string?];
+type View=[MetaPixelConfig|undefined,string,string,boolean,MetaCourseContext?];
 /** Explicit events only: no automatic matching, no automatic form/button capture. */
 export function createMetaPixel(host:Host){
   let initialized='',lastView='',lastContent='',ready=Boolean(host.get()?.callMethod),pending:View|undefined;
@@ -40,8 +41,9 @@ export function createMetaPixel(host:Host){
     // later page URL while draining them, potentially after private navigation.
     if(!ready)return;
     if(key!==lastView){lastView=key;pixel('trackSingle',config.datasetId,'PageView',{}, {eventID:host.eventId()});}
-    if(viewedClass&&path==='/enrollment/'+viewedClass&&key!==lastContent){
-      lastContent=key;pixel('trackSingle',config.datasetId,'ViewContent',{content_ids:[viewedClass],content_type:'product'},{eventID:host.eventId()});
+    const course=metaCourseContext(viewedClass);
+    if(course.classId&&course.courseId&&path==='/enrollment/'+course.classId&&key!==lastContent){
+      lastContent=key;pixel('trackSingle',config.datasetId,'ViewContent',metaCourseData(course),{eventID:host.eventId()});
     }
   };
   return {track,stop};

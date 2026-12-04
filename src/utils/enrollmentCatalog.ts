@@ -1,5 +1,6 @@
 import {enrollmentDateFormatter, enrollmentTimeZone, enrollmentTimeZoneLabel, enrollmentWallClockInstant, isEnrollmentClassTimeZone, type EnrollmentClassTimeZone} from './enrollmentDateFormat';
 import type {EnrollmentCourseIntroduction} from './enrollmentCourseIntroduction';
+import {enrollmentMetaCourse,type MetaCourseContext} from './metaCourseContext';
 
 export const enrollmentLevels = ['HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 4A', 'HSK 4B'] as const;
 export const enrollmentOpportunityLevels:readonly string[]=enrollmentLevels;
@@ -72,6 +73,7 @@ export function isEnrollmentInsertionWindow(cohort: Pick<EnrollmentClassConfig, 
 export type PublicEnrollmentClass = Omit<EnrollmentClassAdmin,
   'courseId' | 'templateId' | 'templateRevision' | 'revision' | 'state' | 'minimumPaid' | 'capacity' | 'enrollmentCloses' | 'decisionAt' | 'canDelete' | 'hasOrders' | 'holidayDates' | 'scheduleReview'> & {
     introduction?: EnrollmentCourseIntroduction;
+    metaCourse?: MetaCourseContext;
     opened?: boolean; availability?: 'full' | 'limited' | 'available';
     classSize?: {maximum:number; usualMinimum?:number};
   };
@@ -106,7 +108,7 @@ export function publicEnrollmentClass(record: EnrollmentClassAdmin): PublicEnrol
   const usualMinimum=format==='standard'&&maximum===15?10:format==='small'&&maximum===6?4:undefined;
   const classSize=Number.isSafeInteger(maximum)&&maximum>0?{maximum,usualMinimum}:undefined;
   return { id, level, courseName, batchNumber, format, period, timeZone, firstLesson, schedule, weeklySchedule, sessions, minutes, teacherType, price, classSize,
-    standardPrice, learningOutcomes, material, resources, teacher };
+    standardPrice, learningOutcomes, material, resources, teacher, metaCourse:enrollmentMetaCourse(record) };
 }
 
 function invalidConfig(): never {

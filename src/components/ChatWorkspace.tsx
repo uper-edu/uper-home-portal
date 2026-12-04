@@ -393,7 +393,7 @@ export default function ChatWorkspace({
     const conversationId=thread?.conversationId;
     const contacts=step==='preferences'&&profile?{fullName:profile.fullName,whatsapp:profile.whatsapp,email:profile.email}:{};
     const origin=fromEnrollment&&thread?{source:thread.source,page:fromEnrollment.url}:thread;
-    const registration=await registerContact({...answers,...contacts,language:selectedLang},{...options,chatOrigin:origin,contactConversion:step==='contact'});
+    const registration=await registerContact({...answers,...contacts,language:selectedLang,enrollmentContext:fromEnrollment?.selection},{...options,chatOrigin:origin,contactConversion:step==='contact'});
     // The saved profile belongs to the visitor; the follow-up belongs to the conversation that submitted it.
     if(visitorScope()!==owner||appliedSnapshot.current?.thread?.conversationId!==conversationId)return;
     const savedProfile={...profile,...registration.lead};

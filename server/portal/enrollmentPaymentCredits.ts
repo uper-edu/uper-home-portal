@@ -1,4 +1,5 @@
 import {queueMetaPurchase} from './metaConversions.ts';
+import {enrollmentMetaCourse} from '../../src/utils/metaCourseContext.ts';
 import {classPaymentClock} from './enrollmentClassTimeSql.ts';
 import {randomUUID} from 'node:crypto';
 import {enrollmentLearnerNameKey} from '../../src/utils/enrollmentOrderStatus.ts';
@@ -31,7 +32,7 @@ export async function updateEnrollmentPayment(c:Client,{order,cohort}:LockedOrde
     const price=Number(order.price);
     if(Number.isSafeInteger(price)&&price>0&&received>=price){
       await queueEnrollmentPurchase(c,{orderId:order.id,courseId:cohort.course_id,amount:price,occurredAt:confirmedAt});
-      await queueMetaPurchase(c,'order',order.id,price,cohort.course_id,confirmedAt);
+      await queueMetaPurchase(c,'order',order.id,price,enrollmentMetaCourse({...cohort.data,id:cohort.id,courseId:cohort.course_id}),confirmedAt);
     }
     await orderNotice(c,'payment_confirmed',order.id,undefined,{received});
   }

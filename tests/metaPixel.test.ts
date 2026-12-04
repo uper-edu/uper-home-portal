@@ -24,13 +24,20 @@ test('only public pages emit PageView; private identifiers and admin routes stay
   f.runtime.track(config,'/enrollment','?lang=en',false);assert.equal(f.calls.filter(call=>call[2]==='PageView').length,1);
   f.runtime.track(config,'/enrollment/mine','?order=private',false);assert.deepEqual(f.calls.at(-1),['consent','revoke']);
 });
-test('course views have only class ID; Purchase and Lead are never browser-emitted',()=>{
+test('course views use the course ID and separate class metadata; Purchase and Lead are never browser-emitted',()=>{
   const f=fixture();f.runtime.track(config,'/enrollment/class-123','?lang=id',false);
   assert.equal(f.calls.filter(call=>call[2]==='ViewContent').length,0);
-  f.runtime.track(config,'/enrollment/class-123','?lang=id',false,'class-123');
+  f.runtime.track(config,'/enrollment/class-123','?lang=id',false,{courseId:'course-1',templateId:'template-1',classId:'class-123',level:'HSK 1',format:'small',teacherOrigin:'china'});
   assert.equal(f.calls.filter(call=>call[2]==='ViewContent').length,1);
+  assert.deepEqual(f.calls.find(call=>call[2]==='ViewContent')?.[3],{content_ids:['course-1'],content_type:'product',course_id:'course-1',template_id:'template-1',class_id:'class-123',hsk_level:'HSK 1',class_format:'small',teacher_origin:'china'});
   assert.ok(!f.calls.some(call=>call[2]==='Lead'||call[2]==='Purchase'||call[2]==='InitiateCheckout'));
   f.runtime.track(config,'/chat','',true);assert.equal(f.calls.filter(c=>c[2]==='PageView').length,2);
+});
+test('stale selections and missing course IDs cannot emit a misleading content identity',()=>{
+  const f=fixture();
+  f.runtime.track(config,'/enrollment/class-123','',false,{classId:'class-123'});
+  f.runtime.track(config,'/enrollment/class-123','',false,{classId:'old-class',courseId:'old-course'});
+  assert.equal(f.calls.filter(call=>call[2]==='ViewContent').length,0);
 });
 test('configuration refresh does not duplicate a view and target changes require a fresh page',()=>{
   const f=fixture();f.runtime.track(config,'/chat','',false);f.runtime.track({...config},'/chat','',false);assert.equal(f.scripts.length,1);assert.equal(f.calls.filter(call=>call[2]==='PageView').length,1);

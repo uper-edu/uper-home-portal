@@ -671,7 +671,7 @@ export async function mountPortal(app: Express) {
           sla: snapshot,
         });
       }
-      await recordMetaCustomer(c,leadId,{email,phone,age:b.age,isNew:!locked.lead_id,pending:profile.identityLifecycle==='pending'});
+      await recordMetaCustomer(c,leadId,{email,phone,age:b.age,isNew:!locked.lead_id,pending:profile.identityLifecycle==='pending',selection:b.enrollmentContext});
       // Anonymous follow-up messages are already saved; link them without copying messages.
       const pending = (
         await c.query(

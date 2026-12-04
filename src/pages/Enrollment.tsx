@@ -399,9 +399,9 @@ export default function Enrollment() {
   const selected = classes?.find(row => row.id === classId);
   const viewedClass=!previewToken&&!application&&!rulesPage&&!failed?selected?.id:undefined;
   useEffect(()=>{
-    announceMetaClassView(viewedClass);
+    announceMetaClassView(viewedClass?selected?.metaCourse:undefined);
     if(viewedClass)trackEnrollmentStep('enrollment_class_view');
-  },[viewedClass]);
+  },[viewedClass,selected?.metaCourse]);
   const {rows,privateLessons,levelCounts}=useMemo(()=>{
     const rows:PublicEnrollmentClass[]=[];
     const privateLessons:PublicEnrollmentAppointment[]=[];

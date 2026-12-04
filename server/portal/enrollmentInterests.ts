@@ -1,4 +1,5 @@
 import {classOpeningMidnight,classRecruitmentOpen,classPaymentClock} from './enrollmentClassTimeSql.ts';
+import {enrollmentMetaCourse,metaCourseContext} from '../../src/utils/metaCourseContext.ts';
 import type { Express, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { demandMatches, enrollmentPhone, enrollmentPhoneDisplay, parseDemand,type PrivateLessonRegistration } from '../../src/utils/enrollmentInterests.ts';
@@ -184,7 +185,8 @@ export function mountEnrollmentInterests(app: Express, ctx: Context) {
       const waiting=randomUUID();
       await c.query("INSERT INTO enrollment_waitlist(id,class_id,email,phone,learner_name,state,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,'waiting',UTC_TIMESTAMP(6))",
         [waiting,id,email,phone,name??null]);
-      await recordEnrollmentCustomer(c,{kind:'waitlist',id:waiting,email,phone,name,level:cohort.data.level});
+      await recordEnrollmentCustomer(c,{kind:'waitlist',id:waiting,email,phone,name,level:cohort.data.level,
+        metaCourse:enrollmentMetaCourse({...cohort.data,id:cohort.id})});
       await recordEnrollmentAttribution(c,'waitlist',waiting,q.body.source);
       return { id:waiting };
     });
@@ -300,7 +302,7 @@ export function mountEnrollmentInterests(app: Express, ctx: Context) {
             lessons:offer.lessons,minutes:offer.minutes,total:offer.price*offer.lessons,teacherType:offer.teacherType};
           await c.query("INSERT INTO enrollment_demands(id,email,revision,state,criteria,updated_at) VALUES(:p1,:p2,1,'active',:p3,UTC_TIMESTAMP(6))",
             [id,email,{...criteria,appointment}]);
-          await recordEnrollmentCustomer(c,{kind:'demand',id,email,phone:criteria.phone,name,level:criteria.level});
+          await recordEnrollmentCustomer(c,{kind:'demand',id,email,phone:criteria.phone,name,level:criteria.level,metaCourse:offer.metaCourse});
           await recordEnrollmentAttribution(c,'demand',id,q.body.source);
           return {id,revision:1,quote:{lessons:appointment.lessons,minutes:appointment.minutes,total:appointment.total}};
         });
@@ -322,7 +324,7 @@ export function mountEnrollmentInterests(app: Express, ctx: Context) {
         await requireNewEnrollment(c);
         await c.query("INSERT INTO enrollment_demands(id,email,revision,state,criteria,updated_at) VALUES(:p1,:p2,1,'active',:p3,UTC_TIMESTAMP(6))",
           [id,email,criteria]);
-        await recordEnrollmentCustomer(c,{kind:'demand',id,email,phone:criteria.phone,name,level});
+        await recordEnrollmentCustomer(c,{kind:'demand',id,email,phone:criteria.phone,name,level,metaCourse:metaCourseContext({level,format:criteria.format})});
         await recordEnrollmentAttribution(c,'demand',id,q.body.source);
         return 1;
       }
@@ -339,7 +341,7 @@ export function mountEnrollmentInterests(app: Express, ctx: Context) {
       }
       await c.query('UPDATE enrollment_demands SET criteria=:p1,revision=revision+1,updated_at=UTC_TIMESTAMP(6) WHERE id=:p2',
         [appointment?{...criteria,appointment}:criteria,id]);
-      if(!appointment)await recordEnrollmentCustomer(c,{kind:'demand',id,email,phone:criteria.phone,level});
+      if(!appointment)await recordEnrollmentCustomer(c,{kind:'demand',id,email,phone:criteria.phone,level,metaCourse:metaCourseContext({level,format:criteria.format})});
       return revision+1;
     });
     send(r,typeof saved==='number'?{id,revision:saved}:{id:saved.id,revision:saved.revision,reused:saved.reused,quote:saved.quote});
