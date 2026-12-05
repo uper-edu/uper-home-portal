@@ -1,0 +1,19 @@
+# Grafana on the cluster's internal ingress (load balancer 10.20.0.2, reachable over the VPN only).
+# Not part of kustomization.yaml until the DNS record for the host below points at 10.20.0.2.
+# Then add it to `resources` and apply. Until then use: kubectl -n monitoring port-forward svc/grafana 3000:3000
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana
+  namespace: monitoring
+  labels: {app: grafana}
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: grafana.jkt.uperedu.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: grafana, port: {number: 3000}}

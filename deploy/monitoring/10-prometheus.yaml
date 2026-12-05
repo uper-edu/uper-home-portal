@@ -90,6 +90,30 @@ data:
             regex: kubelet_volume_stats_(used|capacity|available)_bytes|kubelet_running_pods
             action: keep
 
+      # UPER home portal: OpenTelemetry metrics on the internal port 9464 of each running pod.
+      # Discovered by label, so the production Deployment needs no annotation or port change.
+      - job_name: portal-app
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: {names: [prod]}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            regex: uper-home-portal
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_phase]
+            regex: Running
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_ip]
+            regex: (.+)
+            replacement: $1:9464
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+
       # Application and business metrics: opt in with pod annotations.
       - job_name: kubernetes-pods
         kubernetes_sd_configs:
@@ -191,8 +215,9 @@ spec:
           args:
             - --config.file=/etc/prometheus/config/prometheus.yml
             - --storage.tsdb.path=/prometheus
-            - --storage.tsdb.retention.time=15d
-            - --storage.tsdb.retention.size=16GB
+            # 13 months so state metrics (queues, quotas, backlogs) support year-over-year comparison.
+            - --storage.tsdb.retention.time=400d
+            - --storage.tsdb.retention.size=45GB
             - --web.enable-lifecycle
             - --web.console.templates=/dev/null
           ports:
@@ -238,7 +263,7 @@ spec:
         - name: rules
           configMap: {name: prometheus-rules}
         - name: data
-          persistentVolumeClaim: {claimName: prometheus-data}
+          persistentVolumeClaim: {claimName: prometheus-data-v2}
 ---
 apiVersion: v1
 kind: Service

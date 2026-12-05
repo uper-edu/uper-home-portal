@@ -1,5 +1,9 @@
 # UPER TKE 监控告警（开源组件，单副本）
 
+> 2026-12-05 起清单纳入 Git，用 `kubectl diff -k deploy/monitoring` 核对差异、`kubectl apply -k deploy/monitoring` 应用。
+> 规则在 `prometheus/rules/`（测试用例在 `prometheus/tests/`），看板在 `grafana/dashboards/`，日志保留策略在 `elasticsearch/`。
+> 架构与规范见 [docs/operations/observability.md](../../docs/operations/observability.md)，指标见 [metrics-catalog.md](../../docs/operations/metrics-catalog.md)。
+
 安装时间：2026-12-02。集群：TKE 生产（节点 10.20.0.12、10.20.0.23）。跳板机副本：`/root/uper-monitoring/`。
 
 ## 架构
@@ -24,7 +28,9 @@ K8s 对象(kube-state-metrics) ─┤
 
 不使用腾讯云告警，没有对外暴露任何端口。
 
-## 需要人工创建的两个 Secret（凭证不写进清单）
+## 需要人工创建的 Secret（凭证不写进清单）
+
+第三个 Secret 是 `grafana-mysql-readonly`（键为 `password`），即报表视图只读账号的密码，见 observability.md。它可以不建，Grafana 照常运行，只是 MySQL 数据源连不上。
 
 在跳板机执行，输入内容不回显：
 

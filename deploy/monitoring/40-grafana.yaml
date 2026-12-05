@@ -20,6 +20,30 @@ data:
         isDefault: true
         jsonData:
           timeInterval: 30s
+      - name: Alertmanager
+        uid: alertmanager
+        type: alertmanager
+        access: proxy
+        url: http://alertmanager.monitoring.svc:9093
+        jsonData:
+          implementation: prometheus
+      # Business metric layer: the rpt_ reporting views only, through a SELECT-only account created by
+      # the database administrator. The password comes from Secret monitoring/grafana-mysql-readonly;
+      # until it exists the datasource is present but cannot connect, and Grafana keeps running.
+      - name: Portal reporting (MySQL)
+        uid: portal-mysql
+        type: mysql
+        access: proxy
+        url: 10.105.0.30:3306
+        user: grafana_ro
+        jsonData:
+          database: prod_uper_trial_home
+          maxOpenConns: 2
+          maxIdleConns: 1
+          connMaxLifetime: 14400
+          timezone: '+00:00'
+        secureJsonData:
+          password: $GF_PORTAL_MYSQL_PASSWORD
   dashboards.yml: |
     apiVersion: 1
     providers:
@@ -66,6 +90,9 @@ spec:
           env:
             - {name: GF_SECURITY_ADMIN_USER, value: admin}
             - {name: GF_SECURITY_ADMIN_PASSWORD__FILE, value: /etc/grafana-admin/password}
+            - name: GF_PORTAL_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: grafana-mysql-readonly, key: password, optional: true}
             - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
             - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
             - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}

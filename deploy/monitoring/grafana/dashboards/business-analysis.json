@@ -1,0 +1,556 @@
+{
+  "uid": "uper-business-analysis",
+  "title": "UPER 业务分析",
+  "description": "按日趋势与维度拆分；业务结果来自报表视图，与 CRM 经营看板同一口径。",
+  "tags": [
+    "uper",
+    "business"
+  ],
+  "timezone": "Asia/Jakarta",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now/M",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "constant",
+        "name": "env",
+        "label": "环境",
+        "query": "prod",
+        "hide": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "每日漏斗（业务结果）",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(customers) AS `新客户登记` FROM rpt_daily_leads WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(conversations) AS `AI 咨询` FROM rpt_daily_conversations WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(submitted) AS `报名申请` FROM rpt_daily_intents WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(orders) AS `下单` FROM rpt_daily_orders WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(paid) AS `付款确认` FROM rpt_daily_payments WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "每日 GA 访问与报名过程",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(sessions) AS `网站访问` FROM rpt_daily_ga_traffic WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(viewed_class) AS `查看课程` FROM rpt_daily_ga_funnel WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(started) AS `打开申请表` FROM rpt_daily_ga_funnel WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "来自 GA4 日同步，数据到昨天；未配置同步的环境为空",
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "下单入口",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT entry AS `入口`,SUM(orders) AS `下单` FROM rpt_daily_orders WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY entry ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "客户登记入口",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT entry_point AS `入口`,SUM(customers) AS `客户` FROM rpt_daily_leads WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY entry_point ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 8,
+        "y": 17,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "咨询来源",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT source AS `来源`,SUM(conversations) AS `咨询`,SUM(with_customer) AS `已关联客户` FROM rpt_daily_conversations WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY source ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 16,
+        "y": 17,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "课程级别与形式",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT level AS `级别`,format AS `形式`,SUM(orders) AS `下单` FROM rpt_daily_orders WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY level,format ORDER BY 3 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "资金流水（IDR）",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT kind AS `类型`,SUM(amount) AS `金额`,SUM(movements) AS `笔数` FROM rpt_daily_cash WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY kind ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "发信账号额度",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "uper_mail_quota_used{job=\"portal-app\"} / (uper_mail_quota_limit{job=\"portal-app\"} > 0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "job": true,
+              "instance": true,
+              "namespace": true,
+              "pod": true,
+              "node": true
+            },
+            "renameByName": {
+              "account": "账号",
+              "period": "周期",
+              "Value": "用量"
+            }
+          }
+        }
+      ],
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "通知结果（所选时间范围）",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (channel, result) (increase(uper_notification_deliveries_total{job=\"portal-app\"}[$__range])) > 0",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "channel": "渠道",
+              "result": "结果",
+              "Value": "条数"
+            }
+          }
+        }
+      ],
+      "id": 9,
+      "gridPos": {
+        "x": 12,
+        "y": 33,
+        "w": 12,
+        "h": 8
+      }
+    }
+  ],
+  "timepicker": {
+    "refresh_intervals": [
+      "30s",
+      "1m",
+      "5m",
+      "15m"
+    ]
+  }
+}
