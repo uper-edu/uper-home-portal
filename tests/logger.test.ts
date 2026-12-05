@@ -129,3 +129,20 @@ test("unserializable fields fall back to a minimal valid single-line record", as
   assert.equal(record.event, "cycle");
   assert.equal(record.note, "log write failed");
 });
+
+test("a field named time, level or event cannot replace the record's own identity", async () => {
+  const { log } = await import("../server/logger.ts");
+  const { stderr } = await withLevel("info", () =>
+    captureConsole(() =>
+      log.error("notification.failed", { jobId: "job-1", event: "lead.created", level: "custom", time: "earlier" }),
+    ),
+  );
+  const record = JSON.parse(stderr[0]);
+  assert.equal(record.event, "notification.failed", "searches for the log event still find it");
+  assert.equal(record.level, "error");
+  assert.ok(!Number.isNaN(Date.parse(record.time)));
+  assert.equal(record.context_event, "lead.created", "the caller's value is kept beside it");
+  assert.equal(record.context_level, "custom");
+  assert.equal(record.context_time, "earlier");
+  assert.equal(record.jobId, "job-1");
+});

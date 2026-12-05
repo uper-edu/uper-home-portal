@@ -26,6 +26,12 @@
     "worker:mysql": "PORTAL_DATABASE_DRIVER=mysql node scripts/mysql-worker.mjs"
   },
   "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/exporter-prometheus": "^0.302.0",
+    "@opentelemetry/instrumentation-runtime-node": "^0.39.1",
+    "@opentelemetry/resources": "^3.1.2",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
+    "@opentelemetry/semantic-conventions": "^1.45.0",
     "@portabletext/react": "^6.0.3",
     "@tailwindcss/typography": "^0.5.19",
     "@tailwindcss/vite": "^4.1.14",

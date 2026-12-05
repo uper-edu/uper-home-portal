@@ -1986,6 +1986,24 @@
       "server/portal/enrollmentResolution.ts"
     ]
   },
+  "SELECT CASE WHEN a.attribution->>'$.via' IN ('ai_chat','whatsapp') THEN a.attribution->>'$.via'\n      ELSE COALESCE(NULLIF(a.attribution->>'$.entry','null'),'unknown') END AS entry,COUNT(*) AS total\n    FROM enrollment_orders o LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id GROUP BY entry": {
+    "sql": "SELECT CASE WHEN a.attribution->>'$.via' IN ('ai_chat','whatsapp') THEN a.attribution->>'$.via'\n      ELSE COALESCE(NULLIF(a.attribution->>'$.entry','null'),'unknown') END AS entry,COUNT(*) AS total\n    FROM enrollment_orders o LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id GROUP BY entry",
+    "sources": [
+      "server/observability/businessMetrics.ts"
+    ]
+  },
+  "SELECT channel,\n      COUNT(CASE WHEN state='pending' AND due_at<=UTC_TIMESTAMP(6) THEN 1 END) AS overdue,\n      DATE_FORMAT(MIN(CASE WHEN state='pending' AND due_at<=UTC_TIMESTAMP(6) THEN due_at END),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest,\n      COUNT(CASE WHEN state='sending' AND lease_until<UTC_TIMESTAMP(6) THEN 1 END) AS stuck\n    FROM notification_jobs WHERE state IN ('pending','sending') GROUP BY channel": {
+    "sql": "SELECT channel,\n      COUNT(CASE WHEN state='pending' AND due_at<=UTC_TIMESTAMP(6) THEN 1 END) AS overdue,\n      DATE_FORMAT(MIN(CASE WHEN state='pending' AND due_at<=UTC_TIMESTAMP(6) THEN due_at END),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest,\n      COUNT(CASE WHEN state='sending' AND lease_until<UTC_TIMESTAMP(6) THEN 1 END) AS stuck\n    FROM notification_jobs WHERE state IN ('pending','sending') GROUP BY channel",
+    "sources": [
+      "server/observability/businessMetrics.ts"
+    ]
+  },
+  "SELECT channel,state,COUNT(*) AS total FROM notification_jobs\n    WHERE state IN ('accepted','failed','unknown','cancelled','simulated') GROUP BY channel,state": {
+    "sql": "SELECT channel,state,COUNT(*) AS total FROM notification_jobs\n    WHERE state IN ('accepted','failed','unknown','cancelled','simulated') GROUP BY channel,state",
+    "sources": [
+      "server/observability/businessMetrics.ts"
+    ]
+  },
   "SELECT class_id FROM enrollment_class_openings WHERE class_id=:p1": {
     "sql": "SELECT class_id FROM enrollment_class_openings WHERE class_id=:p1",
     "sources": [
@@ -2016,6 +2034,12 @@
     "sql": "SELECT COALESCE(SUM(r.amount-(SELECT COALESCE(SUM(a.amount),0) FROM enrollment_payment_credits a\n        WHERE a.receipt_reference=r.reference)),0) AS sum FROM enrollment_receipts r WHERE r.order_id=:p1 AND r.settled_at<=:p2",
     "sources": [
       "server/portal/enrollmentApplication.ts"
+    ]
+  },
+  "SELECT code,\n      COALESCE(CAST(config->>'$.stats.impressions' AS UNSIGNED),0) AS opens FROM trial_campaigns": {
+    "sql": "SELECT code,\n      COALESCE(CAST(config->>'$.stats.impressions' AS UNSIGNED),0) AS opens FROM trial_campaigns",
+    "sources": [
+      "server/observability/businessMetrics.ts"
     ]
   },
   "SELECT code,config FROM trial_campaigns WHERE id=:p1 FOR UPDATE": {
@@ -2110,6 +2134,18 @@
       "server/portal/operationsDashboard.ts"
     ]
   },
+  "SELECT COUNT(*) AS pending,DATE_FORMAT(MIN(created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest\n      FROM outbox WHERE processed_at IS NULL": {
+    "sql": "SELECT COUNT(*) AS pending,DATE_FORMAT(MIN(created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest\n      FROM outbox WHERE processed_at IS NULL",
+    "sources": [
+      "server/observability/businessMetrics.ts"
+    ]
+  },
+  "SELECT COUNT(*) AS queued,DATE_FORMAT(MIN(recorded_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest\n    FROM enrollment_notification_receipts WHERE channel='email' AND state='queued' AND payload->>'$.environment'=:p1": {
+    "sql": "SELECT COUNT(*) AS queued,DATE_FORMAT(MIN(recorded_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest\n    FROM enrollment_notification_receipts WHERE channel='email' AND state='queued' AND payload->>'$.environment'=:p1",
+    "sources": [
+      "server/portal/enrollmentMail.ts"
+    ]
+  },
   "SELECT COUNT(*) AS refunds,\n    COUNT(CASE WHEN f.created_at>:p2 AND f.created_at<=:p1 THEN 1 END) AS under24,\n    COUNT(CASE WHEN f.created_at>:p3 AND f.created_at<=:p2 THEN 1 END) AS under72,\n    COUNT(CASE WHEN f.created_at<=:p3 THEN 1 END) AS atLeast72,\n    COUNT(CASE WHEN f.created_at IS NULL OR f.created_at>:p1 THEN 1 END) AS ageUnknown,\n    COALESCE(SUM(GREATEST(0,CAST(f.expected AS SIGNED)\n      -CAST(COALESCE((SELECT SUM(p.amount) FROM enrollment_refund_payments p WHERE p.order_id=f.order_id),0) AS SIGNED)\n      +CAST(COALESCE((SELECT SUM(t.amount) FROM enrollment_refund_returns t JOIN enrollment_refund_payments p\n        ON p.reference=t.refund_reference WHERE p.order_id=f.order_id),0) AS SIGNED))),0) AS outstanding,\n    (SELECT COALESCE(SUM(GREATEST(0,CAST(o.price AS SIGNED)-CAST(o.received AS SIGNED))),0)\n      FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id\n      WHERE b.state='published' AND (o.state IN ('proof_review','partial') OR\n        o.state='awaiting_payment' AND (o.received>0 OR o.payment_due_at>=COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6)) OR o.upload_expires_at>=UTC_TIMESTAMP(6)))) AS receivable\n    FROM enrollment_refund_cases f JOIN enrollment_orders o ON o.id=f.order_id WHERE o.state='refunding'": {
     "sql": "SELECT COUNT(*) AS refunds,\n    COUNT(CASE WHEN f.created_at>:p2 AND f.created_at<=:p1 THEN 1 END) AS under24,\n    COUNT(CASE WHEN f.created_at>:p3 AND f.created_at<=:p2 THEN 1 END) AS under72,\n    COUNT(CASE WHEN f.created_at<=:p3 THEN 1 END) AS atLeast72,\n    COUNT(CASE WHEN f.created_at IS NULL OR f.created_at>:p1 THEN 1 END) AS ageUnknown,\n    COALESCE(SUM(GREATEST(0,CAST(f.expected AS SIGNED)\n      -CAST(COALESCE((SELECT SUM(p.amount) FROM enrollment_refund_payments p WHERE p.order_id=f.order_id),0) AS SIGNED)\n      +CAST(COALESCE((SELECT SUM(t.amount) FROM enrollment_refund_returns t JOIN enrollment_refund_payments p\n        ON p.reference=t.refund_reference WHERE p.order_id=f.order_id),0) AS SIGNED))),0) AS outstanding,\n    (SELECT COALESCE(SUM(GREATEST(0,CAST(o.price AS SIGNED)-CAST(o.received AS SIGNED))),0)\n      FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id\n      WHERE b.state='published' AND (o.state IN ('proof_review','partial') OR\n        o.state='awaiting_payment' AND (o.received>0 OR o.payment_due_at>=COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6)) OR o.upload_expires_at>=UTC_TIMESTAMP(6)))) AS receivable\n    FROM enrollment_refund_cases f JOIN enrollment_orders o ON o.id=f.order_id WHERE o.state='refunding'",
     "sources": [
@@ -2126,6 +2162,12 @@
     "sql": "SELECT COUNT(*) AS total,COUNT(DISTINCT LOWER(TRIM(recipient))) AS recipients,\n        MAX(LOWER(TRIM(recipient))=LOWER(TRIM(:p4))) AS seen\n        FROM enrollment_mail_attempts WHERE environment=:p1 AND day_key=:p2 AND pool_id=:p3 AND state<>'rejected'",
     "sources": [
       "server/portal/enrollmentMail.ts"
+    ]
+  },
+  "SELECT COUNT(DISTINCT subject_id) AS total FROM enrollment_notification_receipts\n      WHERE channel='email' AND kind IN ('payment_confirmed','payment_and_opening')": {
+    "sql": "SELECT COUNT(DISTINCT subject_id) AS total FROM enrollment_notification_receipts\n      WHERE channel='email' AND kind IN ('payment_confirmed','payment_and_opening')",
+    "sources": [
+      "server/observability/businessMetrics.ts"
     ]
   },
   "SELECT course_id,state FROM crm_payment_analytics WHERE id=:p1 FOR UPDATE": {
@@ -3609,6 +3651,12 @@
       "server/portal/trustRoutes.ts"
     ]
   },
+  "SELECT MAX(id) AS latest FROM portal_settings WHERE id LIKE :p1": {
+    "sql": "SELECT MAX(id) AS latest FROM portal_settings WHERE id LIKE :p1",
+    "sources": [
+      "server/observability/businessMetrics.ts"
+    ]
+  },
   "SELECT mime,content FROM crm_payment_images WHERE id=:p1": {
     "sql": "SELECT mime,content FROM crm_payment_images WHERE id=:p1",
     "sources": [
@@ -3631,6 +3679,12 @@
     "sql": "SELECT MIN(started_at) AS started_at FROM meta_conversion_attempts WHERE environment=:p1 AND event_id=:p2",
     "sources": [
       "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "SELECT model,CASE WHEN error IS NULL THEN 'success' ELSE 'error' END AS result,COUNT(*) AS total\n    FROM ai_attempts GROUP BY model,result": {
+    "sql": "SELECT model,CASE WHEN error IS NULL THEN 'success' ELSE 'error' END AS result,COUNT(*) AS total\n    FROM ai_attempts GROUP BY model,result",
+    "sources": [
+      "server/observability/businessMetrics.ts"
     ]
   },
   "SELECT model,status,completed_at FROM crm_ai_extractions WHERE model IS NOT NULL ORDER BY completed_at DESC LIMIT 8": {
@@ -3811,6 +3865,12 @@
     "sql": "SELECT payload FROM enrollment_notification_receipts\n          WHERE channel='lark' AND kind='weekly_report' AND event_key=:p1",
     "sources": [
       "server/portal/enrollmentCardTargets.ts"
+    ]
+  },
+  "SELECT pool_id,COUNT(*) AS total,COUNT(DISTINCT LOWER(TRIM(recipient))) AS recipients\n    FROM enrollment_mail_attempts WHERE environment=:p1 AND day_key=:p2 AND pool_id IS NOT NULL AND state<>'rejected' GROUP BY pool_id": {
+    "sql": "SELECT pool_id,COUNT(*) AS total,COUNT(DISTINCT LOWER(TRIM(recipient))) AS recipients\n    FROM enrollment_mail_attempts WHERE environment=:p1 AND day_key=:p2 AND pool_id IS NOT NULL AND state<>'rejected' GROUP BY pool_id",
+    "sources": [
+      "server/portal/enrollmentMail.ts"
     ]
   },
   "SELECT pool_id,COUNT(*) AS total,COUNT(DISTINCT LOWER(TRIM(recipient))) AS recipients FROM enrollment_mail_attempts WHERE environment=:p1 AND day_key=:p2 AND pool_id IS NOT NULL AND state<>'rejected' GROUP BY pool_id": {
@@ -4147,6 +4207,12 @@
       "server/portal/integrationCredentialAdmin.ts"
     ]
   },
+  "SELECT state,COUNT(*) AS total FROM enrollment_mail_attempts\n    WHERE environment=:p1 AND state IN ('accepted','rejected','unknown','simulated') GROUP BY state": {
+    "sql": "SELECT state,COUNT(*) AS total FROM enrollment_mail_attempts\n    WHERE environment=:p1 AND state IN ('accepted','rejected','unknown','simulated') GROUP BY state",
+    "sources": [
+      "server/portal/enrollmentMail.ts"
+    ]
+  },
   "SELECT state,criteria FROM enrollment_demands WHERE id=:p1 AND email=:p2 FOR UPDATE": {
     "sql": "SELECT state,criteria FROM enrollment_demands WHERE id=:p1 AND email=:p2 FOR UPDATE",
     "sources": [
@@ -4175,6 +4241,12 @@
     "sql": "SELECT status FROM followup_tasks WHERE id=:p1",
     "sources": [
       "server/portal/runtime.ts"
+    ]
+  },
+  "SELECT status,COUNT(*) AS total FROM messages\n    WHERE role='assistant' AND status IN ('completed','failed') GROUP BY status": {
+    "sql": "SELECT status,COUNT(*) AS total FROM messages\n    WHERE role='assistant' AND status IN ('completed','failed') GROUP BY status",
+    "sources": [
+      "server/observability/businessMetrics.ts"
     ]
   },
   "SELECT t.*,l.profile FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id": {
