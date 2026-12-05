@@ -156,7 +156,7 @@ test("all active conditions remain visible with primary selectors and accessible
     "移除负责人：未分配",
     "移除授课方式：线上",
     "移除客户诉求／意向：请求顾问联系",
-    "清空条件",
+    "清除筛选",
     "恢复默认筛选",
   ])
     assert.ok(html.includes(text), text);

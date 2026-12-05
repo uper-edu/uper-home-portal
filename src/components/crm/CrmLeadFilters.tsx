@@ -1,6 +1,7 @@
+import {AdminRowAction} from '../admin/AdminListControl';
 import {metricSelectionLabel} from '../../utils/crmLeadAnalytics';
 import {humanCommunicationLabel} from '../../utils/crmInteractionLabels';
-import { useState } from "react";
+import { useRef,useState } from "react";
 import { SlidersHorizontal, X, ChevronDown } from "lucide-react";
 import { CrmRecordFilters, CrmRecordSearch } from "./CrmRecordWorkspace";
 import {AdminSearchField} from '../admin/AdminSearchField';
@@ -50,6 +51,7 @@ export function CrmLeadFilters({
   viewMode,
   onViewMode,
 }: Props) {
+  const searchRef=useRef<HTMLInputElement>(null);
   const [expanded, setExpanded] = useState(false);
   const t = (en: string, zh: string) =>
     lang === "zh" ? zh : lang === "id" ? crmId(en) : en;
@@ -133,6 +135,7 @@ export function CrmLeadFilters({
   const clear = () => {
     const next = clearLeadConditions(f);
     onChange(next);
+    searchRef.current?.focus({preventScroll:true});
   };
   const reset = () => {
     onChange(defaultLeadFilters(scope));
@@ -181,6 +184,7 @@ export function CrmLeadFilters({
             isLight={isLight}
           />
           {selectDimension("communication", f, update, "crm-filter-stage")}
+          {selectDimension("verification", f, update, "crm-filter-verification")}
           <div className="crm-filter-task">
             <AdminSingleSelect
               label={t("First contact requirement", "首次联系")}
@@ -193,17 +197,13 @@ export function CrmLeadFilters({
             />
           </div>
 </>;
-  const quickFilters=<div className="crm-lead-quickfilters">
-    <button type="button" className="crm-work-button" aria-pressed={f.ownership==='unassigned'} onClick={()=>update({ownership:f.ownership==='unassigned'?'all':'unassigned',owner:''})}>{t('Unassigned','待分配')}</button>
-    <button type="button" className="crm-work-button" aria-pressed={f.verification.includes('pending')} onClick={()=>update({verification:f.verification.includes('pending')?[]:['pending']})}>{t('Email verification pending','邮箱待验证')}</button>
-  </div>;
   const advanced=(
             <div className="crm-lead-filter-groups">
               {group(t("Interaction and follow-up", "互动与跟进"), [
                 "connect",
                 "situation",
               ])}
-              {group(t("Sales progress", "销售进展"), ["verification", "tier", "signal"])}
+              {group(t("Sales progress", "销售进展"), ["tier", "signal"])}
               {group(t("Learning needs", "学习需求"), ["mode"])}
             </div>);
   const chips=(leadConditionCount(f) > 0 && (
@@ -237,12 +237,11 @@ export function CrmLeadFilters({
                 ),
               ),
             )}
-            <button type="button" className="crm-lead-clear" onClick={clear}>
-              {t("Clear conditions", "清空条件")}
-            </button>
+
           </div>
         ));
   const resultControls=<>
+        {leadConditionCount(f)>0&&<AdminRowAction onClick={clear}>{t('Clear filters','清除筛选')}</AdminRowAction>}
         <button type="button" className="crm-lead-defaults" title={t("Restore role defaults and sorting; keep view unchanged","恢复角色默认筛选和排序，视图不变")} onClick={reset}>
           {t("Restore default filters", "恢复默认筛选")}
         </button>
@@ -280,7 +279,7 @@ export function CrmLeadFilters({
           isLight={isLight}
         />}</>;
   if(compact)return <CrmRecordFilters lang={lang} count={leadConditionCount(f)}
-    search={<CrmRecordSearch label={t("Search customers","搜索客户")}
+    search={<CrmRecordSearch inputRef={searchRef} label={t("Search customers","搜索客户")}
       placeholder={t("Search customers…","搜索客户…")} value={f.search} onChange={search=>update({search})}/>}>
     <div className="crm-filter-area crm-lead-filter-v3 crm-record-lead-conditions" data-theme={isLight?'light':'dark'}>
       <div className="crm-filter-main">{conditions}</div>{advanced}{chips}
@@ -295,7 +294,7 @@ export function CrmLeadFilters({
         className="crm-filter-panel"
       >
         <div className="crm-filter-main">
-          <AdminSearchField className="crm-lead-search" maxLength={200}
+          <AdminSearchField inputRef={searchRef} className="crm-lead-search" maxLength={200}
             label={t("Search customers", "搜索客户")}
             placeholder={t("Name, phone, email or lead number…", "姓名、电话、邮箱或业务编号…")}
             value={f.search} onChange={search=>update({search})}/>
@@ -321,7 +320,7 @@ export function CrmLeadFilters({
             {advanced}
           </div>
         )}
-        {!analysis&&quickFilters}{chips}
+        {chips}
       </section>
       <div
         className="crm-filter-results"

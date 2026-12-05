@@ -368,9 +368,10 @@
 /* Lead collection toolbar: existing shared choice component, scoped dimensions. */
 .crm-lead-filter-v3,.crm-lead-filter-v3 .crm-detail-choice{--cf-control-height:40px;--cf-radius:10px;--cw-control-min:40px}
 .crm-lead-filter-v3>.crm-filter-panel{padding:12px;border-radius:14px}
-.crm-lead-filter-v3 .crm-filter-main{grid-template-columns:minmax(240px,1.6fr) minmax(170px,1fr) minmax(170px,1fr) minmax(210px,1.2fr) auto;grid-template-areas:"search owner stage task more";gap:8px}
+.crm-lead-filter-v3 .crm-filter-main{grid-template-columns:minmax(240px,1.6fr) repeat(3,minmax(150px,1fr)) minmax(170px,1.1fr) auto;grid-template-areas:"search owner stage verification task more";gap:8px}
 .crm-lead-search{grid-area:search;position:relative;min-width:0}
 .crm-lead-filter-v3 .crm-filter-stage{grid-area:stage;min-width:0}
+.crm-lead-filter-v3 .crm-filter-verification{grid-area:verification;min-width:0}
 .crm-lead-filter-v3 .crm-filter-more>svg{flex:none}
 .crm-lead-filter-v3 .crm-filter-more[aria-expanded="true"]>svg:last-child{transform:rotate(180deg)}
 .crm-lead-advanced{border-top:1px solid var(--cf-border);margin-top:12px;padding-top:12px}
@@ -381,13 +382,16 @@
 .crm-lead-filter-v3 .crm-filter-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:20px}
 .crm-lead-filter-v3 .crm-filter-chip svg{flex:none}
 .crm-lead-clear,.crm-lead-defaults{color:var(--cf-muted);padding:4px 6px;text-decoration:underline;text-underline-offset:3px}
+.crm-lead-filter-v3 .crm-filter-results>p{margin-right:0}
+.crm-lead-filter-v3 .crm-filter-results>.crm-lead-defaults{margin-left:auto}
+.crm-lead-filter-v3.crm-filter-sidebar .crm-filter-results>.crm-lead-defaults,.crm-record-lead-conditions .crm-filter-results>.crm-lead-defaults{margin-left:0}
 .crm-lead-filter-v3 .crm-filter-results>.crm-lead-sort{width:210px;min-width:0}
 .crm-lead-filter-v3 .crm-filter-results>.crm-lead-view{width:160px;min-width:0}
-.crm-lead-filter-v3.crm-filter-sidebar .crm-filter-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"search" "owner" "stage" "task" "more"}
+.crm-lead-filter-v3.crm-filter-sidebar .crm-filter-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"search" "owner" "stage" "verification" "task" "more"}
 .crm-lead-filter-v3.crm-filter-sidebar .crm-lead-filter-groups{grid-template-columns:minmax(0,1fr)}
 .crm-lead-filter-v3.crm-filter-sidebar .crm-filter-results>.crm-lead-sort{width:100%}
-@container crm-filters (max-width:1000px){.crm-lead-filter-v3 .crm-filter-main{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"search search more" "owner stage task"}}
-@container crm-filters (max-width:679px){.crm-lead-filter-v3 .crm-filter-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"search" "owner" "stage" "task" "more"}.crm-lead-filter-groups{grid-template-columns:minmax(0,1fr)}}
+@container crm-filters (max-width:1000px){.crm-lead-filter-v3 .crm-filter-main{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"search search search" "owner stage verification" "task task more"}}
+@container crm-filters (max-width:679px){.crm-lead-filter-v3 .crm-filter-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"search" "owner" "stage" "verification" "task" "more"}.crm-lead-filter-groups{grid-template-columns:minmax(0,1fr)}}
 
 /* Keep filtering feedback and advanced controls in stable, compact rows. */
 .crm-filter-updating{display:inline-block;min-width:64px;margin-left:8px;color:var(--cf-muted);font-size:12px;font-weight:400}
@@ -405,6 +409,7 @@
 .crm-lead-filter-v3.crm-filter-sidebar[data-expanded="false"] .crm-filter-main{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"search more";gap:6px}
 .crm-lead-filter-v3.crm-filter-sidebar[data-expanded="false"] .crm-filter-owner,
 .crm-lead-filter-v3.crm-filter-sidebar[data-expanded="false"] .crm-filter-stage,
+.crm-lead-filter-v3.crm-filter-sidebar[data-expanded="false"] .crm-filter-verification,
 .crm-lead-filter-v3.crm-filter-sidebar[data-expanded="false"] .crm-filter-task,
 .crm-lead-filter-v3.crm-filter-sidebar[data-expanded="false"] .crm-filter-chips,
 .crm-lead-filter-v3.crm-filter-sidebar[data-expanded="false"] .crm-lead-defaults,
@@ -413,7 +418,7 @@
 .crm-lead-filter-v3.crm-filter-sidebar[data-expanded="false"] .crm-filter-more>svg:last-child{display:none}
 .crm-lead-filter-v3.crm-filter-sidebar[data-expanded="false"] .crm-filter-results{padding-top:4px}
 .crm-lead-filter-v3.crm-filter-sidebar[data-expanded="true"] .crm-filter-panel{max-height:min(300px,45vh);overflow-y:auto;overscroll-behavior-y:contain;padding:0 4px 8px 0}
-.crm-lead-filter-v3.crm-filter-sidebar[data-expanded="true"] .crm-filter-main{grid-template-areas:"search" "more" "owner" "stage" "task"}
+.crm-lead-filter-v3.crm-filter-sidebar[data-expanded="true"] .crm-filter-main{grid-template-areas:"search" "more" "owner" "stage" "verification" "task"}
 
 /* The sidebar filter sheet overlays records instead of displacing them. */
 .crm-lead-filter-v3.crm-filter-sidebar{position:relative;height:86px;flex-shrink:0}
@@ -466,6 +471,3 @@
 .crm-detail-choice-popup .crm-filter-option-search:focus-visible,
 .crm-detail-choice > .crm-filter-dimension-button:focus-visible{outline:2px solid var(--admin-focus);outline-offset:-2px}
 .crm-detail-choice-popup .crm-filter-option:disabled:hover{background:transparent}
-
-.crm-lead-quickfilters { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
-.crm-lead-quickfilters [aria-pressed="true"] { color:var(--admin-action); border-color:var(--admin-action); }

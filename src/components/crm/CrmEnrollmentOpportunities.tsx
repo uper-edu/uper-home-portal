@@ -12,7 +12,7 @@ import { GraduationCap, NotebookPen } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {containPaneKeys, revealRecord} from '../adminScroll';
 import {CrmDetailActions, CrmRecordFilters, CrmRecordRow, CrmRecordSearch, CrmRecordSidebar, CrmRecordTitle} from './CrmRecordWorkspace';
-import { CrmListFilters, CrmListSearch, CrmListStatus, CrmListTable, enrollmentListTone, CrmListViews } from './CrmList';
+import { CrmListFilters, CrmListSearch, CrmListStatus, CrmListTable, enrollmentListTone } from './CrmList';
 import { enrollmentClassManagementPath } from '../../utils/crmEnrollmentManagement';
 import { useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react';
 import { AdminPageHeader } from '../admin/AdminPageHeader';
@@ -656,7 +656,7 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
   const params=new URLSearchParams(window.location.search);
   const id=params.get('opportunity');
   const customerId=params.get('customerId');
-  const listEndpoint=base+(customerId?'?'+new URLSearchParams({customerId}):'');
+  const listEndpoint=base; // Customer choices and rows share the same server-authorized collection.
   const [listResponse,setResult]=useState<{endpoint:string;actorId:string;data:OpportunityList}>();
   const result=listResponse?.endpoint===listEndpoint&&listResponse.actorId===actorId?listResponse.data:undefined;
   const list=result?.opportunities;
@@ -680,6 +680,8 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
   const [filters,setFilters]=useState<Filters>(()=>Object.fromEntries(
     Object.entries(filterDefaults).map(([key,fallback])=>[key,params.get(key)??fallback]),
   ) as Filters);
+  const changeCustomer=(value:string)=>{const url=new URL(window.location.href);if(value)url.searchParams.set('customerId',value);else url.searchParams.delete('customerId');navigate(url.pathname+url.search,{replace:true});};
+  const clearFilters=()=>{setFilters({...filterDefaults});changeCustomer('');requestAnimationFrame(()=>searchField.current?.focus({preventScroll:true}));};
   const changeFilter=(key:keyof Filters,value:string)=>setFilters(current=>({...current,[key]:value}));
   useEffect(()=>{
     const restore=()=>{
@@ -868,7 +870,7 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
   const businessStates=[...new Set(list?.map(currentStatus)??[])];
   const query=filters.opportunityQuery.trim().toLowerCase();
   const visible=list?.filter(row=>{
-    return (filters.opportunityStatus==='all'||(filters.opportunityStatus==='closed'?ended(row):!ended(row))) &&
+    return (!customerId||row.customerId===customerId)&&(filters.opportunityStatus==='all'||(filters.opportunityStatus==='closed'?ended(row):!ended(row))) &&
       (filters.opportunityOwner==='all'||(filters.opportunityOwner==='mine'?row.owner===actorId:
         filters.opportunityOwner==='unassigned'?!row.owner:row.owner===filters.opportunityOwner)) &&
       (!filters.opportunityLevel||filters.opportunityLevel===row.level) &&
@@ -910,8 +912,14 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
   const searchLabel=t(lang,['搜索商机','Search opportunities','Cari peluang']);
   const searchHint=t(lang,['姓名、客户编号或级别','Name, customer number, or level','Nama, nomor pelanggan, atau level']);
   const filterLabel=t(lang,['商机筛选','Opportunity filters','Filter peluang']);
-  const filterCount=Object.entries(filters).filter(([key,value])=>value!==filterDefaults[key as keyof Filters]).length;
+  const filterCount=Number(Boolean(customerId))+Object.entries(filters).filter(([key,value])=>value!==filterDefaults[key as keyof Filters]).length;
+  const customerChoices=[...new Map((list??[]).map(row=>[row.customerId,{value:row.customerId,label:row.customerName,description:row.businessNumber}])).values()].sort((a,b)=>a.label.localeCompare(b.label)||a.value.localeCompare(b.value));
+  if(customerId&&!customerChoices.some(c=>c.value===customerId))customerChoices.unshift({value:customerId,label:t(lang,['当前客户（暂无可见商机）','Current customer (no visible opportunities)','Pelanggan saat ini (tanpa peluang terlihat)']),description:''});
   const filterControls=<>
+        <AdminSingleSelect label={scopeLabel} value={filters.opportunityStatus} options={scopes} lang={lang} isLight={isLight}
+          onChange={value=>changeFilter('opportunityStatus',value)}/>
+        <AdminSingleSelect label={t(lang,['客户','Customer','Pelanggan'])} value={customerId??''} searchable lang={lang} isLight={isLight} onChange={changeCustomer}
+          options={[{value:'',label:t(lang,['全部可见客户','All accessible customers','Semua pelanggan yang dapat diakses'])},...customerChoices]}/>
         <AdminSingleSelect label={t(lang,['负责人','Owner','Penanggung jawab'])} value={filters.opportunityOwner} lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityOwner',value)} options={[
           {value:'mine',label:t(lang,['我的商机','My opportunities','Peluang saya'])},{value:'all',label:t(lang,['权限内商机','Accessible opportunities','Peluang yang dapat diakses'])},
           {value:'unassigned',label:t(lang,['未分配','Unassigned','Belum ditugaskan'])},...ownerOptions.map(value=>({value,label:employeeName(value)||value})),
@@ -938,20 +946,10 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
       <CrmRecordSidebar {...recordLayout.sidebar} title={label} count={visible?.length}
         selectedId={activeRow?.id} busy={!list&&!listFailed} busyLabel={t(lang,['更新中…','Updating…','Memperbarui…'])}
         filters={<CrmRecordFilters lang={lang} count={filterCount}
-          search={<CrmRecordSearch label={searchLabel} placeholder={searchHint} value={filters.opportunityQuery}
+          search={<CrmRecordSearch inputRef={searchField} label={searchLabel} placeholder={searchHint} value={filters.opportunityQuery}
             onChange={value=>changeFilter('opportunityQuery',value)}/>}>
-          <AdminSingleSelect label={scopeLabel} value={filters.opportunityStatus} options={scopes} lang={lang} isLight={isLight}
-            onChange={value=>changeFilter('opportunityStatus',value)}/>
           {filterControls}
-          <div className="crm-record-filter-reset">
-            {filterCount>0&&<button type="button" className="crm-work-link"
-              onClick={()=>setFilters({...filterDefaults,opportunityStatus:'all',opportunityOwner:'all'})}>
-              {t(lang,['清空条件','Clear conditions','Hapus filter'])}
-            </button>}
-            <button type="button" className="crm-work-link" onClick={()=>setFilters({...filterDefaults})}>
-              {t(lang,['恢复默认筛选','Restore default filters','Pulihkan filter bawaan'])}
-            </button>
-          </div>
+          {filterCount>0&&<AdminRowAction onClick={clearFilters}>{t(lang,['清除筛选','Clear filters','Hapus filter'])}</AdminRowAction>}
         </CrmRecordFilters>}
         note={detail&&visible&&index<0?t(lang,[
           '当前商机不在筛选结果中，已打开的详情与草稿保持不变。',
@@ -1083,21 +1081,12 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
       {listFailed&&<p role="alert">{list
         ?t(lang,['刷新失败，仍显示上次读取的商机。','Refresh failed. Showing the last loaded opportunities.','Gagal menyegarkan. Peluang yang terakhir dimuat masih ditampilkan.'])
         :t(lang,['暂时无法读取商机。','Opportunities could not be loaded.','Peluang belum dapat dimuat.'])}</p>}
-      {result?.customer&&<div className="crm-opportunity-filters">
-        <span className="crm-work-muted">{t(lang,['客户','Customer','Pelanggan'])} · <a className="crm-work-link"
-          href={crmHref({tab:'leads',lead:result.customer.id})}>{result.customer.name}</a></span>
-        <a className="crm-work-link" href={crmHref({tab:'opportunities',...filters})}>{t(lang,['清除客户筛选','Clear customer filter','Hapus filter pelanggan'])}</a>
-      </div>}
-      <CrmListViews label={scopeLabel}>
-        {scopes.map(({value,label})=>
-          <button type="button" key={value} aria-pressed={filters.opportunityStatus===value} onClick={()=>changeFilter('opportunityStatus',value)}>{label}</button>)}
-      </CrmListViews>
       <CrmListFilters label={filterLabel}>
         <CrmListSearch inputRef={searchField} label={searchLabel} placeholder={searchHint}
           value={filters.opportunityQuery} onChange={value=>changeFilter('opportunityQuery',value)}/>
         {filterControls}
       </CrmListFilters>
-      {visible&&<p className="crm-list-meta" role="status">{t(lang,[`匹配 ${visible.length} 笔商机`,`${visible.length} matching opportunities`,`${visible.length} peluang cocok`])}</p>}
+      <div className="crm-opportunity-filter-summary">{visible&&<span className="crm-list-meta" role="status">{t(lang,[`匹配 ${visible.length} 笔商机`,`${visible.length} matching opportunities`,`${visible.length} peluang cocok`])}</span>}{filterCount>0&&<AdminRowAction onClick={clearFilters}>{t(lang,['清除筛选','Clear filters','Hapus filter'])}</AdminRowAction>}</div>
       {visible?.length===0?<p className="crm-work-muted">{t(lang,['当前没有符合条件的商机。','No opportunities match.','Tidak ada peluang yang sesuai.'])}</p>:visible&&
         <CrmListTable label={label} viewportRef={tableScroll} headers={([
             ['商机','Opportunity','Peluang'],['负责人','Owner','Penanggung jawab'],

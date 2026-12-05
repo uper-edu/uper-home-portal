@@ -684,3 +684,5 @@
 .crm-interaction-record-line>.crm-interaction-open-text{color:var(--admin-muted)}
 .crm-interaction-record-line>.admin-row-action{font-size:12px}
 .crm-table-evidence-list{margin:0;padding:0;list-style:none}
+
+.crm-opportunity-filter-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-block:8px 16px}.crm-opportunity-filter-summary .crm-list-meta{margin:0}
