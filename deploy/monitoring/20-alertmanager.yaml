@@ -168,6 +168,18 @@ data:
         print('wecom adapter listening on 127.0.0.1:8080', flush=True)
         ThreadingHTTPServer(('127.0.0.1', 8080), Handler).serve_forever()
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alertmanager-data
+  namespace: monitoring
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: cbs-expandable
+  resources:
+    requests:
+      storage: 10Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -176,6 +188,7 @@ metadata:
   labels: {app: alertmanager}
 spec:
   replicas: 1
+  strategy: {type: Recreate}
   selector:
     matchLabels: {app: alertmanager}
   template:
@@ -240,9 +253,9 @@ spec:
           secret:
             secretName: wecom-webhook
             optional: true
-        # Silences and the notification log only; losing them on a restart is acceptable.
+        # Silences and the notification log persist across restarts (no lost silences, no repeated notifications).
         - name: data
-          emptyDir: {sizeLimit: 256Mi}
+          persistentVolumeClaim: {claimName: alertmanager-data}
 ---
 apiVersion: v1
 kind: Service
