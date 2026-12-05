@@ -1,0 +1,24 @@
+# Apply with: kubectl apply -k deploy/monitoring   (review first with: kubectl diff -k deploy/monitoring)
+# Alert rules and Grafana dashboards live as plain files so they can be reviewed and tested
+# (promtool test rules) on their own; ConfigMap names stay fixed (no hash suffix).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace-rbac.yaml
+  - 10-prometheus.yaml
+  - 20-alertmanager.yaml
+  - 30-exporters.yaml
+  - 40-grafana.yaml
+  - 50-elastalert.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: prometheus-rules
+    namespace: monitoring
+    files:
+      - prometheus/rules/system.yml
+      - prometheus/rules/business.yml
+  - name: grafana-dashboards
+    namespace: monitoring
+    files:
+      - grafana/dashboards/cluster-overview.json

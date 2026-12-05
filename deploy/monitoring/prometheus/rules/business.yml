@@ -1,0 +1,8 @@
+# Business alert rules. Business metrics come from application /metrics endpoints
+# (pods annotated prometheus.io/scrape="true"). Use labels {severity, category: business}.
+# Example:
+#   - alert: EnrollmentPaymentStalled
+#     expr: increase(portal_enrollment_payments_confirmed_total[6h]) == 0 and on() hour() >= 1 and on() hour() < 14
+#     labels: {severity: warning, category: business}
+#     annotations: {summary: 6 小时没有确认付款}
+groups: []
