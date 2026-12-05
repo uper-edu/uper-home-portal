@@ -669,6 +669,7 @@
 .enrollment-code-sent svg { flex: none; color: var(--enrollment-accent); }
 .enrollment-form-error { color: #a62923; margin-bottom: 12px; }
 .enrollment-journey-actions { display: grid; gap: 8px; margin-top: 4px; justify-items: end; }
+.enrollment-browser-order-actions { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; }
 .enrollment-journey-actions p { color: var(--enrollment-muted); font-size: 13px; }
 .enrollment-mine { max-width: 824px; }
 .enrollment-records { display: grid; gap: 10px; }

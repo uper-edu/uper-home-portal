@@ -6,11 +6,13 @@ import {invalid} from './trustWorkflow.ts';
 type Client={query:(sql:string,args?:unknown[])=>Promise<{rows:any[]}>};
 export const guestVisitorDigest=(id:string)=>createHash('sha256').update('enrollment-order:'+id).digest('hex');
 /** Reuses the existing random HttpOnly visitor cookie. Never grants an email-wide session. */
-export async function grantGuestOrder(c:Client,visitorId:string,orderId:string){
+export async function grantGuestOrder(c:Client,visitorId:string,orderId:string,expiresBefore?:Date){
  const session=(await c.query('SELECT expires_at FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR SHARE',[visitorId])).rows[0];
  if(!session)invalid('enrollment_verification_required',401);
+ const issuedExpiry=session.expires_at instanceof Date?session.expires_at:new Date(String(session.expires_at).replace(' ','T')+(String(session.expires_at).includes('T')?'':'Z'));
+ const expires=expiresBefore?new Date(Math.min(issuedExpiry.getTime(),expiresBefore.getTime())):session.expires_at;
  await c.query(`INSERT INTO enrollment_guest_order_access(environment,order_id,visitor_digest,expires_at,created_at)
- VALUES(:p1,:p2,:p3,:p4,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE order_id=order_id`,[metaEnvironment(),orderId,guestVisitorDigest(visitorId),session.expires_at]);
+ VALUES(:p1,:p2,:p3,:p4,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE order_id=order_id`,[metaEnvironment(),orderId,guestVisitorDigest(visitorId),expires]);
 }
 export async function guestOrderEmail(c:Client,q:Pick<Request,'headers'|'get'|'params'>,expectedEmail?:string):Promise<{email:string;verified:boolean}>{
  const visitor=portalVisitorToken(q.headers.cookie),orderId=String(q.params.id??'');

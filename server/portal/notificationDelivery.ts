@@ -222,7 +222,7 @@ export function dailyDigestCard(input:DailyDigestInput,secret:string|undefined,n
   body.card.elements[0]={tag:'div',text:{tag:'plain_text',content:[...preview.rows.map(r=>r.label+(input.language==='zh'?'：':': ')+r.value),preview.note].join('\n')}};
   body.card.elements[1].actions[0].text.content=input.language==='zh'?'查看客户列表':input.language==='id'?'Lihat daftar pelanggan':'View customer list';
   if(input.jobId){const url=new URL(body.card.elements[1].actions[0].url);url.searchParams.set('tab','leads');url.searchParams.set('digestJob',input.jobId);body.card.elements[1].actions[0].url=url.toString();}
-  if([4,5].includes(input.contentVersion??0)&&input.salesDaily?.version===1){
+  if([4,5].includes(input.contentVersion??0)&&input.salesDaily?.version===1||input.contentVersion===6&&input.salesDaily?.version===2){
     const url=new URL(body.card.elements[1].actions[0].url);url.search='';url.searchParams.set('tab','dashboard');url.searchParams.set('dashboardTopic','sales');url.searchParams.set('dashboardPeriod','custom');url.searchParams.set('dashboardFrom',input.salesDaily.from);url.searchParams.set('dashboardTo',input.salesDaily.to);
     body.card.elements[1].actions[0].url=url.toString();body.card.elements[1].actions[0].text.content=input.language==='zh'?'查看销售日报':input.language==='id'?'Lihat laporan penjualan':'View sales daily report';
   }

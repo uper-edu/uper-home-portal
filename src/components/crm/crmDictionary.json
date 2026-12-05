@@ -707,7 +707,7 @@
     "layer": "contract",
     "object": "CrmLeadRecord",
     "key": "enrollmentOpportunitySummary",
-    "type": "{ count: number; hasEnrollment?: true; only?: { id: string; level: string; stage: string; }; }",
+    "type": "{ count: number; hasEnrollment?: true; only?: { id: string; level: string; stage: string; }; progress?: EnrollmentBusinessProgress; }",
     "optional": true,
     "source": "src/types/crmLead.ts"
   },
@@ -757,6 +757,14 @@
     "key": "enrollmentOpportunitySummary.only.stage",
     "type": "string",
     "optional": false,
+    "source": "src/types/crmLead.ts"
+  },
+  {
+    "layer": "contract",
+    "object": "CrmLeadRecord",
+    "key": "enrollmentOpportunitySummary.progress",
+    "type": "EnrollmentBusinessProgress",
+    "optional": true,
     "source": "src/types/crmLead.ts"
   },
   {

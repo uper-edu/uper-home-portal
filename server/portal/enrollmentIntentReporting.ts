@@ -1,3 +1,4 @@
+import {emailChallengeFacts,emailChallengeSummary} from '../../src/utils/enrollmentEmailDiagnostics.ts';
 import {guestVisitorDigest} from './enrollmentGuestAccess.ts';
 import {emailCodePending,submittedWithoutOrder} from '../../src/utils/enrollmentSubmissionState.ts';
 import {enrollmentFirstPaidSql} from './enrollmentFinancialFacts.ts';
@@ -67,7 +68,9 @@ export function enrollmentIntentSummary(records:EnrollmentIntentRecord[],now=Dat
  return {...enrollmentIntentCohort(active,now),visitors:new Set(active.map(r=>r.visitorKey)).size,
   pending:byCustomer(pending),failed:byCustomer(pending.filter(r=>r.mailState==='rejected')),unknown:byCustomer(pending.filter(r=>r.mailState==='unknown')),
   timeout:byCustomer(pending.filter(r=>r.state==='timeout')),paid:active.filter(r=>r.paidKnown||r.paidAt).length,
-  ...enrollmentEmailAttemptCounts(active)};
+  ...enrollmentEmailAttemptCounts(active),orders:new Set(active.flatMap(r=>r.orderId?[r.orderId]:[])).size,
+  opportunities:new Set(active.flatMap(r=>r.opportunityId?[r.opportunityId]:[])).size,paidOrders:new Set(active.filter(r=>r.paidKnown||r.paidAt).flatMap(r=>r.orderId?[r.orderId]:[])).size,
+  email:emailChallengeSummary(emailChallengeFacts(active),now)};
 }
 export function enrollmentIntentAnalytics(records:EnrollmentIntentRecord[],now=Date.now()){
  const rows=records.filter(r=>r.state!=='superseded');

@@ -1,3 +1,4 @@
+import {readOrderProgress} from './enrollmentOrderProgress.ts';
 import type {Employee} from './identity.ts';
 import {allowed} from './identity.ts';
 import {permittedRecord} from '../../src/utils/accessControl.ts';
@@ -25,10 +26,17 @@ export async function readSalesDaily(c:Client,actor:Employee,filter:DashboardFil
  const allowedLeads=restricted?new Map((await c.query(`SELECT id,profile FROM portal_leads WHERE id IN (SELECT value FROM JSON_TABLE(:p1,'$[*]' COLUMNS(value VARCHAR(191) PATH '$')) ids)`,[JSON.stringify([...new Set([...intents,...pending].flatMap(r=>r.leadId?[r.leadId]:[]))])])).rows.filter(r=>visible(r.profile)).map(r=>[r.id,r.profile])):null;
  const eligibleIntent=(r:typeof intents[number])=>!restricted||Boolean(r.leadId&&allowedLeads?.has(r.leadId));
  const scopedIntents=intents.filter(eligibleIntent),scopedPending=pending.filter(eligibleIntent);
+ const opportunityRows=(await c.query(`SELECT op.id,op.level,op.created_at,op.sales_stage,canonical.id AS lead_id,canonical.profile,
+  (SELECT JSON_ARRAYAGG(rel.record_id) FROM enrollment_customer_records rel WHERE rel.opportunity_id=op.id AND rel.kind='order') AS order_ids
+  FROM enrollment_opportunities op JOIN portal_leads original ON original.id=op.lead_id
+  JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)
+  WHERE op.created_at<=:p1 AND (:p2='' OR op.level=:p2)
+   AND (:p3='' OR EXISTS(SELECT 1 FROM enrollment_customer_records rel JOIN enrollment_orders o ON o.id=rel.record_id JOIN enrollment_classes b ON b.id=o.class_id WHERE rel.opportunity_id=op.id AND rel.kind='order' AND b.data->>'$.format'=:p3)
+    OR EXISTS(SELECT 1 FROM enrollment_application_intents i WHERE i.opportunity_id=op.id AND i.data->>'$.course.format'=:p3))`,[new Date(now),filter.level,filter.format])).rows.filter(r=>visible(r.profile));
  const allPending=finance?await readEnrollmentFinancePendingItems(c):null;
- const orderIds=[...new Set([...scopedIntents,...scopedPending].flatMap(r=>r.orderId?[r.orderId]:[]).concat(allPending?.map(r=>r.id)??[]))];
- const orderRows=(await c.query(`SELECT o.id,o.class_id,canonical.id AS lead_id,o.created_at,o.state,o.price,o.received,o.payment_due_at,
-  b.state AS class_state,b.data->>'$.level' AS level,b.data->>'$.format' AS format,
+ const orderIds=[...new Set([...scopedIntents,...scopedPending].flatMap(r=>r.orderId?[r.orderId]:[]).concat(allPending?.map(r=>r.id)??[],opportunityRows.flatMap(r=>r.order_ids??[])))];
+ const orderRows=(await c.query(`SELECT o.id,o.class_id,canonical.id AS lead_id,o.created_at,o.state,o.price,o.received,o.payment_due_at,o.data AS order_data,
+  b.state AS class_state,b.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,b.data->>'$.level' AS level,b.data->>'$.format' AS format,
   canonical.profile,${enrollmentFirstPaidSql('o',':p1')} AS paid_at,
   CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<${classPaymentClock('b.')}
    AND (o.upload_expires_at IS NULL OR o.upload_expires_at<:p4) THEN 'expired' ELSE o.state END AS effective_state
@@ -37,7 +45,7 @@ export async function readSalesDaily(c:Client,actor:Employee,filter:DashboardFil
   LEFT JOIN portal_leads original ON original.id=r.lead_id
   LEFT JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)
   WHERE (:p5='' OR b.data->>'$.level'=:p5) AND (:p6='' OR b.data->>'$.format'=:p6)
-   AND (o.created_at>=:p2 AND o.created_at<:p3 OR o.state IN ('awaiting_payment','partial','proof_review') OR
+   AND (o.created_at>=:p2 AND o.created_at<:p3 OR EXISTS(SELECT 1 FROM enrollment_notification_receipts n WHERE n.subject_id=o.id AND n.channel='email' AND n.payload->>'$.environment'=:p1 AND n.recorded_at>=:p2 AND n.recorded_at<:p3) OR EXISTS(SELECT 1 FROM portal_audit a WHERE a.action IN ('enrollment.order_access.observed','enrollment.order_access.recovered') AND a.data->>'$.orderId'=o.id AND a.data->>'$.environment'=:p1 AND a.created_at>=:p2 AND a.created_at<:p3) OR o.state IN ('awaiting_payment','partial','proof_review') OR
     o.id IN (SELECT value FROM JSON_TABLE(:p7,'$[*]' COLUMNS(value VARCHAR(191) PATH '$')) ids) OR
     EXISTS(SELECT 1 FROM crm_payment_analytics paid WHERE paid.environment=:p1 AND paid.kind='purchase' AND paid.project_id=CONCAT('enrollment:',o.id) AND paid.occurred_at>=:p2 AND paid.occurred_at<:p3))`,
  [environment,new Date(start),new Date(end),new Date(now),filter.level,filter.format,JSON.stringify(orderIds)])).rows.filter(r=>visible(r.profile));
@@ -52,7 +60,8 @@ export async function readSalesDaily(c:Client,actor:Employee,filter:DashboardFil
  const filteredLeadIds=new Set([...scopedIntents,...scopedPending].flatMap(r=>r.leadId?[r.leadId]:[]));
  for(const r of interests)filteredLeadIds.add(r.leadId);
  for(const r of orderRows)if(r.lead_id)filteredLeadIds.add(r.lead_id);
- const orders=orderRows.map(r=>({id:r.id,classId:r.class_id,createdAt:iso(r.created_at)!,paidAt:iso(r.paid_at),paidKnown:Boolean(r.paid_at)||['paid','recovered','refunding','refunded'].includes(r.state),state:r.effective_state,paymentDueAt:iso(r.payment_due_at)}));
+ const progress=await readOrderProgress(c,orderRows.map(r=>({...r,state:r.effective_state})));
+ const orders=orderRows.map(r=>({progress:progress.get(r.id),id:r.id,classId:r.class_id,createdAt:iso(r.created_at)!,paidAt:iso(r.paid_at),paidKnown:Boolean(r.paid_at)||['paid','recovered','refunding','refunded'].includes(r.state),state:r.effective_state,paymentDueAt:iso(r.payment_due_at)}));
  const customers=leadRows.rows.filter(r=>(r.profile?.enrollmentEmailPending!==true||r.profile?.enrollmentGuestSubmission===true)&&visible(r.profile)&&(!filter.level&&!filter.format||filteredLeadIds.has(r.id)))
   .map(r=>({id:r.id,createdAt:r.profile?.enrollmentQualifiedAt??iso(r.created_at)!,pending:r.profile?.identityLifecycle==='pending'}));
  // Aggregate identical uploads by order and digest, using the earliest actual upload time, not mail/Meta delivery.
@@ -70,7 +79,17 @@ export async function readSalesDaily(c:Client,actor:Employee,filter:DashboardFil
   WHERE t.kind='consultation' AND t.status IN ('open','overdue') AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending' AND l.profile->>'$.identityMergedInto' IS NULL`)).rows.filter(r=>visible(r.profile)&&permittedRecord(actor,r.profile,'crm.followup')&&(!filter.level&&!filter.format||filteredLeadIds.has(r.lead_id))):[];
  const orderProfiles=new Map(orderRows.map(r=>[r.id,r.profile]));
  const financeItems=allPending?.filter(r=>orderProfiles.has(r.id)&&permittedRecord(actor,orderProfiles.get(r.id)??{},'crm.payments.verify')).map(r=>({id:r.transfer.id,orderId:r.id,at:r.proofAt,dueAt:r.reviewDueAt??null}))??null;
- const report=summarizeSalesDaily({customers,interests,intents:scopedIntents,pendingIntents:scopedPending,orders,
+ const visibleOrderIds=JSON.stringify(orderRows.map(r=>r.id));
+ const mailRows=(await c.query(`SELECT n.event_key,n.subject_id,n.recorded_at,n.state FROM enrollment_notification_receipts n
+  WHERE n.channel='email' AND n.payload->>'$.environment'=:p1 AND n.payload->>'$.recoveryLink'='true'
+   AND n.recorded_at>=:p2 AND n.recorded_at<:p3 AND JSON_CONTAINS(:p4,JSON_QUOTE(n.subject_id))`,[environment,new Date(start),new Date(end),visibleOrderIds])).rows;
+ const recoveryRows=(await c.query(`SELECT a.action,a.data,a.created_at FROM portal_audit a
+  WHERE a.action IN ('enrollment.order_access.observed','enrollment.order_access.recovered') AND a.data->>'$.environment'=:p1 AND a.data->>'$.version'='2'
+   AND a.created_at>=:p2 AND a.created_at<:p3 AND JSON_CONTAINS(:p4,JSON_QUOTE(a.data->>'$.orderId'))`,[environment,new Date(start),new Date(end),visibleOrderIds])).rows;
+ const recovery={messages:mailRows.map(r=>({id:r.event_key,orderId:r.subject_id,at:iso(r.recorded_at)!,state:r.state})),
+  visits:recoveryRows.map(r=>({orderId:r.data.orderId,at:iso(r.created_at)!,outcome:r.action==='enrollment.order_access.recovered'?'recovered' as const:r.data.outcome==='expired'?'expired' as const:'arrived' as const}))};
+ const opportunities=opportunityRows.map(r=>({id:r.id,leadId:r.lead_id,createdAt:iso(r.created_at)!,stage:r.sales_stage,orderIds:r.order_ids??[]}));
+ const report=summarizeSalesDaily({customers,interests,opportunities,recovery,intents:scopedIntents,pendingIntents:scopedPending,orders,
   proofs:proofRows.map(r=>({id:r.digest,orderId:r.order_id,at:iso(r.at)!})),contacts:contacts.map(r=>({id:r.id,leadId:r.lead_id,at:iso(r.created_at),dueAt:iso(r.due_at)})),finance:financeItems},start,end,now,finance);
  if(!followup)report.backlog.firstContact=null;
  return report;

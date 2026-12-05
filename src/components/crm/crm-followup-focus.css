@@ -685,4 +685,13 @@
 .crm-interaction-record-line>.admin-row-action{font-size:12px}
 .crm-table-evidence-list{margin:0;padding:0;list-style:none}
 
+/* Read-only order progress and the recorded sales stage are independent dimensions. */
+.crm-enrollment-business{display:flex;flex-direction:column;gap:6px;min-width:0}
+.crm-enrollment-business-main,.crm-enrollment-progress-states{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px}
+.crm-enrollment-sales-record{font-size:13px;line-height:1.6}
+.crm-enrollment-sales-record .crm-sales-stage{font-size:inherit;font-weight:400}
+.crm-opportunity-order-count{white-space:nowrap}
+
+.crm-enrollment-progress-states .admin-status{font-size:14px;line-height:1.6}
+
 .crm-opportunity-filter-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-block:8px 16px}.crm-opportunity-filter-summary .crm-list-meta{margin:0}

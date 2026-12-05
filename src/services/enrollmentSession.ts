@@ -121,6 +121,10 @@ async function readEnrollmentResponse(path:string,email?:string,signal?:AbortSig
   return current()?response:null;
 }
 
+export function readEnrollmentBrowserOrdersResponse(signal:AbortSignal,networkRevision:()=>number) {
+  return readEnrollmentResponse('/api/enrollment/guest-orders?view=list',undefined,signal,networkRevision);
+}
+
 export function readEnrollmentOrdersResponse(email:string,signal:AbortSignal,networkRevision:()=>number) {
   return readEnrollmentResponse('/api/enrollment/orders',email,signal,networkRevision);
 }

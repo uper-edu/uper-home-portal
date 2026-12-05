@@ -1,3 +1,5 @@
+import {readOrderProgress} from './enrollmentOrderProgress.ts';
+import type {EnrollmentProgressState} from '../../src/utils/crmEnrollmentProgress.ts';
 import {readSalesDaily} from './salesDailyReport.ts';
 import {pageSalesDaily} from '../../src/utils/salesDailyReport.ts';
 import {enrollmentFirstPaidSql} from './enrollmentFinancialFacts.ts';
@@ -66,8 +68,9 @@ const periods=(windows:ReturnType<typeof dashboardWindows>)=>{
   return {from,to,compareFrom,compareTo};
 };
 
+/** learnerId is the historical field name for canonical portal_leads customer.id; it is not a student identifier. */
 type OrderFact={
-  id:string;createdAt:string;paidAt:string|null;state:string;learnerId:string|null;
+  id:string;createdAt:string;paidAt:string|null;state:string;progress?:EnrollmentProgressState;learnerId:string|null;
   level?:string;format?:string;
   firstPaidAt?:string;firstProofAt?:string|null;entry?:string;language?:string;
   orderSource:DashboardSource;learnerSource:DashboardSource;mode:'self'|'assisted'|'staff'|'unclassified';
@@ -99,7 +102,7 @@ const canonicalJoin=`
   LEFT JOIN portal_leads customer ON customer.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)`;
 function orderFilters(){return "(:p3='' OR b.data->>'$.level'=:p3) AND (:p4='' OR b.data->>'$.format'=:p4)";}
 async function orderFacts(c:Client,window:Window,filters:DashboardFilters,includeProofs:boolean):Promise<OrderFact[]>{
-  const {rows}=await c.query(`SELECT o.id,b.data->>'$.level' AS level,b.data->>'$.format' AS format,${iso('o.created_at')} AS createdAt,
+  const {rows}=await c.query(`SELECT o.id,o.price,o.received,o.data AS order_data,b.state AS class_state,b.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,b.data->>'$.level' AS level,b.data->>'$.format' AS format,${iso('o.created_at')} AS createdAt,
     ${iso(enrollmentFirstPaidSql('o',':p6'))} AS paidAt,
     CASE WHEN :p5=1 THEN (SELECT ${iso('MIN(p.created_at)')} FROM enrollment_proofs p
       WHERE p.order_id=o.id AND p.created_at>=o.created_at) END AS firstProofAt,
@@ -131,8 +134,9 @@ async function orderFacts(c:Client,window:Window,filters:DashboardFilters,includ
       GROUP BY customer.id`,[ids.slice(i,i+200),trafficEnvironment(process.env.PORTAL_ENV??'dev')]);
     for(const row of history.rows)first.set(row.id,row.paidAt);
   }
+  const progress=await readOrderProgress(c,rows);
   return rows.map(row=>({
-    id:row.id,level:row.level,format:row.format,createdAt:row.createdAt,paidAt:row.paidAt,state:row.state,learnerId:row.learnerId,
+    progress:progress.get(row.id),id:row.id,level:row.level,format:row.format,createdAt:row.createdAt,paidAt:row.paidAt,state:row.state,learnerId:row.learnerId,
     firstPaidAt:first.get(row.learnerId),firstProofAt:row.firstProofAt,
     entry:row.via==='ai_chat'||row.via==='whatsapp'?row.via:row.entry==='null'?undefined:row.entry,
     language:row.language==='en'||row.language==='id'||row.language==='zh'?row.language:'unknown',
@@ -147,7 +151,7 @@ const hasUnknownPaymentTime=(fact:OrderFact)=>!fact.paidAt&&closedPaidStates.inc
 
 export function summarizeDashboardOrders(facts:OrderFact[],window:Window,now:number){
   const metrics:DashboardMetrics={orders:0,paid:0,first:0,identityUnknown:0,timingUnknown:0,paidWithinWindow:0,
-    mature:0,observing:0,self:0,staff:0,assisted:0,unclassified:0,awaiting:0,partial:0,expired:0,cancelled:0,review:0};
+    mature:0,observing:0,self:0,staff:0,assisted:0,unclassified:0,awaiting:0,partial:0,expired:0,cancelled:0,review:0,paused:0};
   const sources=new Map<string,DashboardSources>();
   const entries=new Map<string,number>();
   const first=new Set<string>();
@@ -178,11 +182,14 @@ export function summarizeDashboardOrders(facts:OrderFact[],window:Window,now:num
           }
         }
       }else metrics.observing++;
-      if(fact.state==='awaiting_payment')metrics.awaiting++;
-      else if(fact.state==='partial')metrics.partial++;
-      else if(fact.state==='expired')metrics.expired++;
-      else if(fact.state==='ended')metrics.cancelled++;
-      else if(fact.state==='proof_review')metrics.review++;
+      const stage=fact.progress??fact.state;
+      if(stage==='payment_paused')metrics.paused=(metrics.paused??0)+1;
+      else if(['proof_review','partial_review','closed_review'].includes(stage))metrics.review++;
+      else if(stage==='awaiting_payment')metrics.awaiting++;
+      else if(stage==='partial')metrics.partial++;
+      else if(stage==='expired')metrics.expired++;
+      else if(stage==='ended')metrics.cancelled++;
+
     }
     if(contains(window,confirmed)){
       metrics.paid++;

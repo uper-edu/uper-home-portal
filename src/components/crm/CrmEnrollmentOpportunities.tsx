@@ -1,3 +1,5 @@
+import {enrollmentBusinessProgress} from '../../utils/crmEnrollmentProgress';
+import {CrmEnrollmentProgressStates} from './CrmEnrollmentProgress';
 import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
 import {enrollmentClassTitle,enrollmentClassStartLabel,type EnrollmentClassIdentity} from '../../utils/enrollmentCatalog';
 import {CrmEnrollmentAttribution} from './CrmEnrollmentAttribution';
@@ -53,6 +55,7 @@ type CourseRecord = {
   latestNotice?:string;
   enrollmentEmail?:string;
   canLinkOpportunity?:boolean;
+  pendingProof?:boolean;paymentPaused?:boolean;classCancelled?:boolean;
   appointment?:{teacherType?:PrivateLessonRegistration['teacherType'];confirmation:NonNullable<PrivateLessonRegistration['confirmation']>|null};
 };
 type EnrollmentEmail = {id:string;orderId:string;kind:string;state:string;subject:string|null;language:string|null;recordedAt:string};
@@ -1090,19 +1093,19 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
       {visible?.length===0?<p className="crm-work-muted">{t(lang,['当前没有符合条件的商机。','No opportunities match.','Tidak ada peluang yang sesuai.'])}</p>:visible&&
         <CrmListTable label={label} viewportRef={tableScroll} headers={([
             ['商机','Opportunity','Peluang'],['负责人','Owner','Penanggung jawab'],
-            ['销售阶段','Sales stage','Tahap penjualan'],['报名状态','Enrollment status','Status pendaftaran'],
+            ['销售阶段','Sales stage','Tahap penjualan'],['报名／付款进度','Enrollment / payment progress','Progres pendaftaran / pembayaran'],['订单数量','Orders','Jumlah pesanan'],
             ['下一步','Next step','Langkah berikutnya'],['本次来源','Opportunity source','Sumber peluang'],
           ] as const).map(copy=>t(lang,copy))}>
           {visible.map(row=>{
-            const status=currentStatus(row);
+            const progress=enrollmentBusinessProgress(row.records,[]);
             const attribution=[...row.records].reverse().find(record=>record.attribution)?.attribution;
             return <tr key={row.id} data-opportunity-id={row.id}>
               <td><AdminRecordEntry href={recordPath(row)} onClick={()=>rememberListPosition(row.id)}>
                 {opportunityTitle(row)}</AdminRecordEntry>
                 <small>{row.businessNumber}</small>
                 {references.has(row.id)&&<small>{recordReference(row)}</small>}</td>
-              <td>{owner(row)}</td><td>{stage(row,lang)}</td><td><CrmListStatus tone={enrollmentListTone(status)}>
-                {states[status]?t(lang,states[status]):status}</CrmListStatus></td>
+              <td>{owner(row)}</td><td>{stage(row,lang)}</td><td><CrmEnrollmentProgressStates progress={progress} lang={lang}/></td>
+              <td className="crm-opportunity-order-count" title={t(lang,['全部关联订单，包含已取消、过期及退款订单；不代表成交数量。','All linked orders, including cancelled, expired and refunded orders; this is not a sales count.','Semua pesanan terkait, termasuk yang dibatalkan, kedaluwarsa, dan dikembalikan; bukan jumlah penjualan.'])}>{progress.orderCount}</td>
               <td>{nextAction(row)}</td>
               <td>{!row.records.length&&row.state==='interest'?t(lang,['销售记录','Sales record','Catatan sales']):sourceLabel(attribution,lang)}</td>
             </tr>;

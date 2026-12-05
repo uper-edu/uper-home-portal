@@ -1,3 +1,4 @@
+import {emailChallengeSummary} from './enrollmentEmailDiagnostics';
 import {validContactEmail} from './contactEmail';
 import {enrollmentPhone} from './enrollmentInterests';
 import {enrollmentLearnerNameKey} from './enrollmentOrderStatus';
@@ -49,7 +50,7 @@ export function enrollmentIntentStage(state:EnrollmentIntentState,createdAt:unkn
  return Number.isFinite(at)&&now-at!>=enrollmentIntentObservationHours*3600000?'timeout':'pending';
 }
 
-/** Rates share one submitted-intent cohort, not unrelated events from the same date range. */
+/** Application cohort only. Legacy verified/rate/duration fields describe application confirmations, not actual OTP requests. Email diagnostics use challenge IDs separately. */
 export function enrollmentIntentCohort(records:Pick<EnrollmentIntentRecord,'id'|'customerId'|'verifiedAt'|'identityReadyAt'|'orderId'|'createdAt'>[],now=Date.now()){
  const submitted=new Map(records.map(r=>[r.id,r]));const rows=[...submitted.values()];
  const verified=rows.filter(r=>r.verifiedAt),ready=rows.filter(r=>r.identityReadyAt),ordered=rows.filter(r=>r.orderId);
@@ -62,7 +63,7 @@ export function enrollmentIntentCohort(records:Pick<EnrollmentIntentRecord,'id'|
 }
 
 export type EnrollmentIntentSummary=ReturnType<typeof enrollmentIntentCohort>&{
- visitors:number;pending:number;failed:number;unknown:number;timeout:number;paid:number;attempts:number;acceptedAttempts:number;
+ orders:number;opportunities:number;paidOrders:number;email:ReturnType<typeof emailChallengeSummary>;visitors:number;pending:number;failed:number;unknown:number;timeout:number;paid:number;attempts:number;acceptedAttempts:number;
 };
 export type EnrollmentIntentAnalytics={summary:EnrollmentIntentSummary;from?:string;to?:string;level?:string;format?:string}&Record<'sources'|'providers'|'levels'|'formats'|'campaigns'|'adsets'|'ads',({label:string}&EnrollmentIntentSummary)[]>;
 export type EnrollmentIntentReport={asOf:string;records:EnrollmentIntentRecord[];summary:EnrollmentIntentSummary;analytics:EnrollmentIntentAnalytics};

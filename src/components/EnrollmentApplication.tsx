@@ -13,7 +13,7 @@ import {preloadEnrollmentNavigation,readEnrollmentClassDetails,type PublicEnroll
 import {watchReadReconnect} from '../services/readReconnect';
 import {readPendingDemand,submitPendingDemand,type DemandReceipt,type PendingDemand} from '../services/enrollmentDemandSubmission';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel,type EnrollmentClassTimeZone} from '../utils/enrollmentDateFormat';
-import {enrollmentCodeInput,enrollmentPost,postEnrollmentProof,readEnrollmentAftercareResponse,readEnrollmentOperation,readEnrollmentEmailAddress,readEnrollmentInterestsResponse,readEnrollmentOrderResponse,readEnrollmentOrdersResponse,recoverEnrollmentOperation,requestEnrollmentEmailCode,signOutEnrollmentEmail,submitEnrollmentInterest,verifyEnrollmentEmail,watchEnrollmentEmailSession} from '../services/enrollmentSession';
+import {enrollmentCodeInput,enrollmentPost,postEnrollmentProof,readEnrollmentAftercareResponse,readEnrollmentOperation,readEnrollmentEmailAddress,readEnrollmentInterestsResponse,readEnrollmentOrderResponse,readEnrollmentOrdersResponse,readEnrollmentBrowserOrdersResponse,recoverEnrollmentOperation,requestEnrollmentEmailCode,signOutEnrollmentEmail,submitEnrollmentInterest,verifyEnrollmentEmail,watchEnrollmentEmailSession} from '../services/enrollmentSession';
 import {readVisitorContact,readEnrollmentDraft,writeEnrollmentDraft,subscribeVisitorContact} from '../services/visitorContact';
 import {getStudentContext} from '../services/studentProfileStorage';
 import {enrollmentCodeRequestErrors,enrollmentReadinessMessage} from '../utils/enrollmentReadinessCopy';
@@ -296,6 +296,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   },[owner,emailDraftKey,currentEmail]);
   const canSummarize = !forAnother && emailConfirmed && !!name.trim() && phoneField.valid;
   const [verified,setVerified] = useState(false);
+  const [browserOrders,setBrowserOrders] = useState(false);
+  const browserListAccess=useRef(false);
+  const [findingOtherOrders,setFindingOtherOrders]=useState(false);
   const [busy,setBusy] = useState(false);
   const [pendingApplication,setPendingApplication]=useState(Boolean(savedDraft.applicationRequestId));
   const [checkingApplicationReceipt,setCheckingApplicationReceipt]=useState(false);
@@ -408,7 +411,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       const address=provenEmail??accessEmail;
       guestOrderAccess.current=data.guestAccess===true;
       const validBank=parseEnrollmentBank(bank);
-      const nextOrder={...details,bank:validBank??undefined,bankDetailsInvalid:bank!==undefined&&!validBank};
+      const nextOrder={...details,contactEmail:address,bank:validBank??undefined,bankDetailsInvalid:bank!==undefined&&!validBank};
       const serverDate=Date.parse(response.headers.get('Date') ?? '');
       nextOrder.serverClockOffsetMs=Number.isFinite(serverDate)?serverDate-Date.now():undefined;
       const verifiedAddress=address??expected;
@@ -463,6 +466,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   function clearOrders() {
     recordRead.current?.abort();
     setVerified(false);
+    setBrowserOrders(false);
+    browserListAccess.current=false;
     setOrders(undefined);
     setAssistedApplications([]);
     setInterests(undefined);
@@ -518,6 +523,10 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       if(displayedAddress&&recordsEmail.current===displayedAddress&&displayedAddress!==address&&(!guestOrderAccess.current||sessionChanged)){
         recordsEmail.current='';
         clearPrivateRecords();
+        setPrivateReadRevision(value=>value+1);
+      } else if(browserListAccess.current||sessionChanged&&!displayedAddress){
+        if(sessionChanged)clearPrivateRecords();
+        setPrivateReadRevision(value=>value+1);
       }
       if(interruptedFirstRead){
         if(address===undefined)return false;
@@ -568,14 +577,27 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     return readRecords(request => readInterests(recordsEmail.current, request));
   }
   function getRecords(preserveEmailChallenge=false, refreshRelated=true) {
-    const expected=recordsEmail.current||currentEmail;
+    const expected=recordsEmail.current||(!mine||orderId?currentEmail:'');
     if(record)return readRecords(request=>readInterests(expected,request,{preserveEmailChallenge}));
     const hasRelated=!classId&&!demandOnly&&!payment;
     return readRecords(async request=>{
-      const response=await readEnrollmentOrdersResponse(expected,request,()=>networkRevision.current);
+      const [response,browserResponse]=await Promise.all([
+        readEnrollmentOrdersResponse(expected,request,()=>networkRevision.current),
+        mine&&!orderId?readEnrollmentBrowserOrdersResponse(request,()=>networkRevision.current):Promise.resolve(null),
+      ]);
       if(request.aborted||visitorScope()!==owner)return;
+      const browserData=browserResponse?.data as {orders?:OrderSummary[];scope?:string}|undefined;
+      const validRows=(rows:unknown):rows is OrderSummary[]=>Array.isArray(rows)&&rows.every(row=>typeof row?.id==='string'&&isOrderView(row,row.id)&&typeof row.level==='string'&&typeof row.firstLesson==='string'&&(row.updatedAt==null||typeof row.updatedAt==='string'));
+      if(mine&&!orderId&&(!browserResponse?.ok||browserData?.scope!=='browser'||!validRows(browserData.orders)))throw Error('enrollment_records_read_failed');
+      const fromBrowser=browserData?.orders??[];
       if (response?.status === 401) {
-        // A reload during verification has no enrollment session yet.
+        if(fromBrowser.length){
+          recordsEmail.current='';
+          setOrders(fromBrowser);setAssistedApplications([]);setInterests(undefined);setInterestsReadFailed(false);
+          browserListAccess.current=true;setBrowserOrders(true);setVerified(false);setCheckingRecords(false);
+          return;
+        }
+        // No browser grants and no proven mailbox: historical lookup still needs OTP.
         if(!preserveEmailChallenge)requireEmailVerification();
         return;
       }
@@ -598,8 +620,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         throw Error('enrollment_records_read_failed');
       }
       const verifiedAddress: string = data.verifiedEmail ?? expected;
+      browserListAccess.current=false;setBrowserOrders(false);setFindingOtherOrders(false);
       recordsEmail.current=verifiedAddress;
-      setOrders(data.orders);
+      setOrders([...new Map([...fromBrowser,...data.orders].map(row=>[row.id,row])).values()]);
       setAssistedApplications(data.applications??[]);
       setVerified(true);
       setCheckingRecords(false);
@@ -1194,14 +1217,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     setFile(undefined);
     updateProofTransfer({amount:'',reference:''});
     setOrder(previous=>previous?.id===saved.id?{...previous,...saved}:previous);
-    if (params.has('proof')) {
-      const next = new URLSearchParams(params);
-      if(next.get('proof')==='upload')next.set(enrollmentOrderReturnParam,'1');
-      next.delete('proof');
-      setParams(next,{replace:true,preventScrollReset:true,state:chatReturnState});
-    }
+    navigate(orderPath(saved.id),{replace:true,state:chatReturnState});
     window.scrollTo(0,0);
-    void refreshSavedProof(saved.id);
   }
   async function refreshSavedProof(id:string){
     if(!formActive())return;
@@ -1703,7 +1720,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     return recordEntry(entry,to,<><EnrollmentRecordTitleIdentity title={title} teacherType={teacherType} language={language}/><ChevronRight size={15} aria-hidden="true"/></>);
   }
   const orderIsActive = (row: OrderSummary) => row.restored || !['expired','ended','refunded'].includes(row.status);
-  const showRecordList=verified&&!checkingRecords&&!loadingOrder&&!order&&!payment&&!record&&!classId;
+  const showRecordList=(verified||browserOrders)&&!checkingRecords&&!loadingOrder&&!order&&!payment&&!record&&!classId;
   function transferInvitationPath(id:string,invitationId:string) {
     const query=new URLSearchParams(params);
     query.delete('proof');
@@ -2030,7 +2047,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     {emailIdentityActions}
   </EnrollmentEmailIdentity>;
   const orderDetail=!payment&&!!order;
-  const detailEmail=orderDetail?recordsEmail.current:undefined;
+  const detailEmail=orderDetail&&!guestOrderAccess.current?recordsEmail.current:undefined;
   const cancelAction=cancelable&&<button type="button" className="enrollment-quiet enrollment-order-cancel" disabled={busy} onClick={openCancellation}>
     {t(['取消报名','Cancel enrollment','Batalkan pendaftaran'])}
   </button>;
@@ -2060,6 +2077,24 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       {content}
     </EnrollmentModuleBoundary>;
   }
+  const emailLookupForm=<form className="enrollment-journey-form enrollment-lookup"
+      onSubmit={event=>{event.preventDefault();if (!awaitingCode) void verify();}}>
+      <p className="enrollment-journey-note">{t(payment?[
+        '使用这笔订单的报名邮箱查看付款信息或补交凭证。',
+        'Use the email on this order to view payment details or submit proof.',
+        'Gunakan email pada pesanan ini untuk melihat rincian pembayaran atau mengirim bukti.',
+      ]:[
+        '输入报名、候补或登记选课需求时使用的邮箱，获取验证码。',
+        'Enter the email you used to enroll, join a waitlist, or save course preferences.',
+        'Masukkan email yang digunakan untuk mendaftar, masuk daftar tunggu, atau menyimpan preferensi kursus.',
+      ])}</p>
+      {emailField}{codeField}
+      <div className="enrollment-journey-actions">
+        <EnrollmentJourneyLink className="enrollment-quiet" stepEntry="enrollment-account-help" to={enrollmentSupportPath('account',language)}>{t(['无法使用原邮箱？联系销售或客服','Can’t use your original email? Contact support','Tidak bisa memakai email awal? Hubungi layanan pelanggan'])}</EnrollmentJourneyLink>
+        <button type="submit" className="enrollment-primary" disabled={busy||awaitingCode}>
+          {t(emailConfirmed?['查看报名','View enrollments','Lihat pendaftaran']:['验证并查看','Verify and view','Verifikasi dan lihat'])}</button>
+      </div>
+    </form>;
   if (!open) return <button className="enrollment-action" type="button" onClick={()=>setOpen(true)}>{hasNoSeat?joinText:applyText}</button>;
   return <section className={mine ? "enrollment-application enrollment-mine-content" : payment ? "enrollment-application enrollment-payment-content" : "enrollment-card enrollment-application"}>
     {listHeading&&<header className="enrollment-mine-list-heading">
@@ -2155,24 +2190,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         {t(['退款咨询','Refund assistance','Bantuan pengembalian dana'])}
       </EnrollmentJourneyLink>}
       {!showAftercare && !showOrderResult && payment && !order.bank && <button type="button" onClick={()=>void run(()=>getOrder(order.id))}>{t(['刷新状态','Refresh status','Muat ulang status'])}</button>}
-    </> : (error==='enrollment_order_read_failed' && orderId || recordsReadFailed) && !verified ? null : !verified && (mine||payment) ? <><EnrollmentGuestOrders language={language}/><form className="enrollment-journey-form enrollment-lookup"
-      onSubmit={event=>{event.preventDefault();if (!awaitingCode) void verify();}}>
-      <p className="enrollment-journey-note">{t(payment?[
-        '使用这笔订单的报名邮箱查看付款信息或补交凭证。',
-        'Use the email on this order to view payment details or submit proof.',
-        'Gunakan email pada pesanan ini untuk melihat rincian pembayaran atau mengirim bukti.',
-      ]:[
-        '输入报名、候补或登记选课需求时使用的邮箱，获取验证码。',
-        'Enter the email you used to enroll, join a waitlist, or save course preferences.',
-        'Masukkan email yang digunakan untuk mendaftar, masuk daftar tunggu, atau menyimpan preferensi kursus.',
-      ])}</p>
-      {emailField}{codeField}
-      <div className="enrollment-journey-actions">
-        <EnrollmentJourneyLink className="enrollment-quiet" stepEntry="enrollment-account-help" to={enrollmentSupportPath('account',language)}>{t(['无法使用原邮箱？联系销售或客服','Can’t use your original email? Contact support','Tidak bisa memakai email awal? Hubungi layanan pelanggan'])}</EnrollmentJourneyLink>
-        <button type="submit" className="enrollment-primary" disabled={busy||awaitingCode}>
-          {t(emailConfirmed?['查看报名','View enrollments','Lihat pendaftaran']:['验证并查看','Verify and view','Verifikasi dan lihat'])}</button>
-      </div>
-    </form></> : !verified ? <form onSubmit={event=>{event.preventDefault();void (challenge?verify():sendCode());}}>
+    </> : (error==='enrollment_order_read_failed' && orderId || recordsReadFailed) && !verified ? null : !verified && !browserOrders && (mine||payment) ? <><EnrollmentGuestOrders language={language}/>{emailLookupForm}</> : !verified && !browserOrders ? <form onSubmit={event=>{event.preventDefault();void (challenge?verify():sendCode());}}>
       <h2>{t(['验证邮箱','Verify your email','Verifikasi email'])}</h2>
       <label>{t(['电子邮箱','Email','Email'])}<input type="email" autoComplete="email" required value={email} disabled={busy} onChange={event=>editEmail(event.target.value)}/></label>
       {challenge && <label>{t(['六位验证码','Six-digit code','Kode enam digit'])}<input autoComplete="one-time-code" required pattern="[0-9]{6}" inputMode="numeric" value={code} onChange={event=>setCode(event.target.value)}/></label>}
@@ -2186,6 +2204,16 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       : interests ? <p>{t(['这条记录无法查看。','This record is not available.','Catatan ini tidak tersedia.'])}</p>
       : <p role="status">{t(['正在读取记录…','Loading record…','Memuat catatan…'])}</p>
     : !classId ? <div className="enrollment-records" ref={orders?listContent:undefined}>
+      {browserOrders&&<section className="enrollment-journey-note enrollment-browser-orders">
+        <p><strong>{t(['本浏览器的报名','Bookings from this browser','Pendaftaran dari browser ini'])}</strong></p>
+        <p>{t(['可直接查看本浏览器已授权的全部订单。查询邮箱下其他报名、候补或选课需求，请验证邮箱。','All orders authorized for this browser are shown. Verify your email to find other enrollments, waitlists or course preferences.','Semua pesanan yang diizinkan untuk browser ini ditampilkan. Verifikasi email untuk mencari pendaftaran lain, daftar tunggu, atau preferensi kursus.'])}</p>
+        <div className="enrollment-browser-order-actions"><button type="button" className="enrollment-record-link" disabled={busy} onClick={()=>setFindingOtherOrders(value=>!value)} aria-expanded={findingOtherOrders}>
+          {t(findingOtherOrders?['收起邮箱查询','Close email lookup','Tutup pencarian email']:['查找其他报名记录','Find other enrollments','Cari pendaftaran lain'])}
+        </button>
+        <button type="button" className="enrollment-record-link" disabled={busy} onClick={signOutEmail}>{t(['退出本浏览器的报名访问','Sign out of browser bookings','Keluar dari akses pendaftaran browser'])}</button></div>
+        {(findingOtherOrders||tab==='waitlist'||tab==='demands')&&emailLookupForm}
+      </section>}
+
       <div className="enrollment-category-tabs enrollment-record-tabs" role="group" aria-label={t(['记录类别','Activity type','Jenis aktivitas'])}>
         {([
           ['all', ['全部','All','Semua']],
@@ -2197,7 +2225,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         </button>)}
       </div>
       {interestsReadFailed && interestsNotice}
-      {(!orders||tab!=='orders'&&!interests&&!interestsReadFailed) && !error && <p role="status">{t(['正在读取报名…','Loading enrollments…','Memuat pendaftaran…'])}</p>}
+      {(!orders||!browserOrders&&tab!=='orders'&&!interests&&!interestsReadFailed) && !error && <p role="status">{t(['正在读取报名…','Loading enrollments…','Memuat pendaftaran…'])}</p>}
       {([
         [actionableRecords,['需要你处理','Action needed','Perlu tindakan']],
         [activeRecords,['进行中','In progress','Sedang berlangsung']],

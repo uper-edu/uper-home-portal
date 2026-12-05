@@ -1,3 +1,4 @@
+import {CrmCustomerEnrollmentProgress} from './CrmEnrollmentProgress';
 import {AdminRecordEntry,AdminRowAction} from '../admin/AdminListControl';
 import {worklistPriorityLabel} from '../../utils/crmWorklistPriority';
 import {CrmCustomerContactRestrictions,CrmIdentityStatus,CrmEmailVerificationStatus,CrmEnrollmentApplicationStatus} from './CrmCurrentSalesState';
@@ -65,6 +66,7 @@ function LearningNeedText({value,lang}:{value:string;lang:CrmLanguage}){
 function CustomerOpportunities({lead,lang,table=false}:{lead:CrmLeadRecord;lang:CrmLanguage;table?:boolean}){
  const summary=lead.enrollmentOpportunitySummary;
  if(!summary)return '—';
+ if(!table&&summary.progress)return <CrmCustomerEnrollmentProgress progress={summary.progress} customerId={lead.id} lang={lang}/>;
  if(!summary.count)return table?'0':<span className="crm-work-muted">{lang==='zh'?'暂无进行中商机':lang==='id'?'Belum ada peluang aktif':'No active opportunities'}</span>;
  const list='/crm?'+new URLSearchParams({tab:'opportunities',customerId:lead.id,opportunityOwner:'all'});
  if(!table&&summary.only)return <>

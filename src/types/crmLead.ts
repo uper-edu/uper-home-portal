@@ -1,3 +1,4 @@
+import type {EnrollmentBusinessProgress} from '../utils/crmEnrollmentProgress';
 import type {PurchaseIntentSuggestion} from '../utils/crmPurchaseIntentSuggestion';
 import type { 
   CurrentStatusType, 
@@ -89,7 +90,7 @@ export interface CrmLeadRecord {
   enrollmentEmailVerified?:boolean;
   enrollmentQualifiedAt?:string;
   purchaseIntentSuggestion?: PurchaseIntentSuggestion|null;
-  enrollmentOpportunitySummary?: {count:number;hasEnrollment?:true;only?:{id:string;level:string;stage:string}};
+  enrollmentOpportunitySummary?: {count:number;hasEnrollment?:true;only?:{id:string;level:string;stage:string};progress?:EnrollmentBusinessProgress};
   factMilestoneSummary?: {enrollmentScope?:string;key:string;title:string;count:number;unknownCount:number;latest:{id:string;occurredAt:string|null;timeBasis:string}}[];
   enrollmentEvidence?: {confirmations: Array<{id:string;effectiveAt:string|null;recordedAt:string|null}>};
   recordAmendments?:RecordAmendment[];

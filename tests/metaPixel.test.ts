@@ -15,7 +15,7 @@ test('automatic Pixel ignores retired choices and switches but still requires a 
 test('private pages stop Pixel independently of the removed user controls',()=>{const f=fixture();f.runtime.track(config,'/chat','',false);f.runtime.track(config,'/enrollment/payment','?order=private',false);assert.deepEqual(f.calls.at(-1),['consent','revoke']);assert.equal(f.calls.filter(c=>c[2]==='PageView').length,1);});
 
 test('only public pages emit PageView; private identifiers and admin routes stay excluded',()=>{
-  for(const path of ['/crm','/system','/cms','/chat/session','/enrollment/mine','/enrollment/payment','/enrollment/assist'])assert.equal(metaPublicLocation(path,''),false,path);
+  for(const path of ['/crm','/system','/cms','/chat/session','/enrollment/mine','/enrollment/payment','/enrollment/assist','/enrollment/recover'])assert.equal(metaPublicLocation(path,''),false,path);
   assert.equal(metaPublicLocation('/enrollment','?order=private'),false);assert.equal(metaPublicLocation('/chat','?token=private'),false);
   for(const key of ['session','message','assessment','consult_ref'])assert.equal(metaPublicLocation('/chat','?'+key+'=private'),false);
   const f=fixture();f.runtime.track(config,'/enrollment','?lang=en',false);assert.equal(f.scripts.length,1);

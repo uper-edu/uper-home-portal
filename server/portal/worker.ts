@@ -91,7 +91,7 @@ export async function tick(clock = new Date()) {
           "INSERT INTO outbox(id,type,payload,created_at) VALUES(:p1,'daily.digest',:p2,:p3) ON DUPLICATE KEY UPDATE id=id",
           [
             "digest-" + row.id + "-" + today,
-            { date: today, ruleId: row.id, counts, salesDaily, notificationContentVersion:5, scope:{date:today,timezone:digestRule.timezone,tiers:digestRule.tiers,states:digestRule.states,sources:digestRule.sources}, notificationPolicyVersion:2, inappDigestAllowed:digestRule.days.includes(l.day) },
+            { date: today, ruleId: row.id, counts, salesDaily, notificationContentVersion:6, scope:{date:today,timezone:digestRule.timezone,tiers:digestRule.tiers,states:digestRule.states,sources:digestRule.sources}, notificationPolicyVersion:2, inappDigestAllowed:digestRule.days.includes(l.day) },
             clock,
           ],
         );

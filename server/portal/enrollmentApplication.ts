@@ -1,3 +1,4 @@
+import {observeEnrollmentOrderRecovery,recoverEnrollmentOrder} from './enrollmentOrderRecovery.ts';
 import {orderConfirmationMail,resendOrderConfirmation} from './enrollmentOrderMail.ts';
 import {enrollmentQuote,requireEnrollmentQuote} from './enrollmentQuote.ts';
 import {applyGuestEmailSession} from './enrollmentEmailProof.ts';
@@ -274,8 +275,50 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   mountEnrollmentClassActions({post,staff,transact:moneyTx,lockClass,servicing:policy.servicing});
   if (!policy.servicing) return;
 
+  post(base+'/order-access/observe',async(q,r)=>{const scope=await visitor(q,r);r.json(await enrollTx(c=>observeEnrollmentOrderRecovery(c,scope.id,q.body)));});
+  post(base+'/order-access/recover',async(q,r)=>{const scope=await visitor(q,r);r.json(await enrollTx(c=>recoverEnrollmentOrder(c,scope.id,q.body)));});
+
+  // Same summary and payment rules for email-authorized and visitor-authorized lists.
+  async function readOrderSummaries(c:Client,email?:string,browser?:string){
+      const { rows } = await c.query(`SELECT o.id,o.class_id,o.price,o.received,o.payment_due_at,
+        CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<${classPaymentClock('e.')}
+          AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6)) THEN 'expired' ELSE o.state END AS state,
+        o.data,e.state AS class_state,e.data AS class_data,e.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,
+        i.id AS invitation_id,i.time_zone AS invitation_time_zone,DATE_FORMAT(i.expires_at,'%Y-%m-%dT%H:%i:%sZ') AS invitation_deadline,
+        o.payment_due_at>=${classPaymentClock('e.')} AS before_due,
+        (e.state='published' AND ${classRecruitmentOpen('e.')} AND (o.state='partial' OR
+          (o.state IN ('awaiting_payment','proof_review') AND o.payment_due_at>=UTC_TIMESTAMP(6)))) AS needs_payment,
+        DATE_FORMAT(GREATEST(o.created_at,COALESCE(o.activity_at,o.created_at),COALESCE(n.latest,o.created_at),
+          COALESCE(i.created_at,o.created_at),IF(e.state='cancelled',e.updated_at,o.created_at)),
+          '%Y-%m-%dT%H:%i:%s.%fZ') AS updated_at_iso
+        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id
+        LEFT JOIN LATERAL (SELECT MAX(recorded_at) AS latest FROM enrollment_notification_receipts
+          WHERE subject_id=o.id AND channel='email') n ON TRUE
+        LEFT JOIN LATERAL (SELECT offer.id,offer.created_at,offer.expires_at,target.data->>'$.timeZone' AS time_zone FROM enrollment_transfer_invitations offer
+          JOIN enrollment_classes target ON target.id=offer.target_class_id AND target.state='published' AND ${classRecruitmentOpen('target.')}
+          WHERE offer.order_id=o.id AND offer.source_class_id=o.class_id AND offer.state='offered'
+            AND LEAST(offer.expires_at, ${classOpeningMidnight('target.')})>UTC_TIMESTAMP(6)
+            AND e.state='cancelled' AND o.state IN ('paid','recovered')
+          ORDER BY offer.created_at DESC,offer.id LIMIT 1) i ON TRUE
+        WHERE ${browser ? `EXISTS(SELECT 1 FROM enrollment_guest_order_access g WHERE g.environment=:p1 AND g.order_id=o.id AND g.visitor_digest=:p2 AND g.expires_at>UTC_TIMESTAMP(6) AND EXISTS(SELECT 1 FROM visitor_sessions WHERE id=:p3 AND expires_at>UTC_TIMESTAMP(6)))` : `o.email=:p1`} ORDER BY (i.id IS NOT NULL OR needs_payment) DESC,updated_at_iso DESC,o.id DESC ${browser ? '' : 'LIMIT 100'}`, browser ? [enrollmentIntentEnvironment(),guestVisitorDigest(browser),browser] : [email]);
+      const paymentRows=await readEnrollmentLearnerPaymentRows(c,rows.filter(row=>['proof_review','partial'].includes(row.state)).map(row=>row.id));
+      const orders=rows.map(row => {
+        const {payment}=enrollmentLearnerPayment(row,row.class_state,withEnrollmentReceiptProofLinks(paymentRows.get(row.id),row.data?.learnerReceiptProofLinks));
+        return { ...view(row,row.class_state), level: row.class_data.level,format:row.class_data.format,teacherType:row.class_data.teacherType,schedule:row.class_data.schedule,weeklySchedule:row.class_data.weeklySchedule,minutes:row.class_data.minutes,sessions:row.class_data.sessions, firstLesson: row.class_data.firstLesson,
+          classCancelled:row.class_state==='cancelled',updatedAt:row.updated_at_iso,payment,
+          needsPayment:['transfer','top_up','support'].includes(payment.action),
+          invitation:row.invitation_id?{id:row.invitation_id,deadline:row.invitation_deadline,timeZone:row.invitation_time_zone??undefined}:undefined };
+      });
+      return orders;
+  }
+
   app.get(base+'/guest-orders',wrap(async(q,r)=>{
     const visitorId=portalVisitorToken(q.headers.cookie);
+    if(q.query.view==='list'){
+      const orders=visitorId?await enrollTx(c=>readOrderSummaries(c,undefined,visitorId)):[];
+      r.set('Cache-Control','no-store').json({orders,scope:'browser'});
+      return;
+    }
     const orders=visitorId?await enrollTx(async c=>(await c.query(`SELECT o.id,b.data->>'$.level' AS level FROM enrollment_guest_order_access g
       JOIN enrollment_orders o ON o.id=g.order_id JOIN enrollment_classes b ON b.id=o.class_id
       WHERE g.environment=:p1 AND g.visitor_digest=:p2 AND g.expires_at>UTC_TIMESTAMP(6)
@@ -766,39 +809,11 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     if(!readEnrollmentSessionDigest(q.headers.cookie))invalid('enrollment_verification_required',401);
     const result = await tx(async (c: Client) => {
       const email = await session(c, q);
-      const { rows } = await c.query(`SELECT o.id,o.class_id,o.price,o.received,o.payment_due_at,
-        CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<${classPaymentClock('e.')}
-          AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6)) THEN 'expired' ELSE o.state END AS state,
-        o.data,e.state AS class_state,e.data AS class_data,e.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,
-        i.id AS invitation_id,i.time_zone AS invitation_time_zone,DATE_FORMAT(i.expires_at,'%Y-%m-%dT%H:%i:%sZ') AS invitation_deadline,
-        o.payment_due_at>=${classPaymentClock('e.')} AS before_due,
-        (e.state='published' AND ${classRecruitmentOpen('e.')} AND (o.state='partial' OR
-          (o.state IN ('awaiting_payment','proof_review') AND o.payment_due_at>=UTC_TIMESTAMP(6)))) AS needs_payment,
-        DATE_FORMAT(GREATEST(o.created_at,COALESCE(o.activity_at,o.created_at),COALESCE(n.latest,o.created_at),
-          COALESCE(i.created_at,o.created_at),IF(e.state='cancelled',e.updated_at,o.created_at)),
-          '%Y-%m-%dT%H:%i:%s.%fZ') AS updated_at_iso
-        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id
-        LEFT JOIN LATERAL (SELECT MAX(recorded_at) AS latest FROM enrollment_notification_receipts
-          WHERE subject_id=o.id AND channel='email') n ON TRUE
-        LEFT JOIN LATERAL (SELECT offer.id,offer.created_at,offer.expires_at,target.data->>'$.timeZone' AS time_zone FROM enrollment_transfer_invitations offer
-          JOIN enrollment_classes target ON target.id=offer.target_class_id AND target.state='published' AND ${classRecruitmentOpen('target.')}
-          WHERE offer.order_id=o.id AND offer.source_class_id=o.class_id AND offer.state='offered'
-            AND LEAST(offer.expires_at, ${classOpeningMidnight('target.')})>UTC_TIMESTAMP(6)
-            AND e.state='cancelled' AND o.state IN ('paid','recovered')
-          ORDER BY offer.created_at DESC,offer.id LIMIT 1) i ON TRUE
-        WHERE o.email=:p1 ORDER BY (i.id IS NOT NULL OR needs_payment) DESC,updated_at_iso DESC,o.id DESC LIMIT 100`, [email]);
+      const orders=await readOrderSummaries(c,email);
       const applications=(await c.query(`SELECT id,data,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') AS createdAt,
         DATE_FORMAT(expires_at,'%Y-%m-%dT%H:%i:%sZ') AS expiresAt,expires_at>UTC_TIMESTAMP(6) AS active
         FROM enrollment_assisted_applications WHERE email=:p1 AND order_id IS NULL ORDER BY created_at DESC,id LIMIT 100`,[email])).rows
         .map(row=>({id:row.id,quote:row.data.quote,name:row.data.name,createdAt:row.createdAt,expiresAt:row.expiresAt,active:Number(row.active)===1}));
-      const paymentRows=await readEnrollmentLearnerPaymentRows(c,rows.filter(row=>['proof_review','partial'].includes(row.state)).map(row=>row.id));
-      const orders=rows.map(row => {
-        const {payment}=enrollmentLearnerPayment(row,row.class_state,withEnrollmentReceiptProofLinks(paymentRows.get(row.id),row.data?.learnerReceiptProofLinks));
-        return { ...view(row,row.class_state), level: row.class_data.level,format:row.class_data.format,teacherType:row.class_data.teacherType,schedule:row.class_data.schedule,weeklySchedule:row.class_data.weeklySchedule,minutes:row.class_data.minutes,sessions:row.class_data.sessions, firstLesson: row.class_data.firstLesson,
-          classCancelled:row.class_state==='cancelled',updatedAt:row.updated_at_iso,payment,
-          needsPayment:['transfer','top_up','support'].includes(payment.action),
-          invitation:row.invitation_id?{id:row.invitation_id,deadline:row.invitation_deadline,timeZone:row.invitation_time_zone??undefined}:undefined };
-      });
       return {orders,applications,verifiedEmail:email};
     });
     r.set('Cache-Control', 'no-store').json(result);

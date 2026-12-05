@@ -1,3 +1,4 @@
+import {EnrollmentOrderRecovery} from '../components/EnrollmentOrderRecovery';
 import {EnrollmentGuestOrders} from '../components/EnrollmentGuestOrders';
 import {enrollmentQuoteVersion} from '../utils/enrollmentQuote';
 import {announceMetaClassView} from '../services/metaMarketing';
@@ -569,6 +570,8 @@ export default function Enrollment() {
         ])}</p></article>
     </div>
   </section>;
+
+  if(pathname==='/enrollment/recover')return <VisitorBoundary><EnrollmentOrderRecovery language={language}/></VisitorBoundary>;
 
   if (payment) return <section className="enrollment-screen enrollment-payment">
     {backChat}

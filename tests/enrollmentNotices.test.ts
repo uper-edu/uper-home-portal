@@ -17,6 +17,7 @@ test('enrollment notices enqueue with one consistent mail configuration read',as
   const receipts:unknown[][]=[];
   const events:unknown[][]=[];
   const client={query:async(sql:string,args:unknown[] = [])=>{
+    if(sql.startsWith('SELECT value FROM portal_settings'))return {rows:[]};
     if(sql.includes('enrollment_mail_configuration')){
       reads++;
       return {rows:[{revision,config:{accounts:[],delivery:{mode,generation:'fixture-generation'}}}]};
@@ -62,6 +63,7 @@ test('a simulated enrollment receipt uses WAT for class facts and the payment de
   const cohort={id:'wat-fixture-class',data:{level:'HSK 1',timeZone:'Africa/Lagos',firstLesson:'2026-11-27T19:00',
     weeklySchedule:{days:[5],start:'19:00',lessons:1},minutes:45,minimumPaid:5,capacity:10}};
   const client={query:async(sql:string,args:unknown[] = [])=>{
+    if(sql.startsWith('SELECT value FROM portal_settings'))return {rows:[]};
     if(sql.includes('enrollment_mail_configuration'))return {rows:[]};
     if(sql.includes('INSERT INTO enrollment_notification_receipts')){
       assert.equal(args[5],'simulated');
@@ -177,15 +179,15 @@ test('enrollment email footer follows the current public origin and puts Chat th
       const hrefs=[...email.html.matchAll(/href="([^"]+)"/g)].map(match=>new URL(match[1]));
       assert.ok(hrefs.every(link=>link.origin===origin));
       assert.deepEqual(hrefs.map(link=>link.pathname),[
-        '/enrollment/payment','/','/enrollment','/chat',enrollmentEmailWhatsAppPath,
+        '/enrollment/payment','/','/enrollment','/chat','/enrollment/mine',enrollmentEmailWhatsAppPath,
       ]);
       assert.ok(hrefs.slice(1,4).every(link=>link.searchParams.get('lang')===language));
-      const foot=email.text.split('\n\n').slice(-4).map(line=>new URL(line.split(' ').at(-1)!));
+      const foot=email.text.split('\n\n').slice(-5).map(line=>new URL(line.split(' ').at(-1)!));
       assert.deepEqual(foot.map(String),hrefs.slice(1).map(String));
-      const target=new URL(enrollmentEmailWhatsAppDestination(foot[3].searchParams.get('text')));
+      const target=new URL(enrollmentEmailWhatsAppDestination(foot[4].searchParams.get('text')));
       assert.equal(target.origin,'https://wa.me');
       assert.equal(target.pathname,'/6281116612062');
-      assert.equal(target.searchParams.get('text'),foot[3].searchParams.get('text'));
+      assert.equal(target.searchParams.get('text'),foot[4].searchParams.get('text'));
     }
   }
   const misconfigured=renderEnrollmentEmail('otp_apply',{language:'zh',code:'123456'},{PORTAL_ENV:'test'});
@@ -290,6 +292,7 @@ test('assistance mail retries only the latest failed attempt and creates one sim
   let queued=0;
   const client={query:async(sql:string,args:unknown[] = [])=>{
     if(sql.includes('FROM enrollment_notification_receipts'))return {rows:latest?[latest]:[]};
+    if(sql.startsWith('SELECT value FROM portal_settings'))return {rows:[]};
     if(sql.includes('enrollment_mail_configuration'))return {rows:[{revision:1,config:{
       accounts:[],delivery:{mode:'smtp',generation:'fixture-generation'},
     }}]};

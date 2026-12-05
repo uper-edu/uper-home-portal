@@ -4,6 +4,22 @@ export type DailyDigestInput={jobId?:string;language:'zh'|'en'|'id';date?:string
 /** Existing query: customers created on the reporting date, grouped by current stage. */
 export function dailyDigestPreview(input:DailyDigestInput){
  const t=(zh:string,en:string,id:string)=>({zh,en,id})[input.language];
+ if(input.contentVersion===6&&input.salesDaily?.version===2){
+  const r=input.salesDaily,n=(key:keyof typeof r.progress)=>r.progress[key]?.count??'—',b=(key:keyof typeof r.backlog)=>r.backlog[key]?.count??'—';
+  return {title:t('销售日报','Sales daily report','Laporan penjualan harian'),rows:[
+   {label:t('运营日期','Operating date','Tanggal operasional'),value:r.from+' — '+r.to+' · '+r.timezone},
+   {label:t('新增客户／商机／申请／订单','New customers / opportunities / applications / orders','Pelanggan / peluang / pengajuan / pesanan baru'),value:[n('customers'),n('opportunities'),n('submitted'),n('orders')].join(' / ')},
+   {label:t('新凭证／首次足额订单','New proofs / first fully paid orders','Bukti baru / pesanan pertama kali lunas'),value:[n('proofs'),n('paid')].join(' / ')},
+   {label:t('当前待协助建单／身份待核','Now: no order / identity review','Saat ini: belum ada pesanan / tinjauan identitas'),value:[b('booking'),b('identity')].join(' / ')},
+   {label:t('当前需付款跟进订单（其中部分付款）','Orders needing payment follow-up (partial subset)','Pesanan perlu tindak lanjut pembayaran (bagian sebagian)'),value:String(b('payment'))+' ('+b('partial')+')'},
+   {label:t('当前待核款订单／转账组','Orders / transfers awaiting verification now','Pesanan / transfer menunggu verifikasi saat ini'),value:[b('reviewOrders'),b('finance')].join(' / ')},
+   {label:t('当前首次联系待处理','First contact pending now','Kontak pertama tertunda saat ini'),value:String(b('firstContact'))},
+   {label:t('首次候补／课程偏好／一对一提交','First waitlist / preferences / private requests','Pengajuan awal daftar tunggu / preferensi / privat'),value:(['waitlist','preferences','private'] as const).map(k=>r.interests?.[k]?.count??0).join(' / ')},
+   {label:t('恢复邮件服务器接受（封）／恢复权限（订单）','Recovery emails accepted / orders with access restored','Email pemulihan diterima / akses pesanan dipulihkan'),value:[r.recovery?.accepted?.count??0,r.recovery?.recovered?.count??0].join(' / ')},
+   {label:t('验证码请求／本批已完成（次）','Code requests / cohort completed','Permintaan kode / kelompok selesai'),value:[r.email?.requested??0,r.email?.completed??0].join(' / ')},
+   {label:t('生成时刻（UTC）','Generated at (UTC)','Dibuat pada (UTC)'),value:r.asOf},
+  ],note:t('V6：各单位独立去重，不相加。已交待核凭证不催重复付款；商机分组不代表销售沟通已完成。邮箱验证可选，服务器接受不等于收件箱送达。仅新快照采用本口径，旧快照不重算。','V6: distinct IDs per unit; do not sum. Pending proof does not require a duplicate payment. Opportunity groups do not imply a sales conversation. Email verification is optional; server acceptance is not inbox delivery. New snapshots only; historical snapshots retain their definitions.','V6: ID unik per unit; jangan dijumlahkan. Bukti tertunda tidak memerlukan pembayaran ganda. Grup peluang bukan bukti komunikasi penjualan. Verifikasi email opsional; diterima server bukan jaminan masuk kotak masuk. Hanya snapshot baru; definisi snapshot lama tetap.')+(input.filtered?' '+t('按原策略筛选。','Filtered by the existing rule.','Sesuai filter aturan yang ada.'):'')};
+ }
  if(input.contentVersion===5&&input.salesDaily?.version===1){
   const r=input.salesDaily,base=dailyDigestPreview({...input,contentVersion:4});
   const removed=new Set([t('首次邮箱验证','First email verification','Verifikasi email pertama'),t('当前邮箱待验证联系人组','Unverified contacts now','Kontak belum terverifikasi saat ini')]);
@@ -42,5 +58,5 @@ export function dailyDigestSample(language:DailyDigestInput['language']):DailyDi
  const at=Date.parse('2030-01-06T12:00:00+07:00'),start=Date.parse('2030-01-06T00:00:00+07:00');
  const r=pageSalesDaily(summarizeSalesDaily({customers:[],intents:[],pendingIntents:[],orders:[],proofs:[],contacts:[],finance:[]},start,at,at,true),'','');
  for(const [index,key] of (['customers','submitted','verified','orders','proofs','paid'] as const).entries())r.progress[key]!.count=[8,12,9,5,4,3][index];
- return {language,counts:[],contentVersion:5,salesDaily:r};
+ return {language,counts:[],contentVersion:6,salesDaily:r};
 }

@@ -1,4 +1,4 @@
-import {classRecruitmentOpen,classOpeningMidnight} from './enrollmentClassTimeSql.ts';
+import {classRecruitmentOpen,classOpeningMidnight,classPaymentClock} from './enrollmentClassTimeSql.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import type {Request} from 'express';
 import {parseEnrollmentIntent,enrollmentIntentContactParts,enrollmentIntentFingerprintParts,type EnrollmentIntentInput} from '../../src/utils/enrollmentIntent.ts';
@@ -40,7 +40,7 @@ export async function createEnrollmentIntent(c:IntentClient,visitorId:string,bod
  const byRequest=(await c.query(intentRows+' WHERE i.environment=:p1 AND i.visitor_id=:p2 AND i.request_id=:p3 FOR UPDATE',[env,visitorId,input.requestId])).rows[0];
  if(byRequest){if(byRequest.fingerprint!==fingerprint||byRequest.state==='superseded')invalid('enrollment_intent_changed',409);return {intentId:byRequest.id,requestId:byRequest.request_id,saved:true};}
  const duplicate=(await c.query(intentRows+` WHERE i.environment=:p1 AND i.visitor_id=:p2 AND i.fingerprint=:p3
-  AND i.state<>'superseded' AND (i.order_id IS NULL OR EXISTS(SELECT 1 FROM enrollment_orders duplicate_order WHERE duplicate_order.id=i.order_id AND duplicate_order.state NOT IN ('expired','ended','refunded'))) AND i.created_at>=TIMESTAMPADD(HOUR,-24,UTC_TIMESTAMP(6)) ORDER BY i.created_at DESC LIMIT 1 FOR UPDATE`,[env,visitorId,fingerprint])).rows[0];
+  AND i.state<>'superseded' AND (i.order_id IS NULL OR EXISTS(SELECT 1 FROM enrollment_orders duplicate_order JOIN enrollment_classes duplicate_class ON duplicate_class.id=duplicate_order.class_id WHERE duplicate_order.id=i.order_id AND duplicate_order.state NOT IN ('expired','ended','refunded') AND (duplicate_order.state<>'awaiting_payment' OR duplicate_order.received>0 OR duplicate_order.payment_due_at>=${classPaymentClock('duplicate_class.')} OR duplicate_order.upload_expires_at>=UTC_TIMESTAMP(6)))) AND i.created_at>=TIMESTAMPADD(HOUR,-24,UTC_TIMESTAMP(6)) ORDER BY i.created_at DESC LIMIT 1 FOR UPDATE`,[env,visitorId,fingerprint])).rows[0];
  if(duplicate)return {intentId:duplicate.id,requestId:duplicate.request_id,saved:true};
  const recent=(await c.query(`SELECT COUNT(*) AS count FROM enrollment_application_intents
   WHERE environment=:p1 AND visitor_id=:p2 AND created_at>=TIMESTAMPADD(HOUR,-1,UTC_TIMESTAMP(6))`,[env,visitorId])).rows[0];
@@ -63,7 +63,7 @@ export async function createEnrollmentIntent(c:IntentClient,visitorId:string,bod
   WHERE environment=:p1 AND id=:p2 AND visitor_id=:p3 AND verified_at IS NULL AND order_id IS NULL`,[env,previous,visitorId]);
  if((!input.forAnother||input.contactName)&&provisional.profile.enrollmentGuestSubmission===true)await c.query('UPDATE visitor_sessions SET lead_id=:p2 WHERE id=:p1 AND lead_id IS NULL AND expires_at>UTC_TIMESTAMP(6)',[visitorId,provisional.id]);
  await recordMetaApplicationIntent(c,id,source,course);
- const opportunityId=await ensureEnrollmentIntentOpportunity(c,provisional,course.level??'',input.name);
+ const opportunityId=await ensureEnrollmentIntentOpportunity(c,provisional,course.level??'',input.name,{classId:input.classId});
  await c.query("UPDATE enrollment_application_intents SET lead_id=:p3,opportunity_id=:p4,identity_ready_at=IF(:p5,NULL,UTC_TIMESTAMP(6)),data=:p6 WHERE environment=:p1 AND id=:p2",[env,id,provisional.id,opportunityId,Number(provisional.profile.identityLifecycle==='pending'),{...data,guestSubmission:true}]);
  await recordMetaCustomer(c,provisional.id,{email:input.email,phone:input.phone,isNew:provisional.profile.enrollmentGuestSubmission===true,pending:provisional.profile.identityLifecycle==='pending',course,intentId:id});
  await applyGuestEmailSession(c,input.email,request.headers?.cookie,{intentId:id});

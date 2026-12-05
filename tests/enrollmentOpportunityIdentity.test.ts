@@ -21,6 +21,7 @@ const waitlist={kind:'waitlist',record_id:'waitlist-1',opportunity_id:null as st
 const demand={kind:'demand',record_id:'demand-1',opportunity_id:null as string|null,state:'active',criteria:{level:'HSK 2'},price:null,received:null};
 
 function fixture(records:any[],opportunities=[active],pending=false) {
+  opportunities=structuredClone(opportunities);
   const rows=structuredClone(records),writes:{sql:string;params:unknown[]}[]=[];
   const db={async query(sql:string,params:unknown[]=[]){
     if(sql.startsWith('SELECT i.* FROM enrollment_application_intents')||sql.startsWith('SELECT s.id,s.payload FROM site_submissions'))return {rows:[]};
@@ -49,6 +50,7 @@ function fixture(records:any[],opportunities=[active],pending=false) {
       return {rows:rows.filter(row=>row.opportunity_id&&params.includes(row.opportunity_id))};
     }
     writes.push({sql,params});
+    if(sql.startsWith('INSERT INTO enrollment_opportunities')){opportunities.push({id:String(params[0]),level:String(params[2]),sales_stage:'progress:unreached',revision:0});return {rows:[],rowCount:1};}
     if(sql.startsWith('UPDATE enrollment_customer_records')){
       const row=rows.find(row=>row.kind===params[1]&&row.record_id===params[2]&&!row.opportunity_id);
       if(!row)return {rows:[],rowCount:0};
@@ -67,14 +69,15 @@ function fixture(records:any[],opportunities=[active],pending=false) {
   return {db,rows,writes};
 }
 
-test('after identity confirmation, order, same-level waitlist and demand use the unique existing opportunity; repeat is a no-op',async()=>{
+test('identity confirmation gives a standalone order its own opportunity; ambiguous general interests stay unlinked, repeat is a no-op',async()=>{
   const f=fixture([{...order,lead_id:sourceId},waitlist,demand,{...demand,record_id:'unknown',criteria:{}}]);
   await reconcileEnrollmentAfterIdentityReview(f.db,customerId,actor);
-  assert.deepEqual(f.rows.map(row=>row.opportunity_id),[active.id,active.id,active.id,null]);
+  assert.ok(f.rows[0].opportunity_id);assert.notEqual(f.rows[0].opportunity_id,active.id);
+  assert.deepEqual(f.rows.slice(1).map(row=>row.opportunity_id),[null,null,null]);
   assert.equal(f.rows[0].lead_id,sourceId);
   assert.equal(f.rows[0].price,920000);
   assert.equal(f.rows[0].state,'awaiting_payment');
-  assert.equal(f.writes.filter(write=>write.params[2]==='enrollment.opportunity.linked').length,3);
+  assert.equal(f.writes.filter(write=>write.params[2]==='enrollment.opportunity.linked').length,1);
   assert.ok(f.writes.filter(write=>write.params[2]==='enrollment.opportunity.linked').every(write=>(write.params[4] as any).via==='identity_review'));
   assert.ok(f.writes.every(write=>!/(enrollment_orders|enrollment_payment|notification|outbox)/.test(write.sql)));
   const writes=f.writes.length;
@@ -82,11 +85,11 @@ test('after identity confirmation, order, same-level waitlist and demand use the
   assert.equal(f.writes.length,writes);
 });
 
-test('an order submitted after identity resolution resolves through the original verified enrollment contact to the same opportunity',async()=>{
+test('a new standalone order after identity resolution retains its customer and creates an independent opportunity',async()=>{
   const f=fixture([]);
   await recordEnrollmentCustomer(f.db,{kind:'order',id:'order-after-review',level:'HSK 2',email:sourceProfile.email,phone:'81212345678',name:sourceProfile.fullName});
-  assert.deepEqual(f.rows,[{kind:'order',record_id:'order-after-review',lead_id:customerId,opportunity_id:active.id}]);
-  assert.equal(f.writes.some(write=>write.sql.startsWith('INSERT INTO enrollment_opportunities')),false);
+  assert.equal(f.rows[0].lead_id,customerId);assert.ok(f.rows[0].opportunity_id);assert.notEqual(f.rows[0].opportunity_id,active.id);
+  assert.equal(f.writes.filter(write=>write.sql.startsWith('INSERT INTO enrollment_opportunities')).length,1);
 });
 
 test('assisted enrollment accepts equivalent phone formats and still blocks a shared number', async () => {
@@ -106,20 +109,16 @@ test('assisted enrollment accepts equivalent phone formats and still blocks a sh
   }
 });
 
-test('pending identity, missing or multiple candidates, and independent same-level orders stay available for manual review',async()=>{
-  const cases=[
-    fixture([order],[active],true),
-    fixture([order],[]),
-    fixture([order],[active,{...active,id:'second-opportunity'}]),
-    fixture([order,{...order,record_id:'same-level-other-order'}]),
-    fixture([order,{...order,record_id:'linked-order',opportunity_id:active.id}]),
-    fixture([{...order,class_data:{level:'HSK 3'}}]),
-  ];
-  for(const f of cases){
-    await reconcileEnrollmentAfterIdentityReview(f.db,customerId,actor);
-    assert.equal(f.rows[0].opportunity_id,null);
-    assert.deepEqual(f.writes,[]);
-  }
+test('pending identities stay unlinked, but independent same-level orders get separate opportunities regardless of other candidates',async()=>{
+ const pending=fixture([order],[active],true);await reconcileEnrollmentAfterIdentityReview(pending.db,customerId,actor);assert.deepEqual(pending.writes,[]);
+ for(const candidates of[[],[active],[active,{...active,id:'second-opportunity'}]]){
+   const f=fixture([order,{...order,record_id:'other-order'}],candidates);
+   await reconcileEnrollmentAfterIdentityReview(f.db,customerId,actor);
+   assert.ok(f.rows[0].opportunity_id);assert.ok(f.rows[1].opportunity_id);assert.notEqual(f.rows[0].opportunity_id,f.rows[1].opportunity_id);
+   assert.ok(f.rows.every(row=>!candidates.some(candidate=>candidate.id===row.opportunity_id)));
+   const writes=f.writes.length;await reconcileEnrollmentAfterIdentityReview(f.db,customerId,actor);assert.equal(f.writes.length,writes);
+ }
+ const unsupported=fixture([{...order,class_data:{}}]);await reconcileEnrollmentAfterIdentityReview(unsupported.db,customerId,actor);assert.deepEqual(unsupported.writes,[]);
 });
 
 test('simultaneous identity reconciliation and a repeated enrollment submission produce one association in either lock order',async()=>{
@@ -147,7 +146,8 @@ test('simultaneous identity reconciliation and a repeated enrollment submission 
     const replay=()=>locked(db=>recordEnrollmentCustomer(db,{kind:'order',id:order.record_id,level:'HSK 2',
       email:sourceProfile.email,phone:sourceProfile.whatsapp,name:sourceProfile.fullName}));
     await Promise.all(identityFirst?[identity(),replay()]:[replay(),identity()]);
-    assert.deepEqual(f.rows,[{...order,lead_id:sourceId,opportunity_id:active.id}]);
+    assert.equal(f.rows.length,1);assert.equal(f.rows[0].lead_id,sourceId);assert.ok(f.rows[0].opportunity_id);assert.notEqual(f.rows[0].opportunity_id,active.id);
+    assert.equal(f.writes.filter(write=>write.sql.startsWith('INSERT INTO enrollment_opportunities')).length,1);
     assert.equal(f.writes.filter(write=>write.sql.startsWith('UPDATE enrollment_customer_records ')||write.sql.startsWith('INSERT INTO enrollment_customer_records(')).length,1);
   }
 });

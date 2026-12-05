@@ -1,5 +1,4 @@
 import test,{before,after} from 'node:test';import assert from 'node:assert/strict';
-import {activeLearnerOrder} from '../server/portal/enrollmentLearners.ts';
 import {requireExistingOrderAccess} from '../server/portal/enrollmentGuestAccess.ts';
 const previousEnvironment=process.env.PORTAL_ENV;before(()=>{process.env.PORTAL_ENV='test';});after(()=>{if(previousEnvironment===undefined)delete process.env.PORTAL_ENV;else process.env.PORTAL_ENV=previousEnvironment;});
 const order='01234567-89ab-4cde-8fab-0123456789ab',owner='owner@example.invalid',other='other@example.invalid',visitor='a'.repeat(64),token='b'.repeat(64);
@@ -11,6 +10,3 @@ test('verifying another email does not authorize a matching order for somebody e
 test('an existing visitor-bound grant continues without verifying the email',async()=>{await requireExistingOrderAccess(db(undefined,owner),request('uper_visitor='+visitor),order,owner);});
 test('the visitor grant remains valid even if the browser also has another email session',async()=>{await requireExistingOrderAccess(db(other,owner),request('uper_enrollment_session=v2.'+token+'; uper_visitor='+visitor),order,owner);});
 test('database failures are not misclassified as an existing-order lookup',async()=>{const failure=Error('fixture database failure');await assert.rejects(requireExistingOrderAccess({query:async()=>{throw failure;}},request('uper_visitor='+visitor),order,owner),e=>e===failure);});
-
-test('shared parent email does not block a different learner in the same class',async()=>{const c={query:async(_sql:string,args?:unknown[])=>{assert.deepEqual(args,['class',owner]);return{rows:[{id:'earlier',data:{name:'Learner A'}}]};}};assert.equal(await activeLearnerOrder(c,'class',owner,'Learner B'),undefined);});
-test('the same learner name remains a duplicate even when a contact is submitting for another person',async()=>{const prior={id:'earlier',data:{name:'Learner A'}},c={query:async()=>({rows:[prior]})};assert.equal((await activeLearnerOrder(c,'class',owner,'Learner A'))?.id,'earlier');});

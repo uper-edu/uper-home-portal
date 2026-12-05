@@ -1185,8 +1185,8 @@ function Acquisition({data,t,lang,isLight,canManageCampaigns,filtered}:{data:Das
       </Panel>
       <Panel title={t('orderStates')}>
         <Table headers={[t('demandStatus'),t('orders')]}>
-          {(['awaiting','proof','partial','expired','cancelled'] as const).map(key=><tr key={key}>
-            <th scope="row">{t(key)}</th><td>{key==='proof'?current.review:current[key]}</td>
+          {(['awaiting','proof','partial','paused','expired','cancelled'] as const).map(key=><tr key={key}>
+            <th scope="row">{t(key)}</th><td>{key==='proof'?current.review:current[key]??0}</td>
           </tr>)}
         </Table>
       </Panel>

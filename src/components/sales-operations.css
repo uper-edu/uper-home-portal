@@ -19,3 +19,7 @@
 @supports(grid-template-rows:subgrid){
  .sales-ops-metrics[data-daily-cards]>.sales-daily-card,.sales-ops-cohort>div{grid-row:span 3;grid-template-rows:subgrid;row-gap:8px}
 }
+
+.sales-ops h4{font-size:14px;font-weight:650;margin:16px 0 10px}.sales-ops-mail-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:1100px){.sales-ops-metrics[data-daily-cards=backlog][data-columns="8"]{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:700px){.sales-ops-mail-cards{grid-template-columns:minmax(0,1fr)}}

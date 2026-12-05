@@ -1,3 +1,5 @@
+import {readEnrollmentRules} from './enrollmentRules.ts';
+import {createOrderRecoveryToken,orderRecoveryPath} from './enrollmentOrderRecovery.ts';
 import {enrollmentClassTitle,enrollmentTeacherLabel} from '../../src/utils/enrollmentCatalog.ts';
 import {enrollmentTimeZone,enrollmentTimeZoneLabel} from '../../src/utils/enrollmentDateFormat.ts';
 import {classPaymentClock} from './enrollmentClassTimeSql.ts';
@@ -70,11 +72,16 @@ export async function orderNotice(c:Client,kind:Notice,orderId:string,discrimina
     LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id WHERE o.id=:p1`,[orderId])).rows[0];
   if (!row) return;
   const language=row.attribution?.lang??'en';
+  const originalPath=enrollmentOrderEmailPath(kind,language,orderId,discriminator),originalUrl=new URL(originalPath,'https://example.invalid');
+  const recoveryHours=(await readEnrollmentRules(c)).emailSessionHours;
+  const recovery=createOrderRecoveryToken(orderId,row.email,kind==='seat_reserved',originalUrl.searchParams.get('view')??'',originalUrl.searchParams.get('target')??'',Date.now(),recoveryHours);
+  const recoveryOptions={payment:kind==='seat_reserved',view:originalUrl.searchParams.get('view')??'',target:originalUrl.searchParams.get('target')??''};
   const content={
     salutation:row.data.name, language, orderId, orderState:row.state,
     class:row.class_data.level,format:row.class_data.format,period:row.class_data.period,timeZone:row.class_data.timeZone,firstLesson:row.class_data.firstLesson,schedule:row.class_data.schedule,
     weeklySchedule:row.class_data.weeklySchedule,minutes:row.class_data.minutes,teacherType:row.class_data.teacherType,sessions:row.class_data.sessions,
-    deadline:row.deadline,...facts,url:enrollmentOrderEmailPath(kind,language,orderId,discriminator),
+    deadline:row.deadline,...facts,url:recovery?orderRecoveryPath(orderId,language,recovery,false,recoveryOptions):originalPath,
+    ...(recovery?{orderDetailsUrl:orderRecoveryPath(orderId,language,recovery,true,recoveryOptions),recoveryLink:true,recoveryHours}:{}),
   };
   await record(c,'email:'+kind+':'+orderId+':'+discriminator,'email',kind,orderId,{
     recipient:row.email,...content,...renderEnrollmentEmail(kind,content),

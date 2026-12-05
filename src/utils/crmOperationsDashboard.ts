@@ -63,7 +63,7 @@ export type DashboardMetrics={
   orders:number; paid:number; first:number; identityUnknown:number; timingUnknown:number;
   paidWithinWindow:number; mature:number; observing:number;
   self:number; assisted:number; staff:number; unclassified:number;
-  awaiting:number; partial:number; expired:number; cancelled:number; review:number;
+  paused?:number; awaiting:number; partial:number; expired:number; cancelled:number; review:number;
 };
 export type DashboardSource={
   key:string;

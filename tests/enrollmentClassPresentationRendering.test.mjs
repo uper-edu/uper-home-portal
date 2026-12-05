@@ -6,7 +6,7 @@ import {MemoryRouter} from 'react-router-dom';
 import {stubCss} from './helpers/moduleStubs.mjs';
 const css=stubCss();
 const {EnrollmentClassPreview}=await import('../src/components/EnrollmentClassPreview.tsx');
-const {EnrollmentIntakeSummary,EnrollmentRecordTitleIdentity,EnrollmentRecordCourseFacts,EnrollmentListRecord,EnrollmentRecordSummary}=await import('../src/components/EnrollmentRecordLayout.tsx');
+const {EnrollmentIntakeSummary,EnrollmentRecordTitleIdentity,EnrollmentRecordCourseFacts,EnrollmentListRecord,EnrollmentRecordSummary,EnrollmentOrderInformation}=await import('../src/components/EnrollmentRecordLayout.tsx');
 const row={level:'HSK 3',format:'standard',period:'mixed',batchNumber:6,teacherType:'foreign',firstLesson:'2026-12-18T19:00',timeZone:'Asia/Jakarta',minutes:45,sessions:42,schedule:'Fri 19:00–20:30 / Sat 15:00–16:30 WIB',opened:false,price:4158000,standardPrice:5040000,availability:'available',classSize:{usualMinimum:10,maximum:15}};
 const plain=html=>html.replace(/<[^>]*>/g,'').replaceAll('&amp;','&');
 
@@ -112,3 +112,14 @@ test('application summary preserves full year, class time zone, teacher badge an
  assert.match(plain(html),/18 Dec 2026, 19:00 WIB/);assert.match(html,/enrollment-teacher-foreign/);assert.match(plain(html),/42 lessons · 45 min each/);
 });
 test.after(()=>css.deregister());
+
+
+test('guest order contact remains unverified; only a proven exact mailbox is labeled verified',()=>{
+ const order={id:'fictional-order',classId:'fictional-class',status:'proof_review',restored:false,price:100000,received:0,deadline:'2030-01-01T00:00:00Z',contactEmail:'learner@example.invalid',phoneDisplay:'+62 ···· 1234'};
+ const guest=renderToStaticMarkup(h(EnrollmentOrderInformation,{order,language:'zh'}));
+ assert.match(guest,/未验证/);assert.doesNotMatch(guest,/已验证/);assert.match(guest,/l•••@example.invalid/);
+ const wrong=renderToStaticMarkup(h(EnrollmentOrderInformation,{order,language:'zh',verifiedEmail:'someone-else@example.invalid'}));
+ assert.match(wrong,/未验证/);assert.doesNotMatch(wrong,/已验证/);
+ const proven=renderToStaticMarkup(h(EnrollmentOrderInformation,{order,language:'zh',verifiedEmail:order.contactEmail}));
+ assert.match(proven,/已验证/);assert.doesNotMatch(proven,/未验证/);
+});
