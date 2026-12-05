@@ -257,7 +257,7 @@ test('production cannot use the private simulation mailbox',()=>{
   assert.deepEqual(enrollmentServicePolicy(production,'simulation'),{simulation:false,servicing:true,maintenance:true});
 });
 
-test('Windows local development permits enrollment simulation only with approved loopback local CRM settings',()=>{
+test('local development permits enrollment simulation only with approved loopback local CRM settings, on any platform',()=>{
   const winLocal={
     PORTAL_ENV:'dev',APP_ENV:'local',PORTAL_DEPLOYMENT:'local-dev',
     TRIAL_DATASET:'local-crm',PORTAL_LOCAL_CUTOVER:'true',PORTAL_WORKER_ENABLED:'false',
@@ -266,7 +266,10 @@ test('Windows local development permits enrollment simulation only with approved
   };
   assert.deepEqual(enrollmentServicePolicy(winLocal,'simulation','win32'),{simulation:true,servicing:true,maintenance:false});
   const disabled={simulation:false,servicing:false,maintenance:false};
-  assert.deepEqual(enrollmentServicePolicy(winLocal,'simulation','darwin'),disabled);
+  // Docker/OrbStack on macOS or Linux uses the same loopback rule as Windows, on any unprivileged port.
+  assert.deepEqual(enrollmentServicePolicy(winLocal,'simulation','darwin'),{simulation:true,servicing:true,maintenance:false});
+  assert.deepEqual(enrollmentServicePolicy({...winLocal,MYSQL_TRIAL_URL:'mysql://root:pass@127.0.0.1:33306/uper_local_crm'},'simulation','linux'),
+    {simulation:true,servicing:true,maintenance:false});
   assert.deepEqual(enrollmentServicePolicy({...winLocal,PORTAL_DEPLOYMENT:'remote-dev'},'simulation','win32'),disabled);
   assert.deepEqual(enrollmentServicePolicy({...winLocal,PORTAL_DEPLOYMENT:''},'simulation','win32'),disabled);
   assert.deepEqual(enrollmentServicePolicy({...winLocal,MYSQL_TRIAL_URL:'mysql://root:pass@10.0.0.5:3306/uper_local_crm'},'simulation','win32'),disabled);

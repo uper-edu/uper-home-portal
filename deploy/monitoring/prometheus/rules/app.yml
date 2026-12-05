@@ -1,0 +1,46 @@
+# Portal application health (RED + runtime) from OpenTelemetry metrics, job="portal-app".
+# http_server_request_duration is the semantic-convention histogram http.server.request.duration
+# (seconds; the JS exporter adds no unit suffix).
+groups:
+  - name: portal-app-recording
+    rules:
+      - record: portal:http_requests:rate5m
+        expr: sum(rate(http_server_request_duration_count{job="portal-app"}[5m]))
+      - record: portal:http_errors:rate5m
+        expr: sum(rate(http_server_request_duration_count{job="portal-app",http_response_status_code=~"5.."}[5m]))
+      - record: portal:http_api_latency_p95:5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_bucket{job="portal-app",http_route=~"/api/.*"}[5m])))
+      - record: portal:http_route_latency_p95:5m
+        expr: histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_bucket{job="portal-app",http_route=~"/api/.*"}[5m])))
+
+  - name: portal-app
+    rules:
+      - alert: PortalHighErrorRate
+        expr: (portal:http_errors:rate5m / portal:http_requests:rate5m) > 0.05 and portal:http_requests:rate5m > 0.05
+        for: 5m
+        labels: {severity: critical, category: availability}
+        annotations:
+          summary: 门户 5xx 比例 {{ $value | humanizePercentage }}
+          description: 持续 5 分钟超过 5%。
+          action: Grafana「应用性能」看出错接口；Kibana 搜索 level:error
+      - alert: PortalSlowResponses
+        expr: portal:http_api_latency_p95:5m > 2
+        for: 10m
+        labels: {severity: warning, category: availability}
+        annotations:
+          summary: 门户接口 p95 延迟 {{ $value | printf "%.2f" }} 秒
+          description: 持续 10 分钟超过 2 秒。
+      - alert: PortalEventLoopLag
+        expr: max(nodejs_eventloop_delay_p99{job="portal-app"}) > 0.5
+        for: 10m
+        labels: {severity: warning, category: system}
+        annotations:
+          summary: 门户事件循环延迟 p99 {{ $value | printf "%.2f" }} 秒
+          description: 进程忙于同步计算或内存紧张，所有请求都会变慢。
+      - alert: PortalMetricsMissing
+        expr: absent(up{job="portal-app"} == 1)
+        for: 10m
+        labels: {severity: warning, category: system}
+        annotations:
+          summary: 门户业务指标采集中断
+          description: 门户 Pod 不在运行或 9464 指标端口不可达；业务卡点告警暂时失效。

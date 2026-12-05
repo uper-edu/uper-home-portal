@@ -1,0 +1,60 @@
+# 指标目录
+
+每个指标在此登记，规范见 [observability.md](./observability.md)。
+
+- **命名**：业务指标统一用 `uper.` 前缀。
+- **Prometheus 名**：JS 导出器 `@opentelemetry/exporter-prometheus` 0.302.0 **不追加单位后缀**，计数器追加 `_total`。所以下表中的 Prometheus 名与 OTel 名一一对应，单位写在 `# UNIT` 元数据里。
+- **升级保护**：导出器版本已锁定，导出名由 `tests/observabilityTelemetry.test.ts` 固定。升级导致改名时，测试会先失败，告警规则不会悄悄失效。
+
+## 应用通用
+
+| Prometheus 名 | OTel 名 | 类型 | 单位 | 标签 | 含义 | 用途 |
+|---|---|---|---|---|---|---|
+| `http_server_request_duration_{bucket,sum,count}` | `http.server.request.duration` | 直方图 | s | `http_request_method`、`http_route`（Express 路由模板；未匹配路由时不带）、`http_response_status_code` | HTTP 请求耗时，RED 三项都从它计算 | 应用性能看板、5xx 与延迟告警、SLO |
+| `nodejs_eventloop_delay_*`、`nodejs_eventloop_utilization`、`v8js_memory_heap_*`、`v8js_gc_duration` | OTel Node 运行时语义约定 | 多种 | s / By | 堆空间名、GC 类型 | 事件循环延迟、堆内存、GC | 应用性能看板、事件循环告警 |
+| `uper_build_info` | `uper.build.info` | 仪表 | — | `version`、`environment` | 当前运行的版本，恒为 1 | 发布核对 |
+| `target_info` | — | 仪表 | — | `service_name`、`service_version` | 资源属性 | 关联 |
+
+## 业务运行指标（采集时读数据库，缓存 60 秒）
+
+| Prometheus 名 | 类型 | 单位 | 标签 | 含义 | 告警 |
+|---|---|---|---|---|---|
+| `uper_mail_queue_messages` | 仪表 | 封 | — | 排队中的招生邮件 | — |
+| `uper_mail_queue_age` | 仪表 | s | — | 最久一封已排队时长，无排队时为 0 | MailQueueStuck |
+| `uper_mail_delivery_enabled` | 仪表 | 0/1 | `mode` | 招生邮件投递是否开启 | — |
+| `uper_mail_quota_used` / `uper_mail_quota_limit` | 仪表 | 封 | `account`（公司发信邮箱）、`period`（daily/external/monthly） | 已启用且在池中的账号的用量与后台上限 | MailQuotaHigh / Critical |
+| `uper_mail_pool_used` / `uper_mail_pool_limit` | 仪表 | 封 | `pool`、`kind`（messages/recipients） | 发信池今日用量与上限 | MailPoolQuotaHigh |
+| `uper_mail_deliveries_total` | 计数器 | 封 | `result`（accepted/rejected/unknown/simulated） | 已结束的发信尝试累计 | MailDeliveryFailures |
+| `uper_notification_overdue_jobs` | 仪表 | 条 | `channel` | 已到期未发送的通知 | — |
+| `uper_notification_overdue_age` | 仪表 | s | `channel` | 最久已逾期时长 | NotificationBacklog |
+| `uper_notification_stuck_jobs` | 仪表 | 条 | `channel` | 发送租约已过期仍在发送中 | NotificationStuck |
+| `uper_notification_deliveries_total` | 计数器 | 条 | `channel`、`result`（accepted/failed/unknown/cancelled/simulated） | 已结束的通知累计 | NotificationFailures |
+| `uper_outbox_pending_events` / `uper_outbox_age` | 仪表 | 条 / s | — | 未处理的业务事件，以及最久等待时长 | OutboxBacklog |
+| `uper_finance_review_pending` / `uper_finance_review_age` | 仪表 | 份 / s | — | 待审付款凭证，以及最久等待时长 | ProofReviewWaiting |
+| `uper_enrollment_intake_open` / `uper_enrollment_enabled` | 仪表 | 0/1 | — | 报名入口是否实际开放 / 后台是否设为开放 | IntakeUnexpectedlyClosed |
+| `uper_data_sync_age` | 仪表 | s | `source`（ga_traffic/ga_funnel/meta_spend） | 最新同步数据距今多久；未配置的来源不输出 | DataSyncStale / MetaSpendSyncStale |
+| `uper_promotion_opens_total` | 计数器 | 次 | `campaign`（活动编码） | 经服务端核实的推广链接打开累计（数据库计数） | — |
+| `uper_chat_replies_total` | 计数器 | 条 | `outcome`（completed/failed） | AI 咨询回复累计 | ChatFailureRateHigh |
+| `uper_ai_requests_total` | 计数器 | 次 | `model`、`result`（success/error） | 各模型调用累计 | — |
+| `uper_enrollment_orders_total` | 计数器 | 笔 | `entry`（与经营看板相同） | 报名订单累计 | — |
+| `uper_enrollment_payments_confirmed_total` | 计数器 | 笔 | — | 已确认付款的订单累计 | — |
+| `uper_worker_heartbeat_timestamp` | 仪表 | s（Unix 时间） | — | 本进程后台任务最后一次正常运行的时间 | WorkerStalled |
+| `uper_metrics_collect_errors_total` | 计数器 | 次 | `collector` | 业务指标采集失败 | BusinessMetricsCollectFailing |
+
+计数器取的是数据库里的累计数，应用重启不会让它清零，`increase()` 的结果是准确的。
+
+## 报表视图（业务口径，Grafana 通过只读账号查询）
+
+日期都是**雅加达营业日**（UTC+7）。
+
+| 视图 | 维度 | 数值 | 口径来源 |
+|---|---|---|---|
+| `rpt_daily_leads` | `entry_point` | `registered`、`customers`（不含被合并的） | `portal_leads` |
+| `rpt_daily_conversations` | `source` | `conversations`（按首条访客消息计日期）、`with_customer` | `messages` + `conversations` |
+| `rpt_daily_chat_replies` | — | `replies`、`failed` | `messages` |
+| `rpt_daily_intents` | `environment` | `submitted`、`verified`、`ordered`（不含被替换的） | 与 `enrollmentIntentCohort` 相同 |
+| `rpt_daily_orders` | `entry`、`level`、`format` | `orders`（按创建日） | 与经营看板 `summarizeDashboardOrders` 相同 |
+| `rpt_daily_payments` | `level`、`format` | `paid`（按首次付款确认邮件日） | 同上 |
+| `rpt_daily_cash` | `kind`、`level`、`format` | `amount`、`movements` | 与经营看板 `cashRows` 相同；净收款 = 实收 − 退款 + 退回 |
+| `rpt_daily_ga_traffic` | `environment` | `sessions` | GA4 日同步 |
+| `rpt_daily_ga_funnel` | `environment` | `landed`、`viewed_class`、`started`、`reserved`、`saved_proof` | BigQuery 日同步，按活动汇总 |

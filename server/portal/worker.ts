@@ -543,7 +543,7 @@ export async function tick(clock = new Date()) {
         if (job.snapshot.event !== "notification.failed")
           await event(c, "notification.failed", null, { jobId: job.id });
       });
-      log.error("notification.failed",{jobId:job.id,event:job.snapshot.event,state:"failed",result:"Channel not configured"});
+      log.error("notification.failed",{jobId:job.id,notificationEvent:job.snapshot.event,state:"failed",result:"Channel not configured"});
       return;
     }
     let state = "accepted",
@@ -574,7 +574,7 @@ export async function tick(clock = new Date()) {
         const failureSource=job.snapshot.event==='notification.failed'?await larkFailureSource(pool,job.snapshot.payload):null;
         if((job.snapshot.event==='assessment.completed'&&!attempt)||(['handoff.requested','booking.requested','enrollment.requested'].includes(job.snapshot.event)&&!source)||(job.snapshot.event==='notification.failed'&&!failureSource)||(job.snapshot.event==='task.overdue'&&!task)){
           await pool.query("UPDATE notification_jobs SET state='cancelled',result='Original source missing',completed_at=:p2 WHERE id=:p1",[job.id,clock]);
-          log.warn("notification.cancelled",{jobId:job.id,event:job.snapshot.event,result:"Original source missing"});
+          log.warn("notification.cancelled",{jobId:job.id,notificationEvent:job.snapshot.event,result:"Original source missing"});
           return;
         }
         const occurrence=enrollment?.occurredAt|| (assignmentNotice ? job.snapshot.payload.changedAt : attempt ? assessmentOccurrence(attempt) : ['handoff.requested','booking.requested','enrollment.requested'].includes(job.snapshot.event) ? (source && 'occurredAt' in source ? source.occurredAt : null) || null : null);
@@ -641,11 +641,11 @@ export async function tick(clock = new Date()) {
         "UPDATE notification_jobs SET state='pending',due_at=UTC_TIMESTAMP(6)+INTERVAL (:p2 * 60) SECOND,result=:p3 WHERE id=:p1",
         [job.id, Math.max(r.retries[job.attempts], serverWait / 60), result],
       );
-      log.warn("notification.retry",{jobId:job.id,event:job.snapshot.event,attempts:job.attempts,result});
+      log.warn("notification.retry",{jobId:job.id,notificationEvent:job.snapshot.event,attempts:job.attempts,result});
     } else {
       if (retry) result += "; retry limit reached";
       if (["failed", "unknown"].includes(state))
-        log.error("notification.failed",{jobId:job.id,event:job.snapshot.event,state,attempts:job.attempts,result});
+        log.error("notification.failed",{jobId:job.id,notificationEvent:job.snapshot.event,state,attempts:job.attempts,result});
       await tx(async (c) => {
         await c.query(
           "UPDATE notification_jobs SET state=:p2,result=:p3,completed_at=:p4 WHERE id=:p1",
@@ -674,6 +674,9 @@ export async function tick(clock = new Date()) {
   }
 }
 const workerRuns = new WeakMap<object, { stop: () => Promise<void> }>();
+let lastWorkerTick: number | null = null;
+/** When this process's worker last completed a tick batch; null when no worker runs here. */
+export const workerHeartbeat = () => lastWorkerTick;
 export function startWorker({paymentAnalytics=false} = {}) {
   let nextMetaDispatch=0;
   let running: Promise<void> | null = null,
@@ -694,6 +697,7 @@ export function startWorker({paymentAnalytics=false} = {}) {
     running = (async () => {
       try {
         for (let i = 0; i < 20 && !stopped; i++) await tick();
+        lastWorkerTick = Date.now();
       } catch (e) {
         log.error("worker.tick_error", { error: e as Error });
       }

@@ -54,13 +54,9 @@ const expectedModel=process.argv.find(arg=>arg.startsWith('--model='))?.slice(8)
 const values=process.env.PORTAL_ENV_SOURCE==='injected'?process.env:readEnvironment('dev').values;
 const config=validateTrialDatabase(values);
 assert.equal(config.name,'uper_local_crm');
-if(process.platform==='win32'){
-  assert.equal(config.url.hostname,'127.0.0.1');
-  assert.ok(!values.MYSQL_TRIAL_SOCKET);
-}else{
-  assert.equal(config.url.hostname,'localhost');
-  assert.equal(values.MYSQL_TRIAL_SOCKET,'/private/tmp/uper-crm-mysql-local3000.sock');
-}
+// validateTrialDatabase already admits only loopback TCP or the private local socket.
+if(values.MYSQL_TRIAL_SOCKET)assert.equal(config.url.hostname,'localhost');
+else assert.equal(config.url.hostname,'127.0.0.1');
 const db=await openTrialDatabase(values);
 const rows=async(sql:string,parameters:unknown[]=[])=>((await db.execute(sql,parameters))[0] as Record<string,any>[]);
 const save=(file:string,value:unknown)=>writeFile(join(output,file),JSON.stringify(value,null,2)+'\n',{mode:0o600});

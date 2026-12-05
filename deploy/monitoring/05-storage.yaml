@@ -1,0 +1,28 @@
+# Expandable CBS storage for monitoring data. The cluster default class `cbs` cannot be expanded.
+# Prometheus keeps 30 days (about 1-2GB at the current series count) on a 50Gi volume created when the
+# plan was 13 months; a PVC cannot shrink, and the headroom costs little. The old 20Gi `prometheus-data`
+# claim is kept until it is released in the TKE console (PV deletion is blocked by the cluster policy).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: cbs-expandable
+  labels:
+    app.kubernetes.io/part-of: uper-monitoring
+provisioner: com.tencent.cloud.csi.cbs
+parameters:
+  type: cbs
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data-v2
+  namespace: monitoring
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: cbs-expandable
+  resources:
+    requests:
+      storage: 50Gi

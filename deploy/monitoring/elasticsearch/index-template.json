@@ -1,0 +1,30 @@
+{
+  "index_patterns": ["prod-uper-home-portal-*"],
+  "priority": 200,
+  "_meta": {"description": "UPER home portal application logs written by Filebeat (one JSON object per line)", "managed_by": "deploy/monitoring/elasticsearch"},
+  "template": {
+    "settings": {
+      "index.lifecycle.name": "uper-portal-logs-90d",
+      "index.number_of_shards": 1,
+      "index.number_of_replicas": 0,
+      "index.mapping.total_fields.limit": 2000
+    },
+    "mappings": {
+      "dynamic_templates": [
+        {"strings_as_text_with_keyword": {"match_mapping_type": "string",
+          "mapping": {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 256}}}}}
+      ],
+      "properties": {
+        "@timestamp": {"type": "date"},
+        "time": {"type": "date"},
+        "status": {"type": "integer"},
+        "durationMs": {"type": "long"},
+        "attempts": {"type": "integer"},
+        "level": {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 32}}},
+        "event": {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 128}}},
+        "path": {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 512}}},
+        "traceId": {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 64}}}
+      }
+    }
+  }
+}

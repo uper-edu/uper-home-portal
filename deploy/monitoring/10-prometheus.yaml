@@ -1,0 +1,277 @@
+# Prometheus: the single metrics store and rule engine for system and business monitoring.
+# - System metrics: kubelet/cAdvisor (through the API server proxy), kube-state-metrics, blackbox probes.
+# - Business metrics: any pod annotated prometheus.io/scrape="true" (+ prometheus.io/port, prometheus.io/path)
+#   is scraped automatically; add alert rules to the business.yml key below.
+# Every alert carries severity (critical|warning) and category (system|availability|business|log),
+# which Alertmanager uses for routing.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 30s
+      scrape_timeout: 10s
+      evaluation_interval: 30s
+      external_labels:
+        cluster: tke-prod-jkt
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets: ['alertmanager.monitoring.svc:9093']
+    rule_files:
+      - /etc/prometheus/rules/*.yml
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets: ['localhost:9090']
+      - job_name: alertmanager
+        static_configs:
+          - targets: ['alertmanager.monitoring.svc:9093']
+      - job_name: kube-state-metrics
+        static_configs:
+          - targets: ['kube-state-metrics.monitoring.svc:8080']
+      - job_name: blackbox-exporter
+        static_configs:
+          - targets: ['blackbox-exporter.monitoring.svc:9115']
+
+      # Node and container resource usage from cAdvisor, reached through the API server proxy.
+      - job_name: cadvisor
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        authorization:
+          credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics/cadvisor
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: node
+        metric_relabel_configs:
+          - source_labels: [__name__]
+            regex: container_(cpu_usage_seconds_total|cpu_cfs_periods_total|cpu_cfs_throttled_periods_total|memory_working_set_bytes|fs_usage_bytes|fs_limit_bytes|network_receive_bytes_total|network_transmit_bytes_total|oom_events_total)|machine_(cpu_cores|memory_bytes)
+            action: keep
+          # Keep the node root cgroup (id="/") and real containers; drop pod-level cgroups and pause containers.
+          - source_labels: [container, id]
+            regex: ';/.+'
+            action: drop
+          - source_labels: [container]
+            regex: POD
+            action: drop
+          - regex: boot_id|machine_id|system_uuid|name|image
+            action: labeldrop
+
+      # Kubelet: persistent volume usage only.
+      - job_name: kubelet
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        authorization:
+          credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: node
+        metric_relabel_configs:
+          - source_labels: [__name__]
+            regex: kubelet_volume_stats_(used|capacity|available)_bytes|kubelet_running_pods
+            action: keep
+
+      # UPER home portal: OpenTelemetry metrics on the internal port 9464 of each running pod.
+      # Discovered by label, so the production Deployment needs no annotation or port change.
+      - job_name: portal-app
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: {names: [prod]}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            regex: uper-home-portal
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_phase]
+            regex: Running
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_ip]
+            regex: (.+)
+            replacement: $1:9464
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+
+      # Application and business metrics: opt in with pod annotations.
+      - job_name: kubernetes-pods
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            regex: 'true'
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_phase]
+            regex: Pending|Succeeded|Failed|Unknown
+            action: drop
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scheme]
+            regex: (https?)
+            target_label: __scheme__
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            regex: (.+)
+            target_label: __metrics_path__
+          - source_labels: [__meta_kubernetes_pod_ip, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            regex: (.+);(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: app
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+
+      # External availability and certificate expiry, probed from inside the cluster.
+      - job_name: probe-http
+        scrape_interval: 60s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - labels: {env: prod}
+            targets:
+              - https://www.uperedu.com/
+              - https://www.uperedu.com/api/health
+              - https://admin.uperedu.com/
+              - https://student.uperedu.com/
+              - https://workbench.uperedu.com/
+        relabel_configs: &probe_relabel
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-exporter.monitoring.svc:9115
+      - job_name: probe-tls
+        scrape_interval: 60s
+        metrics_path: /probe
+        params:
+          module: [tls_connect]
+        static_configs:
+          - labels: {env: prod}
+            targets:
+              - admin-api.uperedu.com:443
+              - student-api.uperedu.com:443
+              - workbench-api.uperedu.com:443
+        relabel_configs: *probe_relabel
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data
+  namespace: monitoring
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: cbs
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels: {app: prometheus}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: prometheus}
+  template:
+    metadata:
+      labels: {app: prometheus}
+    spec:
+      serviceAccountName: prometheus
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 65534
+      containers:
+        - name: prometheus
+          image: quay.io/prometheus/prometheus:v3.16.0
+          args:
+            - --config.file=/etc/prometheus/config/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            # One month of operational history. Business year-over-year comes from the rpt_ reporting views, not Prometheus.
+            - --storage.tsdb.retention.time=30d
+            - --storage.tsdb.retention.size=20GB
+            - --web.enable-lifecycle
+            - --web.console.templates=/dev/null
+          ports:
+            - {name: http, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 100m, memory: 384Mi}
+            limits: {cpu: "1", memory: 1536Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus/config}
+            - {name: rules, mountPath: /etc/prometheus/rules}
+            - {name: data, mountPath: /prometheus}
+            - {name: sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+      volumes:
+        # TKE security mode forbids automounting; mount a short-lived token explicitly (read-only API access).
+        - name: sa-token
+          projected:
+            defaultMode: 0444
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef: {fieldPath: metadata.namespace}
+        - name: config
+          configMap: {name: prometheus-config}
+        - name: rules
+          configMap: {name: prometheus-rules}
+        - name: data
+          persistentVolumeClaim: {claimName: prometheus-data-v2}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels: {app: prometheus}
+spec:
+  selector: {app: prometheus}
+  ports:
+    - {name: http, port: 9090, targetPort: http}

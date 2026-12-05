@@ -27,6 +27,8 @@ v<YYYYMMDDHHMMSS>_<简短用途>.sql
 
 | 文件 | 创建时间 | 目标结构 | 作用 | 执行方式 | 验证 |
 |---|---|---|---|---|---|
+| [`releases/v20261205212827`](../releases/v20261205212827/README.md) · `v20261205212828_reporting_views_delivery.sql` | 20261205212828 | 2 个 `rpt_` 报表视图（需先有 `schema.reporting_views_v1`） | Grafana 投递口径：按雅加达营业日汇总通知任务（渠道、最终结果）和招生邮件尝试（发信账号、最终结果）；只读视图，不含收件人，不改表、不改数据、不建账号 | 应用账号按版本 README 手工执行对应环境 `sql/full.sql` | 2 个视图存在、与原表计数一致；`schema.reporting_views_v2` 审计 1 条；重复执行零变更 |
+| [`releases/v20261205162902`](../releases/v20261205162902/README.md) · `v20261205162903_reporting_views.sql` | 20261205162903 | 9 个 `rpt_` 报表视图 | Grafana 业务口径层：按雅加达营业日汇总客户登记、咨询、AI 回复、报名申请、下单、付款、资金和 GA 同步数据；只读视图，不改表、不改数据、不建账号 | 应用账号按版本 README 手工执行对应环境 `sql/full.sql` | 9 个视图存在、能查询；`schema.reporting_views_v1` 审计 1 条；重复执行零变更 |
 | [`releases/v20261204205333`](../releases/v20261204205333/README.md) · `v20261204210423_enrollment_intents.sql` | 20261204210423 UTC | 两张报名预登记表 | 待验证客户、报名意向及验证/投递/建单事实；无历史回填 | 分环境、备份后获授权手工执行 | 尚待本次隔离验收；重跑应零变更 |
 | `v20261105220918_cms_cos_incremental.sql` | 2026-11-05 22:09 | COS v16（含于 v18 体系） | 已有库对象存储改造：补 COS 字段/索引，写入 208 张正式媒体真实 COS URL，定向替换 CMS 图片引用；保留业务内容、账号与原 BLOB，可重复执行 | 新 mysql 进程 stdin 重定向整文件执行，禁 `--force`，详见 [docs/operations/cms-cos-incremental.md](../docs/operations/cms-cos-incremental.md) | 幂等零变更、9 个原生场景与 17 项回归，见该文档 |
 | `v20261126182423_portal_v18_to_v20.sql` | 2026-11-26 18:24:23 | `95eea57` v18 → v20，28 张新表 | 在 DDL 前记录本次升级的唯一标识，在每张新表创建时写入同一标识。保留旧表业务数据，只记录版本与升级审计 | 停写并备份后，经授权手工执行 | 自动化核对表结构、归属与检查点；本修订未执行 SQL |

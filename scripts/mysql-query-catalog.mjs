@@ -11,6 +11,7 @@ const sources = fs
   .map((n) => "server/portal/" + n)
   .concat([
     "server/mysqlApplication.ts",
+    "server/observability/businessMetrics.ts",
     "server/siteMetadata.ts",
     "cloud/mysql/campaign-context.mjs",
     "cloud/mysql/site.mjs",

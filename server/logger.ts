@@ -37,6 +37,8 @@ function toLogValue(value: unknown, depth: number): unknown {
   return value;
 }
 
+const reserved = new Set(["time", "level", "event"]);
+
 function write(level: Level, event: string, fields: Record<string, unknown> = {}) {
   // Logging must never break its caller; fall back to a minimal valid single-line record.
   try {
@@ -44,7 +46,8 @@ function write(level: Level, event: string, fields: Record<string, unknown> = {}
     const line: Record<string, unknown> = { time: new Date().toISOString(), level, event };
     for (const [key, value] of Object.entries(fields)) {
       if (value === undefined) continue;
-      line[key] = toLogValue(value, 4);
+      // time, level and event identify the record; a field with the same name is kept beside them.
+      line[reserved.has(key) ? `context_${key}` : key] = toLogValue(value, 4);
     }
     const text = JSON.stringify(line);
     if (level === "warn" || level === "error") console.error(text);

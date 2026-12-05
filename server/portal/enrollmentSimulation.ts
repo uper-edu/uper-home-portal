@@ -1,21 +1,15 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, isAbsolute } from 'node:path';
 import {localAcceptanceConfiguration} from '../localAcceptance.mjs';
+import {approvedLoopbackLocalDatabase,privateLocalSocket} from '../../cloud/mysql/database.mjs';
 
+/** Local 3000 database: the private socket or loopback TCP (Docker/OrbStack or native), on any platform. */
 export function approvedLocalEnrollmentSocketOrWindows(
   env: Record<string, string | undefined> = process.env,
-  platform = process.platform,
+  _platform = process.platform,
 ): boolean {
-  if (env.MYSQL_TRIAL_SOCKET === '/private/tmp/uper-crm-mysql-local3000.sock') return true;
-  if (platform !== 'win32' || env.PORTAL_ENV !== 'dev' || env.APP_ENV !== 'local' ||
-      env.PORTAL_DEPLOYMENT !== 'local-dev' || env.MYSQL_TRIAL_SOCKET) return false;
-  try {
-    const url = new URL(env.MYSQL_TRIAL_URL || '');
-    return url.protocol === 'mysql:' && url.hostname === '127.0.0.1' &&
-      (url.port || '3306') === '3306' && decodeURIComponent(url.pathname.slice(1)) === 'uper_local_crm';
-  } catch {
-    return false;
-  }
+  if (env.MYSQL_TRIAL_SOCKET === privateLocalSocket) return true;
+  return approvedLoopbackLocalDatabase(env);
 }
 
 export function isLocalEnrollmentRuntime(

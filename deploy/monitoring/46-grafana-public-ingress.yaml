@@ -1,0 +1,40 @@
+# Grafana on the internet for staff without the VPN: https://grafana.uperedu.com
+#   DNS -> 43.173.2.69 (the public entry shared with admin/www) -> ingress-nginx -> this Ingress
+#   -> ExternalName Service -> Service grafana:3000 in monitoring.
+# TLS uses the *.uperedu.com certificate the prod sites already use. TLS Secrets are namespace-scoped, so this
+# Ingress lives in prod and reaches Grafana through an ExternalName Service instead of copying the private key
+# into monitoring (a copy would silently miss the next certificate renewal).
+# Access control is Grafana's own login: no sign-up, no anonymous access, brute-force protection on.
+apiVersion: v1
+kind: Service
+metadata:
+  name: monitoring-grafana
+  namespace: prod
+  labels: {app: grafana}
+spec:
+  type: ExternalName
+  externalName: grafana.monitoring.svc.cluster.local
+  ports:
+    - {name: http, port: 3000}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-grafana
+  namespace: prod
+  labels: {app: grafana}
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [grafana.uperedu.com]
+      secretName: wildcard-uperedu-com
+  rules:
+    - host: grafana.uperedu.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: monitoring-grafana, port: {number: 3000}}
