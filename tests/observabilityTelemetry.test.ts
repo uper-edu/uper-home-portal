@@ -82,3 +82,15 @@ test('exported names match the catalogue and alert rules (pins the exporter nami
     assert.match(text,/^# TYPE nodejs_eventloop_utilization gauge$/m,'Node runtime metrics are present');
   }finally{await stopTelemetry();}
 });
+
+test('event-loop delay is reported in seconds at millisecond scale, not offset by the sampling resolution', async () => {
+  try{
+    await scrape();
+    await new Promise(resolve=>setTimeout(resolve,300));
+    const text=await scrape();
+    const p99=text.split('\n').find(line=>line.startsWith('nodejs_eventloop_delay_p99'));
+    assert.ok(p99,'the runtime p99 delay is exported');
+    const value=Number(p99.split(' ').at(-1));
+    assert.ok(value>0&&value<0.5,`an idle test process reports a small delay, got ${value}s`);
+  }finally{await stopTelemetry();}
+});
