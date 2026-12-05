@@ -1,6 +1,6 @@
 # Lark standard notifications
 
-The nine active Lark event types and the daily digest now have standard localized cards. The rule's selected language determines Chinese, English or Indonesian output. The synthetic policy preview shares the same presentation function as delivery. New booking/enrollment requests, reopened consultations, first-contact overdue, AI failures and notification failures opt in via notificationContentVersion=3. Already queued versions preserve their original snapshots and templates; in-app delivery is unchanged.
+The supported Lark event types and the daily digest have standard localized cards. The rule's selected language determines Chinese, English or Indonesian output. The synthetic policy preview shares the same presentation function as delivery. New booking/enrollment requests, reopened consultations, first-contact overdue, AI failures and notification failures opt in via notificationContentVersion=3. Already queued versions preserve their original snapshots and templates; in-app delivery is unchanged.
 
 ## Fields and privacy
 
@@ -117,3 +117,26 @@ Notification policies, channels and integration checks share a read-only effecti
 中文：已保存的实发模式不等于当前会实发。页面分别说明环境业务暂停、隔离模拟、限额等待、群引用缺失及凭证问题，不自动改投、不重放历史。三类独立报名通知只发所选群；新有效客户的验证合并至原新客户策略，沿用该策略的群／个人选择。分配仅通知有资格的新负责人，未绑定不回退给群。配置问题与最近200条记录中的失败分开显示。
 
 Bahasa Indonesia: Mode langsung yang tersimpan tidak berarti pengiriman nyata sedang aktif. Antarmuka membedakan jeda lingkungan, simulasi terisolasi, batas kanal, referensi grup yang hilang dan masalah kredensial, tanpa pengalihan atau pengiriman ulang otomatis. Tiga notifikasi pendaftaran terpisah hanya ke grup terpilih. Verifikasi pelanggan baru mengikuti kebijakan Pelanggan baru yang tersimpan. Penugasan hanya ke penanggung jawab baru yang memenuhi syarat; akun belum tertaut tidak dialihkan ke grup. Masalah konfigurasi dipisahkan dari kegagalan dalam 200 catatan terakhir.
+
+## Reviewed default routes
+
+These defaults apply to new installations and the separately authorized legacy-route cleanup. They do not automatically replace saved administrator choices.
+
+| Event | Default group route | Other selected channels |
+| --- | --- | --- |
+| lead.created, handoff.requested, booking.requested, enrollment.requested | Existing Lark system group | In-app and personal |
+| assessment.completed, conversation.reactivated, task.overdue, ai.failed | None | In-app and personal |
+| notification.failed | None | In-app only |
+| conversation.updated | None; remove dormant legacy references | In-app only |
+| enrollment.email_verified, enrollment.order_created, enrollment.proof_received | Existing Lark system group | None |
+| lead.assigned | None | In-app and personal to the eligible new owner |
+| commitment.due | Existing Lark system group | In-app and personal |
+| daily.digest | Existing Lark system group | In-app |
+
+Personal selections retain the existing owner, binding, preference and permission checks. They do not broadcast private messages to every manager. AI-failure in-app notices use the existing manager scope. The private recipient still needs to qualify under the existing rules.
+
+The cleanup changes only selected channels and group/groupIds. It preserves enabled states, recipients, filters, schedules and previous versions. Each edit records a new version and audit entry. Old jobs and failure records remain unchanged. The existing environment business-delivery gate stays off. The daily digest still covers only new customers and their current stages; it does not replace assessment, overdue or failure notices.
+
+中文：四类销售入口通知统一使用现有“Lark 群通知”。测评完成、重新咨询、首次跟进逾期和AI失败保留站内／个人选择，取消群广播；投递最终失败仅保留管理员站内提醒。聊天更新清除不生效的旧群引用。个人接收仍按原负责人、绑定、偏好和权限判断，不新增管理员私信广播。规则启停、排期、权限和历史不变，不补发旧消息，不开启实发。
+
+Bahasa Indonesia: Empat notifikasi masuk penjualan memakai grup Lark sistem yang ada. Penyelesaian asesmen, konsultasi dibuka kembali, kontak pertama terlambat dan kegagalan AI tetap memakai kanal dalam aplikasi/pribadi tanpa siaran grup. Kegagalan pengiriman hanya memakai notifikasi dalam aplikasi untuk manajer. Hapus referensi grup lama yang tidak aktif dari pembaruan percakapan. Penerima pribadi tetap mengikuti penanggung jawab, akun tertaut, preferensi dan izin yang ada. Status, jadwal, izin dan riwayat tetap dipertahankan; tanpa pengiriman ulang atau aktivasi pengiriman nyata.

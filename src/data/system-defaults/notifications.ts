@@ -29,7 +29,7 @@ export default {
       "lark"
     ],
     "recipient": "owner",
-    "group": "sales",
+    "group": "lark-group-default",
     "sources": [],
     "tiers": [],
     "states": [],
@@ -81,7 +81,9 @@ export default {
       "event": "conversation.updated",
       "channels": [
         "inapp"
-      ]
+      ],
+      "group": "",
+      "groupIds": []
     },
     {
       "event": "lead.created",
@@ -104,9 +106,10 @@ export default {
       "event": "conversation.reactivated",
       "channels": [
         "inapp",
-        "lark_group",
         "lark_personal"
-      ]
+      ],
+      "group": "",
+      "groupIds": []
     },
     {
       "event": "handoff.requested",
@@ -136,37 +139,39 @@ export default {
       "event": "assessment.completed",
       "channels": [
         "inapp",
-        "lark_group",
         "lark_personal"
       ],
+      "group": "",
+      "groupIds": [],
       "timing": "digest"
     },
     {
       "event": "task.overdue",
       "channels": [
         "inapp",
-        "lark_group",
         "lark_personal"
-      ]
+      ],
+      "group": "",
+      "groupIds": []
     },
     {
       "event": "ai.failed",
       "channels": [
         "inapp",
-        "lark_group",
         "lark_personal"
       ],
       "recipient": "managers",
-      "group": "ops"
+      "group": "",
+      "groupIds": []
     },
     {
       "event": "notification.failed",
       "channels": [
-        "inapp",
-        "lark_group"
+        "inapp"
       ],
       "recipient": "managers",
-      "group": "ops"
+      "group": "",
+      "groupIds": []
     },
     {
       "event": "daily.digest",

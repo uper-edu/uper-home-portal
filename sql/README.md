@@ -5,6 +5,7 @@
 | Increment | Created (UTC) | Environment / target | Purpose / execution / verification |
 | --- | --- | --- | --- |
 | `releases/v20261205032613/{dev,test,prod}/sql/increments/v20261205050507_enrollment_notifications.sql` | 2026-12-05 05:05:07 | Three environment-specific files; ready v20 + enrollment intent schema | Manual only; add three missing group policies and version/audit rows, preserve existing data/configuration. Re-run yields zero changes. See [release instructions](../releases/v20261205032613/README.md) for guards, destination review and rollback. |
+| `releases/v20261205032613/{dev,test,prod}/sql/increments/v20261205053208_notification_routes.sql` | 2026-12-05 05:32:08 | Three environment-specific files; ready v20 | Manual alternative to the authorized editor/API: four shared-group sales routes, five removed broadcasts and one dormant-reference cleanup. Preserves custom choices and history; business delivery must be off. SQL static checks, eight read-only guards and ten JSON projections passed; DML execution not tested. Local3000 uses the audited editor API. |
 
 
 本目录统一管理**可分发、需人工执行**的数据库增量 SQL。适用于同事本地库、测试环境和生产环境的增量发布；无论是人还是 AI，新增数据库增量时都必须遵守本规范。
