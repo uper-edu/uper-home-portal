@@ -467,21 +467,29 @@ test("Archived v2.0 keeps the original article while the current revision remain
   assert.equal((imported.match(/<table /g) || []).length, 52);
   assert.equal(current.sourceSha256, content.sourceSha256);
   assert.equal(current.version, "v2.1");
-  assert.equal(current.revisionDate, "2026-12-03");
+  assert.equal(current.revisionDate, "2026-12-04");
   assert.deepEqual(current.sections.map((s: {key: string}) => s.key), content.sections.map((s: {key: string}) => s.key));
   // The four original diagrams remain source evidence, rather than being redrawn as deployed flows.
   const diagrams = (value: string) => value.match(/<svg [\s\S]*?<\/svg>/g);
   assert.deepEqual(diagrams(current.sections.map((s: {html: string}) => s.html).join("")), diagrams(imported));
 });
 
-test("Playbook defines the current five-event contract and keeps production decisions separate", () => {
+test("Playbook defines six business events, preverification boundaries and separate production decisions", () => {
   const content = JSON.parse(fs.readFileSync("src/components/crm/marketingPlaybook.json", "utf8"));
   const events = content.sections[6].html;
-  for (const event of ["PageView", "ViewContent", "Lead", "InitiateCheckout", "Purchase"]) assert.ok(events.includes(`<code>${event}</code>`));
+  for (const event of ["PageView", "ViewContent", "SubmitApplication", "Lead", "InitiateCheckout", "Purchase"]) assert.ok(events.includes(`<code>${event}</code>`));
   for (const field of ["content_ids", "course_id", "template_id", "class_id", "hsk_level", "class_format", "teacher_origin", "value", "currency", "external_id", "client_ip_address"]) assert.ok(events.includes(field), field);
-  assert.match(events, /两项浏览器Pixel上报＋三项服务端CAPI回传/);
+  assert.match(events, /两项浏览器Pixel上报＋四项服务端CAPI回传/);
   assert.match(events, /部分付款、上传证明、财务待核验均不算/);
   assert.match(events, /UPERConnectionCheck/);
+  assert.match(events, /intent:&lt;意向ID&gt;/);
+  assert.match(events, /browser_context_missing/);
+  assert.match(events, /不发送未验证邮箱/);
+  assert.match(events, /SubmitApplication不发送em/);
+  assert.match(events, /SubmitApplication不发送ph/);
+  assert.match(events, /SubmitApplication不发送external_id/);
+  assert.match(events, /验证率=已验证意向÷提交意向/);
+  assert.doesNotMatch(events, /Schedule、SubmitApplication、StartTrial等当前不作为本版自动回传事件/);
   assert.match(events, /不作为优化目标/);
   const ads = content.sections[3].html;
   for (const label of ["Sales／销售", "Website／网站", "UPER-CRM-PRODUCT-DATASET", "Purchase／购买", "URL parameters"]) assert.ok(ads.includes(label), label);
