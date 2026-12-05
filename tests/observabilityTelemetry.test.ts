@@ -80,6 +80,9 @@ test('exported names match the catalogue and alert rules (pins the exporter nami
     // The worker heartbeat only exists in a process that runs the worker.
     for(const name of expected.filter(name=>name!=='uper_worker_heartbeat_timestamp'))assert.match(text,new RegExp(`^# TYPE ${name} (gauge|counter)$`,'m'),name);
     assert.match(text,/^# TYPE nodejs_eventloop_utilization gauge$/m,'Node runtime metrics are present');
+    // Every collector starts at 0 failures, so increase() also counts a collector's first failure.
+    for(const collector of Object.keys(collectors))
+      assert.match(text,new RegExp(`^uper_metrics_collect_errors_total\\{collector="${collector}"\\} 0$`,'m'),collector);
   }finally{await stopTelemetry();}
 });
 

@@ -256,6 +256,8 @@ export const operationalInstruments:[name:string,kind:'gauge'|'counter',unit:str
 
 onMeter((meter:Meter)=>{
   errors=meter.createCounter('uper.metrics.collect.errors',{description:'Failed business metric collections by collector'});
+  // Export every collector at 0 so increase() also counts a collector's first failure.
+  for(const collector of Object.keys(collectors))errors.add(0,{collector});
   const instruments=new Map<string,Observable>(operationalInstruments.map(([name,kind,unit,description])=>
     [name,kind==='counter'?meter.createObservableCounter(name,{unit,description}):meter.createObservableGauge(name,{unit,description})]));
   meter.addBatchObservableCallback(async (result:BatchObservableResult)=>{
