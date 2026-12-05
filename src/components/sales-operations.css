@@ -3,3 +3,19 @@
 [data-admin-workspace=crm][data-fluid=true] .admin-workspace-main{width:100%;max-width:none}
 @media(min-width:1024px){.ops-dash .admin-topic,[data-admin-workspace=crm][data-fluid=true] .admin-topic{grid-template-columns:214px minmax(0,1fr)}}
 @media(min-width:1500px){.sales-ops-metrics[data-six=true]{grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+/* Align label, count and explanation across each visual row without clipping text. */
+.sales-ops-metrics[data-daily-cards]>.sales-daily-card{
+ display:grid;grid-template-rows:auto auto 1fr;gap:8px;align-content:start;align-items:start;min-width:0;
+}
+.sales-daily-card-title{display:block;min-block-size:3em;line-height:1.5;overflow-wrap:anywhere}
+.sales-daily-card-value{align-self:start;margin:0;line-height:1.25}
+.sales-daily-card-detail{display:grid;align-content:start;gap:2px;min-block-size:1.5em;line-height:1.5}
+.sales-daily-card-detail>small{display:block;line-height:1.5}
+.sales-ops-metrics[data-daily-cards=backlog] .sales-daily-card-detail{min-block-size:3em}
+.sales-ops .sales-ops-cohort{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px 20px}
+.sales-ops-cohort>div{display:grid;grid-template-rows:auto auto 1fr;gap:8px;align-content:start;min-width:0}
+.sales-ops-cohort>.sales-daily-card-title,.sales-ops-cohort small{font-size:13px;color:var(--admin-muted)}
+@supports(grid-template-rows:subgrid){
+ .sales-ops-metrics[data-daily-cards]>.sales-daily-card,.sales-ops-cohort>div{grid-row:span 3;grid-template-rows:subgrid;row-gap:8px}
+}
