@@ -1,3 +1,5 @@
+import {NotificationPolicyList} from './NotificationPolicyList';
+import {initialPolicyListView,type PolicyListChannel,type PolicyListView} from '../utils/notificationPolicyList';
 import {IntegrationCredentialControl} from './IntegrationCredentials';
 import {AdminDateField,completeAdminDateTime} from './admin/AdminDateField';
 import {AdminRefreshAction} from './admin/AdminRefreshAction';
@@ -229,6 +231,8 @@ export default function NotificationCenter({
     [tab, setTab] = useState<Tab>(embeddedTab || "notification-rules"),
     [rows, setRows] = useState<Row[]>([]),
     [channels, setChannels] = useState<Row[]>([]);
+  const [policyListView,setPolicyListView]=useState<PolicyListView>(()=>structuredClone(initialPolicyListView));
+  const [policyPersonalChannel,setPolicyPersonalChannel]=useState<PolicyListChannel>();
   useEffect(() => {
     if (navigationRequest > 0) setOpen(true);
   }, [navigationRequest]);
@@ -429,6 +433,7 @@ export default function NotificationCenter({
       if (ruleData) {
         const [d, calendar, options, routingConfig] = ruleData;
         setChannels(d.channels || []);
+        setPolicyPersonalChannel(d.personalChannel?{id:PERSONAL_CHANNEL_ROW,config:d.personalChannel,testDelivery:d.personalChannel.testDelivery}:undefined);
         setGlobalCalendar(calendar);
         setFilterOptions(options);
         setRouting(routingConfig);
@@ -1787,76 +1792,13 @@ export default function NotificationCenter({
                     </p>
                   )}
                   {tab === "notification-rules" && (
-                    <div className="notification-policy-list">
-                      {rows.map((row) => {
-                        const config = row.config!;
-                        const version = row.version;
-                        const status = row.enabled ? t("已启用", "Enabled") : t("停用 / 草稿", "Inactive / draft");
-                        const assignment = config.event === LEAD_ASSIGNED_EVENT;
-                        const deliveryOptions = policyDeliveryChannels(config);
-                        const usesLark = deliveryOptions.includes(LARK_GROUP) || deliveryOptions.includes(LARK_PERSONAL);
-                        const usesInApp = config.channels.includes("inapp");
-                        const deliveryChannels = deliveryOptions.map(channel =>
-                          channel === LARK_GROUP ? groupDeliveryLabel(notificationGroupIds(config)) : channelLabel(channel),
-                        ).join(" + ");
-                        const inAppRecipient = assignment ? t("仅新负责人", "New owner only")
-                          : config.event.includes("failed") || config.event === "daily.digest"
-                            ? t("有权限的 CRM 管理者", "Authorized CRM Managers")
-                            : t("有效负责人 → CRM 管理者", "Valid Owner → CRM Manager");
-                        const schedule = config.event === "daily.digest"
-                          ? t("每日统计汇总", "Daily summary") + " " + config.digestTime
-                          : config.timing === "digest"
-                            ? t("指定时刻逐条发送", "Individual sends at set time") + " " + config.digestTime
-                            : config.timing === "delay"
-                              ? config.delayMinutes + " " + t("分钟延迟", "minute delay")
-                              : t("立即发送", "Immediate");
-                        const deliveryTiming = usesLark || config.event === "daily.digest"
-                          ? schedule + " · " + (config.calendarMode === "inherit" ? t("继承运营时区", "Operating timezone") : config.timezone)
-                          : t("立即发送", "Immediate");
-                        const filters = [
-                          {label: t("来源", "Source"), values: config.sources},
-                          {label: t("等级", "Tier"), values: config.tiers},
-                          {label: t("阶段", "Stage"), values: config.states},
-                        ].filter(filter => filter.values.length);
-                        return (
-                          <article key={row.id} className="notification-policy-card">
-                            <header className="notification-policy-card-header">
-                              <h4>{label(config.event)}</h4>
-                              <span className="notification-channel-card-status" data-tone={row.enabled ? "enabled" : undefined}>{status}</span>
-                            </header>
-                            <dl className="notification-policy-card-details">
-                              <dt>{t("通知渠道", "Delivery channels")}</dt><dd>{deliveryChannels}</dd>
-                              {(assignment || usesInApp) && <><dt>{assignment ? t("收件人", "Recipients") : t("站内收件人", "In-app recipients")}</dt><dd>{inAppRecipient}</dd></>}
-                              <dt>{t("发送安排", "Delivery schedule")}</dt><dd>{deliveryTiming}</dd>
-                              <dt>{t("适用范围", "Applies to")}</dt>
-                              <dd>{filters.length ? filters.map(({label, values}) => (
-                                <div key={label}>{label} · {values.map(value => crmValue(value, lang)).join(zh ? "、" : ", ")}</div>
-                              )) : t("全部客户", "All leads")}</dd>
-                            </dl>
-                            {config.requiresRoutingReview && <p className="notification-policy-card-review">{t("历史范围待复核，保持停用", "Historical scope needs review; remains inactive")}</p>}
-                            <footer className="notification-policy-card-footer">
-                              <small>{row.id} · v{row.version}</small>
-                              {canEdit && <div className="notification-policy-card-actions">
-                                <AdminRowAction id={editorTriggerId("rule", row.id)}
-                                  disabled={busy} onClick={() => edit(row)}>
-                                  {t("编辑策略", "Edit policy")}
-                                </AdminRowAction>
-                                {typeof version === "number" && <button type="button"
-                                  className="crm-work-button notification-channel-remove"
-                                  aria-label={t("删除通知策略", "Delete notification policy")}
-                                  title={t("删除通知策略", "Delete notification policy")}
-                                  disabled={busy} onClick={() => {
-                                    setRuleDeleteError("");
-                                    setRuleToDelete({id: row.id, name: label(config.event), version});
-                                  }}>
-                                  <Trash2 size={16} aria-hidden="true"/>
-                                </button>}
-                              </div>}
-                            </footer>
-                          </article>
-                        );
-                      })}
-                    </div>
+                    <NotificationPolicyList rows={rows} channels={channels} personal={policyPersonalChannel}
+                      view={policyListView} onViewChange={setPolicyListView} lang={lang} isLight={isLight}
+                      canEdit={canEdit} busy={busy} eventLabel={label} groupName={groupName}
+                      globalZone={globalCalendar.timezone} editorId={id=>editorTriggerId('rule',id)}
+                      onEdit={edit} onDelete={row=>{if(typeof row.version==='number'){
+                        setRuleDeleteError('');setRuleToDelete({id:row.id,name:label(row.config!.event),version:row.version});
+                      }}}/>
                   )}
                   {tab === "notification-channels" && (
                     <div className="notification-channel-list">
