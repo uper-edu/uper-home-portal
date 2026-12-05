@@ -141,7 +141,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "生产环境尚未配置 GA4 同步（需在集成配置录入 GA 凭证）",
+          "noValue": "生产尚未同步 GA 报表数据（集成配置里的 API Secret 只能向 GA 发送事件，不能读取报表）",
           "custom": {
             "drawStyle": "line",
             "fillOpacity": 12,
@@ -172,7 +172,7 @@
           "sort": "desc"
         }
       },
-      "description": "来自 GA4 日同步，数据到昨天",
+      "description": "访问量来自 GA4 报表接口，需要对正式属性有只读权限（analytics.readonly）的授权，目前只能用 scripts/sync-dashboard-traffic.mts 手动同步；查看课程、打开申请表来自 GA4 的 BigQuery 导出，生产尚未开通导出和同步。数据到昨天。",
       "id": 2,
       "gridPos": {
         "x": 0,
