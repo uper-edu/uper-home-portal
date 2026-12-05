@@ -16,6 +16,7 @@
     "from": "now/M",
     "to": "now"
   },
+  "liveNow": false,
   "templating": {
     "list": [
       {
@@ -29,7 +30,7 @@
   },
   "panels": [
     {
-      "type": "timeseries",
+      "type": "barchart",
       "title": "每日漏斗（业务结果）",
       "datasource": {
         "type": "mysql",
@@ -44,82 +45,50 @@
           },
           "rawQuery": true,
           "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(customers) AS `新客户登记` FROM rpt_daily_leads WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "mysql",
-            "uid": "portal-mysql"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(conversations) AS `AI 咨询` FROM rpt_daily_conversations WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
-        },
-        {
-          "refId": "C",
-          "datasource": {
-            "type": "mysql",
-            "uid": "portal-mysql"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(submitted) AS `报名申请` FROM rpt_daily_intents WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
-        },
-        {
-          "refId": "D",
-          "datasource": {
-            "type": "mysql",
-            "uid": "portal-mysql"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(orders) AS `下单` FROM rpt_daily_orders WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
-        },
-        {
-          "refId": "E",
-          "datasource": {
-            "type": "mysql",
-            "uid": "portal-mysql"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(paid) AS `付款确认` FROM rpt_daily_payments WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
+          "format": "table",
+          "rawSql": "WITH RECURSIVE days AS (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS business_date UNION ALL\n  SELECT business_date + INTERVAL 1 DAY FROM days WHERE business_date < DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR))\nSELECT DATE_FORMAT(business_date,'%m-%d') AS `日期`,SUM(CASE WHEN k=1 THEN n ELSE 0 END) AS `AI 咨询`,SUM(CASE WHEN k=2 THEN n ELSE 0 END) AS `新客户登记`,SUM(CASE WHEN k=3 THEN n ELSE 0 END) AS `报名申请`,SUM(CASE WHEN k=4 THEN n ELSE 0 END) AS `下单`,SUM(CASE WHEN k=5 THEN n ELSE 0 END) AS `付款确认`\nFROM (\n  SELECT business_date,1 AS k,SUM(conversations) AS n FROM rpt_daily_conversations WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY business_date\n  UNION ALL SELECT business_date,2 AS k,SUM(customers) AS n FROM rpt_daily_leads WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY business_date\n  UNION ALL SELECT business_date,3 AS k,SUM(submitted) AS n FROM rpt_daily_intents WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date\n  UNION ALL SELECT business_date,4 AS k,SUM(orders) AS n FROM rpt_daily_orders WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY business_date\n  UNION ALL SELECT business_date,5 AS k,SUM(paid) AS n FROM rpt_daily_payments WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY business_date\n  UNION ALL SELECT business_date,0 AS k,0 AS n FROM days\n) x GROUP BY business_date ORDER BY business_date"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "本期暂无业务数据",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
           "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 10,
-            "lineWidth": 2,
-            "showPoints": "never",
-            "stacking": {
-              "mode": "none"
-            }
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisSoftMin": 0,
+            "axisPlacement": "auto"
           }
         },
         "overrides": []
       },
       "options": {
+        "xField": "日期",
+        "orientation": "vertical",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "barRadius": 0,
+        "showValue": "auto",
+        "stacking": "none",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0,
+        "fullHighlight": false,
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "desc"
+          "sort": "none"
         }
       },
+      "description": "按雅加达日期；报名申请从 2026-12-05 起记录",
       "id": 1,
       "gridPos": {
         "x": 0,
@@ -145,7 +114,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(sessions) AS `网站访问` FROM rpt_daily_ga_traffic WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(sessions) AS `网站访问` FROM rpt_daily_ga_traffic WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
         },
         {
           "refId": "B",
@@ -156,7 +125,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(viewed_class) AS `查看课程` FROM rpt_daily_ga_funnel WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(viewed_class) AS `查看课程` FROM rpt_daily_ga_funnel WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
         },
         {
           "refId": "C",
@@ -167,38 +136,43 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(started) AS `打开申请表` FROM rpt_daily_ga_funnel WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(started) AS `打开申请表` FROM rpt_daily_ga_funnel WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) AND environment='$env' GROUP BY business_date ORDER BY 1"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "生产环境尚未配置 GA4 同步（需在集成配置录入 GA 凭证）",
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 12,
             "lineWidth": 2,
             "showPoints": "never",
+            "barAlignment": 0,
             "stacking": {
               "mode": "none"
-            }
-          }
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
         }
       },
-      "description": "来自 GA4 日同步，数据到昨天；未配置同步的环境为空",
+      "description": "来自 GA4 日同步，数据到昨天",
       "id": 2,
       "gridPos": {
         "x": 0,
@@ -224,23 +198,95 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT entry AS `入口`,SUM(orders) AS `下单` FROM rpt_daily_orders WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY entry ORDER BY 2 DESC"
+          "rawSql": "SELECT entry AS `入口`,SUM(orders) AS `下单` FROM rpt_daily_orders WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY entry ORDER BY 2 DESC"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "本期暂无订单",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
+            },
+            "inspect": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "入口"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "website": {
+                        "text": "官网",
+                        "index": 0
+                      },
+                      "homepage_widget": {
+                        "text": "官网助手",
+                        "index": 1
+                      },
+                      "direct": {
+                        "text": "报名入口未标记",
+                        "index": 2
+                      },
+                      "linkhub": {
+                        "text": "/link",
+                        "index": 3
+                      },
+                      "ai_chat": {
+                        "text": "/chat",
+                        "index": 4
+                      },
+                      "whatsapp": {
+                        "text": "WhatsApp",
+                        "index": 5
+                      },
+                      "unknown": {
+                        "text": "来源未确认",
+                        "index": 6
+                      },
+                      "other": {
+                        "text": "其他",
+                        "index": 7
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "下单"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       },
       "id": 3,
       "gridPos": {
@@ -267,23 +313,91 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT entry_point AS `入口`,SUM(customers) AS `客户` FROM rpt_daily_leads WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY entry_point ORDER BY 2 DESC"
+          "rawSql": "SELECT entry_point AS `入口`,SUM(customers) AS `客户` FROM rpt_daily_leads WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY entry_point ORDER BY 2 DESC"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "本期暂无新客户",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
+            },
+            "inspect": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "入口"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "enrollment": {
+                        "text": "课程报名",
+                        "index": 0
+                      },
+                      "instagram": {
+                        "text": "Instagram",
+                        "index": 1
+                      },
+                      "homepage_widget": {
+                        "text": "官网助手",
+                        "index": 2
+                      },
+                      "standalone_chat": {
+                        "text": "独立咨询页 /chat",
+                        "index": 3
+                      },
+                      "tiktok": {
+                        "text": "TikTok",
+                        "index": 4
+                      },
+                      "youtube": {
+                        "text": "YouTube",
+                        "index": 5
+                      },
+                      "unknown": {
+                        "text": "来源未确认",
+                        "index": 6
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "客户"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       },
       "id": 4,
       "gridPos": {
@@ -310,23 +424,95 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT source AS `来源`,SUM(conversations) AS `咨询`,SUM(with_customer) AS `已关联客户` FROM rpt_daily_conversations WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY source ORDER BY 2 DESC"
+          "rawSql": "SELECT source AS `来源`,SUM(conversations) AS `咨询`,SUM(with_customer) AS `已关联客户` FROM rpt_daily_conversations WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY source ORDER BY 2 DESC"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "本期暂无咨询",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
+            },
+            "inspect": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "来源"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "standalone_chat": {
+                        "text": "独立咨询页 /chat",
+                        "index": 0
+                      },
+                      "homepage_widget": {
+                        "text": "官网助手",
+                        "index": 1
+                      },
+                      "enrollment": {
+                        "text": "课程报名",
+                        "index": 2
+                      },
+                      "whatsapp": {
+                        "text": "WhatsApp",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "咨询"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "已关联客户"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       },
       "id": 5,
       "gridPos": {
@@ -353,23 +539,71 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT level AS `级别`,format AS `形式`,SUM(orders) AS `下单` FROM rpt_daily_orders WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY level,format ORDER BY 3 DESC"
+          "rawSql": "SELECT level AS `级别`,format AS `形式`,SUM(orders) AS `下单` FROM rpt_daily_orders WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY level,format ORDER BY 3 DESC"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "本期暂无订单",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
+            },
+            "inspect": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "形式"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "small": {
+                        "text": "小班",
+                        "index": 0
+                      },
+                      "standard": {
+                        "text": "标准班",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "下单"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       },
       "id": 6,
       "gridPos": {
@@ -396,23 +630,91 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT kind AS `类型`,SUM(amount) AS `金额`,SUM(movements) AS `笔数` FROM rpt_daily_cash WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY kind ORDER BY 1"
+          "rawSql": "SELECT kind AS `类型`,SUM(amount) AS `金额`,SUM(movements) AS `笔数` FROM rpt_daily_cash WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY kind ORDER BY 1"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "本期暂无资金流水",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
+            },
+            "inspect": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "类型"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "received": {
+                        "text": "实收",
+                        "index": 0
+                      },
+                      "refunded": {
+                        "text": "退款",
+                        "index": 1
+                      },
+                      "returned": {
+                        "text": "退回",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "金额"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "笔数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       },
       "id": 7,
       "gridPos": {
@@ -424,7 +726,7 @@
     },
     {
       "type": "table",
-      "title": "发信账号额度",
+      "title": "发信账号额度（当前）",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -439,39 +741,153 @@
           "expr": "uper_mail_quota_used{job=\"portal-app\"} / (uper_mail_quota_limit{job=\"portal-app\"} > 0)",
           "legendFormat": "",
           "instant": true,
-          "range": false
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "暂无已启用的发信账号",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
-          },
-          "unit": "percentunit"
+            },
+            "inspect": false
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "发信账号"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "周期"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "daily": {
+                        "text": "今日",
+                        "index": 0
+                      },
+                      "external": {
+                        "text": "今日外部收件人",
+                        "index": 1
+                      },
+                      "monthly": {
+                        "text": "本月",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "用量"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 0.8
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.95
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "用量",
+            "desc": true
+          }
+        ]
       },
       "transformations": [
         {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "account",
+                "period",
+                "Value"
+              ]
+            }
+          }
+        },
+        {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true,
-              "job": true,
-              "instance": true,
-              "namespace": true,
-              "pod": true,
-              "node": true
+            "indexByName": {
+              "account": 0,
+              "period": 1,
+              "Value": 2
             },
             "renameByName": {
-              "account": "账号",
+              "account": "发信账号",
               "period": "周期",
               "Value": "用量"
             }
@@ -488,58 +904,609 @@
     },
     {
       "type": "table",
-      "title": "通知结果（所选时间范围）",
+      "title": "招生邮件（按发信账号）",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "mysql",
+        "uid": "portal-mysql"
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "mysql",
+            "uid": "portal-mysql"
           },
-          "expr": "sum by (channel, result) (increase(uper_notification_deliveries_total{job=\"portal-app\"}[$__range])) > 0",
-          "legendFormat": "",
-          "instant": true,
-          "range": false
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT account AS `发信账号`,SUM(CASE WHEN CAST(result AS BINARY)='accepted' THEN messages ELSE 0 END) AS `成功`,SUM(CASE WHEN CAST(result AS BINARY)='rejected' THEN messages ELSE 0 END) AS `被拒`,SUM(CASE WHEN CAST(result AS BINARY)='unknown' THEN messages ELSE 0 END) AS `结果未知`,SUM(CASE WHEN CAST(result AS BINARY)='simulated' THEN messages ELSE 0 END) AS `模拟`\nFROM rpt_daily_mail WHERE environment='$env' AND business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY account ORDER BY 2 DESC"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "本期没有发出招生邮件",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
+            },
+            "inspect": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "发信账号"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "成功"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "被拒"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "结果未知"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "模拟"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "被拒"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
-      },
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            },
-            "renameByName": {
-              "channel": "渠道",
-              "result": "结果",
-              "Value": "条数"
-            }
-          }
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
         }
-      ],
+      },
       "id": 9,
       "gridPos": {
         "x": 12,
         "y": 33,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "barchart",
+      "title": "每日招生邮件",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH RECURSIVE days AS (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS business_date UNION ALL\n  SELECT business_date + INTERVAL 1 DAY FROM days WHERE business_date < DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR))\nSELECT DATE_FORMAT(days.business_date,'%m-%d') AS `日期`,SUM(CASE WHEN CAST(result AS BINARY)='accepted' THEN messages ELSE 0 END) AS `成功`,SUM(CASE WHEN CAST(result AS BINARY)='rejected' THEN messages ELSE 0 END) AS `被拒`,SUM(CASE WHEN CAST(result AS BINARY)='unknown' THEN messages ELSE 0 END) AS `结果未知`\nFROM days LEFT JOIN rpt_daily_mail v ON v.business_date=days.business_date AND v.environment='$env'\nGROUP BY days.business_date ORDER BY days.business_date"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "本期没有发出招生邮件",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisSoftMin": 0,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "成功"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "被拒"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "结果未知"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#EAB839"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "xField": "日期",
+        "orientation": "vertical",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "barRadius": 0,
+        "showValue": "auto",
+        "stacking": "normal",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0,
+        "fullHighlight": false,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "description": "按开始发送的雅加达日期统计的招生邮件结果",
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "barchart",
+      "title": "每日通知",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH RECURSIVE days AS (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS business_date UNION ALL\n  SELECT business_date + INTERVAL 1 DAY FROM days WHERE business_date < DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR))\nSELECT DATE_FORMAT(days.business_date,'%m-%d') AS `日期`,\n  SUM(CASE WHEN CAST(channel AS BINARY)='lark' AND CAST(result AS BINARY)='accepted' THEN jobs ELSE 0 END) AS `Lark 成功`,\n  SUM(CASE WHEN CAST(channel AS BINARY)='inapp' AND CAST(result AS BINARY)='accepted' THEN jobs ELSE 0 END) AS `站内通知成功`,\n  SUM(CASE WHEN CAST(result AS BINARY) IN ('failed','unknown') THEN jobs ELSE 0 END) AS `失败或未知`,\n  SUM(CASE WHEN CAST(result AS BINARY)='cancelled' THEN jobs ELSE 0 END) AS `已取消`\nFROM days LEFT JOIN rpt_daily_notifications v ON v.business_date=days.business_date\nGROUP BY days.business_date ORDER BY days.business_date"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "本期没有完成的通知",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisSoftMin": 0,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "失败或未知"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "已取消"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "xField": "日期",
+        "orientation": "vertical",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "barRadius": 0,
+        "showValue": "auto",
+        "stacking": "normal",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0,
+        "fullHighlight": false,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "description": "按完成的雅加达日期统计；发送前被取消的按到期日期统计",
+      "id": 11,
+      "gridPos": {
+        "x": 12,
+        "y": 41,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "通知结果（所选时间范围）",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT channel AS `渠道`,result AS `结果`,SUM(jobs) AS `条数` FROM rpt_daily_notifications\nWHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY channel,result ORDER BY 3 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "本期没有完成的通知",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "渠道"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "lark": {
+                        "text": "Lark",
+                        "index": 0
+                      },
+                      "inapp": {
+                        "text": "站内通知",
+                        "index": 1
+                      },
+                      "email": {
+                        "text": "邮件",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "结果"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "accepted": {
+                        "text": "成功",
+                        "index": 0,
+                        "color": "green"
+                      },
+                      "failed": {
+                        "text": "失败",
+                        "index": 1,
+                        "color": "red"
+                      },
+                      "unknown": {
+                        "text": "结果未知",
+                        "index": 2,
+                        "color": "#EAB839"
+                      },
+                      "cancelled": {
+                        "text": "已取消",
+                        "index": 3
+                      },
+                      "simulated": {
+                        "text": "模拟发送",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "条数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "barchart",
+      "title": "每日 AI 回复",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH RECURSIVE days AS (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS business_date UNION ALL\n  SELECT business_date + INTERVAL 1 DAY FROM days WHERE business_date < DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR))\nSELECT DATE_FORMAT(days.business_date,'%m-%d') AS `日期`,COALESCE(SUM(replies) - SUM(failed),0) AS `成功`,COALESCE(SUM(failed),0) AS `失败`\nFROM days LEFT JOIN rpt_daily_chat_replies v ON v.business_date=days.business_date\nGROUP BY days.business_date ORDER BY days.business_date"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "本期没有 AI 回复",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisSoftMin": 0,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "成功"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "失败"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "xField": "日期",
+        "orientation": "vertical",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "barRadius": 0,
+        "showValue": "auto",
+        "stacking": "normal",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0,
+        "fullHighlight": false,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "description": "失败指所有模型都没有回复成功",
+      "id": 13,
+      "gridPos": {
+        "x": 12,
+        "y": 49,
         "w": 12,
         "h": 8
       }

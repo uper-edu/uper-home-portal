@@ -17,6 +17,7 @@
     "from": "now/M",
     "to": "now"
   },
+  "liveNow": false,
   "templating": {
     "list": [
       {
@@ -64,6 +65,10 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -77,9 +82,7 @@
               }
             ]
           },
-          "color": {
-            "mode": "thresholds"
-          }
+          "decimals": 0
         },
         "overrides": []
       },
@@ -93,10 +96,13 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name",
+        "textMode": "value",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
+      "description": "正在触发的告警条数（含警告与严重）",
       "id": 2,
       "gridPos": {
         "x": 0,
@@ -127,6 +133,10 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -140,9 +150,7 @@
               }
             ]
           },
-          "color": {
-            "mode": "thresholds"
-          }
+          "decimals": 0
         },
         "overrides": []
       },
@@ -156,9 +164,11 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name",
+        "textMode": "value",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
       "id": 3,
       "gridPos": {
@@ -190,7 +200,10 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -204,9 +217,8 @@
               }
             ]
           },
-          "color": {
-            "mode": "thresholds"
-          }
+          "unit": "percentunit",
+          "decimals": 0
         },
         "overrides": []
       },
@@ -220,11 +232,13 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name",
+        "textMode": "value",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
-      "description": "集群内对公开站点和 API 域名的探测",
+      "description": "集群内对官网、CRM、学生端、工作台及三个 API 域名的探测",
       "id": 4,
       "gridPos": {
         "x": 8,
@@ -247,7 +261,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "1 - (sum(increase(http_server_request_duration_count{job=\"portal-app\",http_route=~\"/api/enrollment.*\",http_response_status_code=~\"5..\"}[30d])) / sum(increase(http_server_request_duration_count{job=\"portal-app\",http_route=~\"/api/enrollment.*\"}[30d])))",
+          "expr": "1 - ((sum((last_over_time(http_server_request_duration_count{job=\"portal-app\",http_route=~\"/api/enrollment.*\",http_response_status_code=~\"5..\"}[30d]) - (http_server_request_duration_count{job=\"portal-app\",http_route=~\"/api/enrollment.*\",http_response_status_code=~\"5..\"} offset 30d or last_over_time(http_server_request_duration_count{job=\"portal-app\",http_route=~\"/api/enrollment.*\",http_response_status_code=~\"5..\"}[30d]) * 0))) or vector(0)) / sum((last_over_time(http_server_request_duration_count{job=\"portal-app\",http_route=~\"/api/enrollment.*\"}[30d]) - (http_server_request_duration_count{job=\"portal-app\",http_route=~\"/api/enrollment.*\"} offset 30d or last_over_time(http_server_request_duration_count{job=\"portal-app\",http_route=~\"/api/enrollment.*\"}[30d]) * 0))))",
           "legendFormat": "可用性",
           "instant": true,
           "range": false
@@ -255,7 +269,10 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "noValue": "暂无报名接口请求",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -269,10 +286,8 @@
               }
             ]
           },
-          "decimals": 2,
-          "color": {
-            "mode": "thresholds"
-          }
+          "unit": "percentunit",
+          "decimals": 2
         },
         "overrides": []
       },
@@ -286,11 +301,13 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name",
+        "textMode": "value",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
-      "description": "SLO 目标 99.5%；数据从门户指标上线起累积",
+      "description": "SLO 目标 99.5%：报名相关接口非 5xx 的请求占比；数据从门户指标上线（2026-12-05）起累积",
       "id": 5,
       "gridPos": {
         "x": 12,
@@ -321,7 +338,10 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "noValue": "暂无数据",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -335,10 +355,8 @@
               }
             ]
           },
-          "decimals": 2,
-          "color": {
-            "mode": "thresholds"
-          }
+          "unit": "percentunit",
+          "decimals": 2
         },
         "overrides": []
       },
@@ -352,11 +370,13 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value_and_name",
+        "textMode": "value",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
-      "description": "SLO 目标 99.9%",
+      "description": "SLO 目标 99.9%：公开站点探测成功率",
       "id": 6,
       "gridPos": {
         "x": 18,
@@ -382,16 +402,19 @@
           "expr": "ALERTS{alertstate=\"firing\"}",
           "legendFormat": "",
           "instant": true,
-          "range": false
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "当前没有触发中的告警",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
+            },
+            "inspect": false
           }
         },
         "overrides": [
@@ -402,12 +425,6 @@
             },
             "properties": [
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
                 "id": "mappings",
                 "value": [
                   {
@@ -415,15 +432,339 @@
                     "options": {
                       "critical": {
                         "text": "严重",
+                        "index": 0,
                         "color": "red"
                       },
                       "warning": {
                         "text": "警告",
+                        "index": 1,
                         "color": "#EAB839"
                       }
                     }
                   }
                 ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "告警"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "PortalHighErrorRate": {
+                        "text": "门户 5xx 比例过高",
+                        "index": 0
+                      },
+                      "PortalSlowResponses": {
+                        "text": "门户接口响应慢",
+                        "index": 1
+                      },
+                      "PortalEventLoopLag": {
+                        "text": "门户事件循环延迟高",
+                        "index": 2
+                      },
+                      "PortalMetricsMissing": {
+                        "text": "门户指标采集中断",
+                        "index": 3
+                      },
+                      "EnrollmentApiErrorBudgetBurnFast": {
+                        "text": "报名接口错误预算快速消耗",
+                        "index": 4
+                      },
+                      "EnrollmentApiErrorBudgetBurnSlow": {
+                        "text": "报名接口错误预算持续消耗",
+                        "index": 5
+                      },
+                      "SiteErrorBudgetBurnFast": {
+                        "text": "站点可用性预算快速消耗",
+                        "index": 6
+                      },
+                      "SiteErrorBudgetBurnSlow": {
+                        "text": "站点可用性预算持续消耗",
+                        "index": 7
+                      },
+                      "NodeNotReady": {
+                        "text": "节点不可用",
+                        "index": 8
+                      },
+                      "NodePressure": {
+                        "text": "节点资源压力",
+                        "index": 9
+                      },
+                      "NodeCPUHigh": {
+                        "text": "节点 CPU 过高",
+                        "index": 10
+                      },
+                      "NodeMemoryHigh": {
+                        "text": "节点内存过高",
+                        "index": 11
+                      },
+                      "NodeDiskHigh": {
+                        "text": "节点磁盘偏高",
+                        "index": 12
+                      },
+                      "NodeDiskCritical": {
+                        "text": "节点磁盘将满",
+                        "index": 13
+                      },
+                      "VolumeAlmostFull": {
+                        "text": "存储卷将满",
+                        "index": 14
+                      },
+                      "PodCrashLooping": {
+                        "text": "容器反复崩溃",
+                        "index": 15
+                      },
+                      "ContainerOOMKilled": {
+                        "text": "容器内存超限被杀",
+                        "index": 16
+                      },
+                      "ContainerRestarted": {
+                        "text": "容器重启",
+                        "index": 17
+                      },
+                      "ContainerStartFailed": {
+                        "text": "容器无法启动",
+                        "index": 18
+                      },
+                      "PodNotRunning": {
+                        "text": "Pod 未正常运行",
+                        "index": 19
+                      },
+                      "DeploymentUnavailable": {
+                        "text": "服务可用副本不足",
+                        "index": 20
+                      },
+                      "DeploymentDegraded": {
+                        "text": "服务副本不足（非生产）",
+                        "index": 21
+                      },
+                      "DaemonSetNotReady": {
+                        "text": "节点守护进程未就绪",
+                        "index": 22
+                      },
+                      "ContainerMemoryNearLimit": {
+                        "text": "容器内存接近上限",
+                        "index": 23
+                      },
+                      "CronJobFailed": {
+                        "text": "定时任务失败",
+                        "index": 24
+                      },
+                      "SiteDown": {
+                        "text": "站点不可访问",
+                        "index": 25
+                      },
+                      "SiteSlow": {
+                        "text": "站点响应慢",
+                        "index": 26
+                      },
+                      "CertificateExpiringSoon": {
+                        "text": "证书即将过期",
+                        "index": 27
+                      },
+                      "CertificateExpiryCritical": {
+                        "text": "证书马上过期",
+                        "index": 28
+                      },
+                      "ScrapeTargetDown": {
+                        "text": "监控采集失败",
+                        "index": 29
+                      },
+                      "PrometheusRuleFailures": {
+                        "text": "告警规则计算失败",
+                        "index": 30
+                      },
+                      "AlertmanagerNotificationsFailing": {
+                        "text": "告警通知发送失败",
+                        "index": 31
+                      },
+                      "MailQueueStuck": {
+                        "text": "招生邮件排队过久",
+                        "index": 32
+                      },
+                      "MailQueueStuckCritical": {
+                        "text": "招生邮件排队超 1 小时",
+                        "index": 33
+                      },
+                      "MailQuotaHigh": {
+                        "text": "发信额度将满",
+                        "index": 34
+                      },
+                      "MailQuotaCritical": {
+                        "text": "发信额度已满",
+                        "index": 35
+                      },
+                      "MailPoolQuotaHigh": {
+                        "text": "发信池额度将满",
+                        "index": 36
+                      },
+                      "MailDeliveryFailures": {
+                        "text": "招生邮件发送失败",
+                        "index": 37
+                      },
+                      "NotificationBacklog": {
+                        "text": "通知积压",
+                        "index": 38
+                      },
+                      "NotificationBacklogCritical": {
+                        "text": "通知积压超 30 分钟",
+                        "index": 39
+                      },
+                      "NotificationStuck": {
+                        "text": "通知卡在发送中",
+                        "index": 40
+                      },
+                      "NotificationFailures": {
+                        "text": "通知发送失败",
+                        "index": 41
+                      },
+                      "OutboxBacklog": {
+                        "text": "业务事件积压",
+                        "index": 42
+                      },
+                      "OutboxBacklogCritical": {
+                        "text": "业务事件积压超 30 分钟",
+                        "index": 43
+                      },
+                      "ProofReviewWaiting": {
+                        "text": "付款凭证待审超 24 小时",
+                        "index": 44
+                      },
+                      "ProofReviewWaitingCritical": {
+                        "text": "付款凭证待审超 72 小时",
+                        "index": 45
+                      },
+                      "ChatFailureRateHigh": {
+                        "text": "AI 咨询失败率高",
+                        "index": 46
+                      },
+                      "IntakeUnexpectedlyClosed": {
+                        "text": "报名入口意外关闭",
+                        "index": 47
+                      },
+                      "DataSyncStale": {
+                        "text": "数据同步中断",
+                        "index": 48
+                      },
+                      "MetaSpendSyncStale": {
+                        "text": "Meta 花费同步中断",
+                        "index": 49
+                      },
+                      "WorkerStalled": {
+                        "text": "后台任务停滞",
+                        "index": 50
+                      },
+                      "WorkerStalledCritical": {
+                        "text": "后台任务停摆",
+                        "index": 51
+                      },
+                      "BusinessMetricsCollectFailing": {
+                        "text": "业务指标采集失败",
+                        "index": 52
+                      },
+                      "PortalAiChatFailed": {
+                        "text": "AI 对话所有模型失败",
+                        "index": 53
+                      },
+                      "PortalHttp5xx": {
+                        "text": "门户接口多次 5xx",
+                        "index": 54
+                      },
+                      "PortalErrorSpike": {
+                        "text": "门户错误日志激增",
+                        "index": 55
+                      },
+                      "PortalFatal": {
+                        "text": "门户出现 fatal 日志",
+                        "index": 56
+                      },
+                      "EnrollmentMailIssue": {
+                        "text": "招生邮件异常",
+                        "index": 57
+                      },
+                      "NotificationFailed": {
+                        "text": "通知发送失败（日志）",
+                        "index": 58
+                      },
+                      "PortalWorkerError": {
+                        "text": "后台任务出错",
+                        "index": 59
+                      },
+                      "MetaSpendSyncFailed": {
+                        "text": "Meta 花费同步失败",
+                        "index": 60
+                      },
+                      "AiExtractionFailed": {
+                        "text": "AI 客户信息提取失败",
+                        "index": 61
+                      },
+                      "MonitoringChannelTest": {
+                        "text": "监控通道测试",
+                        "index": 62
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "类别"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "system": {
+                        "text": "系统",
+                        "index": 0
+                      },
+                      "availability": {
+                        "text": "可用性",
+                        "index": 1
+                      },
+                      "business": {
+                        "text": "业务",
+                        "index": 2
+                      },
+                      "log": {
+                        "text": "日志",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 80
               }
             ]
           }
@@ -431,19 +772,49 @@
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "级别",
+            "desc": false
+          }
+        ]
       },
       "transformations": [
         {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "alertname",
+                "severity",
+                "category",
+                "namespace",
+                "pod",
+                "node",
+                "instance",
+                "channel",
+                "account"
+              ]
+            }
+          }
+        },
+        {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true,
-              "Value": true,
-              "__name__": true,
-              "alertstate": true,
-              "job": true,
-              "instance": true
+            "indexByName": {
+              "alertname": 0,
+              "severity": 1,
+              "category": 2,
+              "namespace": 3,
+              "pod": 4,
+              "node": 5,
+              "instance": 6,
+              "channel": 7,
+              "account": 8
             },
             "renameByName": {
               "alertname": "告警",
@@ -451,6 +822,8 @@
               "category": "类别",
               "namespace": "命名空间",
               "pod": "Pod",
+              "node": "节点",
+              "instance": "对象",
               "channel": "渠道",
               "account": "账号"
             }
@@ -467,7 +840,7 @@
     },
     {
       "type": "row",
-      "title": "主流程漏斗（按雅加达营业日；环比 = 紧邻的上一个同长度期间，同比 = 去年同期）",
+      "title": "主流程（按雅加达营业日；环比 = 紧邻的上一个同长度期间，同比 = 去年同期）",
       "collapsed": false,
       "panels": [],
       "id": 8,
@@ -495,19 +868,81 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "WITH r AS (SELECT f,t,f - INTERVAL (DATEDIFF(t,f)+1) DAY AS pf,f - INTERVAL 1 DAY AS pt,\n  f - INTERVAL 1 YEAR AS lf,t - INTERVAL 1 YEAR AS lt\n  FROM (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS f,DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) AS t) d)\nSELECT step AS `步骤`,cur AS `本期`,prev AS `上期`,CASE WHEN prev>0 THEN (cur-prev)/prev END AS `环比`,\n  ly AS `去年同期`,CASE WHEN ly>0 THEN (cur-ly)/ly END AS `同比`\nFROM (\n  SELECT 1 AS ord,'网站访问（GA）' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.sessions END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.sessions END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.sessions END) AS ly\n  FROM rpt_daily_ga_traffic v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 2 AS ord,'查看课程（GA）' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.viewed_class END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.viewed_class END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.viewed_class END) AS ly\n  FROM rpt_daily_ga_funnel v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 3 AS ord,'打开申请表（GA）' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.started END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.started END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.started END) AS ly\n  FROM rpt_daily_ga_funnel v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 4 AS ord,'AI 咨询' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.conversations END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.conversations END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.conversations END) AS ly\n  FROM rpt_daily_conversations v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 5 AS ord,'新客户登记' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.customers END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.customers END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.customers END) AS ly\n  FROM rpt_daily_leads v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 6 AS ord,'报名申请' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.submitted END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.submitted END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.submitted END) AS ly\n  FROM rpt_daily_intents v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 7 AS ord,'邮箱验证' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.verified END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.verified END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.verified END) AS ly\n  FROM rpt_daily_intents v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 8 AS ord,'下单' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.orders END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.orders END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.orders END) AS ly\n  FROM rpt_daily_orders v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 9 AS ord,'付款确认' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.paid END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.paid END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.paid END) AS ly\n  FROM rpt_daily_payments v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 10 AS ord,'净收款（IDR）' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN CASE v.kind WHEN 'refunded' THEN -v.amount ELSE v.amount END END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN CASE v.kind WHEN 'refunded' THEN -v.amount ELSE v.amount END END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN CASE v.kind WHEN 'refunded' THEN -v.amount ELSE v.amount END END) AS ly\n  FROM rpt_daily_cash v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t\n) x ORDER BY ord"
+          "rawSql": "WITH r AS (SELECT f,t,f - INTERVAL (DATEDIFF(t,f)+1) DAY AS pf,f - INTERVAL 1 DAY AS pt,\n  f - INTERVAL 1 YEAR AS lf,t - INTERVAL 1 YEAR AS lt\n  FROM (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS f,DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) AS t) d)\nSELECT step AS `步骤`,cur AS `本期`,prev AS `上期`,CASE WHEN prev>0 THEN (cur-prev)/prev END AS `环比`,\n  ly AS `去年同期`,CASE WHEN ly>0 THEN (cur-ly)/ly END AS `同比`\nFROM (\n  SELECT 1 AS ord,'网站访问（GA）' AS step,\n    CASE WHEN MAX(s.d)<=MAX(r.t) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.sessions END),0) END AS cur,\n    CASE WHEN MAX(s.d)<=MAX(r.pt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.sessions END),0) END AS prev,\n    CASE WHEN MAX(s.d)<=MAX(r.lt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.sessions END),0) END AS ly\n  FROM r CROSS JOIN (SELECT MIN(m.business_date) AS d FROM rpt_daily_ga_traffic m WHERE TRUE AND m.environment='$env') s\n  LEFT JOIN rpt_daily_ga_traffic v ON v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 2 AS ord,'查看课程（GA）' AS step,\n    CASE WHEN MAX(s.d)<=MAX(r.t) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.viewed_class END),0) END AS cur,\n    CASE WHEN MAX(s.d)<=MAX(r.pt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.viewed_class END),0) END AS prev,\n    CASE WHEN MAX(s.d)<=MAX(r.lt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.viewed_class END),0) END AS ly\n  FROM r CROSS JOIN (SELECT MIN(m.business_date) AS d FROM rpt_daily_ga_funnel m WHERE TRUE AND m.environment='$env') s\n  LEFT JOIN rpt_daily_ga_funnel v ON v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 3 AS ord,'打开申请表（GA）' AS step,\n    CASE WHEN MAX(s.d)<=MAX(r.t) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.started END),0) END AS cur,\n    CASE WHEN MAX(s.d)<=MAX(r.pt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.started END),0) END AS prev,\n    CASE WHEN MAX(s.d)<=MAX(r.lt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.started END),0) END AS ly\n  FROM r CROSS JOIN (SELECT MIN(m.business_date) AS d FROM rpt_daily_ga_funnel m WHERE TRUE AND m.environment='$env') s\n  LEFT JOIN rpt_daily_ga_funnel v ON v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 4 AS ord,'AI 咨询' AS step,\n    CASE WHEN MAX(s.d)<=MAX(r.t) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.conversations END),0) END AS cur,\n    CASE WHEN MAX(s.d)<=MAX(r.pt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.conversations END),0) END AS prev,\n    CASE WHEN MAX(s.d)<=MAX(r.lt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.conversations END),0) END AS ly\n  FROM r CROSS JOIN (SELECT MIN(m.business_date) AS d FROM rpt_daily_conversations m WHERE TRUE) s\n  LEFT JOIN rpt_daily_conversations v ON v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 5 AS ord,'新客户登记' AS step,\n    CASE WHEN MAX(s.d)<=MAX(r.t) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.customers END),0) END AS cur,\n    CASE WHEN MAX(s.d)<=MAX(r.pt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.customers END),0) END AS prev,\n    CASE WHEN MAX(s.d)<=MAX(r.lt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.customers END),0) END AS ly\n  FROM r CROSS JOIN (SELECT MIN(m.business_date) AS d FROM rpt_daily_leads m WHERE TRUE) s\n  LEFT JOIN rpt_daily_leads v ON v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 6 AS ord,'报名申请' AS step,\n    CASE WHEN MAX(s.d)<=MAX(r.t) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.submitted END),0) END AS cur,\n    CASE WHEN MAX(s.d)<=MAX(r.pt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.submitted END),0) END AS prev,\n    CASE WHEN MAX(s.d)<=MAX(r.lt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.submitted END),0) END AS ly\n  FROM r CROSS JOIN (SELECT MIN(m.business_date) AS d FROM rpt_daily_intents m WHERE TRUE AND m.environment='$env') s\n  LEFT JOIN rpt_daily_intents v ON v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 7 AS ord,'邮箱验证' AS step,\n    CASE WHEN MAX(s.d)<=MAX(r.t) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.verified END),0) END AS cur,\n    CASE WHEN MAX(s.d)<=MAX(r.pt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.verified END),0) END AS prev,\n    CASE WHEN MAX(s.d)<=MAX(r.lt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.verified END),0) END AS ly\n  FROM r CROSS JOIN (SELECT MIN(m.business_date) AS d FROM rpt_daily_intents m WHERE TRUE AND m.environment='$env') s\n  LEFT JOIN rpt_daily_intents v ON v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 8 AS ord,'下单' AS step,\n    CASE WHEN MAX(s.d)<=MAX(r.t) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.orders END),0) END AS cur,\n    CASE WHEN MAX(s.d)<=MAX(r.pt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.orders END),0) END AS prev,\n    CASE WHEN MAX(s.d)<=MAX(r.lt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.orders END),0) END AS ly\n  FROM r CROSS JOIN (SELECT MIN(m.business_date) AS d FROM rpt_daily_orders m WHERE TRUE) s\n  LEFT JOIN rpt_daily_orders v ON v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 9 AS ord,'付款确认' AS step,\n    CASE WHEN MAX(s.d)<=MAX(r.t) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.paid END),0) END AS cur,\n    CASE WHEN MAX(s.d)<=MAX(r.pt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.paid END),0) END AS prev,\n    CASE WHEN MAX(s.d)<=MAX(r.lt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.paid END),0) END AS ly\n  FROM r CROSS JOIN (SELECT MIN(m.business_date) AS d FROM rpt_daily_payments m WHERE TRUE) s\n  LEFT JOIN rpt_daily_payments v ON v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 10 AS ord,'净收款（IDR）' AS step,\n    CASE WHEN MAX(s.d)<=MAX(r.t) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN CASE WHEN CAST(v.kind AS BINARY)='refunded' THEN -v.amount ELSE v.amount END END),0) END AS cur,\n    CASE WHEN MAX(s.d)<=MAX(r.pt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN CASE WHEN CAST(v.kind AS BINARY)='refunded' THEN -v.amount ELSE v.amount END END),0) END AS prev,\n    CASE WHEN MAX(s.d)<=MAX(r.lt) THEN COALESCE(SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN CASE WHEN CAST(v.kind AS BINARY)='refunded' THEN -v.amount ELSE v.amount END END),0) END AS ly\n  FROM r CROSS JOIN (SELECT MIN(m.business_date) AS d FROM rpt_daily_cash m WHERE TRUE) s\n  LEFT JOIN rpt_daily_cash v ON v.business_date BETWEEN r.lf AND r.t\n) x ORDER BY ord"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "暂无数据",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
+            },
+            "inspect": false
           }
         },
         "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "本期"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "noValue",
+                "value": "—"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "上期"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "noValue",
+                "value": "—"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "去年同期"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "noValue",
+                "value": "—"
+              }
+            ]
+          },
           {
             "matcher": {
               "id": "byName",
@@ -523,10 +958,30 @@
                 "value": 1
               },
               {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null+nan",
+                      "result": {
+                        "text": "—",
+                        "color": "text",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
                 "id": "custom.cellOptions",
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "noValue",
+                "value": "—"
               },
               {
                 "id": "thresholds",
@@ -561,10 +1016,30 @@
                 "value": 1
               },
               {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null+nan",
+                      "result": {
+                        "text": "—",
+                        "color": "text",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
                 "id": "custom.cellOptions",
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "noValue",
+                "value": "—"
               },
               {
                 "id": "thresholds",
@@ -583,20 +1058,35 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "步骤"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
           }
         ]
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
       },
-      "description": "业务结果来自报表视图（与 CRM 经营看板同一口径），访问和漏斗过程来自 GA 日同步（数据到昨天）。空白表示该期间无数据，不等于 0。按天统计：选「今天」时上期为昨天全天。",
+      "description": "业务结果来自报表视图（与 CRM 经营看板同一口径）；访问与漏斗过程来自 GA4 日同步（数据到昨天）。「—」表示该期间早于这项数据的起点（例如生产尚未配置 GA4 同步、去年同期系统尚未上线、报名申请从 2026-12-05 起记录）；有数据以后没有发生的期间显示 0。按天统计：选「今天」时上期为昨天全天。",
       "id": 9,
       "gridPos": {
         "x": 0,
         "y": 12,
         "w": 16,
-        "h": 11
+        "h": 12
       }
     },
     {
@@ -613,8 +1103,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(uper_promotion_opens_total{job=\"portal-app\"}[$__range]))",
-          "legendFormat": "本期",
+          "expr": "sum(uper_promotion_opens_total{job=\"portal-app\"})",
+          "legendFormat": "累计",
           "instant": true,
           "range": false
         },
@@ -624,14 +1114,18 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(uper_promotion_opens_total{job=\"portal-app\"}[$__range] offset $__range))",
-          "legendFormat": "上期",
+          "expr": "(sum(uper_promotion_opens_total{job=\"portal-app\"}) - sum(uper_promotion_opens_total{job=\"portal-app\"} offset $__range))",
+          "legendFormat": "本期新增",
           "instant": true,
           "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -641,10 +1135,8 @@
               }
             ]
           },
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          }
+          "unit": "locale",
+          "decimals": 0
         },
         "overrides": []
       },
@@ -660,9 +1152,11 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
-      "description": "服务端核实的推广短链打开次数；从门户指标上线起累积",
+      "description": "服务端核实的推广短链打开次数。累计直接来自数据库；按期新增依赖 Prometheus 历史（2026-12-05 起），所选期间开始早于这一天时不显示",
       "id": 10,
       "gridPos": {
         "x": 16,
@@ -688,12 +1182,15 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "WITH r AS (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS f,DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) AS t)\nSELECT SUM(verified)/NULLIF(SUM(submitted),0) AS `邮箱验证率`,SUM(ordered)/NULLIF(SUM(submitted),0) AS `申请下单率`\nFROM rpt_daily_intents v CROSS JOIN r WHERE v.environment='$env' AND v.business_date BETWEEN r.f AND r.t"
+          "rawSql": "SELECT SUM(verified)/NULLIF(SUM(submitted),0) AS `邮箱验证率`,SUM(ordered)/NULLIF(SUM(submitted),0) AS `申请下单率`\nFROM rpt_daily_intents v WHERE v.environment='$env' AND business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR)"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "noValue": "本期暂无报名申请",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -703,10 +1200,8 @@
               }
             ]
           },
-          "decimals": 1,
-          "color": {
-            "mode": "thresholds"
-          }
+          "unit": "percentunit",
+          "decimals": 1
         },
         "overrides": []
       },
@@ -722,7 +1217,9 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
       "description": "同一批报名申请中已验证邮箱、已下单的比例",
       "id": 11,
@@ -730,18 +1227,18 @@
         "x": 16,
         "y": 17,
         "w": 8,
-        "h": 6
+        "h": 7
       }
     },
     {
       "type": "row",
-      "title": "卡点（状态颜色来自正在触发的告警，阈值只在告警规则里定义）",
+      "title": "卡点（颜色来自正在触发的告警；阈值只在告警规则中定义）",
       "collapsed": false,
       "panels": [],
       "id": 12,
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 24,
         "w": 24,
         "h": 1
       }
@@ -750,8 +1247,8 @@
       "type": "stat",
       "title": "招生邮件",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -782,16 +1279,37 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(uper_mail_queue_age{job=\"portal-app\"})",
+          "expr": "max(uper_mail_queue_age{job=\"portal-app\"}) / 60",
           "legendFormat": "最久等待",
           "instant": true,
           "range": false
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(messages),0) AS `今日发出` FROM rpt_daily_mail WHERE environment='$env' AND CAST(result AS BINARY)='accepted' AND business_date=DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR)"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
           "color": {
             "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": [
@@ -809,18 +1327,18 @@
                     "options": {
                       "0": {
                         "text": "正常",
-                        "color": "green",
-                        "index": 0
+                        "index": 0,
+                        "color": "green"
                       },
                       "1": {
                         "text": "警告",
-                        "color": "#EAB839",
-                        "index": 1
+                        "index": 1,
+                        "color": "#EAB839"
                       },
                       "2": {
                         "text": "严重",
-                        "color": "red",
-                        "index": 2
+                        "index": 2,
+                        "color": "red"
                       }
                     }
                   }
@@ -870,6 +1388,10 @@
               {
                 "id": "unit",
                 "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
               }
             ]
           },
@@ -888,7 +1410,34 @@
               },
               {
                 "id": "unit",
-                "value": "s"
+                "value": "suffix: 分钟"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
               }
             ]
           }
@@ -906,14 +1455,16 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
-      "description": "排队中的招生邮件；被拒或结果未知会告警",
+      "description": "排队中的招生邮件，以及今天（雅加达时间）成功发出的封数；被拒或结果未知会告警",
       "id": 13,
       "gridPos": {
         "x": 0,
-        "y": 24,
-        "w": 5,
+        "y": 25,
+        "w": 8,
         "h": 5
       }
     },
@@ -921,8 +1472,8 @@
       "type": "stat",
       "title": "发信额度",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -950,8 +1501,18 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
           "color": {
             "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": [
@@ -969,18 +1530,18 @@
                     "options": {
                       "0": {
                         "text": "正常",
-                        "color": "green",
-                        "index": 0
+                        "index": 0,
+                        "color": "green"
                       },
                       "1": {
                         "text": "警告",
-                        "color": "#EAB839",
-                        "index": 1
+                        "index": 1,
+                        "color": "#EAB839"
                       },
                       "2": {
                         "text": "严重",
-                        "color": "red",
-                        "index": 2
+                        "index": 2,
+                        "color": "red"
                       }
                     }
                   }
@@ -1030,6 +1591,10 @@
               {
                 "id": "unit",
                 "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
               }
             ]
           }
@@ -1047,14 +1612,16 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
-      "description": "各发信账号日/外部/月额度中用量最高的比例；95% 时普通邮件开始排队",
+      "description": "各发信账号日、外部、月额度中用量最高的比例；95% 时普通邮件开始排队",
       "id": 14,
       "gridPos": {
-        "x": 5,
-        "y": 24,
-        "w": 5,
+        "x": 8,
+        "y": 25,
+        "w": 4,
         "h": 5
       }
     },
@@ -1062,8 +1629,8 @@
       "type": "stat",
       "title": "通知",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -1091,19 +1658,29 @@
         {
           "refId": "B",
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "mysql",
+            "uid": "portal-mysql"
           },
-          "expr": "sum(increase(uper_notification_deliveries_total{job=\"portal-app\",result=~\"failed|unknown\"}[24h]))",
-          "legendFormat": "24h 失败",
-          "instant": true,
-          "range": false
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(jobs),0) AS `今日失败` FROM rpt_daily_notifications WHERE CAST(result AS BINARY) IN ('failed','unknown') AND business_date=DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR)"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
           "color": {
             "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": [
@@ -1121,18 +1698,18 @@
                     "options": {
                       "0": {
                         "text": "正常",
-                        "color": "green",
-                        "index": 0
+                        "index": 0,
+                        "color": "green"
                       },
                       "1": {
                         "text": "警告",
-                        "color": "#EAB839",
-                        "index": 1
+                        "index": 1,
+                        "color": "#EAB839"
                       },
                       "2": {
                         "text": "严重",
-                        "color": "red",
-                        "index": 2
+                        "index": 2,
+                        "color": "red"
                       }
                     }
                   }
@@ -1182,6 +1759,10 @@
               {
                 "id": "unit",
                 "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
               }
             ]
           },
@@ -1222,14 +1803,16 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
-      "description": "Lark、站内、邮件通知的积压与失败",
+      "description": "Lark 与站内通知：到期未发的积压，以及今天（雅加达时间）失败或结果未知的条数",
       "id": 15,
       "gridPos": {
-        "x": 10,
-        "y": 24,
-        "w": 5,
+        "x": 12,
+        "y": 25,
+        "w": 6,
         "h": 5
       }
     },
@@ -1237,8 +1820,8 @@
       "type": "stat",
       "title": "收款审核",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -1269,7 +1852,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(uper_finance_review_age{job=\"portal-app\"})",
+          "expr": "max(uper_finance_review_age{job=\"portal-app\"}) / 3600",
           "legendFormat": "最久等待",
           "instant": true,
           "range": false
@@ -1277,8 +1860,18 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
           "color": {
             "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": [
@@ -1296,18 +1889,18 @@
                     "options": {
                       "0": {
                         "text": "正常",
-                        "color": "green",
-                        "index": 0
+                        "index": 0,
+                        "color": "green"
                       },
                       "1": {
                         "text": "警告",
-                        "color": "#EAB839",
-                        "index": 1
+                        "index": 1,
+                        "color": "#EAB839"
                       },
                       "2": {
                         "text": "严重",
-                        "color": "red",
-                        "index": 2
+                        "index": 2,
+                        "color": "red"
                       }
                     }
                   }
@@ -1357,6 +1950,10 @@
               {
                 "id": "unit",
                 "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
               }
             ]
           },
@@ -1375,7 +1972,11 @@
               },
               {
                 "id": "unit",
-                "value": "s"
+                "value": "suffix: 小时"
+              },
+              {
+                "id": "decimals",
+                "value": 1
               }
             ]
           }
@@ -1393,14 +1994,16 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
       "description": "学员上传、等待财务核验的付款凭证",
       "id": 16,
       "gridPos": {
-        "x": 15,
-        "y": 24,
-        "w": 5,
+        "x": 18,
+        "y": 25,
+        "w": 6,
         "h": 5
       }
     },
@@ -1408,8 +2011,8 @@
       "type": "stat",
       "title": "AI 咨询",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -1426,30 +2029,40 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "mysql",
+            "uid": "portal-mysql"
           },
-          "expr": "sum(increase(uper_chat_replies_total{job=\"portal-app\"}[24h]))",
-          "legendFormat": "24h 回复",
-          "instant": true,
-          "range": false
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(replies),0) AS `今日回复` FROM rpt_daily_chat_replies WHERE business_date=DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR)"
         },
         {
           "refId": "B",
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "mysql",
+            "uid": "portal-mysql"
           },
-          "expr": "sum(increase(uper_chat_replies_total{job=\"portal-app\",outcome=\"failed\"}[24h]))",
-          "legendFormat": "24h 失败",
-          "instant": true,
-          "range": false
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(failed),0) AS `今日失败` FROM rpt_daily_chat_replies WHERE business_date=DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR)"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
           "color": {
             "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": [
@@ -1467,18 +2080,18 @@
                     "options": {
                       "0": {
                         "text": "正常",
-                        "color": "green",
-                        "index": 0
+                        "index": 0,
+                        "color": "green"
                       },
                       "1": {
                         "text": "警告",
-                        "color": "#EAB839",
-                        "index": 1
+                        "index": 1,
+                        "color": "#EAB839"
                       },
                       "2": {
                         "text": "严重",
-                        "color": "red",
-                        "index": 2
+                        "index": 2,
+                        "color": "red"
                       }
                     }
                   }
@@ -1572,14 +2185,16 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
-      "description": "所有模型都没回复的咨询",
+      "description": "今天（雅加达时间）的 AI 回复数，以及所有模型都没回复成功的条数",
       "id": 17,
       "gridPos": {
-        "x": 20,
-        "y": 24,
-        "w": 4,
+        "x": 0,
+        "y": 30,
+        "w": 6,
         "h": 5
       }
     },
@@ -1587,8 +2202,8 @@
       "type": "stat",
       "title": "报名入口",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -1616,8 +2231,18 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
           "color": {
             "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": [
@@ -1635,18 +2260,18 @@
                     "options": {
                       "0": {
                         "text": "正常",
-                        "color": "green",
-                        "index": 0
+                        "index": 0,
+                        "color": "green"
                       },
                       "1": {
                         "text": "警告",
-                        "color": "#EAB839",
-                        "index": 1
+                        "index": 1,
+                        "color": "#EAB839"
                       },
                       "2": {
                         "text": "严重",
-                        "color": "red",
-                        "index": 2
+                        "index": 2,
+                        "color": "red"
                       }
                     }
                   }
@@ -1704,10 +2329,12 @@
                     "type": "value",
                     "options": {
                       "1": {
-                        "text": "开放"
+                        "text": "开放",
+                        "index": 0
                       },
                       "0": {
-                        "text": "关闭"
+                        "text": "关闭",
+                        "index": 1
                       }
                     }
                   }
@@ -1729,14 +2356,16 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
       "description": "后台开放但入口不接受报名时为严重",
       "id": 18,
       "gridPos": {
-        "x": 0,
-        "y": 29,
-        "w": 6,
+        "x": 6,
+        "y": 30,
+        "w": 4,
         "h": 5
       }
     },
@@ -1744,8 +2373,8 @@
       "type": "stat",
       "title": "业务事件",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -1776,7 +2405,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(uper_outbox_age{job=\"portal-app\"})",
+          "expr": "max(uper_outbox_age{job=\"portal-app\"}) / 60",
           "legendFormat": "最久等待",
           "instant": true,
           "range": false
@@ -1784,8 +2413,18 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
           "color": {
             "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": [
@@ -1803,18 +2442,18 @@
                     "options": {
                       "0": {
                         "text": "正常",
-                        "color": "green",
-                        "index": 0
+                        "index": 0,
+                        "color": "green"
                       },
                       "1": {
                         "text": "警告",
-                        "color": "#EAB839",
-                        "index": 1
+                        "index": 1,
+                        "color": "#EAB839"
                       },
                       "2": {
                         "text": "严重",
-                        "color": "red",
-                        "index": 2
+                        "index": 2,
+                        "color": "red"
                       }
                     }
                   }
@@ -1864,6 +2503,10 @@
               {
                 "id": "unit",
                 "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
               }
             ]
           },
@@ -1882,7 +2525,11 @@
               },
               {
                 "id": "unit",
-                "value": "s"
+                "value": "suffix: 分钟"
+              },
+              {
+                "id": "decimals",
+                "value": 0
               }
             ]
           }
@@ -1900,14 +2547,16 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
       "description": "等待后台任务处理的业务事件",
       "id": 19,
       "gridPos": {
-        "x": 6,
-        "y": 29,
-        "w": 6,
+        "x": 10,
+        "y": 30,
+        "w": 5,
         "h": 5
       }
     },
@@ -1915,8 +2564,8 @@
       "type": "stat",
       "title": "后台任务",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -1944,8 +2593,18 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
           "color": {
             "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": [
@@ -1963,18 +2622,18 @@
                     "options": {
                       "0": {
                         "text": "正常",
-                        "color": "green",
-                        "index": 0
+                        "index": 0,
+                        "color": "green"
                       },
                       "1": {
                         "text": "警告",
-                        "color": "#EAB839",
-                        "index": 1
+                        "index": 1,
+                        "color": "#EAB839"
                       },
                       "2": {
                         "text": "严重",
-                        "color": "red",
-                        "index": 2
+                        "index": 2,
+                        "color": "red"
                       }
                     }
                   }
@@ -2023,7 +2682,11 @@
               },
               {
                 "id": "unit",
-                "value": "s"
+                "value": "suffix: 秒"
+              },
+              {
+                "id": "decimals",
+                "value": 0
               }
             ]
           }
@@ -2041,14 +2704,16 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
       "description": "通知、付款回传、AI 提取都由后台任务处理",
       "id": 20,
       "gridPos": {
-        "x": 12,
-        "y": 29,
-        "w": 6,
+        "x": 15,
+        "y": 30,
+        "w": 4,
         "h": 5
       }
     },
@@ -2056,8 +2721,8 @@
       "type": "stat",
       "title": "数据同步",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -2077,7 +2742,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(uper_data_sync_age{job=\"portal-app\"})",
+          "expr": "max(uper_data_sync_age{job=\"portal-app\"}) / 3600",
           "legendFormat": "最久未更新",
           "instant": true,
           "range": false
@@ -2085,8 +2750,18 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
           "color": {
             "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": [
@@ -2104,18 +2779,18 @@
                     "options": {
                       "0": {
                         "text": "正常",
-                        "color": "green",
-                        "index": 0
+                        "index": 0,
+                        "color": "green"
                       },
                       "1": {
                         "text": "警告",
-                        "color": "#EAB839",
-                        "index": 1
+                        "index": 1,
+                        "color": "#EAB839"
                       },
                       "2": {
                         "text": "严重",
-                        "color": "red",
-                        "index": 2
+                        "index": 2,
+                        "color": "red"
                       }
                     }
                   }
@@ -2164,7 +2839,11 @@
               },
               {
                 "id": "unit",
-                "value": "s"
+                "value": "suffix: 小时"
+              },
+              {
+                "id": "decimals",
+                "value": 1
               }
             ]
           }
@@ -2182,14 +2861,16 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto"
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
       },
-      "description": "GA 流量、报名漏斗、Meta 花费的同步新鲜度；未配置的来源不显示",
+      "description": "GA 流量、报名漏斗、Meta 花费的同步新鲜度；未配置的来源不计入（生产暂未配置 GA4 同步）",
       "id": 21,
       "gridPos": {
-        "x": 18,
-        "y": 29,
-        "w": 6,
+        "x": 19,
+        "y": 30,
+        "w": 5,
         "h": 5
       }
     },
@@ -2201,13 +2882,13 @@
       "id": 22,
       "gridPos": {
         "x": 0,
-        "y": 34,
+        "y": 35,
         "w": 24,
         "h": 1
       }
     },
     {
-      "type": "timeseries",
+      "type": "barchart",
       "title": "每日净收款（IDR）",
       "datasource": {
         "type": "mysql",
@@ -2222,49 +2903,61 @@
           },
           "rawQuery": true,
           "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(CASE kind WHEN 'refunded' THEN -amount ELSE amount END) AS `净收款`\nFROM rpt_daily_cash WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
+          "format": "table",
+          "rawSql": "WITH RECURSIVE days AS (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS business_date UNION ALL\n  SELECT business_date + INTERVAL 1 DAY FROM days WHERE business_date < DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR))\nSELECT DATE_FORMAT(days.business_date,'%m-%d') AS `日期`,COALESCE(SUM(CASE WHEN CAST(kind AS BINARY)='refunded' THEN -amount ELSE amount END),0) AS `净收款`\nFROM days LEFT JOIN rpt_daily_cash v ON v.business_date=days.business_date\nGROUP BY days.business_date ORDER BY days.business_date"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "本期暂无收款",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
           "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 40,
-            "lineWidth": 2,
-            "showPoints": "never",
-            "stacking": {
-              "mode": "none"
-            }
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisSoftMin": 0,
+            "axisPlacement": "auto"
           },
           "unit": "locale"
         },
         "overrides": []
       },
       "options": {
+        "xField": "日期",
+        "orientation": "vertical",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "barRadius": 0,
+        "showValue": "auto",
+        "stacking": "none",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0,
+        "fullHighlight": false,
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "desc"
+          "sort": "none"
         }
       },
+      "description": "实收 − 退款 + 退回，按雅加达日期",
       "id": 23,
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 36,
         "w": 12,
         "h": 8
       }
     },
     {
-      "type": "timeseries",
+      "type": "barchart",
       "title": "每日下单与付款",
       "datasource": {
         "type": "mysql",
@@ -2279,53 +2972,54 @@
           },
           "rawQuery": true,
           "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(orders) AS `下单` FROM rpt_daily_orders\nWHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "mysql",
-            "uid": "portal-mysql"
-          },
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(paid) AS `付款确认` FROM rpt_daily_payments\nWHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
+          "format": "table",
+          "rawSql": "WITH RECURSIVE days AS (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS business_date UNION ALL\n  SELECT business_date + INTERVAL 1 DAY FROM days WHERE business_date < DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR))\nSELECT DATE_FORMAT(business_date,'%m-%d') AS `日期`,SUM(CASE WHEN k=1 THEN n ELSE 0 END) AS `下单`,SUM(CASE WHEN k=2 THEN n ELSE 0 END) AS `付款确认`\nFROM (\n  SELECT business_date,1 AS k,SUM(orders) AS n FROM rpt_daily_orders WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY business_date\n  UNION ALL SELECT business_date,2 AS k,SUM(paid) AS n FROM rpt_daily_payments WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) GROUP BY business_date\n  UNION ALL SELECT business_date,0 AS k,0 AS n FROM days\n) x GROUP BY business_date ORDER BY business_date"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "本期暂无订单",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
           "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 40,
-            "lineWidth": 2,
-            "showPoints": "never",
-            "stacking": {
-              "mode": "none"
-            }
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "gradientMode": "none",
+            "axisSoftMin": 0,
+            "axisPlacement": "auto"
           }
         },
         "overrides": []
       },
       "options": {
+        "xField": "日期",
+        "orientation": "vertical",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "barRadius": 0,
+        "showValue": "auto",
+        "stacking": "none",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0,
+        "fullHighlight": false,
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "desc"
+          "sort": "none"
         }
       },
+      "description": "下单按创建日期；付款确认按首次发出付款确认邮件的日期",
       "id": 24,
       "gridPos": {
         "x": 12,
-        "y": 35,
+        "y": 36,
         "w": 12,
         "h": 8
       }
