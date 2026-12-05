@@ -1,3 +1,4 @@
+import {enrollmentFirstPaidSql} from './enrollmentFinancialFacts.ts';
 import {createHash} from 'node:crypto';
 import type {Express,Request,Response} from 'express';
 import type {Employee} from './identity.ts';
@@ -18,23 +19,24 @@ export const enrollmentEmailProvider=(email:string)=>{
  if(['yahoo.com','yahoo.co.id','ymail.com'].includes(domain))return 'Yahoo';
  return domain||'unknown';
 };
-export async function readEnrollmentIntentRecords(c:IntentClient,actor:Employee,{start,end,now=Date.now(),level='',format=''}:{start?:number;end?:number;now?:number;level?:string;format?:string}={}):Promise<EnrollmentIntentRecord[]>{
+export async function readEnrollmentIntentRecords(c:IntentClient,actor:Employee,{start,end,now=Date.now(),level='',format='',includeEvents=true,pendingOnly=false,eventWindow=false}:{start?:number;end?:number;now?:number;level?:string;format?:string;includeEvents?:boolean;pendingOnly?:boolean;eventWindow?:boolean}={}):Promise<EnrollmentIntentRecord[]>{
  const {rows}=await c.query(`SELECT i.*,p.name,p.email,p.phone,p.for_another,p.lead_id AS provisional_lead_id,
   origin.profile AS origin_profile,canonical.profile AS profile,canonical.id AS canonical_lead_id,
   touch.last_source AS captured_source, relation.opportunity_id,
-  (SELECT MIN(n.recorded_at) FROM enrollment_notification_receipts n WHERE n.subject_id=i.order_id
-   AND n.channel='email' AND n.kind IN ('payment_confirmed','payment_and_opening')) AS paid_at
+  ${enrollmentFirstPaidSql('o',':p1')} AS paid_at, o.state AS order_state
   FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id
   LEFT JOIN portal_leads origin ON origin.id=COALESCE(i.lead_id,p.lead_id)
   LEFT JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(origin.profile->>'$.identityMergedInto','null'),origin.id)
+  LEFT JOIN enrollment_orders o ON o.id=i.order_id
   LEFT JOIN enrollment_customer_records relation ON relation.kind='order' AND relation.record_id=i.order_id
   LEFT JOIN meta_conversion_touches touch ON touch.environment=i.environment AND touch.business_kind='intent' AND touch.business_id=i.id
-  WHERE i.environment=:p1 AND (:p2 IS NULL OR i.created_at>=:p2) AND (:p3 IS NULL OR i.created_at<:p3)
+  WHERE i.environment=:p1 AND (((:p2 IS NULL OR i.created_at>=:p2) AND (:p3 IS NULL OR i.created_at<:p3)) OR (:p7=1 AND i.verified_at>=:p2 AND i.verified_at<:p3))
+   AND (:p6=0 OR i.verified_at IS NULL AND i.state<>'superseded')
    AND (:p4='' OR i.data->>'$.course.level'=:p4) AND (:p5='' OR i.data->>'$.course.format'=:p5)
-  ORDER BY i.created_at DESC,i.id DESC`,[metaEnvironment(),Number.isFinite(start)?sqlTime(start!):null,Number.isFinite(end)?sqlTime(end!):null,level,format]);
+  ORDER BY i.created_at DESC,i.id DESC`,[metaEnvironment(),Number.isFinite(start)?sqlTime(start!):null,Number.isFinite(end)?sqlTime(end!):null,level,format,Number(pendingOnly),Number(eventWindow)]);
  const visible=rows.filter(row=>allowed(actor,row.profile??{owner:null,team:'sales'}));
  const keys=[...new Set(visible.flatMap(r=>['intent:'+r.id,...(r.canonical_lead_id?['lead:'+r.canonical_lead_id]:[]),...(r.lead_id?['lead:'+r.lead_id]:[]),...(r.order_id?['order:'+r.order_id]:[])]))];
- const events=keys.length?(await c.query(`SELECT id,event_name,business_key,state,reason,occurred_at FROM meta_conversion_events
+ const events=includeEvents&&keys.length?(await c.query(`SELECT id,event_name,business_key,state,reason,occurred_at FROM meta_conversion_events
   WHERE environment=:p1 AND business_key IN (SELECT value FROM JSON_TABLE(:p2,'$[*]' COLUMNS(value VARCHAR(255) PATH '$')) AS event_keys)
   ORDER BY occurred_at,id`,[metaEnvironment(),JSON.stringify(keys)])).rows:[];
  return visible.map(row=>{
@@ -48,7 +50,7 @@ export async function readEnrollmentIntentRecords(c:IntentClient,actor:Employee,
    classId:row.class_id,level:row.data.course?.level??'',format:row.data.course?.format??'',classTitle:row.data.classTitle,
    source:source.parameters?.utm_source||source.platform||(Object.keys(source.parameters??{}).length?'unknown':'direct'),sourceStatus:source.status,
    sourceParameters:source.parameters??{},opportunityId:row.opportunity_id??null,leadId:row.canonical_lead_id??null,businessNumber:profile.businessNumber??null,owner:profile.owner??null,orderId:row.order_id??null,
-   provider:enrollmentEmailProvider(row.email),paidAt:iso(row.paid_at),visitorKey:createHash('sha256').update('enrollment-intent-analytics:'+row.visitor_id).digest('hex'),
+   provider:enrollmentEmailProvider(row.email),paidKnown:Boolean(row.paid_at)||['paid','recovered','refunding','refunded'].includes(row.order_state),paidAt:iso(row.paid_at),visitorKey:createHash('sha256').update('enrollment-intent-analytics:'+row.visitor_id).digest('hex'),
    acceptedAttempts:Number(row.data.mailAcceptedAttempts??0),mailHistory:row.data.mailHistory??[],metaEvents:events.filter(e=>eventKeys.has(e.business_key)).map(e=>({name:e.event_name,id:e.id,state:e.state,reason:e.reason,occurredAt:iso(e.occurred_at)!,businessKey:e.business_key}))};
  });
 }
@@ -58,7 +60,7 @@ export function enrollmentIntentSummary(records:EnrollmentIntentRecord[],now=Dat
  const byCustomer=(rows:EnrollmentIntentRecord[])=>new Set(rows.map(r=>r.customerId)).size;
  return {...enrollmentIntentCohort(active,now),visitors:new Set(active.map(r=>r.visitorKey)).size,
   pending:byCustomer(pending),failed:byCustomer(pending.filter(r=>r.mailState==='rejected')),unknown:byCustomer(pending.filter(r=>r.mailState==='unknown')),
-  timeout:byCustomer(pending.filter(r=>r.state==='timeout')),paid:active.filter(r=>r.paidAt).length,
+  timeout:byCustomer(pending.filter(r=>r.state==='timeout')),paid:active.filter(r=>r.paidKnown||r.paidAt).length,
   attempts:active.reduce((sum,r)=>sum+r.attempts,0),acceptedAttempts:active.reduce((sum,r)=>sum+r.acceptedAttempts,0)};
 }
 export function enrollmentIntentAnalytics(records:EnrollmentIntentRecord[],now=Date.now()){

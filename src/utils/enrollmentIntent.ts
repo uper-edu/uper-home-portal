@@ -15,7 +15,7 @@ export type EnrollmentIntentRecord={
  lastMailAt:string|null;verifiedAt:string|null;identityReadyAt:string|null;orderedAt:string|null;
  classId:string;level:string;classTitle:string;source:string;sourceStatus:string;sourceParameters:Record<string,string>;
  opportunityId:string|null;leadId:string|null;businessNumber:string|null;owner:string|null;orderId:string|null;
- format:string;provider:string;paidAt:string|null;visitorKey:string;
+ format:string;provider:string;paidKnown?:boolean;paidAt:string|null;visitorKey:string;
  acceptedAttempts:number;mailHistory:{challengeId:string;state:string;at:string;completedAt?:string}[];
  metaEvents:{name:string;id:string;state:string;occurredAt:string;reason:string|null;businessKey:string}[];
 };

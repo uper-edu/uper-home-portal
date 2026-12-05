@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { notificationHealthDetails } from "../../utils/crmNotificationHealth";
 export function CrmOperationalIssues({ lang, isLight = true }: any) {
   const [issues, setIssues] = useState<{
     configuration:number;
@@ -10,13 +9,10 @@ export function CrmOperationalIssues({ lang, isLight = true }: any) {
     let active = true;
     const load = async () => {
       try {
-        const responses = await Promise.all([
-          fetch("/api/crm/integration-readiness"),
-          fetch("/api/crm/notification-jobs"),
-        ]);
-        if (responses.some((r) => !r.ok)) throw Error();
-        const [ready, jobs] = await Promise.all(responses.map((r) => r.json()));
-        if (active) setIssues(notificationHealthDetails(ready, jobs));
+        const response=await fetch('/api/crm/notification-issues');
+        if(!response.ok)throw Error();
+        const report=await response.json();
+        if(active)setIssues({configuration:report.configuration.length,failed:report.failed,review:report.unknown});
       } catch {
         if (active) setIssues(null);
       }
@@ -42,14 +38,14 @@ export function CrmOperationalIssues({ lang, isLight = true }: any) {
       {issues ? (
         <>
           {t('Configuration issues','Masalah konfigurasi','通知配置问题')} {issues.configuration} ·{' '}
-          {t("Failures in latest 200 records", "Gagal dalam 200 catatan terakhir", "最近200条记录失败")}{" "}
+          {t("Failures today", "Gagal hari ini", "当日明确失败")}{" "}
           {issues.failed} ·{" "}
           {t("Outcome unknown", "Hasil tidak diketahui", "结果待核实")}{" "}
           {issues.review}.{" "}
           {t(
-            "Review delivery records in Sales Operations.",
-            "Tinjau catatan pengiriman di Operasional Penjualan.",
-            "请在销售运营的发送记录中核对。",
+            "Review Troubleshooting in Sales Operations.",
+            "Tinjau Penelusuran masalah di Operasional Penjualan.",
+            "请在销售运营的异常排查中核对。",
           )}
         </>
       ) : (

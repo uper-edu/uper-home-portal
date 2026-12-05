@@ -114,7 +114,7 @@ Notification policies, channels and integration checks share a read-only effecti
 | Daily summary and notification delivery alerts | No personal direct messages. |
 | Other existing notices | Keep saved channels, preferences, owner routing and current record permissions. |
 
-中文：已保存的实发模式不等于当前会实发。页面分别说明环境业务暂停、隔离模拟、限额等待、群引用缺失及凭证问题，不自动改投、不重放历史。三类独立报名通知只发所选群；新有效客户的验证合并至原新客户策略，沿用该策略的群／个人选择。分配仅通知有资格的新负责人，未绑定不回退给群。配置问题与最近200条记录中的失败分开显示。
+中文：已保存的实发模式不等于当前会实发。页面分别说明环境业务暂停、隔离模拟、限额等待、群引用缺失及凭证问题，不自动改投、不重放历史。三类独立报名通知只发所选群；新有效客户的验证合并至原新客户策略，沿用该策略的群／个人选择。分配仅通知有资格的新负责人，未绑定不回退给群。配置问题与发送失败分开显示；异常排查按雅加达运营日统计全部明确失败，并跨日期展示所有未知结果。历史详情可游标分页查询，不受最近200条限制。
 
 Bahasa Indonesia: Mode langsung yang tersimpan tidak berarti pengiriman nyata sedang aktif. Antarmuka membedakan jeda lingkungan, simulasi terisolasi, batas kanal, referensi grup yang hilang dan masalah kredensial, tanpa pengalihan atau pengiriman ulang otomatis. Tiga notifikasi pendaftaran terpisah hanya ke grup terpilih. Verifikasi pelanggan baru mengikuti kebijakan Pelanggan baru yang tersimpan. Penugasan hanya ke penanggung jawab baru yang memenuhi syarat; akun belum tertaut tidak dialihkan ke grup. Masalah konfigurasi dipisahkan dari kegagalan dalam 200 catatan terakhir.
 
@@ -140,3 +140,15 @@ The cleanup changes only selected channels and group/groupIds. It preserves enab
 中文：四类销售入口通知统一使用现有“Lark 群通知”。测评完成、重新咨询、首次跟进逾期和AI失败保留站内／个人选择，取消群广播；投递最终失败仅保留管理员站内提醒。聊天更新清除不生效的旧群引用。个人接收仍按原负责人、绑定、偏好和权限判断，不新增管理员私信广播。规则启停、排期、权限和历史不变，不补发旧消息，不开启实发。
 
 Bahasa Indonesia: Empat notifikasi masuk penjualan memakai grup Lark sistem yang ada. Penyelesaian asesmen, konsultasi dibuka kembali, kontak pertama terlambat dan kegagalan AI tetap memakai kanal dalam aplikasi/pribadi tanpa siaran grup. Kegagalan pengiriman hanya memakai notifikasi dalam aplikasi untuk manajer. Hapus referensi grup lama yang tidak aktif dari pembaruan percakapan. Penerima pribadi tetap mengikuti penanggung jawab, akun tertaut, preferensi dan izin yang ada. Status, jadwal, izin dan riwayat tetap dipertahankan; tanpa pengiriman ulang atau aktivasi pengiriman nyata.
+
+
+## 异常排查与销售日报
+
+- 销售运营 → 异常排查沿用 `integration-readiness` 地址和 `notifications.manage` 权限；当前配置按渠道与原因归并，停用引用不报故障，模拟／关闭实发为模式说明。所选日失败使用作业完成时间；未知结果不受日期限制，历史保留作业仍可查。按作业数、累计尝试数分别呈现，不把重试当新业务。历史无可靠完成时间的失败只在历史范围查询，不伪造时间。
+- 经营看板 → 销售日报复用原日期、HSK级别、班型和客户访问范围。发生量、当前积压、同批申请进展分开；指标详情与总数同次读取，查看详情或刷新会产生新的查询截至时间。详细口径见 [销售日报](sales-daily-report.md)。
+- 新生成 `daily.digest` 的 `notificationContentVersion=4`；保存生成时的无个人资料汇总快照，Lark正文采用与日报相同定义，链接至报表。旧事件与排队作业保持原版本、原内容、原规则／日去重键；不重新生成、不重放。既有站内模板与收件范围保留。
+- 无新增数据库表、SQL、环境变量、权限或发送开关；当前模式、渠道、凭证、启停状态和调度不变。只读排查不新增“已处理”、自动重试或人工补发。
+
+English: Troubleshooting aggregates all jobs for the selected Jakarta operating date and shows unknown outcomes across all dates. Current configuration recovery does not erase failed history. Sales daily reports separate independent activity, current backlog and a common submitted-application cohort. New version-4 Lark digests snapshot the same definitions at generation time without contact details; old snapshots, permissions, rules, modes and schedules stay intact.
+
+Indonesia: Penelusuran masalah menghitung seluruh pekerjaan pada tanggal operasional Jakarta dan menampilkan hasil tidak diketahui dari semua tanggal. Pemulihan konfigurasi tidak menghapus riwayat gagal. Laporan penjualan memisahkan aktivitas, antrean saat ini, dan kelompok pengajuan yang sama. Ringkasan Lark versi 4 menyimpan angka saat dibuat tanpa kontak pribadi; snapshot lama, izin, aturan, mode, dan jadwal tetap dipertahankan.

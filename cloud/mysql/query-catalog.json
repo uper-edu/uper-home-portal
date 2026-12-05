@@ -2523,12 +2523,6 @@
       "server/portal/enrollmentIntents.ts"
     ]
   },
-  "SELECT i.*,p.name,p.email,p.phone,p.for_another,p.lead_id AS provisional_lead_id,\n  origin.profile AS origin_profile,canonical.profile AS profile,canonical.id AS canonical_lead_id,\n  touch.last_source AS captured_source, relation.opportunity_id,\n  (SELECT MIN(n.recorded_at) FROM enrollment_notification_receipts n WHERE n.subject_id=i.order_id\n   AND n.channel='email' AND n.kind IN ('payment_confirmed','payment_and_opening')) AS paid_at\n  FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id\n  LEFT JOIN portal_leads origin ON origin.id=COALESCE(i.lead_id,p.lead_id)\n  LEFT JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(origin.profile->>'$.identityMergedInto','null'),origin.id)\n  LEFT JOIN enrollment_customer_records relation ON relation.kind='order' AND relation.record_id=i.order_id\n  LEFT JOIN meta_conversion_touches touch ON touch.environment=i.environment AND touch.business_kind='intent' AND touch.business_id=i.id\n  WHERE i.environment=:p1 AND (:p2 IS NULL OR i.created_at>=:p2) AND (:p3 IS NULL OR i.created_at<:p3)\n   AND (:p4='' OR i.data->>'$.course.level'=:p4) AND (:p5='' OR i.data->>'$.course.format'=:p5)\n  ORDER BY i.created_at DESC,i.id DESC": {
-    "sql": "SELECT i.*,p.name,p.email,p.phone,p.for_another,p.lead_id AS provisional_lead_id,\n  origin.profile AS origin_profile,canonical.profile AS profile,canonical.id AS canonical_lead_id,\n  touch.last_source AS captured_source, relation.opportunity_id,\n  (SELECT MIN(n.recorded_at) FROM enrollment_notification_receipts n WHERE n.subject_id=i.order_id\n   AND n.channel='email' AND n.kind IN ('payment_confirmed','payment_and_opening')) AS paid_at\n  FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id\n  LEFT JOIN portal_leads origin ON origin.id=COALESCE(i.lead_id,p.lead_id)\n  LEFT JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(origin.profile->>'$.identityMergedInto','null'),origin.id)\n  LEFT JOIN enrollment_customer_records relation ON relation.kind='order' AND relation.record_id=i.order_id\n  LEFT JOIN meta_conversion_touches touch ON touch.environment=i.environment AND touch.business_kind='intent' AND touch.business_id=i.id\n  WHERE i.environment=:p1 AND (:p2 IS NULL OR i.created_at>=:p2) AND (:p3 IS NULL OR i.created_at<:p3)\n   AND (:p4='' OR i.data->>'$.course.level'=:p4) AND (:p5='' OR i.data->>'$.course.format'=:p5)\n  ORDER BY i.created_at DESC,i.id DESC",
-    "sources": [
-      "server/portal/enrollmentIntentReporting.ts"
-    ]
-  },
   "SELECT i.id FROM enrollment_transfer_invitations i JOIN enrollment_classes e ON e.id=i.target_class_id\n            WHERE i.id=:p1 AND i.order_id=:p2 AND i.source_class_id=:p3 AND i.target_class_id=:p4 AND i.state='offered'\n              AND LEAST(i.expires_at, TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))>UTC_TIMESTAMP(6)\n            FOR UPDATE OF i": {
     "sql": "SELECT i.id FROM enrollment_transfer_invitations i JOIN enrollment_classes e ON e.id=i.target_class_id\n            WHERE i.id=:p1 AND i.order_id=:p2 AND i.source_class_id=:p3 AND i.target_class_id=:p4 AND i.state='offered'\n              AND LEAST(i.expires_at, TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))>UTC_TIMESTAMP(6)\n            FOR UPDATE OF i",
     "sources": [
@@ -2799,6 +2793,12 @@
     "sql": "SELECT id FROM notification_rules",
     "sources": [
       "cloud/mysql/startup-database.mjs"
+    ]
+  },
+  "SELECT id FROM outbox WHERE id=:p1": {
+    "sql": "SELECT id FROM outbox WHERE id=:p1",
+    "sources": [
+      "server/portal/worker.ts"
     ]
   },
   "SELECT id FROM portal_audit WHERE action='campaign.promotion.review' AND (data->>'$.before.linkId'=:p1 OR data->>'$.after.linkId'=:p1) LIMIT 1": {
@@ -3231,6 +3231,12 @@
       "server/portal/identityReview.ts"
     ]
   },
+  "SELECT id,profile FROM portal_leads WHERE id IN (SELECT value FROM JSON_TABLE(:p1,'$[*]' COLUMNS(value VARCHAR(191) PATH '$')) ids)": {
+    "sql": "SELECT id,profile FROM portal_leads WHERE id IN (SELECT value FROM JSON_TABLE(:p1,'$[*]' COLUMNS(value VARCHAR(191) PATH '$')) ids)",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
+    ]
+  },
   "SELECT id,profile FROM portal_leads WHERE id<>:p1 AND ((:p2<>'' AND lower(TRIM(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.email')),'null')))=:p2) OR REGEXP_REPLACE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.whatsapp')),'null'),'[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE": {
     "sql": "SELECT id,profile FROM portal_leads WHERE id<>:p1 AND ((:p2<>'' AND lower(TRIM(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.email')),'null')))=:p2) OR REGEXP_REPLACE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.whatsapp')),'null'),'[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE",
     "sources": [
@@ -3285,6 +3291,12 @@
     "sql": "SELECT id,profile,created_at FROM portal_leads",
     "sources": [
       "server/portal/runtime.ts"
+    ]
+  },
+  "SELECT id,profile,created_at FROM portal_leads WHERE (created_at>=:p1 AND created_at<:p2 OR profile->>'$.identityLifecycle'='pending') AND profile->>'$.identityMergedInto' IS NULL": {
+    "sql": "SELECT id,profile,created_at FROM portal_leads WHERE (created_at>=:p1 AND created_at<:p2 OR profile->>'$.identityLifecycle'='pending') AND profile->>'$.identityMergedInto' IS NULL",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
     ]
   },
   "SELECT id,result FROM hsk_attempts WHERE visitor_id=:p1 AND (lead_id=:p2 OR lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p2))": {
@@ -3437,6 +3449,12 @@
     "sql": "SELECT j.id,j.output->'$.purchaseIntent' AS suggestion\n    FROM messages m JOIN conversations c ON c.id=m.conversation_id\n    LEFT JOIN crm_ai_extractions j ON j.lead_id=c.lead_id AND j.source_type='customer_message'\n      AND j.source_id=m.id AND j.status='completed' AND j.output->>'$.purchaseIntent.version'='chat-purchase-intent-v1'\n    WHERE JSON_CONTAINS(:p1,JSON_QUOTE(c.lead_id)) AND m.role='user' AND m.status='saved'\n      AND m.created_at<=STR_TO_DATE(:p2,'%Y-%m-%dT%H:%i:%s.%fZ')\n    ORDER BY m.sequence DESC LIMIT 1",
     "sources": [
       "server/portal/purchaseIntentSuggestions.ts"
+    ]
+  },
+  "SELECT j.state,j.channel,j.recipient,\n  CASE WHEN j.result LIKE '%429%' THEN 'rate_limit' WHEN j.result LIKE '%timeout%' OR j.result LIKE '%Timeout%' THEN 'timeout'\n   WHEN j.result LIKE '%11232%' THEN 'provider_11232' ELSE 'delivery_error' END AS reason,\n  COUNT(*) AS jobs,COALESCE(SUM(j.attempts),0) AS attempts,\n  MIN(j.completed_at) AS firstAt,MAX(j.completed_at) AS lastAt,\n  SUM(j.completed_at IS NULL) AS timeUnknown\n  FROM notification_jobs j WHERE j.state IN ('failed','unknown') AND\n   (j.state='unknown' OR j.completed_at>=:p1 AND j.completed_at<:p2)\n  GROUP BY j.state,j.channel,j.recipient,reason": {
+    "sql": "SELECT j.state,j.channel,j.recipient,\n  CASE WHEN j.result LIKE '%429%' THEN 'rate_limit' WHEN j.result LIKE '%timeout%' OR j.result LIKE '%Timeout%' THEN 'timeout'\n   WHEN j.result LIKE '%11232%' THEN 'provider_11232' ELSE 'delivery_error' END AS reason,\n  COUNT(*) AS jobs,COALESCE(SUM(j.attempts),0) AS attempts,\n  MIN(j.completed_at) AS firstAt,MAX(j.completed_at) AS lastAt,\n  SUM(j.completed_at IS NULL) AS timeUnknown\n  FROM notification_jobs j WHERE j.state IN ('failed','unknown') AND\n   (j.state='unknown' OR j.completed_at>=:p1 AND j.completed_at<:p2)\n  GROUP BY j.state,j.channel,j.recipient,reason",
+    "sources": [
+      "server/portal/notificationIssues.ts"
     ]
   },
   "SELECT JSON_EXTRACT(config,'$.maxPerHour') AS value FROM notification_rules WHERE (CASE WHEN JSON_TYPE(config->'$.groupIds')='ARRAY' THEN JSON_CONTAINS(config->'$.groupIds',JSON_QUOTE(:p1)) ELSE config->>'$.group'=:p1 END) AND (JSON_CONTAINS(config->'$.channels',JSON_QUOTE('lark')) OR JSON_CONTAINS(config->'$.channels',JSON_QUOTE('lark_group'))) UNION ALL SELECT JSON_EXTRACT(snapshot,'$.rule.maxPerHour') AS value FROM notification_jobs WHERE channel='lark' AND recipient=:p1": {
@@ -3829,6 +3847,12 @@
     "sql": "SELECT p,short_code FROM campaign_promotion_short_links",
     "sources": [
       "server/portal/campaignPromotion.ts"
+    ]
+  },
+  "SELECT p.order_id,p.digest,MIN(p.created_at) AS at,canonical.profile,\n  b.data->>'$.level' AS level,b.data->>'$.format' AS format\n  FROM enrollment_proofs p JOIN enrollment_orders o ON o.id=p.order_id JOIN enrollment_classes b ON b.id=o.class_id\n  LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n  LEFT JOIN portal_leads original ON original.id=r.lead_id\n  LEFT JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n  WHERE p.created_at>=:p1 AND p.created_at<:p2 AND NOT EXISTS(SELECT 1 FROM enrollment_proofs earlier WHERE earlier.order_id=p.order_id AND earlier.digest=p.digest AND earlier.created_at<:p1)\n   AND (:p3='' OR b.data->>'$.level'=:p3) AND (:p4='' OR b.data->>'$.format'=:p4)\n  GROUP BY p.order_id,p.digest,canonical.profile,b.data\n  HAVING MIN(p.created_at)>=:p1 AND MIN(p.created_at)<:p2": {
+    "sql": "SELECT p.order_id,p.digest,MIN(p.created_at) AS at,canonical.profile,\n  b.data->>'$.level' AS level,b.data->>'$.format' AS format\n  FROM enrollment_proofs p JOIN enrollment_orders o ON o.id=p.order_id JOIN enrollment_classes b ON b.id=o.class_id\n  LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n  LEFT JOIN portal_leads original ON original.id=r.lead_id\n  LEFT JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n  WHERE p.created_at>=:p1 AND p.created_at<:p2 AND NOT EXISTS(SELECT 1 FROM enrollment_proofs earlier WHERE earlier.order_id=p.order_id AND earlier.digest=p.digest AND earlier.created_at<:p1)\n   AND (:p3='' OR b.data->>'$.level'=:p3) AND (:p4='' OR b.data->>'$.format'=:p4)\n  GROUP BY p.order_id,p.digest,canonical.profile,b.data\n  HAVING MIN(p.created_at)>=:p1 AND MIN(p.created_at)<:p2",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
     ]
   },
   "SELECT p.reference,p.receipt_reference,p.amount,\n    (SELECT COALESCE(SUM(b.amount),0) FROM enrollment_refund_returns b WHERE b.refund_reference=p.reference) AS returned\n    FROM enrollment_refund_payments p WHERE p.order_id=:p1 ORDER BY p.created_at,p.reference": {
@@ -4229,6 +4253,12 @@
     "sql": "SELECT t.id,t.kind,t.status,t.owner_id,t.details,\n    DATE_FORMAT(t.due_at,'%Y-%m-%dT%H:%i:%sZ') AS dueAt,customer.id AS customerId\n    FROM followup_tasks t JOIN portal_leads original ON original.id=t.lead_id\n    JOIN portal_leads customer ON customer.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n    WHERE t.status IN ('open','overdue') AND JSON_CONTAINS(:p1,JSON_QUOTE(customer.id))\n      AND (t.details->>'$.opportunityId' IS NOT NULL OR t.details->>'$.enrollmentOrderId' IS NOT NULL)",
     "sources": [
       "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT t.id,t.lead_id,t.created_at,t.due_at,l.profile FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id\n  WHERE t.kind='consultation' AND t.status IN ('open','overdue') AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending' AND l.profile->>'$.identityMergedInto' IS NULL": {
+    "sql": "SELECT t.id,t.lead_id,t.created_at,t.due_at,l.profile FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id\n  WHERE t.kind='consultation' AND t.status IN ('open','overdue') AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending' AND l.profile->>'$.identityMergedInto' IS NULL",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
     ]
   },
   "SELECT t.value AS template, c.value AS course\n    FROM portal_settings t JOIN crm_courses c ON c.id=t.value->>'$.courseId'\n      AND CAST(c.id AS BINARY)=CAST(t.value->>'$.courseId' AS BINARY)\n    WHERE COALESCE((SELECT\n  JSON_TYPE(JSON_EXTRACT(value,'$.enrollmentEnabled'))='BOOLEAN'\n  AND JSON_EXTRACT(value,'$.enrollmentEnabled')=true\n  FROM portal_settings WHERE id='enrollment_rules'),0)=1 AND t.id LIKE :p1 AND JSON_TYPE(t.value->'$.courseId')='STRING'\n      AND CAST(t.value->>'$.format' AS BINARY)='one-on-one'\n      AND (:p2 IS NULL OR t.id=:p2)\n    ORDER BY t.id": {

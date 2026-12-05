@@ -19,6 +19,19 @@
       ]
     },
     {
+      "key": "dashboard-metrics-sales-daily",
+      "title": [
+        "Sales daily report",
+        "Laporan penjualan harian",
+        "销售日报"
+      ],
+      "body": [
+        "Open [Sales daily report](/crm?tab=dashboard&dashboardTopic=sales). Selected-date activity has six independent counts: formal customer creation, applications submitted, first email verification, orders created, new proof digests and first full financial verification. Different cohorts must not be drawn as one funnel. Payment time comes from the financial business fact, independent of email, GA or Meta delivery. Unknown historical payment times are explicit and excluded from daily additions.\n\nCurrent backlog may overlap and remains current when historical dates are selected. Partial payments are a subset of payable orders. Existing first-contact and payment deadlines remain unchanged. Cohort progress uses the same submitted-application denominator for verification, identity readiness, orders and full payment. Rates without a denominator show a dash; 24-hour observation is separate from email delivery. Counts and record details honor current customer and finance permissions. Refresh and drilldown display a newly read as-of time. New Lark digests use a generation-time snapshot without personal data; old snapshots retain their original definitions.",
+        "Buka [Laporan penjualan harian](/crm?tab=dashboard&dashboardTopic=sales). Aktivitas tanggal pilihan memiliki enam hitungan independen: pelanggan resmi baru, pengajuan, verifikasi email pertama, pesanan, bukti unik dan verifikasi lunas pertama. Kelompok berbeda bukan satu corong. Waktu pembayaran berasal dari fakta transaksi keuangan, tanpa bergantung email, GA atau Meta. Waktu historis yang tidak diketahui dinyatakan dan tidak dihitung sebagai tambahan harian.\n\nAntrean saat ini dapat tumpang tindih dan tetap saat ini ketika memilih tanggal historis. Pembayaran sebagian bagian dari pesanan terutang. Tenggat lama tetap. Kemajuan kelompok memakai penyebut pengajuan yang sama untuk verifikasi, identitas siap, pesanan dan pelunasan. Tanpa penyebut tampil tanda pisah; pengamatan 24 jam berbeda dari pengiriman email. Jumlah dan detail mengikuti izin pelanggan dan keuangan. Penyegaran serta penelusuran menampilkan waktu baca baru. Ringkasan Lark baru memakai posisi saat dibuat tanpa data pribadi; snapshot lama tetap memakai definisi semula.",
+        "打开[销售日报](/crm?tab=dashboard&dashboardTopic=sales)。所选日期发生量分六项：正式客户新增、报名提交、首次邮箱验证、新订单、新付款凭证、首次足额核验。不同批次不能连成漏斗。付款时刻取财务业务事实，与邮件、GA及Meta送达无关；历史时间未知明确显示，不计入当日新增。\n\n当前积压可能重叠，查看历史日期仍是当前积压；部分付款是待付款订单子集。首次联系和付款原期限不变。同批申请以同一提交分母看邮箱验证、身份可处理、订单及足额付款，无分母显示“—”，24小时观察不等于邮件送达。总数和明细受当前客户、财务权限约束，刷新或下钻显示新查询截至时间。新Lark日报保存不含个人资料的生成时快照；旧快照保留原口径。"
+      ]
+    },
+    {
       "key": "dashboard-metrics-enrollment",
       "title": [
         "Enrollment and payment conversion",

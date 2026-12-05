@@ -1,3 +1,4 @@
+import {readNotificationIssues} from './notificationIssues.ts';
 import {checkNotificationSettingsVersion,notificationGroupSettingsVersion,readNotificationSettingsReceipt,writeNotificationSettings} from './notificationSettingsOperations.ts';
 import {isAiAdministrator} from '../../src/utils/aiServicePolicy.ts';
 import {operationContext} from './operationContext.ts';
@@ -1516,10 +1517,7 @@ export async function mountPortal(app: Express) {
       res.json({ success: true });
     }),
   );
-  app.get(
-    "/api/crm/integration-readiness",
-    wrap(async (req, res) => {
-      await staff(req, "notifications.manage");
+  async function notificationReadiness(){
       const businessContext=await readLarkBusinessContext(pool);
       const channels = await Promise.all((
         await pool.query("SELECT * FROM notification_channels")
@@ -1541,8 +1539,10 @@ export async function mountPortal(app: Express) {
         };
       }));
       const channelIds = new Set(channels.map(channel => channel.id));
-      const missingReferences = (await notificationGroupPolicyReferences(pool)).filter(ref => !channelIds.has(ref.channel));
-      res.json({
+      const refs=await notificationGroupPolicyReferences(pool);
+      const missingReferences = refs.filter(ref => !channelIds.has(ref.channel));
+      for(const channel of channels)Object.assign(channel,{policies:refs.filter(ref=>ref.channel===channel.id&&ref.enabled)});
+      return {
         missingReferences,
         businessContext,
         identity: {
@@ -1559,9 +1559,14 @@ export async function mountPortal(app: Express) {
           "Real platform identity/directory/scope contract",
           "Lark group receipt with event/job IDs",
         ],
-      });
-    }),
-  );
+      };
+  }
+  app.get('/api/crm/integration-readiness',wrap(async(req,res)=>{await staff(req,'notifications.manage');res.set('Cache-Control','private, no-store').json(await notificationReadiness());}));
+  app.get('/api/crm/notification-issues',wrap(async(req,res)=>{
+    await staff(req,'notifications.manage');
+    const ready=await notificationReadiness();
+    res.set('Cache-Control','private, no-store').json(await tx(c=>readNotificationIssues(c,ready,new URL('http://localhost'+req.originalUrl).searchParams)));
+  }));
   app.get(
     "/api/crm/notification-jobs",
     wrap(async (req, res) => {

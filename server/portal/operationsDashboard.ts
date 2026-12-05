@@ -1,3 +1,6 @@
+import {readSalesDaily} from './salesDailyReport.ts';
+import {pageSalesDaily} from '../../src/utils/salesDailyReport.ts';
+import {enrollmentFirstPaidSql} from './enrollmentFinancialFacts.ts';
 import {readEnrollmentIntentRecords,enrollmentIntentAnalytics} from './enrollmentIntentReporting.ts';
 import {classPaymentClock} from './enrollmentClassTimeSql.ts';
 import type {Express,Request,Response} from 'express';
@@ -81,7 +84,7 @@ export function classifyDashboardSource(trusted:boolean,source:unknown,medium:un
   if(campaign)return {key:'campaign:'+campaign,kind:'campaign',source:'',medium:'',campaignId,campaignCode:campaign};
   return {key:'unknown',kind:'unknown',source:'',medium:''};
 }
-const confirmation="n.channel='email' AND n.kind IN ('payment_confirmed','payment_and_opening')";
+
 const orderAttributionColumns=`a.attribution->>'$.source' AS orderSource,a.attribution->>'$.medium' AS orderMedium,
   a.attribution->>'$.campaignId' AS orderCampaign,a.attribution->>'$.verified' AS verified,
   a.attribution->>'$.promotionId' AS orderPromotionId,order_campaign.id AS orderCampaignId`;
@@ -97,7 +100,7 @@ const canonicalJoin=`
 function orderFilters(){return "(:p3='' OR b.data->>'$.level'=:p3) AND (:p4='' OR b.data->>'$.format'=:p4)";}
 async function orderFacts(c:Client,window:Window,filters:DashboardFilters,includeProofs:boolean):Promise<OrderFact[]>{
   const {rows}=await c.query(`SELECT o.id,b.data->>'$.level' AS level,b.data->>'$.format' AS format,${iso('o.created_at')} AS createdAt,
-    (SELECT ${iso('MIN(n.recorded_at)')} FROM enrollment_notification_receipts n WHERE n.subject_id=o.id AND ${confirmation}) AS paidAt,
+    ${iso(enrollmentFirstPaidSql('o',':p6'))} AS paidAt,
     CASE WHEN :p5=1 THEN (SELECT ${iso('MIN(p.created_at)')} FROM enrollment_proofs p
       WHERE p.order_id=o.id AND p.created_at>=o.created_at) END AS firstProofAt,
     CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<${classPaymentClock('b.')}
@@ -116,16 +119,16 @@ async function orderFacts(c:Client,window:Window,filters:DashboardFilters,includ
     LEFT JOIN trial_campaigns first_campaign ON first_campaign.code=customer.profile->>'$.campaignId'
     LEFT JOIN trial_campaigns order_campaign ON order_campaign.code=a.attribution->>'$.campaignId'
     WHERE ${orderFilters()} AND (o.created_at>=:p1 AND o.created_at<:p2 OR EXISTS (
-      SELECT 1 FROM enrollment_notification_receipts n WHERE n.subject_id=o.id AND ${confirmation} AND n.recorded_at>=:p1 AND n.recorded_at<:p2
-    ))`,[...rangeArgs(window),filters.level,filters.format,Number(includeProofs)]);
+      SELECT 1 FROM crm_payment_analytics paid WHERE paid.environment=:p6 AND paid.project_id=CONCAT('enrollment:',o.id) AND paid.kind='purchase' AND paid.occurred_at>=:p1 AND paid.occurred_at<:p2
+    ))`,[...rangeArgs(window),filters.level,filters.format,Number(includeProofs),trafficEnvironment(process.env.PORTAL_ENV??'dev') ]);
   const ids=[...new Set(rows.filter(r=>r.learnerId&&r.paidAt).map(r=>r.learnerId))];
   const first=new Map<string,string>();
   for(let i=0;i<ids.length;i+=200){
-    const history=await c.query(`SELECT customer.id AS id,${iso('MIN(n.recorded_at)')} AS paidAt
+    const history=await c.query(`SELECT customer.id AS id,${iso('MIN(paid.occurred_at)')} AS paidAt
       FROM enrollment_orders o ${canonicalJoin}
-      JOIN enrollment_notification_receipts n ON n.subject_id=o.id AND ${confirmation}
+      JOIN crm_payment_analytics paid ON paid.environment=:p2 AND paid.project_id=CONCAT('enrollment:',o.id) AND paid.kind='purchase'
       WHERE customer.id IN (:p1) AND COALESCE(${learnerProfile},'')<>'pending'
-      GROUP BY customer.id`,[ids.slice(i,i+200)]);
+      GROUP BY customer.id`,[ids.slice(i,i+200),trafficEnvironment(process.env.PORTAL_ENV??'dev')]);
     for(const row of history.rows)first.set(row.id,row.paidAt);
   }
   return rows.map(row=>({
@@ -560,6 +563,15 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
     const environment=trafficEnvironment(process.env.PORTAL_ENV??'dev');
     r.set('Cache-Control','private, no-store').json(await tx(c=>
       saveDashboardKpiEditorPlan(c,environment,String(q.params.month),q.body,{...actor,finance:dashboardScopes(actor).finance})));
+  }));
+  app.get('/api/crm/operations-dashboard/sales-daily',wrap(async(q,r)=>{
+    const actor=await staff(q,'crm.read');
+    if(!dashboardScopes(actor).view)invalid('dashboard_forbidden',403);
+    const params=new URL('http://localhost'+q.originalUrl).searchParams,filters=readDashboardFilters(params),now=Date.now();
+    const {current}=dashboardWindows(filters,now),page=Number(params.get('page')??0);
+    if(!Number.isSafeInteger(page)||page<0||page>100000)invalid('dashboard_invalid_period',400);
+    const report=await tx(c=>readSalesDaily(c,actor,filters,current.start,current.end,now));
+    r.set('Cache-Control','private, no-store').json(pageSalesDaily(report,params.get('section')??'',params.get('metric')??'',page));
   }));
   app.get('/api/crm/operations-dashboard',wrap(async(q,r)=>{
     const actor=await staff(q,'crm.read');

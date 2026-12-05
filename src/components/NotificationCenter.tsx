@@ -1,3 +1,4 @@
+import {NotificationIssues} from './NotificationIssues';
 import {NotificationPolicyList} from './NotificationPolicyList';
 import {NotificationDeliverySummary,type NotificationDeliveryDiagnostics} from './NotificationDeliverySummary';
 import {larkBusinessDeliveryLabel,larkDeliveryReason,type LarkBusinessDelivery} from '../utils/larkDeliveryDiagnostics';
@@ -17,7 +18,7 @@ import {allowsLarkGroup, allowsLarkPersonal, LARK_GROUP, LARK_PERSONAL, MAX_NOTI
 import {LEAD_ASSIGNED_EVENT} from '../utils/leadAssignmentNotification';
 import {enrollmentNotificationKinds,enrollmentNotificationTitle,enrollmentNotificationHelp,isEnrollmentNotification} from '../utils/enrollmentNotification';
 import {larkNotificationColor} from '../utils/larkNotificationColors';
-import {dailyDigestPreview} from '../utils/larkDailyDigest';
+import {dailyDigestPreview,dailyDigestSample} from '../utils/larkDailyDigest';
 import {larkNotificationSample} from '../utils/larkNotificationSamples';
 import {standardLarkKinds,type LarkKind,larkNotificationPreview} from '../utils/larkNotificationPresentation';
 import {AdminFormFeedback,AdminSavedReadError,AdminFormSection,AdminFormSummary} from './AdminFormLayout';
@@ -868,7 +869,7 @@ export default function NotificationCenter({
     ["notification-rules", t("通知策略", "Policies"), Settings2],
     ["notification-jobs", t("发送记录", "Delivery records"), Bell],
     ["notification-audit", lang==='id'?'Riwayat eksekusi dan perubahan':t("执行与修改记录", "Execution & change history"), History],
-    ["integration-readiness", t("联调检查", "Integration checks"), ShieldCheck],
+    ["integration-readiness", t("异常排查", "Troubleshooting"), ShieldCheck],
   ];
   const isRuleTopic = tab === "notification-rules";
   const isChannelTopic = tab === "notification-channels";
@@ -1017,7 +1018,7 @@ export default function NotificationCenter({
           )}
           {(!denied||tab==="notification-jobs"||tab==="notification-audit") && (
             <>
-              {!editor&&['notification-rules','notification-channels','integration-readiness'].includes(tab)&&deliveryDiagnostics?.businessContext&&<NotificationDeliverySummary data={deliveryDiagnostics} lang={lang} eventLabel={label}/>}
+              {!editor&&['notification-rules','notification-channels'].includes(tab)&&deliveryDiagnostics?.businessContext&&<NotificationDeliverySummary data={deliveryDiagnostics} lang={lang} eventLabel={label}/>}
               {tab !== "notification-channels" && !editor && <div className="notification-topic-toolbar">
                 <p className={`text-xs ${muted}`}>
                   {tab === "notification-rules"
@@ -1543,10 +1544,10 @@ export default function NotificationCenter({
                               >
                                 <p className="font-semibold mb-2">{t('Lark 卡片预览','Lark card preview')}</p>
                                 <p data-lark-header={larkNotificationColor(rule.event).template} className="font-semibold mb-2 rounded px-3 py-2" style={{color:larkNotificationColor(rule.event).foreground,background:larkNotificationColor(rule.event).background}}>
-                                  UPER · TEST · {rule.event==='daily.digest'?dailyDigestPreview({language:rule.language as 'zh'|'en'|'id',date:'2030-01-06',counts:[]}).title:standardLarkKinds.includes(rule.event as LarkKind)?larkNotificationPreview(larkNotificationSample(rule.event as LarkKind,rule.language as 'zh'|'en'|'id')).title:label(rule.event)}
+                                  UPER · TEST · {rule.event==='daily.digest'?dailyDigestPreview(dailyDigestSample(rule.language as 'zh'|'en'|'id')).title:standardLarkKinds.includes(rule.event as LarkKind)?larkNotificationPreview(larkNotificationSample(rule.event as LarkKind,rule.language as 'zh'|'en'|'id')).title:label(rule.event)}
                                 </p>
                                 <p className="whitespace-pre-wrap">
-                                  {rule.event==='daily.digest' ? (()=>{const preview=dailyDigestPreview({language:rule.language as 'zh'|'en'|'id',date:'2030-01-06',timezone:rule.timezone,counts:[{stage:'progress:unreached',count:8},{stage:'progress:discovery',count:3},{stage:'progress:proposal',count:1}],filtered:!!(rule.tiers.length||rule.states.length||rule.sources.length)});return [...preview.rows.map(row=>row.label+(rule.language==='zh'?'：':': ')+row.value),preview.note].join('\n');})() : standardLarkKinds.includes(rule.event as LarkKind) ? (()=>{const preview=larkNotificationPreview(larkNotificationSample(rule.event as LarkKind,rule.language as 'zh'|'en'|'id'));return [...preview.rows.map(row=>row.label+(rule.language==='zh'?'：':': ')+row.value),preview.note].filter(Boolean).join('\n');})() : rule.template.replace(/\{\{(event|name|owner|due)\}\}/g,(_,key)=>({event:rule.event,name:'Maya Putri',owner:'Sample advisor',due:'2026-10-31 18:00'} as Record<string,string>)[key])}
+                                  {rule.event==='daily.digest' ? (()=>{const preview=dailyDigestPreview({...dailyDigestSample(rule.language as 'zh'|'en'|'id'),filtered:!!(rule.tiers.length||rule.states.length||rule.sources.length)});return [...preview.rows.map(row=>row.label+(rule.language==='zh'?'：':': ')+row.value),preview.note].join('\n');})() : standardLarkKinds.includes(rule.event as LarkKind) ? (()=>{const preview=larkNotificationPreview(larkNotificationSample(rule.event as LarkKind,rule.language as 'zh'|'en'|'id'));return [...preview.rows.map(row=>row.label+(rule.language==='zh'?'：':': ')+row.value),preview.note].filter(Boolean).join('\n');})() : rule.template.replace(/\{\{(event|name|owner|due)\}\}/g,(_,key)=>({event:rule.event,name:'Maya Putri',owner:'Sample advisor',due:'2026-10-31 18:00'} as Record<string,string>)[key])}
                                 </p>
                                 <p className={muted}>
                                   {t(
@@ -2103,60 +2104,7 @@ export default function NotificationCenter({
                           ))}
                     </AdminListTable>
                   )}
-                  {tab === "integration-readiness" &&
-                    rows.map((row) => (
-                      <div key={row.id} className="space-y-3">
-                        <div className={`${box} p-4`}>
-                          <h4 className="text-xs font-bold">
-                            {t(
-                              "员工身份与权限",
-                              "Employee identity and permissions",
-                            )}
-                          </h4>
-                          <p className={`text-xs mt-2 ${muted}`}>
-                            {t("当前模式", "Current mode")}：
-                            {row.identity?.mode} ·{" "}
-                            {t(
-                              "真实平台联调尚未确认",
-                              "Live platform integration is not confirmed",
-                            )}
-                          </p>
-                        </div>
-                        <div className="grid md:grid-cols-2 gap-3">
-                          {row.channels?.map((c: any) => (
-                            <div
-                              key={c.id}
-                              className={`${box} p-4 text-xs space-y-2`}
-                            >
-                              <h4 className="font-bold">{c.systemManaged ? systemGroupLabel : c.groupName || c.id}</h4>
-                              <p className="notification-channel-effective" data-state={c.businessDelivery?.state}>{larkBusinessDeliveryLabel(c.businessDelivery,lang)}{c.businessDelivery?.reason?' · '+larkDeliveryReason(c.businessDelivery.reason,lang):''}</p>
-                              <p>
-                                {t("机器人连接 配置", "Webhook configured")}：
-                                {c.webhookConfigured
-                                  ? t("是", "Yes")
-                                  : t("否", "No")}
-                              </p>
-                              <p>
-                                {t(
-                                  "签名配置满足要求",
-                                  "Signature requirements met",
-                                )}
-                                ：
-                                {c.signingSecretConfigured
-                                  ? t("是", "Yes")
-                                  : t("否", "No")}
-                              </p>
-                              <p className={muted}>
-                                {t(
-                                  "群内实收需结合发送记录和验收报告确认。",
-                                  "Confirm group receipt using delivery records and acceptance reports.",
-                                )}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
+                  {tab === "integration-readiness" && <NotificationIssues lang={lang} isLight={isLight} revision={readRequest.current}/>}
                 </>
               )}
             </>

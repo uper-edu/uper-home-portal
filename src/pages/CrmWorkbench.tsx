@@ -1426,7 +1426,7 @@ function CrmWorkspace({
   </>);
   return (
     <CrmEnrollmentCorrectionAccess.Provider value={{open:selectedLead&&canEditLead(selectedLead)?(id:string)=>{setHistoryAmendNotice('');setEnrollmentTarget(id)}:undefined}}><CrmHistoryAccess.Provider value={openCustomerHistory}><div
-      data-admin-workspace="crm" data-theme={isLight ? "light" : "dark"}
+      data-fluid={crmModule==="dashboard"||crmModule==="policy"||undefined} data-admin-workspace="crm" data-theme={isLight ? "light" : "dark"}
       className={`min-h-screen flex flex-col font-sans transition-colors duration-200 select-text ${isLight ? "bg-[#f5f5f7] text-[#1d1d1f]" : "bg-slate-950 text-slate-100"}`}
     >
       <PageMetadata lang={lang} options={{module:crmModule === "leads" && leadAnalysis ? "analysis" : crmModule}}/>

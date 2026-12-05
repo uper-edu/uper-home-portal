@@ -4,7 +4,7 @@ const words={
   dashboard:['Operations dashboard','Dasbor operasional','经营看板'],
   overview:['Overview','Ringkasan','经营总览'],
   acquisition:['Acquisition','Akuisisi','获客与转化'],
-  sales:['Sales follow-up','Tindak lanjut penjualan','销售与跟进'],
+  sales:['Sales daily report','Laporan penjualan harian','销售日报'],
   classes:['Courses and classes','Kursus dan kelas','课程与班次'],
   finance:['Cash and refunds','Penerimaan dan refund','收款与退款'],
   teaching:['Teaching and retention','Pengajaran dan retensi','教学与续读'],

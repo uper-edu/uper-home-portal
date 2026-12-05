@@ -67,6 +67,8 @@ async function readPendingEnrollmentTransfers(c:Client,search:string) {
   return queue;
 }
 
+export const readEnrollmentFinancePendingItems=(c:Client)=>readPendingEnrollmentTransfers(c,'');
+
 export async function readEnrollmentFinanceWorklist(c:Client,search:string,page:number,pageSize:number) {
   const queue=await readPendingEnrollmentTransfers(c,search);
   queue.sort((a,b)=>Number(!a.reviewDueAt)-Number(!b.reviewDueAt)||(a.reviewDueAt??'').localeCompare(b.reviewDueAt??'')||

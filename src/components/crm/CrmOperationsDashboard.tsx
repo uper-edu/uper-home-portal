@@ -1,3 +1,4 @@
+import {CrmSalesDailyReport} from './CrmSalesDailyReport';
 import {EnrollmentIntentJourney} from './CrmEnrollmentIntents';
 import {lazyWithRetry} from '../../utils/lazyWithRetry';
 import {enrollmentClassStartLabel} from '../../utils/enrollmentCatalog';
@@ -1349,7 +1350,7 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
   };
   const status=data.error===401||data.error===403?'denied':data.error===400?'rejected':snapshot?'stale':'error';
   const content=<>
-    <AdminPageHeader title={t('dashboard')} subtitle={snapshot?t('asOf')+' · '+formatWib(snapshot.asOf)+' WIB':'WIB'}
+    <AdminPageHeader title={t('dashboard')} subtitle={topic==='sales'?'Asia/Jakarta':snapshot?t('asOf')+' · '+formatWib(snapshot.asOf)+' WIB':'WIB'}
       headingRef={heading} actions={sections.view&&<>
         {!outputTopic&&<Link href="/crm?tab=docs#crm-guide-dashboard-metrics">{t('metricsReference')}</Link>}
         {topic==='overview'&&canManageKpi&&<AdminPageAction icon={SlidersHorizontal} label={t('kpiSettings')}
@@ -1357,6 +1358,7 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
         <AdminRefreshAction label={t('refresh')} loading={data.loading} onClick={()=>setRevision(v=>v+1)}/>
       </>}/>
     {sections.view&&!outputTopic&&<div className="ops-dash-filters">
+      {topic==='sales'&&<button type="button" className="crm-work-button" onClick={()=>{const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);choose(topic,{...filter,period:'custom',from:today,to:today});}}>{lang==='zh'?'今天':lang==='id'?'Hari ini':'Today'}</button>}
       <AdminSingleSelect label={t('period')} value={filter.period} lang={lang} isLight={isLight}
         options={dashboardPeriods.map((value,index)=>({value,label:t(periodOptions[index])}))}
         onChange={value=>openRange(value as DashboardFilters['period'])}/>
@@ -1394,7 +1396,7 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
   function panels(data:DashboardSnapshot){
     if(topic==='acquisition')return <Acquisition data={data} t={t} lang={lang} isLight={isLight} filtered={Boolean(filter.level||filter.format)}
       canManageCampaigns={sections.marketing}/>;
-    if(topic==='sales')return <Sales data={data} t={t}/>;
+    if(topic==='sales')return <><CrmSalesDailyReport query={query} revision={revision} lang={lang}/><AdminDisclosure heading={lang==='zh'?'既有销售与跟进分析':lang==='id'?'Analisis penjualan yang ada':'Existing sales and follow-up analysis'} density="compact"><Sales data={data} t={t}/></AdminDisclosure></>;
     if(topic==='classes')return <Classes data={data} filter={filter} t={t} lang={lang} onNavigate={onNavigate}/>;
     if(topic==='finance')return <Finance key={query} data={data} filter={filter} lang={lang} t={t} onNavigate={onNavigate}/>;
     if(topic==='teaching')return <Teaching data={data.teaching} t={t} lang={lang} allowed={sections.operations} onNavigate={onNavigate}/>;
@@ -1440,7 +1442,7 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
       allowed={canManageKpi} headingRef={heading} onBack={()=>choose('overview')}/>:<>
       {content}
       {snapshot&&sections.view&&<>
-        {!outputTopic&&<p className="ops-dash-period">{selected} · WIB <span>{t('previous')} {comparison}</span></p>}
+        {!outputTopic&&topic!=='sales'&&<p className="ops-dash-period">{selected} · WIB <span>{t('previous')} {comparison}</span></p>}
         <div className="ops-dash-content" data-wallboard={outputTopic||undefined} aria-busy={data.loading}>
           {outputTopic?<Wallboard data={snapshot} lang={lang} t={t} stale={Boolean(data.error)} />:panels(snapshot)}
         </div>

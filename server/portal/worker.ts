@@ -1,3 +1,6 @@
+import {readSalesDaily} from './salesDailyReport.ts';
+import {pageSalesDaily} from '../../src/utils/salesDailyReport.ts';
+import {readDashboardFilters} from '../../src/utils/crmOperationsDashboard.ts';
 import {dispatchMetaConversions} from './metaConversionDispatch.ts';
 import {allowsLarkPersonal,LARK_GROUP,LARK_PERSONAL} from '../../src/utils/notificationGroupTargets.ts';
 import {policyLarkChannelConfig,policyLarkRecipients} from './notificationGroupChannels.ts';
@@ -69,6 +72,11 @@ export async function tick(clock = new Date()) {
       }).format(clock);
       const l = local(clock, digestRule);
       if ((digestRule.days.includes(l.day) || digestRule.channels.includes('lark') || digestRule.channels.includes(LARK_GROUP)) && l.time >= digestRule.digestTime) {
+        const digestId="digest-"+row.id+"-"+today;
+        if((await c.query("SELECT id FROM outbox WHERE id=:p1",[digestId])).rows.length)continue;
+        const digestNow=clock.getTime(),reportDay=new Date(digestNow+7*3600000).toISOString().slice(0,10),reportStart=Date.parse(reportDay+'T00:00:00+07:00');
+        const digestActor={id:'daily-digest',teams:[],scope:'all' as const,permissions:['crm.read','crm.assign','crm.payments.verify','crm.followup']};
+        const salesDaily=pageSalesDaily(await readSalesDaily(c,digestActor,readDashboardFilters(new URLSearchParams()),reportStart,digestNow,digestNow,digestRule),'','');
         const counts = (
           await c.dailyStageCounts([
             null,
@@ -83,7 +91,7 @@ export async function tick(clock = new Date()) {
           "INSERT INTO outbox(id,type,payload,created_at) VALUES(:p1,'daily.digest',:p2,:p3) ON DUPLICATE KEY UPDATE id=id",
           [
             "digest-" + row.id + "-" + today,
-            { date: today, ruleId: row.id, counts, scope:{date:today,timezone:digestRule.timezone,tiers:digestRule.tiers,states:digestRule.states,sources:digestRule.sources}, notificationPolicyVersion:2, inappDigestAllowed:digestRule.days.includes(l.day) },
+            { date: today, ruleId: row.id, counts, salesDaily, notificationContentVersion:4, scope:{date:today,timezone:digestRule.timezone,tiers:digestRule.tiers,states:digestRule.states,sources:digestRule.sources}, notificationPolicyVersion:2, inappDigestAllowed:digestRule.days.includes(l.day) },
             clock,
           ],
         );
@@ -557,7 +565,7 @@ export async function tick(clock = new Date()) {
       const deadlineStatus=content.due?notificationDeadlineStatus(deadlineAt,clock.toISOString(),r.language):undefined;
       let designedCard:any;
       if(job.snapshot.payload.notificationPolicyVersion===2 && job.snapshot.event==='daily.digest'){
-        designedCard=dailyDigestCard({jobId:job.id,language:r.language,date:job.snapshot.payload.date,timezone:r.timezone,counts:job.snapshot.payload.counts,filtered:!!(r.tiers.length||r.states.length||r.sources.length)},(!personalEmployee && (config.signingEnabled ?? !!config.signingSecretRef))?signingKey:undefined,clock);
+        designedCard=dailyDigestCard({jobId:job.id,language:r.language,date:job.snapshot.payload.date,timezone:r.timezone,counts:job.snapshot.payload.counts,salesDaily:job.snapshot.payload.salesDaily,contentVersion:job.snapshot.payload.notificationContentVersion,filtered:!!(r.tiers.length||r.states.length||r.sources.length)},(!personalEmployee && (config.signingEnabled ?? !!config.signingSecretRef))?signingKey:undefined,clock);
       }
       if(job.snapshot.payload.notificationPolicyVersion===2 && standardLarkKinds.includes(job.snapshot.event) && (['lead.created','handoff.requested','assessment.completed','commitment.due'].includes(job.snapshot.event)||job.snapshot.payload.notificationContentVersion===3)){
         const attempt=job.snapshot.event==='assessment.completed' && job.snapshot.payload.attemptId
