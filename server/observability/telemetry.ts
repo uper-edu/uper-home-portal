@@ -43,7 +43,9 @@ export async function startTelemetry({host,version,environment,serve=true}:{host
     readers:[exporter],
   });
   metrics.setGlobalMeterProvider(provider);
-  const runtime=new RuntimeNodeInstrumentation({enabled:false,monitoringPrecision:5000,captureUncaughtException:false});
+  // monitoringPrecision is the event-loop sampling resolution and is included in every delay sample,
+  // so it must stay at the 10 ms default (a 5 s value reported every delay as ~5 s).
+  const runtime=new RuntimeNodeInstrumentation({enabled:false,captureUncaughtException:false});
   runtime.setMeterProvider(provider);
   runtime.enable();
   active={provider,exporter,runtime};
