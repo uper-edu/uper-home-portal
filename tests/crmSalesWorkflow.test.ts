@@ -427,7 +427,9 @@ test("priority uses projected open opportunities across levels and current tasks
       kind:row.level==="HSK 2"?"waitlist":"order",state:row.level==="HSK 2"?"waiting":"paid",
     }))};
   }},rows);
-  assert.deepEqual((rows[1] as any).enrollmentOpportunitySummary,{
+  const {worklist,...legacyProgress}=(rows[1] as any).enrollmentOpportunitySummary.progress;
+  assert.ok(worklist.current.some((item:any)=>item.state==='waitlist'));
+  assert.deepEqual({...((rows[1] as any).enrollmentOpportunitySummary),progress:legacyProgress},{
     count:1,hasEnrollment:true,only:{id:"mixed-waiting",level:"HSK 2",stage:"progress:unreached"},
     progress:{orderCount:1,recordCount:2,opportunityCount:2,counts:{paid:1,waitlist:1},salesStages:[{stage:null,count:1}]},
   });

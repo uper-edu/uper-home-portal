@@ -695,3 +695,10 @@
 .crm-enrollment-progress-states .admin-status{font-size:14px;line-height:1.6}
 
 .crm-opportunity-filter-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-block:8px 16px}.crm-opportunity-filter-summary .crm-list-meta{margin:0}
+
+.crm-enrollment-current{display:flex;flex-direction:column;gap:6px;min-width:0}
+.crm-enrollment-current-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}
+.crm-enrollment-current-row>.admin-row-action{max-width:100%;overflow-wrap:anywhere}
+.crm-enrollment-current .admin-status{font-size:14px;line-height:1.6}
+.crm-enrollment-history{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px}
+.crm-enrollment-history>.admin-row-action{font-size:inherit;font-weight:400}

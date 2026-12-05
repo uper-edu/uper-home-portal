@@ -8130,5 +8130,41 @@
   "商机": [
     "Opportunities",
     "Peluang"
+  ],
+  "当前报名进展": [
+    "Current enrollment progress",
+    "Progres pendaftaran saat ini"
+  ],
+  "当前无有效订单": [
+    "No current valid order",
+    "Tidak ada pesanan aktif"
+  ],
+  "订单已结束 · 款项待核对": [
+    "Order ended · funds need review",
+    "Pesanan berakhir · dana perlu diperiksa"
+  ],
+  "当前无待处理报名": [
+    "No enrollment currently needs attention",
+    "Tidak ada pendaftaran yang perlu ditangani"
+  ],
+  "其他待处理事项": [
+    "Other items needing attention",
+    "Hal lain yang perlu ditangani"
+  ],
+  "已确认报名": [
+    "Confirmed enrollments",
+    "Pendaftaran terkonfirmasi"
+  ],
+  "历史已结束订单": [
+    "Past ended orders",
+    "Riwayat pesanan berakhir"
+  ],
+  "已结束候补／需求": [
+    "Ended waitlists / requests",
+    "Daftar tunggu / permintaan berakhir"
+  ],
+  "查看该客户的全部商机和订单": [
+    "View all opportunities and orders for this customer",
+    "Lihat semua peluang dan pesanan pelanggan ini"
   ]
 }

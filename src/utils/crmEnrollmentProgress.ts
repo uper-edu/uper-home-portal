@@ -1,8 +1,9 @@
+import type {EnrollmentClassIdentity} from './enrollmentCatalog';
 /** Read-only registration facts. They never advance a salesperson's recorded stage. */
 export const enrollmentProgressStates = ['proof_review','partial_review','closed_review','partial','awaiting_payment','payment_paused','paid_cancelled','refunding','waitlist','lesson_pending','lesson_confirmed','preferences','paid','refunded','expired','ended','request_closed','unknown'] as const;
 export type EnrollmentProgressState=typeof enrollmentProgressStates[number];
-export type EnrollmentProgressRecord={id:string;kind:string;state:string;pendingProof?:boolean;paymentPaused?:boolean;classCancelled?:boolean;appointment?:{confirmation?:unknown}|null};
-export type EnrollmentBusinessProgress={orderCount:number;recordCount:number;opportunityCount:number;onlyOpportunity?:{id:string;level:string};counts:Partial<Record<EnrollmentProgressState,number>>;salesStages:{stage:string|null;count:number}[]};
+export type EnrollmentProgressRecord={id:string;kind:string;state:string;pendingProof?:boolean;paymentPaused?:boolean;classCancelled?:boolean;appointment?:{confirmation?:unknown}|null;opportunityId?:string|null;received?:number|null;class?:(EnrollmentClassIdentity&{id?:string})|null;criteria?:{level?:string}|null};
+export type EnrollmentBusinessProgress={orderCount:number;recordCount:number;opportunityCount:number;onlyOpportunity?:{id:string;level:string};counts:Partial<Record<EnrollmentProgressState,number>>;salesStages:{stage:string|null;count:number}[];worklist?:EnrollmentWorklistProgress};
 export function enrollmentProgressState(row:EnrollmentProgressRecord):EnrollmentProgressState {
  if(row.kind==='order'){
   if(row.state==='paid'||row.state==='recovered')return row.classCancelled?'paid_cancelled':'paid';
@@ -39,4 +40,32 @@ export function enrollmentProgressTone(state:EnrollmentProgressState):'neutral'|
  if(['paid','lesson_confirmed'].includes(state))return 'success';
  if(['partial','refunding','waitlist','lesson_pending','preferences'].includes(state))return 'info';
  return 'neutral';
+}
+
+export type EnrollmentWorklistState=EnrollmentProgressState|'no_order'|'closed_balance';
+export type EnrollmentWorklistItem={key:string;state:EnrollmentWorklistState;count:number;opportunityId?:string;level?:string;class?:EnrollmentClassIdentity};
+export type EnrollmentWorklistProgress={current:EnrollmentWorklistItem[];confirmed:number;historyOrders:number;historyRequests:number};
+const worklistPriority:readonly EnrollmentWorklistState[]=['closed_review','closed_balance','paid_cancelled','unknown','partial_review','proof_review','refunding','partial','awaiting_payment','no_order','payment_paused','waitlist','lesson_pending','preferences','lesson_confirmed'];
+/** Presentation only: preserve original totals/stages and every historical record. Never used for financial decisions or reports. */
+export function customerEnrollmentProgress(records:readonly EnrollmentProgressRecord[],opportunities:readonly {id:string;level:string;stage?:string|null;open?:boolean}[],fallbackStage?:string):EnrollmentBusinessProgress {
+ const progress=enrollmentBusinessProgress(records,opportunities,fallbackStage),unique=[...new Map(records.map(row=>[row.kind+':'+row.id,row])).values()];
+ const current=new Map<string,EnrollmentWorklistItem>(),currentOpportunities=new Set<string>();
+ let confirmed=0,historyOrders=0,historyRequests=0;
+ for(const row of unique){
+  let state:EnrollmentWorklistState=enrollmentProgressState(row);
+  // Ended registrations with known funds are not clean history. This label requests a review, not a new balance or refund.
+  if(['expired','ended'].includes(state)&&typeof row.received==='number'&&Number.isFinite(row.received)&&row.received>0)state='closed_balance';
+  if(state==='paid'){confirmed++;if(row.opportunityId)currentOpportunities.add(row.opportunityId);continue;}
+  if(['expired','ended','refunded'].includes(state)){historyOrders++;continue;}
+  if(state==='request_closed'){historyRequests++;continue;}
+  if(row.opportunityId)currentOpportunities.add(row.opportunityId);
+  const level=row.class?.level??row.criteria?.level??opportunities.find(o=>o.id===row.opportunityId)?.level;
+  const key=JSON.stringify([row.opportunityId??'',row.class?.id??row.id,state]);const prior=current.get(key);
+  if(prior)prior.count++;else current.set(key,{key,state,count:1,opportunityId:row.opportunityId??undefined,level,class:row.class??undefined});
+ }
+ for(const o of new Map(opportunities.map(o=>[o.id,o])).values())if(o.open&&!currentOpportunities.has(o.id)){
+  const key='opportunity:'+o.id;current.set(key,{key,state:'no_order',count:1,opportunityId:o.id,level:o.level});
+ }
+ const rank=(state:EnrollmentWorklistState)=>worklistPriority.indexOf(state);
+ return {...progress,worklist:{current:[...current.values()].sort((a,b)=>rank(a.state)-rank(b.state)||a.key.localeCompare(b.key)),confirmed,historyOrders,historyRequests}};
 }

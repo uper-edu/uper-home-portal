@@ -1,4 +1,4 @@
-import {enrollmentBusinessProgress,type EnrollmentBusinessProgress} from '../../src/utils/crmEnrollmentProgress.ts';
+import {customerEnrollmentProgress,type EnrollmentBusinessProgress} from '../../src/utils/crmEnrollmentProgress.ts';
 import {enrollmentFinanceEvidence,enrollmentPaymentPaused,readEnrollmentLearnerPaymentRows,withEnrollmentReceiptProofLinks} from './enrollmentLearnerPayments.ts';
 import {promoteProvisionalCustomer} from './enrollmentProvisionalCustomers.ts';
 import {emailVerificationPending,customerAwaitingEmailQualification} from '../../src/utils/crmEmailVerification.ts';
@@ -478,7 +478,7 @@ export async function attachEnrollmentOpportunitySummaries(c:Client,profiles:Opp
   }
   for(const profile of profiles){
     const own=rows.filter(row=>row.customer_id===profile.id);
-    profile.enrollmentOpportunitySummary!.progress=enrollmentBusinessProgress(customerRecords.get(profile.id)??[],own.map(row=>({id:row.id,level:row.level,stage:row.sales_stage,
+    profile.enrollmentOpportunitySummary!.progress=customerEnrollmentProgress(customerRecords.get(profile.id)??[],own.map(row=>({id:row.id,level:row.level,stage:row.sales_stage,
       open:isOpenOpportunity(projectOpportunity(row,records.get(row.id)??[],{id:profile.id}))})),profile.currentStage);
   }
 }
