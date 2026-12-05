@@ -18,6 +18,30 @@ Git 只保存变量名称、说明和占位符。安装、重装或升级前，�
 
 数据库账号由数据库管理员提供；AI Key由对应服务管理员提供；Webhook由CRM Bot管理员提供；稳定操作密钥在首次建设时生成并保管。实际值通过受控密钥渠道或目标服务器私有文件交付，不进入Git、聊天、截图、构建日志或发布包。生产尚未建设，不能直接复用测试凭据。
 
+## 本地 3000 数据库
+
+本地库名固定为 `uper_local_crm`，只能用以下两种方式连接。连接校验 `approvedLoopbackLocalDatabase`（`cloud/mysql/database.mjs`）由数据库连接、报名模拟和 Meta 同步共用。
+
+| 方式 | 适用 | 必要配置 |
+|---|---|---|
+| 回环 TCP | Windows、macOS、Linux；Docker／OrbStack 或本机安装 | `UPER_PORTAL_DEPLOYMENT=local-dev`；`MYSQL_TRIAL_URL` 主机为 `127.0.0.1`，端口 1024–65535；不设置 `MYSQL_TRIAL_SOCKET` |
+| 私有 socket | macOS 项目托管的 mysqld | `MYSQL_TRIAL_URL` 主机为 `localhost`；`MYSQL_TRIAL_SOCKET=/private/tmp/uper-crm-mysql-local3000.sock` |
+
+两种方式都同时要求：`UPER_PORTAL_ENV=dev`、`APP_ENV=local`、`TRIAL_DATASET=local-crm`。不允许网络地址或其他库名。
+
+### 用 Docker／OrbStack 新建本地库
+
+1. **启动容器**：只发布到本机回环地址；root 密码放在权限 0600 的私有文件里。
+   ```sh
+   docker run -d --name uper-portal-mysql --restart unless-stopped --env-file <私有目录>/root.env \
+     -p 127.0.0.1:33306:3306 -v uper-portal-mysql-data:/var/lib/mysql mysql:8.0.46 \
+     --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_bin --default-time-zone=+00:00 --disable-log-bin
+   ```
+2. **建库建账号**：库为 `uper_local_crm`（`utf8mb4` / `utf8mb4_0900_bin`）。应用账号只授予这个库的全部权限，使用 `mysql_native_password` 认证。
+3. **初始化**：按 [空库手工初始化](operations/manual-database-startup.md#全新空库初始化) 依次执行 ① 结构、② 系统初值（`@uper_environment='dev'`）、③ 开户（临时密码离线生成）。
+4. **补齐增量**：执行 `sql/v20261127020339_threads_promotion_ids.sql`（`@uper_threads_direction='forward'`），再按时间顺序执行各版本的 `releases/*/dev/sql/full.sql`。
+5. **写入 `.env.dev`**（权限 0600）：配置回环 TCP 连接串和 `UPER_PORTAL_DEPLOYMENT=local-dev`，删除 `MYSQL_TRIAL_SOCKET`，然后 `npm run dev`。
+
 ## 本地命令
 
 - `npm run dev`：显式加载 `.env.dev`，运行本地源码。当前已有3000进程时不要再次启动。

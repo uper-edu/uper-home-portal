@@ -11,6 +11,7 @@ test('Meta sync explicitly supports production, company test and local, with sep
  assert.deepEqual(metaSpendRuntimeTarget(local),{environment:'dev',database:'uper_local_crm'});
  const windows={...local,APP_ENV:'local',PORTAL_DEPLOYMENT:'local-dev',MYSQL_TRIAL_SOCKET:undefined,MYSQL_TRIAL_URL:'mysql://test:synthetic@127.0.0.1/uper_local_crm'};
  assert.deepEqual(metaSpendRuntimeTarget(windows,'win32'),{environment:'dev',database:'uper_local_crm'});
+ assert.deepEqual(metaSpendRuntimeTarget({...windows,MYSQL_TRIAL_URL:'mysql://test:synthetic@127.0.0.1:33306/uper_local_crm'},'darwin'),{environment:'dev',database:'uper_local_crm'});
 });
 test('Meta sync rejects ungated production, rehearsal, remote development, invalid transport and wrong database targets',()=>{
  for(const env of [

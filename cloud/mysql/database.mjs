@@ -2,8 +2,25 @@ import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import {mysqlTlsRequired,approvedRemoteDevelopment} from './transport.mjs';
 
+export const privateLocalSocket = '/private/tmp/uper-crm-mysql-local3000.sock';
+
+/**
+ * The approved local 3000 database over loopback TCP, on any platform: 127.0.0.1 (any port, so a
+ * Docker/OrbStack container can publish beside other local databases), the dedicated uper_local_crm
+ * database, and an explicitly local development deployment. The single definition every local check uses.
+ */
+export function approvedLoopbackLocalDatabase(env) {
+  if (env.PORTAL_ENV !== 'dev' || env.APP_ENV !== 'local' || env.PORTAL_DEPLOYMENT !== 'local-dev' ||
+      env.TRIAL_DATASET !== 'local-crm' || env.MYSQL_TRIAL_SOCKET) return false;
+  let url;
+  try { url = new URL(env.MYSQL_TRIAL_URL || ''); } catch { return false; }
+  const port = Number(url.port || '3306');
+  return url.protocol === 'mysql:' && url.hostname === '127.0.0.1' && Number.isInteger(port) && port >= 1024 && port <= 65535 &&
+    decodeURIComponent(url.pathname.slice(1)) === 'uper_local_crm';
+}
+
 // No fallback to DATABASE_URL: this runtime must never connect to local CRM.
-export function validateTrialDatabase(env, platform = process.platform) {
+export function validateTrialDatabase(env, _platform = process.platform) {
   if(env.PORTAL_DEPLOYMENT==='remote-dev'&&!approvedRemoteDevelopment(env))throw Error('Unapproved remote development database');
   const activeLocal=env.TRIAL_DATASET==='local-crm'&&env.PORTAL_LOCAL_CUTOVER==='true';
   if (!activeLocal && env.TRIAL_DATASET !== 'synthetic' && !(env.TRIAL_DATASET==='migration-copy' && env.PORTAL_MIGRATION_REHEARSAL==='true')) throw Error('Synthetic trial dataset or explicit offline migration rehearsal is required');
@@ -15,12 +32,11 @@ export function validateTrialDatabase(env, platform = process.platform) {
   if (activeLocal ? name!=='uper_local_crm' : !validSyntheticName) throw Error('A dedicated production or uper_trial_ database is required');
   if (!url.username || !url.password) throw Error('Database credentials are required');
   if(env.TRIAL_DATASET==='migration-copy' && (!env.MYSQL_TRIAL_SOCKET || !/restore|rehearsal/.test(name)))throw Error('Migration copy requires a private local restore database');
-  // Windows local development uses the explicitly selected loopback TCP server.
-  const windowsLocal = platform === 'win32' && env.PORTAL_ENV === 'dev' &&
-    env.APP_ENV === 'local' && env.PORTAL_DEPLOYMENT === 'local-dev' &&
-    url.hostname === '127.0.0.1' && (url.port || '3306') === '3306' && !env.MYSQL_TRIAL_SOCKET;
-  const privateSocket = url.hostname === 'localhost' && env.MYSQL_TRIAL_SOCKET === '/private/tmp/uper-crm-mysql-local3000.sock';
-  if(activeLocal && !windowsLocal && !privateSocket)throw Error('Approved private local CRM MySQL instance required');
+  // Local 3000 uses either a loopback TCP server (Docker/OrbStack or a native install, any platform)
+  // or the project-managed private socket. Never a network host or another database.
+  const loopbackLocal = approvedLoopbackLocalDatabase(env);
+  const privateSocket = url.hostname === 'localhost' && env.MYSQL_TRIAL_SOCKET === privateLocalSocket;
+  if(activeLocal && !loopbackLocal && !privateSocket)throw Error('Approved private local CRM MySQL instance required');
   return { url, name };
 }
 
