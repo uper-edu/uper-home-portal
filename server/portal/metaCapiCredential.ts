@@ -1,7 +1,9 @@
 import {createHash} from 'node:crypto';
 import {metaGraphVersion} from './metaAdsCredential.ts';
+import {metaReceiptDiagnostic} from './metaReceipt.ts';
+import type {MetaReceiptDiagnostic} from '../../src/utils/metaReceipt.ts';
 
-export type MetaCapiReceipt={datasetId:string;eventId:string;acceptedAt:string;metadataRead:'available'|'permission_denied'|'unavailable'};
+export type MetaCapiReceipt={datasetId:string;eventId:string;acceptedAt:string;metadataRead:'available'|'permission_denied'|'unavailable';providerReceipt?:MetaReceiptDiagnostic};
 export type MetaCapiFailure={kind:'capi_test_code_required'|'capi_target_invalid'|'capi_target_mismatch'|'capi_token_rejected'|'capi_permission_denied'|'capi_rate_limited'|'capi_rejected'|'capi_result_unknown'};
 export type MetaCapiVerification={metaCapi:MetaCapiReceipt}|MetaCapiFailure;
 type Target={datasetId:string;testEventCode:string;environment:string;requestId:string};
@@ -34,7 +36,7 @@ export async function verifyMetaCapiCredential(target:Target,key:string,request:
       method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(10_000),
       body:JSON.stringify({data:[event],test_event_code:target.testEventCode})});
     const body=await response.json();
-    if(response.ok&&!body.error&&body.events_received===1)return {metaCapi:{datasetId:target.datasetId,eventId,acceptedAt:new Date().toISOString(),metadataRead}};
+    if(response.ok&&!body.error&&body.events_received===1)return {metaCapi:{datasetId:target.datasetId,eventId,acceptedAt:new Date().toISOString(),metadataRead,providerReceipt:metaReceiptDiagnostic(body)}};
     if(body.error){
       if(body.error.code===190)return {kind:'capi_token_rejected'};
       if(response.status===403||[10,200].includes(body.error.code)||body.error.code===100&&body.error.error_subcode===33)return {kind:'capi_permission_denied'};

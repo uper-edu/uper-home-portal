@@ -3,15 +3,18 @@ import {metaPolicyVersion,type MetaEnvironment} from '../../src/utils/metaConver
 import {readMetaSettings,metaEnvironment,metaCredential,type MetaDb} from './metaConversionSettings.ts';
 import {openMetaData,metaTimestamp} from './metaConversions.ts';
 import {metaGraphVersion} from './metaAdsCredential.ts';
+import {metaReceiptDiagnostic} from './metaReceipt.ts';
+import type {MetaReceiptDiagnostic} from '../../src/utils/metaReceipt.ts';
 
 type Transaction=<T>(work:(db:MetaDb)=>Promise<T>)=>Promise<T>;
-type Outcome={state:'accepted'|'rejected'|'unknown'|'pending'|'failed';reason:string|null;httpStatus?:number};
+type Outcome={state:'accepted'|'rejected'|'unknown'|'pending'|'failed';reason:string|null;httpStatus?:number;providerReceipt?:MetaReceiptDiagnostic};
 /** Never expose provider bodies: they may echo credentials or matching data. */
 export function metaResponseOutcome(status:number,body:any,attempts:number):Outcome{
-  if(status>=200&&status<300&&body?.events_received===1&&!body.error)return {state:'accepted',reason:null,httpStatus:status};
-  if(body?.error&&(status===429||status>=500))return {state:attempts<5?'pending':'failed',reason:'provider_temporary_error',httpStatus:status};
-  if(body?.error&&status>=400&&status<500)return {state:'rejected',reason:body.error.code===190?'token_rejected':status===403?'permission_denied':'provider_rejected',httpStatus:status};
-  return {state:'unknown',reason:'provider_result_unknown',httpStatus:status};
+  const providerReceipt=metaReceiptDiagnostic(body);
+  if(status>=200&&status<300&&body?.events_received===1&&!body.error)return {state:'accepted',reason:providerReceipt.warning,httpStatus:status,providerReceipt};
+  if(body?.error&&(status===429||status>=500))return {state:attempts<5?'pending':'failed',reason:'provider_temporary_error',httpStatus:status,providerReceipt};
+  if(body?.error&&status>=400&&status<500)return {state:'rejected',reason:body.error.code===190?'token_rejected':status===403?'permission_denied':'provider_rejected',httpStatus:status,providerReceipt};
+  return {state:'unknown',reason:'provider_result_unknown',httpStatus:status,providerReceipt};
 }
 export async function maintainMetaPrivacy(db:MetaDb,env:MetaEnvironment,clock=new Date()){
   await db.query('UPDATE meta_conversion_consents SET payload=NULL,actor_key=NULL WHERE environment=:p1 AND expires_at<=:p2',[env,clock]);
@@ -75,6 +78,11 @@ export async function dispatchMetaConversions({transaction,request=fetch,clock=n
       [environment,candidate.id,outcome.state,outcome.reason,new Date(clock.getTime()+delay),outcome.state==='pending'?candidate.payload:null,candidate.attempt_id]);
     await db.query('UPDATE meta_conversion_attempts SET finished_at=:p3,outcome=:p4,http_status=:p5,reason=:p6 WHERE environment=:p1 AND id=:p2',
       [environment,candidate.attempt_id,new Date(),outcome.state,'httpStatus' in outcome?outcome.httpStatus??null:null,outcome.reason]);
+    if('providerReceipt' in outcome&&outcome.providerReceipt)await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',[
+      'system','meta.conversion.receipt',{environment,eventId:candidate.id,eventName:candidate.event_name,
+        attemptId:candidate.attempt_id,attempt:candidate.attempts,datasetId:candidate.dataset_id,
+        receivedAt:new Date().toISOString(),httpStatus:outcome.httpStatus,outcome:outcome.state,receipt:outcome.providerReceipt},
+    ]);
     return outcome.state;
   });
 }

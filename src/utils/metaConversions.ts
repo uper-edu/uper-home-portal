@@ -38,7 +38,7 @@ export function metaSourceFromHeader(input:unknown):MetaSource {
   }catch{return metaSource('');}
 }
 export function emptyMetaSettings():MetaSettings{return {revision:0,enabled:false,pixelEnabled:false,mode:'simulation',datasetId:'',testEventCode:'',generation:'',enabledAt:null,policyVersion:metaPolicyVersion};}
-export type MetaEventName='Lead'|'InitiateCheckout'|'Purchase';
+export type MetaEventName='SubmitApplication'|'Lead'|'InitiateCheckout'|'Purchase';
 export type MetaEventState='suppressed'|'pending'|'sending'|'accepted'|'simulated'|'rejected'|'failed'|'unknown'|'cancelled'|'expired';
 export const metaEventStates:MetaEventState[]=['suppressed','pending','sending','accepted','simulated','rejected','failed','unknown','cancelled','expired'];
 export function metaAdLink(path:'/enrollment'|'/chat',language:'zh'|'en'|'id'){

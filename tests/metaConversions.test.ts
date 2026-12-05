@@ -22,7 +22,7 @@ function fixture(){
   const at=clock(),settings={...emptyMetaSettings(),revision:1,enabled:true,mode:'simulation' as 'simulation'|'test_events'|'live',generation:'generation-1',enabledAt:new Date(at.getTime()-3600000).toISOString(),datasetId:'1234567890',testEventCode:'TEST_FIXTURE'};
   const consent:any={id:'consent-1',choice:'accepted',accepted_at:new Date(at.getTime()-10000),expires_at:new Date(at.getTime()+metaRetentionMs),policy_version:'2026-12-03',payload:sealMetaData('dev','consent-1',{userAgent:'Synthetic unit browser',fbp:'fb.1.1796270000000.123'})};
   const touch={id:'touch-1',consent_id:consent.id,payload:sealMetaData('dev','touch-1',{...metaContact({email:'FAKE@example.invalid'}),userAgent:'Synthetic unit browser',fbp:'fb.1.1796270000000.123'}),last_source:metaSource('meta_ad_id=123','/enrollment')};
-  const events=new Map<string,any>(),attempts:any[]=[],queries:string[]=[];
+  const events=new Map<string,any>(),attempts:any[]=[],queries:string[]=[],audit:any[]=[];
   const credential={managed:true,revision:1,active:makeCredentialVersion(credentialSlot('meta-capi','default'),metaCredentialTarget(settings.datasetId),{key:'synthetic-token'})};
   const db={query:async(sql:string,p:any[]=[])=>{
     queries.push(sql);let rows:any[]=[];
@@ -40,11 +40,12 @@ function fixture(){
     else if(sql.startsWith('INSERT INTO meta_conversion_attempts'))attempts.push({id:p[1],started_at:p[3]});
     else if(sql.startsWith('UPDATE meta_conversion_events SET state=:p3'))Object.assign(events.get(p[1]),{state:p[2],reason:p[3],next_at:p[4],payload:p[5]});
     else if(sql.startsWith('UPDATE meta_conversion_attempts SET finished_at'))Object.assign(attempts.find(a=>a.id===p[1]),{outcome:p[3],http_status:p[4],reason:p[5]});
+    else if(sql==='INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)')audit.push({actor:p[0],action:p[1],data:p[2]});
     else if(sql.startsWith('UPDATE meta_conversion_')){/* maintenance SQL is verified separately against MySQL */}
     else throw Error('Unexpected query: '+sql);
     return {rows};
   }};
-  return {db,settings,consent,touch,events,attempts,queries,at};
+  return {db,settings,consent,touch,events,attempts,queries,audit,at};
 }
 test('ad source preserves declared IDs without requiring CRM p; fbclid alone proves no platform',()=>{
   const source=metaSource('meta_campaign_id=1&meta_adset_id=2&meta_ad_id=3&utm_source=ig&utm_medium=paid_social');
@@ -102,6 +103,28 @@ test('automatic delivery uses test events in dev and never repeats accepted even
  const f=fixture();await queueMetaEvent(f.db,'Lead','lead:one',f.touch);let calls=0;
  const run=()=>dispatchMetaConversions({transaction:w=>w(f.db),environment:'dev',request:async(_url,init)=>{calls++;const body=JSON.parse(String(init?.body));assert.equal(body.test_event_code,'TEST_FIXTURE');return new Response(JSON.stringify({events_received:1}));}});
  assert.equal(await run(),'accepted');await run();assert.equal(calls,1);
+});
+
+test('accepted events retain sanitized Meta warnings without retrying or changing business IDs',async()=>{
+ const f=fixture();await queueMetaEvent(f.db,'Purchase','order:warned',f.touch,{amount:920000});let calls=0;
+ const response={events_received:1,fbtrace_id:'AunitTrace_123',messages:[{code:100,message:'test_event_code TEST_PRIVATE does not match an active Test Events session; private@example.invalid synthetic-token'}],user_data:{em:['private-hash']}};
+ const run=()=>dispatchMetaConversions({transaction:w=>w(f.db),environment:'dev',request:async()=>{calls++;return new Response(JSON.stringify(response));}});
+ assert.equal(await run(),'accepted');await run();assert.equal(calls,1);assert.equal(f.events.size,1);
+ const row=[...f.events.values()][0];assert.equal(row.reason,'test_event_session_mismatch');assert.equal(row.payload,null);assert.equal(f.attempts[0].reason,row.reason);
+ assert.equal(f.audit.length,1);assert.equal(f.audit[0].action,'meta.conversion.receipt');assert.equal(f.audit[0].data.eventId,row.id);assert.equal(f.audit[0].data.attemptId,f.attempts[0].id);
+ assert.equal(f.audit[0].data.receipt.traceId,'AunitTrace_123');assert.deepEqual(f.audit[0].data.receipt.codes,[100]);
+ assert.doesNotMatch(JSON.stringify(f.audit),/PRIVATE|private@example|synthetic-token|private-hash|user_data|messages/);
+});
+
+test('a clean API receipt is recorded without claiming Processed or changing rejection and retry policy',async()=>{
+ const f=fixture();await queueMetaEvent(f.db,'Lead','lead:receipt',f.touch);
+ await dispatchMetaConversions({transaction:w=>w(f.db),environment:'dev',request:async()=>new Response(JSON.stringify({events_received:1,messages:[],fbtrace_id:'AtraceClean123'}))});
+ assert.equal(f.audit[0].data.receipt.warning,null);assert.equal(f.audit[0].data.receipt.eventsReceived,1);assert.equal(f.audit[0].data.receipt.traceId,'AtraceClean123');
+ assert.equal([...f.events.values()][0].reason,null);assert.equal(f.audit[0].data.processed,undefined);
+ const rejected=metaResponseOutcome(401,{error:{code:190,message:'private-token',fbtrace_id:'AtraceError123'}},1);
+ assert.equal(rejected.state,'rejected');assert.equal(rejected.reason,'token_rejected');assert.deepEqual(rejected.providerReceipt?.codes,[190]);
+ assert.equal(metaResponseOutcome(429,{error:{code:4},messages:['private retry details']},1).state,'pending');
+ assert.equal(metaResponseOutcome(200,{events_received:0,messages:['private unknown details']},1).state,'unknown');
 });
 
 test('dispatcher serializes public customer IP and all available match keys without substitution',async()=>{

@@ -1,6 +1,6 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';import express from 'express';import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {metaRequestContext,metaClientIp,metaContact,metaContactId,recordMetaCustomer,recordMetaOrder,releaseMetaCustomer,queueMetaPurchase,snapshotMetaProject,openMetaData} from '../server/portal/metaConversions.ts';
+import {recordMetaApplicationIntent,metaRequestContext,metaClientIp,metaContact,metaContactId,recordMetaCustomer,recordMetaOrder,releaseMetaCustomer,queueMetaPurchase,snapshotMetaProject,openMetaData} from '../server/portal/metaConversions.ts';
 import {emptyMetaSettings} from '../src/utils/metaConversions.ts';
 const saved={env:process.env.PORTAL_ENV,ring:process.env.PORTAL_CREDENTIAL_KEYRING_FILE};let directory:string;
 before(()=>{directory=mkdtempSync(join(tmpdir(),'uper-meta-match-'));const ring=join(directory,'keys.json');writeFileSync(ring,JSON.stringify({environment:'dev',active:'fixture',keys:{fixture:'c'.repeat(64)}}),{mode:0o600});process.env.PORTAL_ENV='dev';process.env.PORTAL_CREDENTIAL_KEYRING_FILE=ring;});
@@ -13,7 +13,7 @@ const db={async query(sql:string,p:any[]=[]){let rows:any[]=[];
 if(sql.startsWith('SELECT value FROM portal_settings'))rows=p[0]==='meta_conversions_v1:dev'?[{value:{...emptyMetaSettings(),revision:1,datasetId:'1234567890',generation:'fixture'}}]:[];
 else if(sql.startsWith('SELECT o.*,r.lead_id'))rows=[order];
 else if(sql.startsWith('SELECT e.id FROM meta_conversion_events'))rows=[...events.values()].filter(e=>e.event==='Lead');
-else if(sql.startsWith('SELECT * FROM meta_conversion_touches')){const key=sql.includes("business_kind='lead'")?'lead:'+p[1]:p[1]+':'+p[2];rows=touches.has(key)?[touches.get(key)]:[];}
+else if(sql.startsWith('SELECT * FROM meta_conversion_touches')){const key=sql.includes("business_kind='lead'")?'lead:'+p[1]:sql.includes("business_kind='intent'")?'intent:'+p[1]:p[1]+':'+p[2];rows=touches.has(key)?[touches.get(key)]:[];}
 else if(sql.startsWith('INSERT INTO meta_conversion_touches'))touches.set(p[2]+':'+p[3],{id:p[1],business_kind:p[2],business_id:p[3],lead_id:p[4],first_source:p[5],last_source:p[6],payload:p[8]});
 else if(sql.startsWith('INSERT INTO meta_conversion_events')){if(!events.has(p[1]))events.set(p[1],{id:p[1],event:p[2],key:p[3],payload:p[12],state:p[10]});}
 else throw Error('Unexpected SQL '+sql);return {rows};}};
@@ -67,4 +67,18 @@ test('CRM project uses its selected course and never inherits enquiry class or i
   const data=f.event('Purchase').custom_data;assert.equal(data.class_id,undefined);assert.equal(data.template_id,undefined);
   assert.deepEqual(data,actual?{content_ids:['course-2'],content_type:'product',course_id:'course-2',hsk_level:'HSK 2',currency:'IDR',value:100000}:{currency:'IDR',value:100000});
  }
+});
+
+test('SubmitApplication is anonymous and stable; only verified Lead adds contact matching and inherits the saved click',async()=>{
+ const f=fixture(),cookie=cookies();
+ await request(()=>recordMetaApplicationIntent(f.db,'intent-1',{parameters:{},conflicts:[],status:'declared',landingPath:'/enrollment'} as any,course),{cookie});
+ await request(()=>recordMetaApplicationIntent(f.db,'intent-1',{parameters:{},conflicts:[],status:'declared',landingPath:'/enrollment'} as any,course),{cookie});
+ const submit=f.event('SubmitApplication');assert.equal(f.events.size,1);assert.deepEqual(submit.custom_data,commercial);
+ assert.equal(submit.user_data.em,undefined);assert.equal(submit.user_data.ph,undefined);assert.equal(submit.user_data.external_id,undefined);assert.ok(submit.user_data.fbc);
+ await request(()=>recordMetaCustomer(f.db,'lead',{email,phone,isNew:true,pending:false,course,intentId:'intent-1'}));
+ const lead=f.event('Lead');assert.equal(lead.user_data.fbc,submit.user_data.fbc);assert.equal(lead.user_data.fbp,submit.user_data.fbp);assert.ok(lead.user_data.em);assert.ok(lead.user_data.ph);assert.ok(lead.user_data.external_id);
+});
+test('a missing anonymous browser context records suppression, never invents matching contacts',async()=>{
+ const f=fixture();await request(()=>recordMetaApplicationIntent(f.db,'intent-1',{parameters:{},conflicts:[],status:'declared',landingPath:'/enrollment'} as any,course),{peer:'127.0.0.1'});
+ assert.equal([...f.events.values()][0].state,'suppressed');
 });

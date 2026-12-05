@@ -81,6 +81,11 @@ function requestMatching(contact:Record<string,string>){
  const req=context.getStore();if(!req?.publicRequest||!Object.keys(contact).length)return contact;
  return {...contact,capturedAt:new Date().toISOString(),userAgent:req.userAgent,...(req.clientIp?{clientIp:req.clientIp}:{}),...(usableMetaIdentifier(req.fbp,'fbp')?{fbp:req.fbp}:{}),...(usableMetaIdentifier(req.fbc,'fbc')?{fbc:req.fbc}: {})};
 }
+function anonymousRequestMatching(){
+ const req=context.getStore();if(!req?.publicRequest)return {};
+ return {capturedAt:new Date().toISOString(),userAgent:req.userAgent,...(req.clientIp?{clientIp:req.clientIp}:{}),
+  ...(usableMetaIdentifier(req.fbp,'fbp')?{fbp:req.fbp}:{}),...(usableMetaIdentifier(req.fbc,'fbc')?{fbc:req.fbc}:{})};
+}
 function preserveMetaBrowser(contact:Record<string,string>,previous:Record<string,string>){
   const sameContact=!!(contact.em&&contact.em===previous.em||!contact.em&&contact.ph&&contact.ph===previous.ph);
   // A direct return or blocked cookie must not erase a still-valid click belonging to this contact.
@@ -121,7 +126,8 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
     let contact:Record<string,string>={},browser:Record<string,string>={};
     try{contact=openMetaData(env,touch.id,touch.payload);browser=contact;}catch{reason='matching_unavailable';}
     if(contact.capturedAt&&at.getTime()-Date.parse(contact.capturedAt)>metaRetentionMs)reason='matching_expired';
-    else if(!contact.em&&!contact.ph)reason='no_contact';
+    else if(!contact.em&&!contact.ph&&event!=='SubmitApplication')reason='no_contact';
+    else if(event==='SubmitApplication'&&!usableMetaIdentifier(browser.fbc,'fbc',at.getTime())&&!usableMetaIdentifier(browser.fbp,'fbp',at.getTime())&&!metaClientIp(browser.clientIp))reason='browser_context_missing';
     else if((options.actionSource??'website')==='website'&&!browser.userAgent)reason='browser_context_missing';
     else {
       const source=options.actionSource??'website';
@@ -138,7 +144,12 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
     VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11,:p12,:p13,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
     ON DUPLICATE KEY UPDATE id=id`,[env,id,event,key,touch?.id??null,null,settings.generation,settings.datasetId,settings.mode,at,reason?'suppressed':'pending',reason,payload]);
 }
-export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unknown;phone?:unknown;age?:unknown;verifiedEmailOnly?:boolean;isNew:boolean;pending:boolean;course?:MetaCourseContext;selection?:unknown}){
+export async function recordMetaApplicationIntent(db:MetaDb,id:string,source:MetaSource,course:MetaCourseContext){
+ const config=await installed(db);if(!config)return;
+ const touch=await writeTouch(db,'intent',id,null,await verifyMetaSource(db,config.env,source),null,withCourse(anonymousRequestMatching(),course),config.env);
+ await queueMetaEvent(db,'SubmitApplication','intent:'+id,touch,{course,actionSource:'website'});
+}
+export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unknown;phone?:unknown;age?:unknown;verifiedEmailOnly?:boolean;isNew:boolean;pending:boolean;course?:MetaCourseContext;selection?:unknown;intentId?:string}){
   const config=await installed(db);if(!config)return;
   const req=context.getStore();if(!req?.publicRequest)return;
   const contact=metaContact(input),source=await verifyMetaSource(db,config.env,req.source),consent=null;
@@ -150,7 +161,14 @@ export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unkno
     const [selected]=await readPublicEnrollmentClasses(db,{classIds:[selection.classId],includeAvailability:false,summaryOnly:true});
     course=metaCourseContext(selected?.metaCourse);
   }
-  const touch=await writeTouch(db,'lead',id,id,source,consent,withCourse(requestMatching(contact),course),config.env);
+  const matching=requestMatching(contact);
+  const intent=input.intentId?(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='intent' AND business_id=:p2",[config.env,input.intentId])).rows[0]:undefined;
+  if(intent?.payload)try{
+    const previous=openMetaData(config.env,intent.id,intent.payload);
+    for(const key of ['fbc','fbp'] as const)if(!usableMetaIdentifier(matching[key],key)&&usableMetaIdentifier(previous[key],key))matching[key]=previous[key];
+  }catch{/* An unavailable snapshot cannot replace current verified contact data. */}
+  const selectedSource=!hasMetaSource(source)&&intent?.last_source?intent.last_source:source;
+  const touch=await writeTouch(db,'lead',id,id,selectedSource,consent,withCourse(matching,course),config.env,intent?.first_source);
   if(input.isNew&&!input.pending)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
 }
 export async function releaseMetaCustomer(db:MetaDb,id:string){
