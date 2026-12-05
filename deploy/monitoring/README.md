@@ -2,7 +2,9 @@
 
 > 2026-12-05 起清单纳入 Git，用 `kubectl diff -k deploy/monitoring` 核对差异、`kubectl apply -k deploy/monitoring` 应用。
 > 规则在 `prometheus/rules/`（测试用例在 `prometheus/tests/`），看板在 `grafana/dashboards/`，日志保留策略在 `elasticsearch/`。
-> **访问 Grafana**：连上 VPN 后打开 https://grafana.vpn.uperedu.com （跳板机 nginx-proxy → TKE 内网 ingress 10.20.0.2 → Ingress grafana → Service grafana，跳板机配置见 `jump-host/grafana-vpn.conf`）。
+> **访问 Grafana**：
+> - 外网 https://grafana.uperedu.com （公网入口 43.173.2.69 → ingress-nginx → `prod/monitoring-grafana` Ingress 与 ExternalName 服务 → `monitoring/grafana`，证书复用 `prod/wildcard-uperedu-com`，见 `46-grafana-public-ingress.yaml`）。
+> - VPN https://grafana.vpn.uperedu.com （跳板机 nginx-proxy → TKE 内网 ingress 10.20.0.2 → Ingress grafana → Service grafana，跳板机配置见 `jump-host/grafana-vpn.conf`）。
 > 架构与规范见 [docs/operations/observability.md](../../docs/operations/observability.md)，指标见 [metrics-catalog.md](../../docs/operations/metrics-catalog.md)。
 
 安装时间：2026-12-02。集群：TKE 生产（节点 10.20.0.12、10.20.0.23）。跳板机副本：`/root/uper-monitoring/`。
