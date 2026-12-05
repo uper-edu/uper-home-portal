@@ -5,7 +5,7 @@ import ts from "typescript";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { campaignUi, campaignUiMessages } from "../src/utils/campaignI18n.ts";
-import { CampaignCards } from "../src/components/crm/CampaignCards.tsx";
+import { CampaignList } from "../src/components/crm/CampaignList.tsx";
 import { CampaignInformation } from "../src/components/crm/CampaignInformation.tsx";
 import { CampaignEditor } from "../src/components/crm/CampaignEditor.tsx";
 import { CampaignMaterials } from "../src/components/crm/CampaignMaterials.tsx";
@@ -81,7 +81,7 @@ test("Campaign system messages have complete ID/ZH translations and preserve int
     }
   }
   const files = [
-    "CampaignCards",
+    "CampaignList",
     "CampaignEditor",
     "CampaignInformation",
     "CampaignMaterials",
@@ -131,7 +131,7 @@ test("Campaign cards, four-tab facts, editor, materials and source evidence loca
   const before = JSON.stringify(c);
   for (const lang of ["en", "id", "zh"] as const) {
     const u = campaignUi(lang);
-    const card = render(CampaignCards, {
+    const card = render(CampaignList, {
       campaigns: [c],
       lang,
       onOpen: () => {},
@@ -141,9 +141,9 @@ test("Campaign cards, four-tab facts, editor, materials and source evidence loca
       c.name,
       c.code,
       c.organizer,
-      u("Planned budget"),
+
       u("Registered customers"),
-      u("Links & QR"),
+      u("Manage links"),
       u("Campus Seminar"),
     ])
       assert.ok(card.includes(value), `${lang}: ${value}`);

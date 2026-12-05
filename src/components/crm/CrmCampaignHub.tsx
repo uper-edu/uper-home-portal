@@ -1,3 +1,7 @@
+import {AdminListToolbar} from '../admin/AdminListToolbar';
+import {AdminListPagination,AdminListState} from '../admin/AdminList';
+import {AdminSingleSelect} from '../admin/AdminSingleSelect';
+import {campaignListSort,sortCampaignList,campaignListPage,type CampaignListSort} from '../../utils/campaignList';
 import {AdminSavedReadError} from '../AdminFormLayout';
 import {AdminSearchField} from '../admin/AdminSearchField';
 import {AdminRecordBack,AdminRecordHeader} from '../admin/AdminRecordHeader';
@@ -22,10 +26,10 @@ import { AdminDetailTabs } from "../admin/AdminDetailTabs";
 import { AdminDiscardDialog } from "../admin/AdminDiscardDialog";
 import { CampaignOverview } from "./CampaignOverview";
 import {
-  CampaignCards,
+  CampaignList,
   CampaignSidebarRow,
   type PromotionReviewCounts,
-} from "./CampaignCards";
+} from "./CampaignList";
 import { CampaignInformation } from "./CampaignInformation";
 import { CampaignPromotionLinks } from "./CampaignPromotionLinks";
 import { CampaignEditor } from "./CampaignEditor";
@@ -142,6 +146,7 @@ export function CrmCampaignHub({
   const [reviewRefresh, setReviewRefresh] = useState(0);
   const [reviewsLoading, setReviewsLoading] = useState(true);
   const [campaignError, setCampaignError] = useState(false);
+  const [campaignDenied,setCampaignDenied]=useState(false);
   const [searchQuery, setSearchQuery] = useState(
     () =>
       new URLSearchParams(
@@ -160,8 +165,9 @@ export function CrmCampaignHub({
         typeof window === "undefined" ? "" : window.location.search,
       ).get("campaignStatus") || "All",
   );
-  // Active view: 'cards' | 'table'
-  const [viewLayout, setViewLayout] = useState<"cards" | "table">("cards");
+  const [listSort,setListSort]=useState<CampaignListSort>(()=>campaignListSort(new URLSearchParams(typeof window==='undefined'?'':window.location.search).get('campaignSort')));
+  const [listPage,setListPage]=useState(()=>{const n=Number(new URLSearchParams(typeof window==='undefined'?'':window.location.search).get('campaignPage')??1);return Number.isSafeInteger(n)&&n>0?n:1;});
+  const [listColumns,setListColumns]=useState(['owner','assessed']);
   type DetailTab = "overview" | "info" | "leads" | "collaterals";
   const [pageUrl, setPageUrl] = useState(() =>
     typeof window === "undefined"
@@ -201,7 +207,7 @@ export function CrmCampaignHub({
     media.addEventListener("change",sync);
     return ()=>media.removeEventListener("change",sync);
   },[]);
-  const listSearch=useRef<HTMLInputElement>(null);
+
   const activeDetailCampaign =
     campaigns.find((c) => c.id === requestedCampaign) || null;
   const requestedDetailTab: DetailTab = (
@@ -285,6 +291,8 @@ export function CrmCampaignHub({
       ["campaignSearch", searchQuery],
       ["campaignType", selectedType],
       ["campaignStatus", selectedStatus],
+      ["campaignSort",listSort],
+      ["campaignPage",String(listPage)],
     ]) {
       if (value && value !== "All") url.searchParams.set(key, value);
       else url.searchParams.delete(key);
@@ -444,7 +452,7 @@ export function CrmCampaignHub({
           : document.getElementById("campaign-source-review-trigger");
         const body=document.getElementById("crm-campaign-content");
         if(body&&context?.detailTop!==undefined)body.scrollTop=context.detailTop;
-        (target??(requestedCampaign?pageHeading.current:listSearch.current))?.focus({ preventScroll: true });
+        (target??(requestedCampaign?pageHeading.current:document.querySelector<HTMLInputElement>('.campaign-home .admin-search-field input')))?.focus({ preventScroll: true });
       } else if (requestedCampaign) {
         document
           .querySelector(".campaign-workpage")
@@ -455,7 +463,7 @@ export function CrmCampaignHub({
         const previous=lastOpenedCampaign.current&&document.querySelector<HTMLButtonElement>(
           `[data-campaign-card="${CSS.escape(lastOpenedCampaign.current)}"]`,
         );
-        if(lastOpenedCampaign.current)(previous||listSearch.current)?.focus({ preventScroll: true });
+        if(lastOpenedCampaign.current)(previous||document.querySelector<HTMLInputElement>('.campaign-home .admin-search-field input'))?.focus({ preventScroll: true });
       }
     });
   }, [campaignArea, requestedCampaign, Boolean(activeDetailCampaign)]);
@@ -476,7 +484,7 @@ export function CrmCampaignHub({
     const readId=++campaignsReadId.current;
     if (refreshReviews) onRefreshReviewCounts?.();
     setIsLoading(true);
-    setCampaignError(false);
+    setCampaignError(false);setCampaignDenied(false);
     try {
       const data = await loadCampaignWorkspace(fetch);
       if(readId!==campaignsReadId.current)return;
@@ -486,6 +494,7 @@ export function CrmCampaignHub({
     } catch (err) {
       if(readId!==campaignsReadId.current)return;
       setCampaignError(true);
+      if([401,403].includes((err as any)?.status)){setCampaigns([]);setRefreshedLeads([]);setCampaignDenied(true);}
       console.error("[CAMPAIGN HUB] Failed to fetch campaigns:", err);
     } finally {
       if(readId===campaignsReadId.current)setIsLoading(false);
@@ -496,7 +505,7 @@ export function CrmCampaignHub({
   }, []);
   // Filtered campaigns
   const filteredCampaigns = useMemo(() => {
-    return campaigns.filter((c) => {
+    return sortCampaignList(campaigns.filter((c) => {
       if (selectedType !== "All" && c.type !== selectedType) return false;
       if (selectedStatus !== "All" && c.status !== selectedStatus) return false;
       if (searchQuery.trim()) {
@@ -511,8 +520,13 @@ export function CrmCampaignHub({
         }
       }
       return true;
-    });
-  }, [campaigns, selectedType, selectedStatus, searchQuery]);
+    }),listSort,canManageCampaigns?promotionReviews:{available:false,counts:{}});
+  }, [campaigns, selectedType, selectedStatus, searchQuery,listSort,promotionReviews,canManageCampaigns]);
+  const listFilters=JSON.stringify([searchQuery,selectedStatus,selectedType,listSort]),previousListFilters=useRef(listFilters);
+  useEffect(()=>{if(previousListFilters.current!==listFilters){previousListFilters.current=listFilters;setListPage(1);}},[listFilters]);
+  const cataloguePage=campaignListPage(filteredCampaigns.filter(c=>!isOrganicCampaign(c)),listPage);
+  useEffect(()=>{if(!isLoading&&!campaignError&&cataloguePage.page!==listPage)setListPage(cataloguePage.page);},[cataloguePage.page,listPage,isLoading,campaignError]);
+  useEffect(()=>{if(requestedCampaign||campaignArea!=='campaigns')return;const url=new URL(window.location.href);for(const [key,value]of [['campaignSearch',searchQuery],['campaignType',selectedType==='All'?'':selectedType],['campaignStatus',selectedStatus==='All'?'':selectedStatus],['campaignSort',listSort],['campaignPage',String(isLoading?listPage:cataloguePage.page)]])if(value)url.searchParams.set(key,value);else url.searchParams.delete(key);window.history.replaceState(window.history.state,'',url);},[searchQuery,selectedType,selectedStatus,listSort,listPage,cataloguePage.page,isLoading,requestedCampaign,campaignArea]);
   const handleDeleteCampaign = async () => {
     if (!campaignDeleteTarget || campaignDeleting) return;
     const {id} = campaignDeleteTarget;
@@ -588,6 +602,23 @@ export function CrmCampaignHub({
         { "--crm-shell-height": `${shellHeight}px` } as React.CSSProperties
       }
     >
+                {canManageCampaigns && campaignDeleteTarget && !isOrganicCampaign(campaignDeleteTarget) && !isEvergreenCampaign(campaignDeleteTarget) && (
+                    <AdminDiscardDialog
+                      lang={lang}
+                      isLight={isLight}
+                      tone="danger"
+                      busy={campaignDeleting}
+                      announceDescription
+                      title={u("Delete {name}?", {name: campaignDeleteTarget.name})}
+                      description={campaignDeleteError
+                        ? campaignUiError(lang, campaignDeleteError)
+                        : u("Shared short links and QR codes will stop working after deletion.")}
+                      keepLabel={u(campaignDeleteError ? "Close" : "Cancel")}
+                      discardLabel={u(campaignDeleting ? "Working…" : "Delete campaign")}
+                      onKeep={() => setCampaignDeleteTarget(null)}
+                      onDiscard={campaignDeleteError ? undefined : () => void handleDeleteCampaign()}
+                    />
+                  )}
       {(!requestedCampaign||!activeDetailCampaign)&&<CampaignWorkspaceHeading
         onCreate={!requestedCampaign ? handleOpenCreateWizard : undefined}
         onRefresh={campaignArea === "sources" && canManageCampaigns ? () => {
@@ -638,38 +669,20 @@ export function CrmCampaignHub({
             onRetry={() => void fetchCampaigns()}
             isLight={isLight}
           />
-          <div className="campaign-home-toolbar">
-            <AdminSearchField className="campaign-list-search" inputRef={listSearch} label={u("Search campaigns")}
-              placeholder={u("Search name or code…")} value={searchQuery} onChange={setSearchQuery}/>
-            <CrmSelect
-              label={u("Campaign status filter")}
-              lang={lang}
-              isLight={isLight}
-              value={selectedStatus}
-              onChange={setSelectedStatus}
-            >
-              <option value="All">{u("All statuses")}</option>
-              {CAMPAIGN_STATUS_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {u(o.labelEn)}
-                </option>
-              ))}
+          <AdminListToolbar lang={lang} isLight={isLight} count={filteredCampaigns.length} total={campaigns.length}
+            filtered={Boolean(searchQuery.trim()||selectedStatus!=='All'||selectedType!=='All')}
+            onClear={()=>{setSearchQuery('');setSelectedStatus('All');setSelectedType('All');}}
+            search={{label:u('Search campaigns'),placeholder:u('Search name, code, venue or organizer…'),value:searchQuery,onChange:setSearchQuery}}
+            sort={{value:listSort==='review'&&(!canManageCampaigns||!promotionReviews.available)?'updated':listSort,onChange:value=>setListSort(campaignListSort(value)),options:[{value:'updated',label:u('Recently updated')},{value:'review',label:u('Most attribution reviews'),disabled:!canManageCampaigns||!promotionReviews.available},{value:'start',label:u('Campaign start date')}]}}>
+            <CrmSelect label={u('Campaign status filter')} lang={lang} isLight={isLight} value={selectedStatus} onChange={setSelectedStatus}>
+              <option value="All">{u('All statuses')}</option>{CAMPAIGN_STATUS_OPTIONS.map(o=><option key={o.value} value={o.value}>{u(o.labelEn)}</option>)}
             </CrmSelect>
-            <CrmSelect
-              label={u("Campaign type filter")}
-              lang={lang}
-              isLight={isLight}
-              value={selectedType}
-              onChange={setSelectedType}
-            >
-              <option value="All">{u("All campaign types")}</option>
-              {CAMPAIGN_TYPE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {u(o.labelEn)}
-                </option>
-              ))}
+            <CrmSelect label={u('Campaign type filter')} lang={lang} isLight={isLight} value={selectedType} onChange={setSelectedType}>
+              <option value="All">{u('All campaign types')}</option>{CAMPAIGN_TYPE_OPTIONS.map(o=><option key={o.value} value={o.value}>{u(o.labelEn)}</option>)}
             </CrmSelect>
-          </div>
+            <AdminSingleSelect label={u('Visible columns')} displayValue={u('Visible columns')} lang={lang} isLight={isLight} value="" onChange={()=>{}} multiple
+              values={listColumns} onValuesChange={setListColumns} options={[{value:'owner',label:u('Organizer')},{value:'assessed',label:u('Assessed customers')}]}/>
+          </AdminListToolbar>
           <p className="campaign-list-count" aria-live="polite">
             {campaignCollectionLabel(filteredCampaigns, lang)}
           </p>
@@ -691,42 +704,26 @@ export function CrmCampaignHub({
                 </button>
               </p>
             )}
-          {campaignError ? (
-            <p role="alert">
-              {u("Campaigns unavailable.")}{" "}
-              <button onClick={() => void fetchCampaigns()}>
-                {u("Retry")}
-              </button>
-            </p>
-          ) : isLoading && !campaigns.length ? (
-            <p role="status">{u("Loading campaigns…")}</p>
+          {campaignError&&<AdminListState lang={lang} state={campaignDenied?'denied':'error'} message={campaignDenied?undefined:u('Campaigns unavailable. Refresh to retry.')} onRetry={campaignDenied?undefined:()=>void fetchCampaigns()}/>}
+          {campaignDenied?null:isLoading && !campaigns.length ? (
+            <AdminListState lang={lang} state="loading" message={u('Loading campaigns…')}/>
           ) : !filteredCampaigns.length ? (
-            <p>
-              {u("No matching campaigns.")}{" "}
-              <button
-                className="underline"
-                onClick={() => {
-                  setSearchQuery("");
-                  setSelectedStatus("All");
-                  setSelectedType("All");
-                }}
-              >
-                {u("Reset filters")}
-              </button>
-            </p>
+            <AdminListState lang={lang} state="empty" message={u('No matching campaigns.')}/>
           ) : (
-            <CampaignCards
-              campaigns={filteredCampaigns}
+            <>
+            <CampaignList
+              campaigns={cataloguePage.rows} systemSources={filteredCampaigns.filter(isOrganicCampaign)} columns={listColumns} busy={isLoading} sort={listSort==='review'&&(!canManageCampaigns||!promotionReviews.available)?'updated':listSort}
               lang={lang}
               reviewCounts={promotionReviews}
               onReview={
                 canManageCampaigns ? reviewCampaignPromotions : undefined
               }
               onOpen={(c, tab, addPromotion) => openCampaign(c, tab || "overview", addPromotion)}
-              onEdit={
-                canManageCampaigns ? (c) => handleOpenEditWizard(c) : undefined
-              }
+              onEdit={canManageCampaigns ? (c) => handleOpenEditWizard(c) : undefined}
+              onDelete={canManageCampaigns ? c=>{setCampaignDeleteError('');setCampaignDeleteTarget(c);} : undefined}
             />
+            <AdminListPagination lang={lang} page={cataloguePage.page} pageCount={cataloguePage.pageCount} busy={isLoading} onPageChange={setListPage}/>
+            </>
           )}
         </section>
       )}
@@ -815,24 +812,6 @@ export function CrmCampaignHub({
                     primary={detailTab==="overview"&&canManageCampaigns&&<AdminPageAction icon={Plus} variant="primary"
                       label={u(activeDetailCampaign.promotionLinks?.length?"Add another promotion link":"Add promotion link")}
                       onClick={()=>setPromotionFormCampaignId(activeDetailCampaign.id)}/>}/>}/>
-                {canManageCampaigns && !organicDetail && !presetDetail &&
-                  campaignDeleteTarget?.id === activeDetailCampaign.id && (
-                    <AdminDiscardDialog
-                      lang={lang}
-                      isLight={isLight}
-                      tone="danger"
-                      busy={campaignDeleting}
-                      announceDescription
-                      title={u("Delete {name}?", {name: campaignDeleteTarget.name})}
-                      description={campaignDeleteError
-                        ? campaignUiError(lang, campaignDeleteError)
-                        : u("Shared short links and QR codes will stop working after deletion.")}
-                      keepLabel={u(campaignDeleteError ? "Close" : "Cancel")}
-                      discardLabel={u(campaignDeleting ? "Working…" : "Delete campaign")}
-                      onKeep={() => setCampaignDeleteTarget(null)}
-                      onDiscard={campaignDeleteError ? undefined : () => void handleDeleteCampaign()}
-                    />
-                  )}
                 {awaitingSavedRead&&campaignError&&<AdminSavedReadError lang={lang} busy={isLoading} onRetry={()=>void fetchCampaigns(false)}/>}
                 <AdminDetailTabs
                   id="crm-campaign"

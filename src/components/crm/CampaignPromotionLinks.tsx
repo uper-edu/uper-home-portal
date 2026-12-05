@@ -1,5 +1,6 @@
+import {AdminListTable,AdminListState} from '../admin/AdminList';
 import {AdminCopyAction,AdminSecondaryActions} from '../admin/AdminRecordActions';
-import {AdminRowAction} from '../admin/AdminListControl';
+import {AdminRecordEntry,AdminRowAction} from '../admin/AdminListControl';
 import {crmInstant,formatCrmEventTime} from '../../utils/crmOperatingTime';
 import {INSTAGRAM_BIO_CAMPAIGN,isInstagramBioPromotion} from '../../utils/instagramBioCampaign';
 import evergreenLinks from '../../data/evergreenPromotionLinks.json';
@@ -13,7 +14,7 @@ import {enrollmentCatalogLevelKeys} from '../../utils/enrollmentLevelFilter';
 import { campaignUi, campaignUiError } from "../../utils/campaignI18n";
 import { CrmSaveFeedback } from "./CrmDetailWorkspace";
 import { AdminDiscardDialog } from "../admin/AdminDiscardDialog";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type {
   CampaignPromotionLink,
   CrmCampaignRecord,
@@ -71,101 +72,24 @@ function placementSuggestions(source: string, medium: string, promotionKind: str
   return [];
 }
 
-function LinkCard({
-  campaign,
-  link,
-  lang,
-  isLight,
-  onDelete,
-}: {
-  lang: "en" | "id" | "zh";
-  campaign: CrmCampaignRecord;
-  link: CampaignPromotionLink;
-  isLight: boolean;
-  onDelete?: () => void;
-}) {
-  const u = campaignUi(lang);
-  const createdAt = crmInstant(link.createdAt);
-  const isPreset = (campaign.id === "social-bio" && evergreenLinks.some(preset => preset.id === link.id))
-    || (campaign.id === INSTAGRAM_BIO_CAMPAIGN && isInstagramBioPromotion(link, link.language));
-  const url = campaignPromotionUrl(link, window.location.origin, campaign.code);
-  const shortUrl = campaignPromotionShortUrl(link.id, window.location.origin, link.shortCode);
-  const [qrOpen, setQrOpen] = useState(false);
-  const qr = useCampaignQr(qrOpen ? shortUrl : null);
-  const targetLevels = link.landingPath === '/enrollment' ? link.enrollmentLevels ?? [] : [];
-  return (
-    <article className="campaign-promotion-card">
-      <div>
-        <div className="campaign-link-heading">
-          <h3 className="campaign-preset-heading">
-            {link.name}
-            {isPreset && (
-              <span className="campaign-preset-badge">{u("System preset")}</span>
-            )}
-          </h3>
-          <div className="campaign-promotion-actions">
-            <AdminRowAction onClick={() => setQrOpen(true)}>
-              {u("QR code")}
-            </AdminRowAction>
-            <AdminSecondaryActions label={u("More actions for {name}",{name:link.name})}>
-              <AdminRowAction href={shortUrl} target="_blank" rel="noreferrer">
-                {u("Preview entry")}
-              </AdminRowAction>
-              {!isPreset&&onDelete&&<button type="button" className="admin-row-action" onClick={onDelete} data-action-tone="danger"
-                aria-label={u("Delete promotion link: {name}",{name:link.name})}>
-                {u("Delete promotion link")}
-              </button>}
-            </AdminSecondaryActions>
-          </div>
-        </div>
-        <p>
-          {link.source} ·{" "}
-          {u(PROMOTION_MEDIUM_LABELS[link.medium] || link.medium)} ·{" "}
-          {u(
-            { en: "English", id: "Bahasa Indonesia", zh: "Chinese" }[
-              link.language
-            ],
-          )}
-          {targetLevels.length > 0 && <> · {targetLevels.map(level => 'HSK ' + level).join(' + ')}</>}
-        </p>
-        <p className="campaign-hint">
-          {u("Created:")} {createdAt
-            ? <time dateTime={createdAt.toISOString()}>{formatCrmEventTime(link.createdAt).slice(0,16)}</time>
-            : u(link.createdAt ? "Time needs review" : "Time not recorded")}
-        </p>
-        <div className="admin-copy-field">
-          <AdminField className="campaign-field">
-            <span>{u("Short link")}</span>
-            <input aria-label={u("Short link: {name}",{name:link.name})}
-              readOnly value={shortUrl} onFocus={event=>event.currentTarget.select()}/>
-          </AdminField>
-          <AdminCopyAction label={u("Copy short link")} value={shortUrl} lang={lang}/>
-        </div>
-        <details>
-          <summary>{u("Tracking details")}</summary>
-          <div className="admin-copy-field">
-            <AdminField className="campaign-field">
-              <span>{u("Full link")}</span>
-              <input readOnly value={url} onFocus={event=>event.currentTarget.select()}/>
-            </AdminField>
-            <AdminCopyAction label={u("Copy full link")} value={url} lang={lang}/>
-          </div>
-          <p>
-            {u("Campaign:")} {campaign.code}
-          </p>
-          <p>
-            {u("Entry ID:")} {link.id}
-          </p>
-          <p>
-            {u("UTM source:")} {link.source} {u("· medium:")} {link.medium}
-          </p>
-          <p>
-            {u(
-              "Saved settings are fixed to keep existing links and attribution consistent. Add another link for a different placement.",
-            )}
-          </p>
-        </details>
-      </div>
+function LinkRow({campaign,link,lang,isLight,onDelete}:{campaign:CrmCampaignRecord;link:CampaignPromotionLink;lang:'zh'|'en'|'id';isLight:boolean;onDelete?:()=>void}){
+ const u=campaignUi(lang),createdAt=crmInstant(link.createdAt),isPreset=(campaign.id==='social-bio'&&evergreenLinks.some(preset=>preset.id===link.id))||(campaign.id===INSTAGRAM_BIO_CAMPAIGN&&isInstagramBioPromotion(link,link.language));
+ const url=campaignPromotionUrl(link,window.location.origin,campaign.code),shortUrl=campaignPromotionShortUrl(link.id,window.location.origin,link.shortCode);
+ const [qrOpen,setQrOpen]=useState(false),[trackingOpen,setTrackingOpen]=useState(false),trackingId=useId(),qr=useCampaignQr(qrOpen?shortUrl:null);
+ const targetLevels=link.landingPath==='/enrollment'?link.enrollmentLevels??[]:[];
+ return <><tr data-promotion-row={link.id}>
+  <td className="campaign-promotion-name"><AdminRecordEntry onClick={()=>setTrackingOpen(v=>!v)} aria-expanded={trackingOpen} aria-controls={trackingId}>{link.name}</AdminRecordEntry>{isPreset&&<span className="campaign-preset-badge">{u('System preset')}</span>}
+   <div className="campaign-list-copy"><input aria-label={u('Short link: {name}',{name:link.name})} readOnly value={shortUrl} onFocus={e=>e.currentTarget.select()}/><AdminCopyAction label={u('Copy short link')} value={shortUrl} lang={lang}/></div></td>
+  <td>{link.source}<small>{u(PROMOTION_MEDIUM_LABELS[link.medium]||link.medium)}{link.content?' · '+link.content:''}</small></td>
+  <td><code>{link.landingPath}</code></td>
+  <td>{u({en:'English',id:'Bahasa Indonesia',zh:'Chinese'}[link.language])}{targetLevels.length>0&&<small>{targetLevels.map(level=>'HSK '+level).join(' + ')}</small>}</td>
+  <td>{createdAt?<time dateTime={createdAt.toISOString()}>{formatCrmEventTime(link.createdAt).slice(0,16)}</time>:u(link.createdAt?'Time needs review':'Time not recorded')}</td>
+  <td><div className="campaign-catalogue-actions"><AdminRowAction onClick={()=>setQrOpen(true)}>{u('QR code')}</AdminRowAction>
+   <AdminSecondaryActions label={u('More actions for {name}',{name:link.name})}>
+    <AdminRowAction href={shortUrl} target="_blank" rel="noopener noreferrer">{u('Preview entry')}</AdminRowAction>
+    <AdminRowAction aria-expanded={trackingOpen} aria-controls={trackingId} onClick={()=>setTrackingOpen(v=>!v)}>{u('Tracking details')}</AdminRowAction>
+    {!isPreset&&onDelete&&<AdminRowAction onClick={onDelete} data-action-tone="danger" aria-label={u('Delete promotion link: {name}',{name:link.name})}>{u('Delete promotion link')}</AdminRowAction>}
+   </AdminSecondaryActions></div>
       {qrOpen && (
         <CrmSalesDialog
           title={u("QR code for {name}", { name: link.name })}
@@ -190,8 +114,12 @@ function LinkCard({
           </div>
         </CrmSalesDialog>
       )}
-    </article>
-  );
+  </td>
+ </tr>{trackingOpen&&<tr><td colSpan={6} id={trackingId}><div className="campaign-link-tracking">
+  <div className="admin-copy-field"><AdminField className="campaign-field"><span>{u('Full link')}</span><input readOnly value={url} onFocus={e=>e.currentTarget.select()}/></AdminField><AdminCopyAction label={u('Copy full link')} value={url} lang={lang}/></div>
+  <p>{u('Campaign:')} <code>{campaign.code}</code> · {u('Entry ID:')} <code>{link.id}</code></p>
+  <p>{u('UTM source:')} {link.source} {u('· medium:')} {link.medium}</p><p className="campaign-hint">{u('Saved settings are fixed to keep existing links and attribution consistent. Add another link for a different placement.')}</p>
+ </div></td></tr>}</>;
 }
 export function CampaignPromotionLinks({
   campaign,
@@ -566,14 +494,10 @@ export function CampaignPromotionLinks({
           </fieldset>
         </AdminEditor>
       )}
-      {(campaign.promotionLinks || []).map((link) => (
-        <LinkCard isLight={isLight} lang={lang} key={link.id} campaign={campaign} link={link}
-          onDelete={canManage ? () => {
-            setDeleteError("");
-            setDeleteUnknown(false);
-            setDeleteTarget(link);
-          } : undefined} />
-      ))}
+      {campaign.promotionLinks?.length?<AdminListTable className="campaign-promotion-table" label={u('Promotion links')} headers={[u('Link / short URL'),u('Source / placement'),u('Landing page'),u('Customer language'),u('Created:'),u('Actions')]}>
+      {campaign.promotionLinks.map(link=><LinkRow isLight={isLight} lang={lang} key={link.id} campaign={campaign} link={link}
+        onDelete={canManage?()=>{setDeleteError('');setDeleteUnknown(false);setDeleteTarget(link);}:undefined}/>)}
+      </AdminListTable>:<AdminListState lang={lang} state="empty" message={u('No promotion entry saved')}/>}
       {deleteTarget && (
         <AdminDiscardDialog lang={lang} isLight={isLight} tone="danger" busy={deleteBusy} announceDescription
           title={u("Delete {name}?", {name:deleteTarget.name})}
