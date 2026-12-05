@@ -6,7 +6,7 @@
 
 | 问题 | 数据 | 工具 |
 |---|---|---|
-| 系统、应用是否健康，现在卡在哪 | 指标 | 应用 OpenTelemetry → `/metrics`（Pod 内网 9464 端口）→ Prometheus（保留 400 天）→ 告警规则 → Alertmanager → 企业微信 |
+| 系统、应用是否健康，现在卡在哪 | 指标 | 应用 OpenTelemetry → `/metrics`（Pod 内网 9464 端口）→ Prometheus（保留 30 天）→ 告警规则 → Alertmanager → 企业微信 |
 | 业务结果有多少，同比环比如何 | 业务库 | `rpt_daily_*` 报表视图 → 只读账号 → Grafana |
 | 访客行为、漏斗过程 | GA4 埋点 | 日同步写入业务库 → 报表视图 → Grafana |
 | 某次请求或错误的细节 | 日志 | 应用每行输出一条 JSON 到 stdout → Filebeat → ES（保留 90 天）→ Kibana |

@@ -20,7 +20,7 @@ K8s 对象(kube-state-metrics) ─┤
 
 | 组件 | 命名空间 | 副本 | 资源请求 / 上限 | 存储 |
 |---|---|---|---|---|
-| Prometheus v3.16.0 | monitoring | 1 | 100m·384Mi / 1核·1.5Gi | CBS 50Gi（可扩容），保留 400 天 |
+| Prometheus v3.16.0 | monitoring | 1 | 100m·384Mi / 1核·1.5Gi | CBS 50Gi（可扩容），保留 30 天 |
 | Alertmanager v0.35.1 + 企业微信转发 | monitoring | 1 | 15m·56Mi / 300m·192Mi | CBS 10Gi（静默与发送记录，重启不丢） |
 | kube-state-metrics v2.20.0 | monitoring | 1 | 10m·48Mi / 200m·192Mi | 无 |
 | blackbox-exporter v0.29.1 | monitoring | 1 | 10m·24Mi / 100m·64Mi | 无 |
