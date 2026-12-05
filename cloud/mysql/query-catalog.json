@@ -1157,6 +1157,7 @@
       "server/portal/enrollmentTemplates.ts",
       "server/portal/faculty.ts",
       "server/portal/gaSettings.ts",
+      "server/portal/larkBusinessSettings.ts",
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",
       "server/portal/metaAdsSpend.ts",
@@ -2396,9 +2397,17 @@
       "server/portal/runtime.ts"
     ]
   },
+  "SELECT DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ') AS now": {
+    "sql": "SELECT DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ') AS now",
+    "sources": [
+      "server/portal/larkBusinessSettings.ts",
+      "server/portal/larkSelfService.ts"
+    ]
+  },
   "SELECT display_name FROM crm_users WHERE id=:p1": {
     "sql": "SELECT display_name FROM crm_users WHERE id=:p1",
     "sources": [
+      "server/portal/integrationCredentialAdmin.ts",
       "server/portal/recordAmendments.ts",
       "server/portal/simpleSalesWorkflow.ts"
     ]
@@ -2983,6 +2992,12 @@
     "sql": "SELECT id FROM outbox WHERE id=:p1",
     "sources": [
       "server/portal/worker.ts"
+    ]
+  },
+  "SELECT id FROM outbox WHERE id=:p1 AND created_at>CAST(:p2 AS DATETIME(6))": {
+    "sql": "SELECT id FROM outbox WHERE id=:p1 AND created_at>CAST(:p2 AS DATETIME(6))",
+    "sources": [
+      "server/portal/larkBusinessSettings.ts"
     ]
   },
   "SELECT id FROM portal_audit WHERE action='campaign.promotion.review' AND (data->>'$.before.linkId'=:p1 OR data->>'$.after.linkId'=:p1) LIMIT 1": {
@@ -4671,6 +4686,7 @@
     "sources": [
       "server/portal/faculty.ts",
       "server/portal/gaSettings.ts",
+      "server/portal/larkBusinessSettings.ts",
       "server/portal/larkChannelModes.ts",
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",

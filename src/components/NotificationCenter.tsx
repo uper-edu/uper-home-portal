@@ -441,6 +441,7 @@ export default function NotificationCenter({
       );
       if (ruleData) {
         const [d, calendar, options, routingConfig] = ruleData;
+        setCanManageCredentials(d.canManageCredentials===true);
         setChannels(d.channels || []);
         setPolicyPersonalChannel(d.personalChannel?{id:PERSONAL_CHANNEL_ROW,config:d.personalChannel,testDelivery:d.personalChannel.testDelivery,businessDelivery:d.personalChannel.businessDelivery}:undefined);
         setDeliveryDiagnostics({businessContext:d.businessContext,missingReferences:d.missingReferences||[]});
@@ -1018,7 +1019,7 @@ export default function NotificationCenter({
           )}
           {(!denied||tab==="notification-jobs"||tab==="notification-audit") && (
             <>
-              {!editor&&['notification-rules','notification-channels'].includes(tab)&&deliveryDiagnostics?.businessContext&&<NotificationDeliverySummary data={deliveryDiagnostics} lang={lang} eventLabel={label}/>}
+              {!editor&&['notification-rules','notification-channels'].includes(tab)&&deliveryDiagnostics?.businessContext&&<NotificationDeliverySummary data={deliveryDiagnostics} lang={lang} eventLabel={label} canConfigure={canManageCredentials}/>}
               {tab !== "notification-channels" && !editor && <div className="notification-topic-toolbar">
                 <p className={`text-xs ${muted}`}>
                   {tab === "notification-rules"

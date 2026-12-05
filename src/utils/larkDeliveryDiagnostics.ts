@@ -1,6 +1,6 @@
 import type { CrmLanguage } from "./crmLanguage";
 
-export type LarkBusinessContext = { enabled: boolean; isolated: boolean };
+export type LarkBusinessContext = { enabled: boolean; isolated: boolean; environment?:string };
 export type LarkDeliveryReason =
   | "missing_channel"
   | "channel_simulation"

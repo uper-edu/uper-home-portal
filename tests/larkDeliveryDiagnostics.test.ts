@@ -6,6 +6,10 @@ import {
   larkDeliveryReason,
 } from "../src/utils/larkDeliveryDiagnostics";
 import { readLarkBusinessContext } from "../server/portal/larkDeliveryDiagnostics";
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {NotificationDeliverySummary} from '../src/components/NotificationDeliverySummary';
+import {crmDeliveryResult} from '../src/utils/crmLanguage';
 const on = { enabled: true, isolated: false },
   off = { enabled: false, isolated: false },
   group = { mode: "live" },
@@ -101,3 +105,14 @@ for (const lang of ["zh", "en", "id"] as const)
       larkBusinessDeliveryLabel(larkBusinessDelivery(off, group, ready), lang),
     );
   });
+
+for(const lang of ['zh','en','id'] as const)test(`read-only master summary and permission-gated destination in ${lang}`,()=>{
+  const props={data:{businessContext:{enabled:false,isolated:false},missingReferences:[]},lang,eventLabel:(v:string)=>v};
+  const ordinary=renderToStaticMarkup(createElement(NotificationDeliverySummary,props));
+  const administrator=renderToStaticMarkup(createElement(NotificationDeliverySummary,{...props,canConfigure:true}));
+  assert(!ordinary.includes('/system?'));
+  assert(administrator.includes('/system?tab=credentials&amp;credentialTopic=lark'));
+  assert(!administrator.includes('<form'));
+  for(const reason of ['Lark business event predates current activation','Lark business delivery stopped before sending'])
+    assert.notEqual(crmDeliveryResult(reason,'simulated',lang),reason);
+});

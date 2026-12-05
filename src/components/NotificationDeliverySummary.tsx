@@ -10,10 +10,12 @@ export function NotificationDeliverySummary({
   data,
   lang,
   eventLabel,
+  canConfigure=false,
 }: {
   data: NotificationDeliveryDiagnostics | undefined;
   lang: CrmLanguage;
   eventLabel: (id: string) => string;
+  canConfigure?:boolean;
 }) {
   const t = (zh: string, en: string, id: string) =>
     lang === "zh" ? zh : lang === "id" ? id : en;
@@ -31,11 +33,13 @@ export function NotificationDeliverySummary({
         "Diagnostik pengiriman bisnis",
       )}
     >
+      <div className="notification-delivery-heading">
       <p
         className="notification-delivery-effective"
         data-paused={paused || undefined}
       >
-        {paused
+        <strong>{t('Lark 业务通知','Lark business notifications','Notifikasi bisnis Lark')} · {paused?t('仅模拟','Simulation only','Hanya simulasi'):t('允许实发','Live permitted','Pengiriman nyata diizinkan')}</strong>
+        <span>{paused
           ? t(
               "当前业务实发未开启，不向 Lark 发送业务通知",
               "Live business delivery is off; no business notifications are sent to Lark",
@@ -45,8 +49,10 @@ export function NotificationDeliverySummary({
               "本环境允许业务实发，仍需渠道、凭证及接收条件全部满足",
               "This environment permits live business delivery; channel, credentials and recipient checks still apply",
               "Lingkungan ini mengizinkan pengiriman bisnis nyata; kanal, kredensial dan penerima tetap diperiksa",
-            )}
+            )}</span>
       </p>
+      {canConfigure&&<AdminRowAction href="/system?tab=credentials&credentialTopic=lark">{t('前往 Lark 配置','Open Lark settings','Buka pengaturan Lark')}</AdminRowAction>}
+      </div>
       <AdminDisclosure
         density="compact"
         heading={t(

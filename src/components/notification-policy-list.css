@@ -17,6 +17,8 @@
   margin: 0 0 6px;
   color: var(--admin-info);
 }
+.notification-delivery-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.notification-delivery-effective span { display: block; color: var(--admin-muted); font-weight: 400; }
 .notification-delivery-summary .crm-disclosure-heading {
   font-size: 13px;
   min-height: 36px;

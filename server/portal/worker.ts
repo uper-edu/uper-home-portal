@@ -5,6 +5,7 @@ import {dispatchMetaConversions} from './metaConversionDispatch.ts';
 import {allowsLarkPersonal,LARK_GROUP,LARK_PERSONAL} from '../../src/utils/notificationGroupTargets.ts';
 import {policyLarkChannelConfig,policyLarkRecipients} from './notificationGroupChannels.ts';
 import {isolatedLarkRuntime,larkDeliveryEnabled} from './larkChannelModes.ts';
+import {larkBusinessSendAllowed,requireLarkBusinessSend,LARK_BUSINESS_STOPPED} from './larkBusinessSettings.ts';
 import {personalNotificationPreferences,personalNotificationAllowed,personalNotificationLanguage} from './personalNotificationPreferences.ts';
 import {processLarkBindingConfirmations} from './larkSelfService.ts';
 import {larkApp,larkBindings} from './larkApp.ts';
@@ -527,6 +528,11 @@ export async function tick(clock = new Date()) {
       );
       return;
     }
+    if(!await larkBusinessSendAllowed(pool,{eventId:job.event_id})){
+      await pool.query("UPDATE notification_jobs SET state='simulated',result=:p3,completed_at=:p2 WHERE id=:p1",
+        [job.id,clock,'Lark business event predates current activation']);
+      return;
+    }
     const credential = personalEmployee ? undefined : await groupCredential(job.recipient, config);
     const url = credential?.webhook;
     const signingKey = (config.signingEnabled ?? !!config.signingSecretRef) ? credential?.signingKey : undefined;
@@ -597,7 +603,8 @@ export async function tick(clock = new Date()) {
           return;
         }
       }
-      const sendRequest:typeof fetch=personalEmployee?async(_url,options)=>larkApp.send(personalBinding.openId,JSON.parse(String(options?.body)),job.id,config.mode,personalBinding.appId):fetch;
+      const beforeSend=()=>requireLarkBusinessSend(pool,{eventId:job.event_id});
+      const sendRequest:typeof fetch=personalEmployee?async(_url,options)=>larkApp.send(personalBinding.openId,JSON.parse(String(options?.body)),job.id,config.mode,personalBinding.appId,beforeSend):async(input,options)=>{await beforeSend();return fetch(input,options);};
       const response = await sendRequest(url || 'https://open.larksuite.com', {
         method: "POST",
         redirect: "error",
@@ -633,8 +640,9 @@ export async function tick(clock = new Date()) {
       });
       ({state, result, retry, serverWait} = await readLarkDeliveryReceipt(response, clock));
     } catch (e) {
-      state = "unknown";
-      result = personalEmployee ? (e as Error).message : "Lark group delivery could not be confirmed";
+      const stopped=(e as Error).message===LARK_BUSINESS_STOPPED;
+      state = stopped ? "simulated" : "unknown";
+      result = stopped ? 'Lark business delivery stopped before sending' : personalEmployee ? (e as Error).message : "Lark group delivery could not be confirmed";
     }
     if (retry && job.attempts < r.retries.length) {
       await pool.query(
