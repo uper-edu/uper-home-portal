@@ -23,6 +23,7 @@ const demand={kind:'demand',record_id:'demand-1',opportunity_id:null as string|n
 function fixture(records:any[],opportunities=[active],pending=false) {
   const rows=structuredClone(records),writes:{sql:string;params:unknown[]}[]=[];
   const db={async query(sql:string,params:unknown[]=[]){
+    if(sql.startsWith('SELECT i.* FROM enrollment_application_intents')||sql.startsWith('SELECT s.id,s.payload FROM site_submissions'))return {rows:[]};
     if(sql.startsWith('SELECT GET_LOCK'))return {rows:[{acquired:true}]};
     if(sql.includes('SELECT id,profile FROM portal_leads WHERE id=')){
       if(params[0]===sourceId)return {rows:[lead]};

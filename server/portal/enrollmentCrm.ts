@@ -1,3 +1,5 @@
+import {promoteProvisionalCustomer} from './enrollmentProvisionalCustomers.ts';
+import {emailVerificationPending,customerAwaitingEmailQualification} from '../../src/utils/crmEmailVerification.ts';
 import {createHash} from 'node:crypto';
 import {portalVisitorToken,readEnrollmentEmailSession} from './enrollmentVisitorSession.ts';
 import {recordMetaCustomer} from './metaConversions.ts';
@@ -34,7 +36,7 @@ type RecordKind = 'order' | 'waitlist' | 'demand';
 type Submission = { kind: RecordKind; id: string; email: string; phone: string; name?: string; level?: string; emailVerified?: boolean; selfEnrollment?:boolean; metaCourse?:MetaCourseContext;metaIntentId?:string };
 type IdentitySubmission=Omit<Submission,'kind'>&{kind:RecordKind|'intent'};
 
-async function activeOpportunityCandidates(c:Client,lead:{id:string;profile:any},level:string) {
+async function activeOpportunityCandidates(c:Client,lead:{id:string;profile:any},level:string,learnerName?:string) {
   const rows=(await c.query(`SELECT o.* FROM enrollment_opportunities o JOIN portal_leads l ON l.id=o.lead_id
     WHERE (l.id=:p1 OR l.profile->>'$.identityMergedInto'=:p1) AND o.level=:p2
     AND (o.sales_stage IS NULL OR o.sales_stage<>'progress:closed')
@@ -42,7 +44,19 @@ async function activeOpportunityCandidates(c:Client,lead:{id:string;profile:any}
       WHERE r.opportunity_id=o.id AND e.state IN ('paid','recovered','refunding','refunded'))
     ORDER BY o.created_at,o.id`,[lead.id,level])).rows;
   const records=await opportunityRecordsById(c,rows);
-  return rows.filter(row=>isOpenOpportunity(projectOpportunity(row,records.get(row.id)??[],lead.profile)));
+  return rows.filter(row=>{const related=records.get(row.id)??[];const names=row.learner_name?[row.learner_name]:related.map(r=>r.learnerName).filter(Boolean);return isOpenOpportunity(projectOpportunity(row,related,lead.profile))&&(!learnerName||(names.length?names.every(n=>enrollmentLearnerNameKey(n)===enrollmentLearnerNameKey(learnerName)):enrollmentLearnerNameKey(lead.profile.fullName??'')===enrollmentLearnerNameKey(learnerName)));});
+}
+
+
+/** Registry lock held by caller. A course need exists independently of an order. */
+export async function ensureEnrollmentIntentOpportunity(c:Client,lead:{id:string;profile:any},level:string,learnerName:string){
+ if(lead.profile.identityLifecycle==='pending'||!enrollmentOpportunityLevels.includes(level))return null;
+ const candidates=await activeOpportunityCandidates(c,lead,level,learnerName);
+ if(candidates.length===1)return candidates[0].id as string;
+ if(candidates.length)return null;
+ const id=randomUUID();
+ await c.query("INSERT INTO enrollment_opportunities(id,lead_id,level,learner_name,sales_stage,created_at) VALUES(:p1,:p2,:p3,:p4,'progress:unreached',UTC_TIMESTAMP(6))",[id,lead.id,level,learnerName]);
+ return id;
 }
 
 /** Request context is supplied by the self-enrollment route, never by a client customer ID. */
@@ -129,7 +143,8 @@ async function identityForSubmission(c: Client, { email, phone, name, emailVerif
 }
 
 /** Promotion from a saved intent creates/reuses a customer but never creates an opportunity. */
-export async function resolveEnrollmentIntentCustomer(c:Client,record:Omit<IdentitySubmission,'kind'>,visitor?:EnrollmentVisitorContext){
+export async function resolveEnrollmentIntentCustomer(c:Client,record:Omit<IdentitySubmission,'kind'>&{provisionalId?:string},visitor?:EnrollmentVisitorContext){
+ if(record.provisionalId){const promoted=await promoteProvisionalCustomer(c,record.provisionalId,record);if(promoted)return promoted;}
  const input:IdentitySubmission={...record,kind:'intent'};
  return await consultationIdentity(c,input,visitor)??await identityForSubmission(c,input);
 }
@@ -237,6 +252,28 @@ async function reconcileEnrollmentRecords(c:Client,customerId:string,actor:strin
 }
 
 export async function reconcileEnrollmentAfterIdentityReview(c:Client,customerId:string,actor:string){
+  const customer=await canonicalIdentity(c,customerId);
+  if(customer&&customer.profile.identityLifecycle!=='pending'){
+    const intents=(await c.query(`SELECT i.* FROM enrollment_application_intents i JOIN portal_leads p ON p.id=i.lead_id
+      WHERE (p.id=:p1 OR p.profile->>'$.identityMergedInto'=:p1) AND i.data->>'$.guestSubmission'='true' AND i.opportunity_id IS NULL AND i.state<>'superseded' FOR UPDATE`,[customer.id])).rows;
+    for(const row of intents){
+      const opportunityId=await ensureEnrollmentIntentOpportunity(c,customer,row.data.course?.level??'',row.data.input.name);
+      if(!opportunityId)continue;
+      await c.query('UPDATE enrollment_application_intents SET opportunity_id=:p3,identity_ready_at=COALESCE(identity_ready_at,UTC_TIMESTAMP(6)) WHERE environment=:p1 AND id=:p2',[row.environment,row.id,opportunityId]);
+      if(row.order_id)await c.query("UPDATE enrollment_customer_records SET opportunity_id=:p2 WHERE kind='order' AND record_id=:p1 AND opportunity_id IS NULL",[row.order_id,opportunityId]);
+    }
+  }
+  if(customer&&customer.profile.identityLifecycle!=='pending'){
+    const interests=(await c.query(`SELECT s.id,s.payload FROM site_submissions s JOIN portal_leads p ON p.id=s.lead_id
+      WHERE s.kind IN ('guest_waitlist','guest_preferences','guest_private') AND (p.id=:p1 OR p.profile->>'$.identityMergedInto'=:p1)
+      AND s.payload->>'$.guestInterest'='true' AND s.payload->>'$.result.state'<>'existing' FOR UPDATE`,[customer.id])).rows;
+    for(const row of interests){
+      const p=row.payload,opportunityId=await ensureEnrollmentIntentOpportunity(c,customer,p.course?.level??'',p.input.name);
+      if(!opportunityId)continue;
+      if(p.recordId&&['waitlist','demand'].includes(p.recordKind))await c.query('UPDATE enrollment_customer_records SET opportunity_id=:p3 WHERE kind=:p1 AND record_id=:p2 AND opportunity_id IS NULL',[p.recordKind,p.recordId,opportunityId]);
+      if(p.opportunityId!==opportunityId)await c.query('UPDATE site_submissions SET payload=:p2 WHERE id=:p1',[row.id,{...p,opportunityId}]);
+    }
+  }
   await reconcileEnrollmentRecords(c,customerId,actor);
 }
 
@@ -249,7 +286,7 @@ function projectOpportunity(row: any, records: ReturnType<typeof displayRecord>[
     : states.some(state=>['active','expired'].includes(state))||(!records.length&&row.sales_stage&&row.sales_stage!=='progress:closed') ? 'interest' : 'closed';
   const salesStage=state==='enrolled'?'progress:enrolled':state==='aftercare'?'progress:paused':row.sales_stage ??
     (state==='applying'?'progress:registration':state==='closed'?'progress:closed':'progress:unreached');
-  return {id:row.id,level:row.level,customerId:profile.id,customerName:profile.fullName,
+  return {id:row.id,level:row.level,learnerName:row.learner_name??undefined,customerId:profile.id,customerName:profile.fullName,
     businessNumber:profile.businessNumber,owner:profile.owner ?? null,identityPending:profile.identityLifecycle==='pending',
     createdAt:row.created_at,state,salesStage,revision:Number(row.revision),records};
 }
@@ -257,7 +294,7 @@ function projectOpportunity(row: any, records: ReturnType<typeof displayRecord>[
 const recordsForOpportunity=async(c:Client,id:string)=>(await c.query(courseRecords+' WHERE r.opportunity_id=:p1 ORDER BY r.created_at,r.record_id',[id])).rows.map(displayRecord);
 const isOpenOpportunity=(row:ReturnType<typeof projectOpportunity>)=>
   !['enrolled','closed'].includes(row.state)&&row.salesStage!=='progress:closed';
-const canProgress=(actor:Employee,profile:any)=>profile.identityLifecycle!=='pending'&&permittedRecord(actor,profile,'crm.followup');
+const canProgress=(actor:Employee,profile:any)=>!customerAwaitingEmailQualification(profile)&&profile.identityLifecycle!=='pending'&&permittedRecord(actor,profile,'crm.followup');
 
 function canAssistOpportunity(row:ReturnType<typeof projectOpportunity>){
   return isOpenOpportunity(row)&&!row.records.some(record=>record.kind==='order'&&!['ended','expired'].includes(record.state));
@@ -305,7 +342,7 @@ const changeEmailStatements = {
 };
 const emailChangeKind = 'enrollment.record.email.change';
 const canChangeEnrollmentEmail = async (c:Client, actor:Employee, customer:{id:string;profile:any}) =>
-  actor.permissions.includes('crm.write') && canReviewIdentityRole(actor,await identityControls(c)) &&
+  !emailVerificationPending(customer.profile) && actor.permissions.includes('crm.write') && canReviewIdentityRole(actor,await identityControls(c)) &&
   permittedRecord(actor,customer.profile,'crm.write') && canProgress(actor,customer.profile) &&
   !(await pendingIdentity(c,customer.id)).length;
 type OpportunityProfile={id:string;enrollmentOpportunitySummary?:{count:number;hasEnrollment?:true;only?:{id:string;level:string;stage:string}}};

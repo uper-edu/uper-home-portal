@@ -1753,5 +1753,9 @@
   "In-app template (Lark uses the standard card)": "Templat dalam aplikasi (Lark memakai kartu standar)",
   "Consultation enrollment request": "Permintaan pendaftaran dari konsultasi",
   "Saved mode: live": "Mode tersimpan: langsung",
-  "Saved mode: simulation": "Mode tersimpan: simulasi"
+  "Saved mode: simulation": "Mode tersimpan: simulasi",
+  "Email verification": "Verifikasi email",
+  "Email verification pending": "Email belum diverifikasi",
+  "Email verified": "Email terverifikasi",
+  "Other customers": "Pelanggan lainnya"
 }

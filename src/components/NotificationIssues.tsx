@@ -24,6 +24,7 @@ export function NotificationIssues({lang,isLight,revision=0}:{lang:CrmLanguage;i
  const path=(job:string)=>'/crm?tab=policy&policyTopic=notification-jobs&job='+encodeURIComponent(job);
  return <div className="sales-ops" aria-busy={loading}>
   <p className="sales-ops-note">{t('只读排查，不重试、不补发。配置恢复不会改写历史失败。','Read-only diagnostics. No retry or replay. Configuration recovery never rewrites historical failures.','Diagnosis hanya baca. Tanpa mencoba ulang. Pemulihan konfigurasi tidak mengubah riwayat kegagalan.')}</p>
+  <a className="admin-record-entry" href="/crm?tab=leads&customerArea=applications">{t('报名与邮箱排查','Application and email diagnostics','Diagnosis pengajuan dan email')}</a>
   {error&&<p role="alert">{error==='401'||error==='403'?t('登录已失效或没有异常排查权限。','Sign-in expired or troubleshooting access is not granted.','Login kedaluwarsa atau izin penelusuran masalah tidak tersedia.'):t('读取失败；现有数据可能已过时，请刷新。','Read failed; displayed data may be stale. Refresh to retry.','Gagal membaca; data mungkin usang. Segarkan.')}</p>}
   {!data&&!error&&<p role="status">{t('正在读取…','Loading…','Memuat…')}</p>}
   {data&&<>

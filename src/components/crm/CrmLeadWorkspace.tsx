@@ -1,5 +1,6 @@
 import {AdminRecordEntry,AdminRowAction} from '../admin/AdminListControl';
-import {CrmCustomerContactRestrictions,CrmIdentityStatus} from './CrmCurrentSalesState';
+import {worklistPriorityLabel} from '../../utils/crmWorklistPriority';
+import {CrmCustomerContactRestrictions,CrmIdentityStatus,CrmEmailVerificationStatus,CrmEnrollmentApplicationStatus} from './CrmCurrentSalesState';
 import {CrmIdentityAction} from './CrmIdentityAction';
 import {CrmPurchaseIntentReviewAction} from './CrmPurchaseIntentReview';
 import {CrmProgressAction} from './CrmProgressAction';
@@ -184,7 +185,7 @@ export function CrmLeadWorkspace({
             onClick={() => open(lead)}
           >
             {lead.fullName || t("Unnamed customer", "未填写姓名")}
-          </AdminRecordEntry>{lead.enrollmentOpportunitySummary?.hasEnrollment&&<div className="crm-work-muted">{enrollmentLabel(lang)}</div>}{reviewPurchaseIntent(lead)}<CrmIdentityStatus lead={lead} lang={lang} explain/>{!fields.includes("followup")&&identityAction(lead)}</div>
+          </AdminRecordEntry>{lead.enrollmentOpportunitySummary?.hasEnrollment&&<div className="crm-work-muted">{enrollmentLabel(lang)}</div>}{reviewPurchaseIntent(lead)}<CrmEmailVerificationStatus lead={lead} lang={lang}/><CrmEnrollmentApplicationStatus lead={lead} lang={lang}/><CrmIdentityStatus lead={lead} lang={lang} explain/>{!fields.includes("followup")&&identityAction(lead)}</div>
         );
       case "owner":
         return owner(lead);
@@ -386,7 +387,7 @@ export function CrmLeadWorkspace({
                         {lead.enrollmentOpportunitySummary?.hasEnrollment&&<> · {enrollmentLabel(lang)}</>}
                       </div>
                       {identityFacts.length>0&&<div className="crm-work-muted crm-work-demographics" aria-label={lang==='zh'?'居住地与客户身份':lang==='id'?'Domisili dan identitas pelanggan':'Residence and customer identity'}>{identityFacts.join(' · ')}</div>}
-                      {reviewPurchaseIntent(lead)}
+                      {reviewPurchaseIntent(lead)}<CrmEmailVerificationStatus lead={lead} lang={lang}/><CrmEnrollmentApplicationStatus lead={lead} lang={lang}/>
                       {!lead.identityReview?.canReview&&<CrmIdentityStatus lead={lead} lang={lang} explain/>}
                       {['ai.failed','task.overdue'].includes(lead.attention?.latest?.type||'')&&<LeadActivity
                         lead={lead}
@@ -411,7 +412,7 @@ export function CrmLeadWorkspace({
                           <CrmProgressAction state={progressAction?.(lead)??(canProcess?.(lead)===false?'hidden':'enabled')} lang={lang} primary onClick={()=>onProcess?onProcess(lead):open(lead,"activities")}/>}
                       </div>}
                     </div>
-                    <div className="crm-work-next">{follow(lead, true)}<CrmListAgreements lead={lead} lang={lang} timezone={timezone} now={agreementNow}  onOpen={()=>open(lead,'activities')}/>{<CrmInteractionTimelines lead={lead} lang={lang} timezone={timezone} isLight={isLight} compact/>}{listLeadHint(lead,lang)&&<p className="crm-work-muted crm-list-key-hint">{listLeadHint(lead,lang)}</p>}</div>
+                    <div className="crm-work-next"><p className="crm-work-muted crm-list-key-hint">{worklistPriorityLabel(lead,lang,timezone,agreementNow)}</p>{follow(lead, true)}<CrmListAgreements lead={lead} lang={lang} timezone={timezone} now={agreementNow}  onOpen={()=>open(lead,'activities')}/>{<CrmInteractionTimelines lead={lead} lang={lang} timezone={timezone} isLight={isLight} compact/>}{listLeadHint(lead,lang)&&<p className="crm-work-muted crm-list-key-hint">{listLeadHint(lead,lang)}</p>}</div>
                     <div className="crm-work-progress">
                       <div className="crm-list-stage-line"><CustomerOpportunities lead={lead} lang={lang}/><span className="crm-work-group" title={t('Customer group','客户分组')}>{crmValue(lead.tier,lang)}</span></div>
                       {intents.length>0&&<div className="crm-list-intent"><span className="crm-list-progress-label">{intents[0].evidence.kind==='questionnaire'?t('Questionnaire interest','问卷关注'):t('Requests and interests','诉求与意向')}</span>

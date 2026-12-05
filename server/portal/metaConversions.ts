@@ -1,3 +1,4 @@
+import {customerAwaitingEmailQualification} from '../../src/utils/crmEmailVerification.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
 import {parseContactPhone} from '../../src/utils/contactPhone.ts';
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -126,7 +127,7 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
     let contact:Record<string,string>={},browser:Record<string,string>={};
     try{contact=openMetaData(env,touch.id,touch.payload);browser=contact;}catch{reason='matching_unavailable';}
     if(contact.capturedAt&&at.getTime()-Date.parse(contact.capturedAt)>metaRetentionMs)reason='matching_expired';
-    else if(!contact.em&&!contact.ph&&event!=='SubmitApplication')reason='no_contact';
+    else if(!contact.em&&!contact.ph&&event!=='SubmitApplication'&&!(contact.unresolvedIdentity==='true'&&['InitiateCheckout','Purchase'].includes(event)&&(options.actionSource??'website')==='website'&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp))))reason='no_contact';
     else if(event==='SubmitApplication'&&!usableMetaIdentifier(browser.fbc,'fbc',at.getTime())&&!usableMetaIdentifier(browser.fbp,'fbp',at.getTime())&&!metaClientIp(browser.clientIp))reason='browser_context_missing';
     else if((options.actionSource??'website')==='website'&&!browser.userAgent)reason='browser_context_missing';
     else {
@@ -151,6 +152,7 @@ export async function recordMetaApplicationIntent(db:MetaDb,id:string,source:Met
 }
 export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unknown;phone?:unknown;age?:unknown;verifiedEmailOnly?:boolean;isNew:boolean;pending:boolean;course?:MetaCourseContext;selection?:unknown;intentId?:string}){
   const config=await installed(db);if(!config)return;
+  if(customerAwaitingEmailQualification((await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[id])).rows[0]?.profile))return;
   const req=context.getStore();if(!req?.publicRequest)return;
   const contact=metaContact(input),source=await verifyMetaSource(db,config.env,req.source),consent=null;
   let course=metaCourseContext(input.course);
@@ -173,6 +175,7 @@ export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unkno
 }
 export async function releaseMetaCustomer(db:MetaDb,id:string){
   const config=await installed(db);if(!config)return;
+  if(customerAwaitingEmailQualification((await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[id])).rows[0]?.profile))return;
   // Only a previously captured website registration is eligible; existing CRM records are not backfilled.
   const touch=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,id])).rows[0];
   if(!touch)return;
@@ -187,16 +190,17 @@ async function metaOrder(db:MetaDb,orderId:string){
     LEFT JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1`,[orderId])).rows[0];
 }
 function orderCourse(order:any){return enrollmentMetaCourse({...order?.meta_class_data,id:order?.meta_class_id,courseId:order?.meta_course_id});}
-export async function recordMetaOrder(db:MetaDb,orderId:string,query:unknown,options:{selfEnrollment?:boolean}={}){
+export async function recordMetaOrder(db:MetaDb,orderId:string,query:unknown,options:{selfEnrollment?:boolean;contactSubmission?:boolean}={}){
   const config=await installed(db);if(!config)return;
   const order=await metaOrder(db,orderId);
   if(!order)return;
   const req=context.getStore();
   const fromQuery=metaSource(typeof query==='string'?query:'','/enrollment'),raw=hasMetaSource(fromQuery)?fromQuery:req?.source??fromQuery;
-  const contact=metaContact({email:order.email,phone:order.data?.phone,verifiedEmailOnly:options.selfEnrollment!==true});
+  const pendingContact=options.contactSubmission===true&&order.lead_id&&(await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[order.lead_id])).rows[0]?.profile?.identityLifecycle==='pending';
+  const contact=metaContact({email:order.email,phone:order.data?.phone,verifiedEmailOnly:options.selfEnrollment!==true&&options.contactSubmission!==true});
   const source=await verifyMetaSource(db,config.env,raw),consent=null;
-  // OTP authenticates the contact email. Only explicit self-enrollment also supplies the same person's phone.
-  const matching=requestMatching(contact);
+  // V2 explicitly labels the submitting contact's phone, including parent bookings. Unresolved identities use browser context only.
+  const matching=pendingContact?{...anonymousRequestMatching(),unresolvedIdentity:'true'}:requestMatching(contact);
   if(order.lead_id){
     const previous=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,order.lead_id])).rows[0];
     if(previous?.payload)try{preserveMetaBrowser(matching,openMetaData(config.env,previous.id,previous.payload));}catch{/* unreadable history cannot replace current contact data */}

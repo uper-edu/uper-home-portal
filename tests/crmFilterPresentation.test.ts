@@ -35,7 +35,7 @@ test("clear conditions retains sorting; role default restores all accessible wit
   assert.equal(c.sort, "activity");
   assert.equal(c.ownership, "all");
   assert.equal(leadConditionCount(c), 0);
-  assert.equal(defaultLeadFilters("own").ownership, "all");
+  assert.equal(defaultLeadFilters("own").ownership, "mine");
   assert.equal(defaultLeadFilters("own").workScope, "all");
   assert.equal(f.search, "Maya");
 });

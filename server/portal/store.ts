@@ -14,7 +14,7 @@ export async function event(client:any,type:string,leadId:string|null,payload:an
  if(leadId){
   const {canonicalIdentity}=await import('./identityConsolidation.ts');
   const original=(await client.query('SELECT profile FROM portal_leads WHERE id=:p1',[leadId])).rows[0]?.profile;
-  if(original?.identityLifecycle==='pending')return;
+  if(original?.identityLifecycle==='pending'||original?.enrollmentEmailPending===true&&original?.enrollmentGuestSubmission!==true&&type==='lead.created')return;
   if(original?.identityMergedInto){
    const root=await canonicalIdentity(client,leadId);
    if(!root)return;

@@ -23,6 +23,16 @@ export async function readEnrollmentNotificationSource(c: Client, kind: string, 
   if (!isEnrollmentNotification(kind)) return null;
   const source = payload?.enrollmentNotice;
   if (!source || typeof source !== 'object') return null;
+  if(kind==='enrollment.application_needs_help'){
+    if(typeof source.intentId!=='string')return null;
+    const row=(await c.query(`SELECT i.*,p.name,l.profile FROM enrollment_application_intents i
+      JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id
+      LEFT JOIN portal_leads l ON l.id=i.lead_id WHERE i.environment=:p1 AND i.id=:p2`,[environment(),source.intentId])).rows[0];
+    const outcome=row?.data.orderOutcome;
+    if(!row||row.order_id||row.state==='superseded'||!['unknown','not_created'].includes(outcome?.state)||['enrollment_already_has_seat','enrollment_interest_existing'].includes(outcome?.reason))return null;
+    return {kind,name:row.name,classTitle:row.data.classTitle,intentId:row.id,leadId:row.lead_id,opportunityId:row.opportunity_id,
+      occurredAt:outcome.at,orderOutcome:outcome.state,identityPending:row.profile?.identityLifecycle==='pending',ownerId:row.profile?.owner};
+  }
   if (kind === 'enrollment.email_verified') {
     if(typeof source.assistanceId==='string'){
       // The stable outbox row is the committed verification fact, created only after a real OTP succeeds.

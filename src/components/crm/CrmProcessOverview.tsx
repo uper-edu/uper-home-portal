@@ -90,7 +90,7 @@ export function CrmProcessOverview({
       key: "",
       label: t("Current customers", "Pelanggan saat ini", "当前客户"),
       value: String(m.customers),
-      hint: selectedMetrics.length
+      hint: m.emailPending? t(`${m.emailPending} awaiting email verification`,`${m.emailPending} menunggu verifikasi email`, `含${m.emailPending}位邮箱待验证`) : selectedMetrics.length
         ? t(
             "Clear metric conditions",
             "Hapus kondisi metrik",

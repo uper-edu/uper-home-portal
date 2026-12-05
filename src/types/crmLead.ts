@@ -83,6 +83,11 @@ export interface LeadAttention {
 }
 export interface RecordAmendment {id:string;requestId:string;targetFactId:string;targetLogId:string|null;kind:'supplement'|'correction';text:string;reason:string|null;contactResult:string|null;actor:string;staffName?:string;recordedAt:string;}
 export interface CrmLeadRecord {
+  enrollmentApplication?:{id:string;opportunityId:string|null;learnerName:string;classTitle:string;orderId:string|null;issue?:string;outcome?:string;at:string|null};
+  enrollmentEmailPending?:boolean;
+  enrollmentEmailVerification?:{state:string;attempts:number;acceptedAttempts:number;lastMailAt:string|null};
+  enrollmentEmailVerified?:boolean;
+  enrollmentQualifiedAt?:string;
   purchaseIntentSuggestion?: PurchaseIntentSuggestion|null;
   enrollmentOpportunitySummary?: {count:number;hasEnrollment?:true;only?:{id:string;level:string;stage:string}};
   factMilestoneSummary?: {enrollmentScope?:string;key:string;title:string;count:number;unknownCount:number;latest:{id:string;occurredAt:string|null;timeBasis:string}}[];

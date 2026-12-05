@@ -466,3 +466,6 @@
 .crm-detail-choice-popup .crm-filter-option-search:focus-visible,
 .crm-detail-choice > .crm-filter-dimension-button:focus-visible{outline:2px solid var(--admin-focus);outline-offset:-2px}
 .crm-detail-choice-popup .crm-filter-option:disabled:hover{background:transparent}
+
+.crm-lead-quickfilters { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.crm-lead-quickfilters [aria-pressed="true"] { color:var(--admin-action); border-color:var(--admin-action); }

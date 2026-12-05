@@ -152,3 +152,11 @@ Bahasa Indonesia: Empat notifikasi masuk penjualan memakai grup Lark sistem yang
 English: Troubleshooting aggregates all jobs for the selected Jakarta operating date and shows unknown outcomes across all dates. Current configuration recovery does not erase failed history. Sales daily reports separate independent activity, current backlog and a common submitted-application cohort. New version-4 Lark digests snapshot the same definitions at generation time without contact details; old snapshots, permissions, rules, modes and schedules stay intact.
 
 Indonesia: Penelusuran masalah menghitung seluruh pekerjaan pada tanggal operasional Jakarta dan menampilkan hasil tidak diketahui dari semua tanggal. Pemulihan konfigurasi tidak menghapus riwayat gagal. Laporan penjualan memisahkan aktivitas, antrean saat ini, dan kelompok pengajuan yang sama. Ringkasan Lark versi 4 menyimpan angka saat dibuat tanpa kontak pribadi; snapshot lama, izin, aturan, mode, dan jadwal tetap dipertahankan.
+
+### Guest V2 local candidate
+
+Guest contacts can become processable before OTP. Existing `enrollment.email_verified` notices still require a real enrollment OTP; session reuse and order reads do not manufacture verification notices. Order/proof milestones retain their exact-record semantics.
+
+`enrollment.application_needs_help` records a saved fixed-class intent with an unknown or confirmed no-order outcome, once per intent. It excludes existing-order duplicates and quote changes awaiting explicit acceptance. If an order subsequently exists, source resolution suppresses the obsolete assistance card. No notification rule or destination is created/enabled automatically; administrators may use the existing policy editor after reviewing routing. This local change does not enable sends or replay old records. Cards say whether the outcome is unknown; staff check the original result before resubmission.
+
+New daily digest content version 5 separates five core sales activities from optional email diagnostics and adds first-request counts. Historical digest snapshots remain unchanged.

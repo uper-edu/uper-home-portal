@@ -466,8 +466,8 @@ test("Archived v2.0 keeps the original article while the current revision remain
   assert.equal(content.version, "v2.0");
   assert.equal((imported.match(/<table /g) || []).length, 52);
   assert.equal(current.sourceSha256, content.sourceSha256);
-  assert.equal(current.version, "v2.1");
-  assert.equal(current.revisionDate, "2026-12-04");
+  assert.equal(current.version, "v2.2");
+  assert.equal(current.revisionDate, "2026-12-05");
   assert.deepEqual(current.sections.map((s: {key: string}) => s.key), content.sections.map((s: {key: string}) => s.key));
   // The four original diagrams remain source evidence, rather than being redrawn as deployed flows.
   const diagrams = (value: string) => value.match(/<svg [\s\S]*?<\/svg>/g);
@@ -484,7 +484,8 @@ test("Playbook defines six business events, preverification boundaries and separ
   assert.match(events, /UPERConnectionCheck/);
   assert.match(events, /intent:&lt;意向ID&gt;/);
   assert.match(events, /browser_context_missing/);
-  assert.match(events, /不发送未验证邮箱/);
+  assert.match(events, /SubmitApplication维持浏览器匹配及课程快照，不发em／ph／external_id或金额/);
+  assert.match(events, /首次提交均不以邮箱验证为前提/);
   assert.match(events, /SubmitApplication不发送em/);
   assert.match(events, /SubmitApplication不发送ph/);
   assert.match(events, /SubmitApplication不发送external_id/);

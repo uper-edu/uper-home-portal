@@ -1,3 +1,5 @@
+import {EnrollmentGuestOrders} from '../components/EnrollmentGuestOrders';
+import {enrollmentQuoteVersion} from '../utils/enrollmentQuote';
 import {announceMetaClassView} from '../services/metaMarketing';
 import {EnrollmentAppointmentPreview} from '../components/EnrollmentAppointmentPreview';
 import {usePublicDiscovery} from '../utils/publicDiscoveryData';
@@ -164,7 +166,7 @@ export default function Enrollment() {
   const appointmentId = params.get('appointment');
   const needsReadiness = !previewToken && !assisted && !topic && !rulesPage;
   const appointmentRegistration=interest&&!!appointmentId;
-  const servicingOnly = mine || payment || appointmentRegistration;
+  const servicingOnly = mine || payment;
   const readinessUrl = needsReadiness ? servicingOnly ? servicingReadinessUrl : intakeReadinessUrl : undefined;
   const formRoute = interest || (mine && (!recordId || !!record)) || (payment && hasOrder) ||
     (application && !!routeClassId && !invalidClassId);
@@ -595,7 +597,7 @@ export default function Enrollment() {
   }
   if(appointmentRegistration){
     const appointment=appointments?.find(item=>item.id===appointmentId);
-    const loading=servicing===undefined||catalogUrl&&!catalog;
+    const loading=accepting===undefined||catalogUrl&&!catalog;
     const detail='/enrollment/help/one-on-one?'+new URLSearchParams(params);
     const demandsParams=new URLSearchParams(catalogParams);
     demandsParams.set('tab','demands');
@@ -610,11 +612,11 @@ export default function Enrollment() {
       {enrollmentCopy(language,['返回选课需求','Back to course preferences','Kembali ke preferensi kursus'])}
     </EnrollmentJourneyLink>;
     return <section className="enrollment-screen enrollment-apply-screen enrollment-intake">
-      {!failed&&!readinessFailed&&!loading&&appointment&&servicing?deferredSection(
+      {!failed&&!readinessFailed&&!loading&&appointment&&accepting?deferredSection(
         <EnrollmentApplication key={appointment.id} language={language} demandOnly privateLesson={appointment}
           privateLessonNavigation={{registrationHeading,completionBack}}/>,registrationHeading):
         <>{registrationHeading}{failed?catalogFailure:readinessFailed?readinessNotice:loading
-          ? <p role="status">{t('loading')}</p> : <p role="status">{t('unavailable')}</p>}</>}
+          ? <p role="status">{t('loading')}</p> : !accepting?intakeNotice:<p role="status">{t('unavailable')}</p>}</>}
     </section>;
   }
   if (interest) return <section className="enrollment-screen enrollment-apply-screen enrollment-intake">
@@ -628,6 +630,7 @@ export default function Enrollment() {
   if (application && selected && !params.has('order') && accepting && selected.price>0) {
     const details = waitlistPath ?? detailsPath(selected.id);
     const applicationProps={classId:selected.id,language,returnAction:backChat,applicationClass:{
+        quoteVersion:enrollmentQuoteVersion(selected),
         title: enrollmentClassTitle(selected,language),teacherType:selected.teacherType,firstLesson:selected.firstLesson,timeZone:selected.timeZone,sessions:selected.sessions,minutes:selected.minutes,
         schedule: enrollmentScheduleLabel(selected,language),
         price: selected.price,
@@ -724,6 +727,7 @@ export default function Enrollment() {
       <p className="enrollment-subtitle">{t('online')}</p>
       {consultCatalog}
     </header>
+    {servicing&&<EnrollmentGuestOrders language={language}/>}
     {intakeNotice}
     <div className="enrollment-catalog-controls">
       <div className="enrollment-category-tabs enrollment-levels" role="group" aria-label={t('level')}>

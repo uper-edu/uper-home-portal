@@ -130,6 +130,7 @@ test('proof retry checks the old receipt under the order lock before replacing a
   const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args:unknown[])=>{
     if(sql.includes('enrollment_mail_configuration'))return {rows:[]};
     if(sql.includes('FROM enrollment_email_sessions'))return {rows:[{email:verified}]};
+    if(sql==='SELECT email FROM enrollment_orders WHERE id=:p1')return {rows:[{email}]};
     if(sql.startsWith('SELECT o.*, b.state')){
       assert.deepEqual(args,[orderId,verified,oldId]);
       return {rows:verified===email?[{...order,class_state:'published',class_time_zone:'Africa/Lagos',saved_proof:receipt?oldId:null,

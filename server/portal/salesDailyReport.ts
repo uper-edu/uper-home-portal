@@ -17,8 +17,8 @@ export async function readSalesDaily(c:Client,actor:Employee,filter:DashboardFil
  const visible=(profile:any)=>allowed(actor,profile??{owner:null,team:'sales'})&&profileMatches(profile??{});
  const [intents,pending,leadRows]=await Promise.all([
   readEnrollmentIntentRecords(c,actor,{start,end,now,level:filter.level,format:filter.format,includeEvents:false,eventWindow:true}),
-  readEnrollmentIntentRecords(c,actor,{now,level:filter.level,format:filter.format,includeEvents:false,pendingOnly:true}),
-  c.query(`SELECT id,profile,created_at FROM portal_leads WHERE (created_at>=:p1 AND created_at<:p2 OR profile->>'$.identityLifecycle'='pending') AND profile->>'$.identityMergedInto' IS NULL`,[new Date(start),new Date(end)]),
+  readEnrollmentIntentRecords(c,actor,{now,level:filter.level,format:filter.format,includeEvents:false,pendingOnly:false}),
+  c.query(`SELECT id,profile,created_at FROM portal_leads WHERE (created_at>=:p1 AND created_at<:p2 OR STR_TO_DATE(profile->>'$.enrollmentQualifiedAt','%Y-%m-%dT%H:%i:%s.%fZ')>=:p1 AND STR_TO_DATE(profile->>'$.enrollmentQualifiedAt','%Y-%m-%dT%H:%i:%s.%fZ')<:p2 OR profile->>'$.identityLifecycle'='pending') AND profile->>'$.identityMergedInto' IS NULL`,[new Date(start),new Date(end)]),
  ]);
  // Filter before aggregation and before returning any identifiers. Rule filters are applied to customer profiles, never inferred from emails.
  const restricted=Boolean(rule&&(rule.tiers?.length||rule.states?.length||rule.sources?.length));
@@ -41,11 +41,20 @@ export async function readSalesDaily(c:Client,actor:Employee,filter:DashboardFil
     o.id IN (SELECT value FROM JSON_TABLE(:p7,'$[*]' COLUMNS(value VARCHAR(191) PATH '$')) ids) OR
     EXISTS(SELECT 1 FROM crm_payment_analytics paid WHERE paid.environment=:p1 AND paid.kind='purchase' AND paid.project_id=CONCAT('enrollment:',o.id) AND paid.occurred_at>=:p2 AND paid.occurred_at<:p3))`,
  [environment,new Date(start),new Date(end),new Date(now),filter.level,filter.format,JSON.stringify(orderIds)])).rows.filter(r=>visible(r.profile));
+ const guestRows=(await c.query(`SELECT s.id,s.kind,s.created_at,s.payload,canonical.id AS lead_id,canonical.profile
+   FROM site_submissions s JOIN portal_leads original ON original.id=s.lead_id
+   JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)
+   WHERE s.kind IN ('guest_waitlist','guest_preferences','guest_private') AND s.created_at<:p1
+    AND (:p2='' OR s.payload->>'$.course.level'=:p2) AND (:p3='' OR s.payload->>'$.course.format'=:p3)
+   ORDER BY s.created_at,s.id`,[new Date(end),filter.level,filter.format])).rows.filter(r=>visible(r.profile));
+ // Retried receipts are aliases of one business submission; use its earliest actual creation.
+ const interests=[...new Map(guestRows.slice().reverse().map(r=>[r.payload.recordId??r.id,{id:r.payload.recordId??r.id,kind:r.kind.slice(6),leadId:r.lead_id,createdAt:iso(r.created_at)!}])).values()];
  const filteredLeadIds=new Set([...scopedIntents,...scopedPending].flatMap(r=>r.leadId?[r.leadId]:[]));
+ for(const r of interests)filteredLeadIds.add(r.leadId);
  for(const r of orderRows)if(r.lead_id)filteredLeadIds.add(r.lead_id);
  const orders=orderRows.map(r=>({id:r.id,classId:r.class_id,createdAt:iso(r.created_at)!,paidAt:iso(r.paid_at),paidKnown:Boolean(r.paid_at)||['paid','recovered','refunding','refunded'].includes(r.state),state:r.effective_state,paymentDueAt:iso(r.payment_due_at)}));
- const customers=leadRows.rows.filter(r=>visible(r.profile)&&(!filter.level&&!filter.format||filteredLeadIds.has(r.id)))
-  .map(r=>({id:r.id,createdAt:iso(r.created_at)!,pending:r.profile?.identityLifecycle==='pending'}));
+ const customers=leadRows.rows.filter(r=>(r.profile?.enrollmentEmailPending!==true||r.profile?.enrollmentGuestSubmission===true)&&visible(r.profile)&&(!filter.level&&!filter.format||filteredLeadIds.has(r.id)))
+  .map(r=>({id:r.id,createdAt:r.profile?.enrollmentQualifiedAt??iso(r.created_at)!,pending:r.profile?.identityLifecycle==='pending'}));
  // Aggregate identical uploads by order and digest, using the earliest actual upload time, not mail/Meta delivery.
  const proofRows=finance?(await c.query(`SELECT p.order_id,p.digest,MIN(p.created_at) AS at,canonical.profile,
   b.data->>'$.level' AS level,b.data->>'$.format' AS format
@@ -61,7 +70,7 @@ export async function readSalesDaily(c:Client,actor:Employee,filter:DashboardFil
   WHERE t.kind='consultation' AND t.status IN ('open','overdue') AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending' AND l.profile->>'$.identityMergedInto' IS NULL`)).rows.filter(r=>visible(r.profile)&&permittedRecord(actor,r.profile,'crm.followup')&&(!filter.level&&!filter.format||filteredLeadIds.has(r.lead_id))):[];
  const orderProfiles=new Map(orderRows.map(r=>[r.id,r.profile]));
  const financeItems=allPending?.filter(r=>orderProfiles.has(r.id)&&permittedRecord(actor,orderProfiles.get(r.id)??{},'crm.payments.verify')).map(r=>({id:r.transfer.id,orderId:r.id,at:r.proofAt,dueAt:r.reviewDueAt??null}))??null;
- const report=summarizeSalesDaily({customers,intents:scopedIntents,pendingIntents:scopedPending,orders,
+ const report=summarizeSalesDaily({customers,interests,intents:scopedIntents,pendingIntents:scopedPending,orders,
   proofs:proofRows.map(r=>({id:r.digest,orderId:r.order_id,at:iso(r.at)!})),contacts:contacts.map(r=>({id:r.id,leadId:r.lead_id,at:iso(r.created_at),dueAt:iso(r.due_at)})),finance:financeItems},start,end,now,finance);
  if(!followup)report.backlog.firstContact=null;
  return report;

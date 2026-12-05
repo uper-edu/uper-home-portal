@@ -41,6 +41,7 @@ export function larkNotificationPreview(input:LarkCardInput){
   if(e.received!==undefined)put(t('已核实到账','Verified receipts','Dana terverifikasi'),formatCurrency(e.received,input.language));
   if(e.reportedAmount!==undefined)put(t('凭证申报金额（未核实）','Reported transfer amount (unverified)','Jumlah transfer dilaporkan (belum diverifikasi)'),formatCurrency(e.reportedAmount,input.language));
   if(e.state)put(t('当前报名状态','Current enrollment status','Status pendaftaran saat ini'),enrollmentStatuses[e.state]?.[input.language==='zh'?0:input.language==='id'?2:1]||e.state);
+  if(e.kind==='enrollment.application_needs_help')put(t('处理提示','Handling','Penanganan'),e.orderOutcome==='unknown'?t('建单结果未知；先查询，不直接重复提交','Order outcome unknown; check before resubmitting','Hasil pesanan tidak diketahui; periksa sebelum mengirim ulang'):t('资料已保存，尚未建单；请协助继续报名','Details saved, no order; help the customer continue','Data tersimpan, belum ada pesanan; bantu melanjutkan'));
   if(e.kind==='enrollment.proof_received')put(t('说明','Note','Catatan'),t('提交凭证不代表财务已核实；请查看当前核款记录','A submitted proof is not verified payment; review the current payment record','Bukti terkirim bukan pembayaran terverifikasi; periksa catatan pembayaran saat ini'));
  }
  if(input.kind==='lead.created'){

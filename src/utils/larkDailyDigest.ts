@@ -4,6 +4,14 @@ export type DailyDigestInput={jobId?:string;language:'zh'|'en'|'id';date?:string
 /** Existing query: customers created on the reporting date, grouped by current stage. */
 export function dailyDigestPreview(input:DailyDigestInput){
  const t=(zh:string,en:string,id:string)=>({zh,en,id})[input.language];
+ if(input.contentVersion===5&&input.salesDaily?.version===1){
+  const r=input.salesDaily,base=dailyDigestPreview({...input,contentVersion:4});
+  const removed=new Set([t('首次邮箱验证','First email verification','Verifikasi email pertama'),t('当前邮箱待验证联系人组','Unverified contacts now','Kontak belum terverifikasi saat ini')]);
+  return {...base,rows:[...base.rows.filter(row=>!removed.has(row.label)),
+   {label:t('报名待协助建单','Submitted, no order','Diajukan, belum ada pesanan'),value:String(r.backlog.booking?.count??'—')},
+   ...(['waitlist','preferences','private'] as const).map((kind,i)=>({label:[t('候补提交','Waitlist submissions','Pengajuan daftar tunggu'),t('课程偏好提交','Course preference submissions','Pengajuan preferensi kursus'),t('一对一需求提交','One-to-one requests','Permintaan privat')][i],value:String(r.interests?.[kind]?.count??0)})),
+  ],note:base.note+' '+t('邮箱未验证不阻断游客报名，验证码问题在CRM单独排查。','Unverified email does not block guest booking. Review code issues separately in CRM.','Email belum terverifikasi tidak menghalangi pendaftaran tamu. Periksa masalah kode secara terpisah di CRM.')};
+ }
  if(input.contentVersion===4&&input.salesDaily?.version===1){
   const r=input.salesDaily;
   const metric=(label:string,key:keyof typeof r.progress)=>({label,value:String(r.progress[key]?.count??'—')});
@@ -34,5 +42,5 @@ export function dailyDigestSample(language:DailyDigestInput['language']):DailyDi
  const at=Date.parse('2030-01-06T12:00:00+07:00'),start=Date.parse('2030-01-06T00:00:00+07:00');
  const r=pageSalesDaily(summarizeSalesDaily({customers:[],intents:[],pendingIntents:[],orders:[],proofs:[],contacts:[],finance:[]},start,at,at,true),'','');
  for(const [index,key] of (['customers','submitted','verified','orders','proofs','paid'] as const).entries())r.progress[key]!.count=[8,12,9,5,4,3][index];
- return {language,counts:[],contentVersion:4,salesDaily:r};
+ return {language,counts:[],contentVersion:5,salesDaily:r};
 }

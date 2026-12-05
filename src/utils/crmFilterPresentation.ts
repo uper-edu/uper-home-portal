@@ -8,6 +8,7 @@ export function clearLeadConditions(f: LeadFilters): LeadFilters {
   return { ...defaultLeadFilters("all"), sort: f.sort };
 }
 export const advancedLeadDimensions = [
+  "verification",
   "tier",
   "mode",
   "signal",

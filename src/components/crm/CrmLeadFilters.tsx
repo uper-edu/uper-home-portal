@@ -193,13 +193,17 @@ export function CrmLeadFilters({
             />
           </div>
 </>;
+  const quickFilters=<div className="crm-lead-quickfilters">
+    <button type="button" className="crm-work-button" aria-pressed={f.ownership==='unassigned'} onClick={()=>update({ownership:f.ownership==='unassigned'?'all':'unassigned',owner:''})}>{t('Unassigned','待分配')}</button>
+    <button type="button" className="crm-work-button" aria-pressed={f.verification.includes('pending')} onClick={()=>update({verification:f.verification.includes('pending')?[]:['pending']})}>{t('Email verification pending','邮箱待验证')}</button>
+  </div>;
   const advanced=(
             <div className="crm-lead-filter-groups">
               {group(t("Interaction and follow-up", "互动与跟进"), [
                 "connect",
                 "situation",
               ])}
-              {group(t("Sales progress", "销售进展"), ["tier", "signal"])}
+              {group(t("Sales progress", "销售进展"), ["verification", "tier", "signal"])}
               {group(t("Learning needs", "学习需求"), ["mode"])}
             </div>);
   const chips=(leadConditionCount(f) > 0 && (
@@ -317,7 +321,7 @@ export function CrmLeadFilters({
             {advanced}
           </div>
         )}
-        {chips}
+        {!analysis&&quickFilters}{chips}
       </section>
       <div
         className="crm-filter-results"

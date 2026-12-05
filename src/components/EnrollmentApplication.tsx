@@ -1,3 +1,7 @@
+import {EnrollmentOrderMail} from './EnrollmentOrderMail';
+import {enrollmentQuoteVersion,type EnrollmentQuote} from '../utils/enrollmentQuote';
+import {submitGuestInterest,pendingGuestInterest} from '../services/enrollmentGuestInterest';
+import {EnrollmentGuestOrders} from './EnrollmentGuestOrders';
 import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import type {EnrollmentClassIdentity} from '../utils/enrollmentCatalog';
 import {EnrollmentClassName} from './EnrollmentClassName';
@@ -7,7 +11,7 @@ import {trackEnrollmentStep} from '../utils/analytics';
 import {visitorScope} from '../services/visitorScope';
 import {preloadEnrollmentNavigation,readEnrollmentClassDetails,type PublicEnrollmentAppointment} from '../services/enrollmentClassDetails';
 import {watchReadReconnect} from '../services/readReconnect';
-import {readPendingDemand,sameDemandDraft,submitPendingDemand,type DemandReceipt,type PendingDemand} from '../services/enrollmentDemandSubmission';
+import {readPendingDemand,submitPendingDemand,type DemandReceipt,type PendingDemand} from '../services/enrollmentDemandSubmission';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel,type EnrollmentClassTimeZone} from '../utils/enrollmentDateFormat';
 import {enrollmentCodeInput,enrollmentPost,postEnrollmentProof,readEnrollmentAftercareResponse,readEnrollmentOperation,readEnrollmentEmailAddress,readEnrollmentInterestsResponse,readEnrollmentOrderResponse,readEnrollmentOrdersResponse,recoverEnrollmentOperation,requestEnrollmentEmailCode,signOutEnrollmentEmail,submitEnrollmentInterest,verifyEnrollmentEmail,watchEnrollmentEmailSession} from '../services/enrollmentSession';
 import {readVisitorContact,readEnrollmentDraft,writeEnrollmentDraft,subscribeVisitorContact} from '../services/visitorContact';
@@ -15,6 +19,8 @@ import {getStudentContext} from '../services/studentProfileStorage';
 import {enrollmentCodeRequestErrors,enrollmentReadinessMessage} from '../utils/enrollmentReadinessCopy';
 import {enrollmentDemandPrefill} from '../utils/enrollmentGuidance';
 import {useEnrollmentPhoneField} from './useEnrollmentPhoneField';
+import {EnrollmentCodeDeliveryHelp} from './EnrollmentCodeDeliveryHelp';
+import {confirmedCodeSends,enrollmentCodeHelpCopy} from '../utils/enrollmentCodeHelp';
 import {useEnrollmentCodeResend} from './useEnrollmentCodeResend';
 import type {EnrollmentIntakeTools} from './EnrollmentIntake';
 import { enrollmentCopy, enrollmentInstant, enrollmentClassTitle,enrollmentFixedLessonDuration,enrollmentPrivateLessonTitle, enrollmentScheduleLabel } from '../utils/enrollmentCatalog';
@@ -46,7 +52,7 @@ import { enrollmentAssistancePath } from '../utils/enrollmentAssistance';
 import { validContactEmail } from '../utils/contactEmail';
 import { parseEnrollmentBank } from '../utils/enrollmentBank';
 import {SocialProfileIcon,socialProfiles} from './SocialProfileIcon';
-import {enrollmentCodeSentCopy,withSpamFolderHint} from '../utils/enrollmentSpamCopy';
+import {withSpamFolderHint} from '../utils/enrollmentSpamCopy';
 
 type Language = 'zh' | 'en' | 'id';
 type Copy = readonly [string, string, string];
@@ -62,13 +68,13 @@ type OrderSummary = Order & EnrollmentClassIdentity & {teacherType?:'local'|'for
 type EnrollmentListCard = {key:string;active:boolean;completed?:boolean;updatedAt?:string|null;needsAction:boolean;card:ReactNode};
 type AssistedApplication={id:string;name:string;quote:EnrollmentClassIdentity&{level:string;format:string;firstLesson:string;schedule:string;price:number;teacherType?:'local'|'foreign'};
   createdAt:string;expiresAt:string;active:boolean};
-type ApplicationClass = EnrollmentClassIdentity & {teacherType?:'local'|'foreign';sessions?:number;minutes?:number; title: string; schedule: string; price: number; detailsPath: string; listPath: string; fromWaitlist?: string };
+type ApplicationClass = EnrollmentClassIdentity & {quoteVersion?:string;teacherType?:'local'|'foreign';sessions?:number;minutes?:number; title: string; schedule: string; price: number; detailsPath: string; listPath: string; fromWaitlist?: string };
 type InterestRecord = { kind: 'waitlist' | 'demands'; id: string };
 
-type LearnerDraft={email?:string;name?:string;phone?:string};
+type LearnerDraft={email?:string;name?:string;phone?:string;contactName?:string};
 type IntentDraft={requestId:string;fingerprint:string;id?:string;previousIntentId?:string};
 type ContactDraft=LearnerDraft & {forAnother?:boolean;priority?:boolean;personal?:LearnerDraft;delegate?:LearnerDraft;applicationRequestId?:string;intent?:IntentDraft};
-type ApplicationEmailDraft = {email:string; verifying:boolean; challengeId?:string; sendId?:string; resendAt?:number};
+type ApplicationEmailDraft = {email:string; verifying:boolean; challengeId?:string; sendId?:string; resendAt?:number; successfulSends?:number};
 const enrollmentCodeReceivedEvent='uper:enrollment-code-received';
 const emptyRecordClasses: ReadonlyMap<string,PublicEnrollmentClass> = new Map();
 const paymentClassFallbackDelayMs = 300;
@@ -237,6 +243,10 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const [forAnother,setForAnother]=useState(!!savedDraft.forAnother);
   const [editingContact,setEditingContact]=useState(false);
   const [email,updateEmail] = useState(savedDraft.email ?? (savedDraft.forAnother||payment?'':contact.email??''));
+  const [contactName,setContactName]=useState(savedDraft.contactName??'');
+  const [quoteToConfirm,setQuoteToConfirm]=useState<EnrollmentQuote>();
+  const [acceptedQuote,setAcceptedQuote]=useState<EnrollmentQuote>();
+  const guestOrderAccess=useRef(false);
   const [name,updateName] = useState(savedDraft.name ?? (savedDraft.forAnother||!classId&&!demandOnly?'':contact.fullName??''));
   const [phone,updatePhone] = useState(savedDraft.phone ?? (savedDraft.forAnother||!classId&&!demandOnly?'':contact.whatsapp??''));
   const setEmail=(value:string)=>{updateEmail(value);saveDraft({email:value});};
@@ -252,10 +262,11 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     if(draft&&draft.email===email.trim().toLowerCase())return draft;
   });
   const [challenge,setChallenge] = useState(savedEmailDraft?.challengeId);
+  const [successfulCodeSends,setSuccessfulCodeSends] = useState(savedEmailDraft?.challengeId?confirmedCodeSends(savedEmailDraft,savedEmailDraft.challengeId):0);
   const [resendAt,setResendAt] = useState(savedEmailDraft?.resendAt);
   const resendCountdown=useEnrollmentCodeResend(resendAt,language);
   const [code,setCode] = useState('');
-  const [verificationStep,setVerificationStep] = useState(savedEmailDraft?.verifying??false);
+  const [verificationStep,setVerificationStep] = useState(applicationClass?false:savedEmailDraft?.verifying??false);
   const [sendingCode,setSendingCode] = useState(false);
   const [sessionAddress,setSessionAddress]=useState('');
   const emailCheck = useRef(0);
@@ -275,6 +286,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       if(saved?.email===currentEmail&&saved.challengeId&&!saved.sendId){
         setChallenge(saved.challengeId);
         setResendAt(saved.resendAt);
+        setSuccessfulCodeSends(confirmedCodeSends(saved,saved.challengeId));
       }
     }
     // The sender may belong to an earlier mount of this same form.
@@ -353,7 +365,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     writeEnrollmentDraft(owner,proofTransferKey,next.amount||next.reference||next.transferId?{email,...next}:undefined);
   }
   function persistEmailStep(verifying:boolean, challengeId?:string, sendId?:string) {
-    writeEnrollmentDraft<ApplicationEmailDraft>(owner,emailDraftKey,{email:currentEmail,verifying,challengeId,sendId,resendAt:challengeId?resendAt:undefined});
+    writeEnrollmentDraft<ApplicationEmailDraft>(owner,emailDraftKey,{email:currentEmail,verifying,challengeId,sendId,resendAt:challengeId?resendAt:undefined,successfulSends:challengeId?successfulCodeSends:0});
   }
   function invalidateEmailConfirmation() {
     emailCheck.current++;
@@ -389,10 +401,12 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       if (response?.status === 401) throw Error('enrollment_verification_required');
       if (response?.status === 404) throw Error('enrollment_order_not_found');
       if (!response?.ok) throw Error('enrollment_order_read_failed');
-      const data=response.data as (Partial<Order> & {verifiedEmail?:string}) | undefined;
+      const data=response.data as (Partial<Order> & {verifiedEmail?:string;accessEmail?:string;guestAccess?:boolean}) | undefined;
       if (!isOrderView(data,id) || !Number.isFinite(data.price) || typeof data.deadline !== 'string' || !Number.isFinite(Date.parse(data.deadline)) ||
         (data.verifiedEmail !== undefined && !validContactEmail(data.verifiedEmail))) throw Error('enrollment_order_read_failed');
-      const {verifiedEmail:address,bank,...details}=data;
+      const {verifiedEmail:provenEmail,accessEmail,bank,...details}=data;
+      const address=provenEmail??accessEmail;
+      guestOrderAccess.current=data.guestAccess===true;
       const validBank=parseEnrollmentBank(bank);
       const nextOrder={...details,bank:validBank??undefined,bankDetailsInvalid:bank!==undefined&&!validBank};
       const serverDate=Date.parse(response.headers.get('Date') ?? '');
@@ -478,6 +492,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   function requireEmailVerification() {
     invalidateEmailConfirmation();
     setChallenge(undefined);
+    setSuccessfulCodeSends(0);
     setResendAt(undefined);
     setCode('');
     clearPrivateRecords();
@@ -500,7 +515,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       // A temporary failure on focus does not prove expiry. Cross-tab changes fail closed.
       if(address===undefined&&!sessionChanged)return false;
       setSessionAddress(address??'');
-      if(displayedAddress&&recordsEmail.current===displayedAddress&&displayedAddress!==address){
+      if(displayedAddress&&recordsEmail.current===displayedAddress&&displayedAddress!==address&&(!guestOrderAccess.current||sessionChanged)){
         recordsEmail.current='';
         clearPrivateRecords();
       }
@@ -781,10 +796,10 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     }
   }
   useEffect(() => {
-    if (!verificationStep) return;
+    if (!verificationStep&&error!=='enrollment_already_has_seat') return;
     window.scrollTo(0, 0);
     applicationHeading.current?.focus();
-  },[verificationStep]);
+  },[verificationStep,error]);
   const lostSeatWaitlist = error==='enrollment_class_full' ? applicationClass?.fromWaitlist : undefined;
   const stillWaiting=lastSeatWaitlist?.id===lostSeatWaitlist&&lastSeatWaitlist?.classId===classId&&lastSeatWaitlist?.email===currentEmail
     ? lastSeatWaitlist?.waiting : undefined;
@@ -842,6 +857,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         applicationIntent.current=undefined;saveDraft({intent:undefined});setChallenge(undefined);setCode('');
       }
       if (message==='enrollment_verification_required') requireEmailVerification();
+      if(message==='enrollment_already_has_seat')settleExistingApplication();
+      if(message==='enrollment_quote_changed')await refreshApplicationQuote();
       setError(message);
     }
     finally { release(); }
@@ -857,11 +874,13 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       const sent=await requestEnrollmentEmailCode(email,language,!classId&&!demandOnly?'mine':'apply',intentId);
       // Another visit to the same form may have changed the address or sent a newer code.
       if(!currentSend())return;
+      const sends=confirmedCodeSends(readEnrollmentDraft<ApplicationEmailDraft>(owner,emailDraftKey),sent.challengeId);
+      setSuccessfulCodeSends(sends);
       setChallenge(sent.challengeId);
       setResendAt(sent.resendAt);
       // Clear an unchanged code from an older challenge, even when the new message arrives first.
       if(challenge)setCode(current=>current===code?'':current);
-      writeEnrollmentDraft<ApplicationEmailDraft>(owner,emailDraftKey,{email:currentEmail,verifying:!!applicationClass,...sent});
+      writeEnrollmentDraft<ApplicationEmailDraft>(owner,emailDraftKey,{email:currentEmail,verifying:!!applicationClass,...sent,successfulSends:sends});
       window.dispatchEvent(new Event(enrollmentCodeReceivedEvent));
     } catch (cause) {
       if(currentSend())throw cause;
@@ -919,14 +938,21 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     navigate('/enrollment/payment?' + next.toString(), { replace:true,state:chatReturnState });
   }
   async function checkApplication() {
-    await verifyEnteredEmail();
+    if(!applicationClass)await verifyEnteredEmail();
     if(!formActive())return;
     if(submittedApplication.current?.email!==email)throw Error('enrollment_operation_unconfirmed');
     await confirmApplicationReceipt();
   }
+  function settleExistingApplication(){
+    submittedApplication.current=undefined;
+    saveDraft({applicationRequestId:undefined});
+    setPendingApplication(false);setApplicationRecovery(undefined);setVerificationStep(false);
+    setError('enrollment_already_has_seat');
+  }
   async function readApplicationReceipt() {
-    const result=await readCurrentOperationReceipt(base+'/applications/results/'+encodeURIComponent(requestId),
+    const result=await readCurrentOperationReceipt(base+'/applications/results/'+encodeURIComponent(applicationIntent.current?.requestId??requestId),
       currentEmail||recordsEmail.current,receipt=>receipt.classId===classId);
+    if(result.state==='unconfirmed'&&result.issue==='enrollment_already_has_seat')throw Error('enrollment_already_has_seat');
     return result.state==='saved'?result.order:undefined;
   }
   async function confirmApplicationReceipt() {
@@ -948,7 +974,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     if(hasApplicationClass&&classId&&!full)trackEnrollmentStep('enrollment_application_start');
   },[hasApplicationClass,classId,full]);
   useEffect(()=>{
-    if(!hasApplicationClass||!emailConfirmed||busy||!pendingApplication||applicationRecovery?.requestId!==requestId)return;
+    if(!hasApplicationClass||busy||!pendingApplication||applicationRecovery?.requestId!==requestId)return;
     const {afterNetworkRevision}=applicationRecovery;
     const path=base+'/applications/results/'+encodeURIComponent(requestId);
     return recoverEnrollmentOperation<Order>({
@@ -959,6 +985,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       onResult:result=>{
         setApplicationRecovery(undefined);
         if(result.state==='saved')openApplicationResult(result.order);
+        else if(result.issue==='enrollment_already_has_seat')settleExistingApplication();
       },
       onVerificationRequired:()=>{
         setApplicationRecovery(undefined);
@@ -977,13 +1004,13 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       if(saved){openApplicationResult(saved);return;}
       if(original.name!==name||original.phone!==phone||original.priority!==priority)throw Error('enrollment_operation_unconfirmed');
     }
-    saveDraft({email,name,phone,priority,applicationRequestId:requestId});
+    saveDraft({email,name,phone,priority,applicationRequestId:applicationIntent.current?.requestId??requestId});
     setApplicationRecovery(undefined);
     submittedApplication.current=draftRef.current;
     setPendingApplication(true);
     let result;
     try {
-      result=await enrollmentPost(base+'/applications',{classId,name,phone,priority,forAnother,requestId,source:sourceQuery(),
+      result=await enrollmentPost(base+'/applications',{classId,name,phone,priority,forAnother,requestId:applicationIntent.current?.requestId??requestId,...(forAnother?{contactName}:{}),source:sourceQuery(),
         ...(applicationIntent.current?.id?{intentId:applicationIntent.current.id}:{})},
         currentEmail||recordsEmail.current,AbortSignal.timeout(15000));
     } catch(cause){
@@ -991,14 +1018,14 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       const status=(cause as {status?:number}).status;
       const message=(cause as Error).message;
       if((status&&status>=400&&status<500&&![401,408,409,425,429].includes(status))||
-          ['enrollment_class_full','enrollment_class_unavailable'].includes(message)||message.startsWith('enrollment_intake_')){
+          ['enrollment_class_full','enrollment_class_unavailable','enrollment_quote_changed'].includes(message)||message.startsWith('enrollment_intake_')){
         submittedApplication.current=undefined;
         saveDraft({applicationRequestId:undefined});
         setPendingApplication(false);
         setRequestId(createBrowserUuid());
         throw cause;
       }
-      if(message==='enrollment_verification_required')throw cause;
+      if(message==='enrollment_verification_required'||message==='enrollment_already_has_seat')throw cause;
       if(status&&status<500&&status!==408)throw Error('enrollment_operation_unconfirmed');
     }
     if(!formActive())return;
@@ -1010,19 +1037,19 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   async function ensureApplicationIntent(){
     if(!applicationClass)return undefined;
     if(pendingApplication&&applicationIntent.current?.id)return applicationIntent.current.id;
-    const fingerprint=JSON.stringify([classId,email.trim().toLowerCase(),name.trim(),phone.trim(),forAnother,priority]);
+    const fingerprint=JSON.stringify([classId,email.trim().toLowerCase(),name.trim(),phone.trim(),forAnother,priority,forAnother?contactName:null]);
     let intent=applicationIntent.current;
     if(!intent||intent.fingerprint!==fingerprint){
       intent={requestId:createBrowserUuid(),fingerprint,...(intent?.id?{previousIntentId:intent.id}:{})};
-      applicationIntent.current=intent;saveDraft({intent});
+      applicationIntent.current=intent;setRequestId(intent.requestId);saveDraft({intent});
     }
     if(!intent.id){
-      let saved:{intentId?:string};
-      try{saved=await enrollmentPost(base+'/application-intents',{...intent,classId,email,name,phone,priority,forAnother,language,source:sourceQuery()},undefined,AbortSignal.timeout(15000));}
+      let saved:{intentId?:string;requestId?:string};
+      try{saved=await enrollmentPost(base+'/application-intents',{...intent,classId,email,name,phone,priority,forAnother,...(forAnother?{contactName}:{}),quoteVersion:acceptedQuote?.version??applicationClass?.quoteVersion??enrollmentQuoteVersion({...applicationClass!,id:classId}),language,source:sourceQuery()},undefined,AbortSignal.timeout(15000));}
       catch(error){const status=(error as {status?:number}).status;if(status&&status>=400&&status<500&&status!==408)throw error;throw Error('enrollment_intent_unconfirmed');}
       if(!formActive()||applicationIntent.current?.requestId!==intent.requestId)throw Error('enrollment_intent_changed');
-      if(typeof saved?.intentId!=='string'||!saved.intentId)throw Error('enrollment_intent_unconfirmed');
-      intent={...intent,id:saved.intentId};applicationIntent.current=intent;saveDraft({intent});
+      if(typeof saved?.intentId!=='string'||!saved.intentId||typeof saved.requestId!=='string'||!saved.requestId)throw Error('enrollment_intent_unconfirmed');
+      intent={...intent,id:saved.intentId,requestId:saved.requestId};applicationIntent.current=intent;setRequestId(intent.requestId);saveDraft({intent});
     }
     return intent.id;
   }
@@ -1034,15 +1061,29 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   }
   function verifyApplication() {
     return run(async () => {
-      const intentId=await ensureApplicationIntent();
-      await verifyEnteredEmail();
-      if(intentId)await enrollmentPost(base+'/application-intents/'+encodeURIComponent(intentId)+'/verify',{},email,AbortSignal.timeout(15000));
+      if(forAnother&&!contactName.trim())throw Error('enrollment_invalid_application');
+      await ensureApplicationIntent();
       await submitApplication();
     });
   }
+  async function refreshApplicationQuote(){
+    if(!applicationIntent.current?.id)return;
+    try{
+      const response=await fetch(base+'/application-intents/'+applicationIntent.current.id+'/quote',{cache:'no-store'});
+      if(!response.ok)return;
+      const quote=await response.json();
+      if(typeof quote.version==='string'&&Number.isSafeInteger(quote.price)&&formActive())setQuoteToConfirm(quote);
+    }catch{/* Keep the explicit price-change state until a fresh quote can be read. */}
+  }
+  function acceptApplicationQuote(){return run(async()=>{
+    if(!quoteToConfirm||!applicationIntent.current?.id)return;
+    try{const quote=await enrollmentPost(base+'/application-intents/'+applicationIntent.current.id+'/quote',{version:quoteToConfirm.version});setAcceptedQuote(quote);setQuoteToConfirm(undefined);await submitApplication();}
+    catch(cause){if((cause as Error).message==='enrollment_intent_already_ordered'){await confirmApplicationReceipt();return;}throw cause;}
+  });}
   function editEmail(value: string) {
     setEmail(value);
     setChallenge(undefined);
+    setSuccessfulCodeSends(0);
     setResendAt(undefined);
     writeEnrollmentDraft(owner,emailDraftKey);
     setCode('');
@@ -1125,7 +1166,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         storePendingProof(undefined);
         throw cause;
       }
-      if(message==='enrollment_verification_required')throw cause;
+      if(message==='enrollment_verification_required'||message==='enrollment_already_has_seat')throw cause;
       // The upload can finish on the server even when its response is lost.
       await checkProofResult(order.id,uploadId,expected);
       return;
@@ -1211,7 +1252,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     }
   }
   const join = () => phoneField.check() && run(async () => {
-    if (waitlistClass) await verifyEnteredEmail();
+    if(waitlistClass){await saveGuestRequest({kind:'waitlist',classId,phone,name,email,forAnother,...(forAnother?{contactName}:{}),source:sourceQuery()});return;}
     await submitEnrollmentInterest('waitlist',{classId,phone,name,source:sourceQuery()},currentEmail||recordsEmail.current);
     if(waitlistClass&&!forAnother)rememberVisitorContact?.(owner,{fullName:name,email,whatsapp:phone});
     clearDraft();
@@ -1228,16 +1269,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     setSavedDemand(saved);
   }
   function savePreferences(data: Parameters<React.ComponentProps<EnrollmentIntakeTools['EnrollmentDemandForm']>['onSave']>[0]) {
-    const draft=privateLesson?{...data,appointmentId:privateLesson.id}:data;
     void run(async () => {
       if (demandOnly) {
-        await verifyEnteredEmail();
-        const pending=readPendingDemand(owner,currentEmail);
-        if(pending && typeof pending!=='string' && !sameDemandDraft(pending,draft,forAnother)) {
-          throw Error('enrollment_demand_previous_unconfirmed');
-        }
-        const request=typeof pending==='object'?pending:{...draft,id:pending??draft.id,source:sourceQuery(),forAnother};
-        await submitDemand(request,!!pending);
+        await saveGuestRequest({kind:privateLesson?'private':'preferences',criteria:data.criteria,name,email,phone,forAnother,...(forAnother?{contactName}:{}),...(privateLesson?{appointmentId:privateLesson.id}:{}),source:sourceQuery()});
       }
       else {
         await enrollmentPost(base+'/demands',{...data,source:sourceQuery()},recordsEmail.current);
@@ -1245,6 +1279,17 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         await refreshInterests();
       }
     });
+  }
+  async function saveGuestRequest(payload:Record<string,unknown>,preserveDraft=false){
+    const saved=await submitGuestInterest(owner,formKey,payload);
+    if(!formActive())return;
+    if(saved.state==='existing')throw Error('enrollment_interest_existing');
+    if(saved.state==='seat_available'){setHasNoSeat(false);throw Error('enrollment_seat_available');}
+    if(saved.state==='unavailable')throw Error('enrollment_class_unavailable');
+    if(!preserveDraft){clearDraft();writeEnrollmentDraft(owner,formKey+':criteria');}
+    if(payload.forAnother===false)rememberVisitorContact?.(owner,{fullName:String(payload.name),email:String(payload.email),whatsapp:String(payload.phone)});
+    if(saved.kind==='waitlist')setJoined(true);
+    else setSavedDemand({id:saved.id!,quote:saved.quote});
   }
   function withdrawWaitlist(id:string) {
     void run(async () => {
@@ -1259,12 +1304,13 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const errors: Record<string, Copy> = {
     enrollment_invitation_expired:['邀请已到期。请刷新查看可转班次。','This invitation has expired. Refresh to check available classes.','Undangan kedaluwarsa. Muat ulang untuk melihat kelas.'],
     enrollment_aftercare_conflict:['报名状态已变化，请刷新后再操作。','Your enrollment has changed. Refresh before trying again.','Pendaftaran berubah. Muat ulang sebelum melanjutkan.'],
-    enrollment_class_full:['最后一个席位已被占用。','The last seat has been taken.','Kursi terakhir sudah diambil.'],
+    enrollment_class_full:['班次已满，报名资料已保存，尚未创建订单，无需付款。销售可协助选择其他班次。','The class is full. Your details are saved; no order or payment is due. Sales can help find another class.','Kelas penuh. Data tersimpan; pesanan belum dibuat dan belum perlu membayar. Sales dapat membantu memilih kelas lain.'],
     enrollment_seat_available:['现在有空位，可以申请这个班。','A seat is available. You can apply now.','Ada kursi tersedia. Anda dapat mendaftar.'],
     enrollment_demand_conflict:['这条需求已更新或撤回，请刷新后查看。','This request has changed or been withdrawn. Refresh to review.','Permintaan berubah atau ditarik. Muat ulang.'],
     enrollment_appointment_unavailable:['该一对一课程暂不可登记。','This one-to-one course is unavailable.','Kelas privat ini tidak tersedia.'],
     enrollment_demand_previous_unconfirmed:['上次提交还未确认。请先重试上次提交，你刚修改的内容会保留为草稿。','Your previous submission is unconfirmed. Retry it first. Your edits will stay in your draft.','Pengiriman sebelumnya belum dikonfirmasi. Coba kirim ulang terlebih dahulu. Perubahan tetap tersimpan sebagai draf.'],
     enrollment_interest_unconfirmed:['暂时无法确认提交结果。可在「我的报名」查看，或用相同信息重试。','We could not confirm the submission. Check My enrollments or retry with the same details.','Pengiriman belum dapat dikonfirmasi. Periksa Pendaftaran saya atau coba lagi dengan data yang sama.'],
+    enrollment_interest_existing:['本次没有新增记录。请验证邮箱后查询已有报名或需求；你提交的资料已保留。','No new record was added. Verify your email to check existing enrollments or requests. Your submitted details are saved.','Tidak ada catatan baru. Verifikasi email untuk memeriksa pendaftaran atau permintaan sebelumnya. Data Anda tersimpan.'],
     ...enrollmentCodeRequestErrors,
     enrollment_withdraw_reason_invalid:['请选择撤回原因，或填写不超过 300 字的说明。','Select a reason for withdrawing or enter up to 300 characters.','Pilih alasan penarikan atau masukkan keterangan hingga 300 karakter.'],
     enrollment_cancel_reason_invalid:['请选择取消原因，或填写不超过 300 字的说明。','Select a cancellation reason or enter up to 300 characters.','Pilih alasan pembatalan atau masukkan keterangan hingga 300 karakter.'],
@@ -1367,11 +1413,11 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     });
   }
   const status = order && t(order.restored ? ['已恢复原班报名','Enrollment restored','Pendaftaran dipulihkan'] : enrollmentStatuses[order.status]);
-  const emailLabel=t(['电子邮箱','Email address','Alamat email']);
+  const emailLabel=t(forAnother&&(applicationClass||waitlistClass||demandOnly)?['联系人邮箱','Contact email','Email kontak']:['电子邮箱','Email address','Alamat email']);
   const sendLabel=!sendingCode&&resendCountdown.waiting?resendCountdown.label:t(sendingCode?['正在发送…','Sending…','Mengirim…']:
     challenge?['重发验证码','Resend code','Kirim ulang kode']:['发送验证码','Send code','Kirim kode']);
   const learnerLabel=t(['学员姓名','Learner name','Nama siswa']);
-  const phoneLabel=t(['WhatsApp／手机号','WhatsApp or phone','WhatsApp atau nomor HP']);
+  const phoneLabel=t(forAnother&&(applicationClass||waitlistClass||demandOnly)?['联系人的 WhatsApp／手机号','Contact’s WhatsApp or phone','WhatsApp atau nomor HP kontak']:['WhatsApp／手机号','WhatsApp or phone','WhatsApp atau nomor HP']);
   const awaitingCode = !emailConfirmed && (!challenge || code.length!==6);
   const codeField = emailConfirmed ? <p role="status">{t(['邮箱已验证。','Email verified.','Email sudah diverifikasi.'])}</p> :
     <div className="enrollment-code-field">
@@ -1385,9 +1431,10 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         }}>{sendLabel}</button>
       </div>
       {sendingCode && <p className="enrollment-code-feedback" role="status">{t(['正在发送验证码…','Sending your verification code…','Mengirim kode verifikasi…'])}</p>}
-      {!sendingCode && challenge && code.length<6 && !error && <p className="enrollment-code-feedback enrollment-code-sent" role="status">
-        <CircleCheck size={15} aria-hidden="true"/>{t(enrollmentCodeSentCopy)}
+      {!sendingCode && challenge && !error && <p className="enrollment-code-feedback enrollment-code-sent" role="status">
+        <CircleCheck size={15} aria-hidden="true"/>{t(successfulCodeSends>=2?enrollmentCodeHelpCopy.resent:enrollmentCodeHelpCopy.sent)}
       </p>}
+      <EnrollmentCodeDeliveryHelp language={language} successfulSends={successfulCodeSends}/>
       {applicationClass && verificationStep && !sendingCode && !challenge && !error &&
         <p className="enrollment-code-feedback" role="status">{t([
           '尚未确认验证码已发出。可点击「发送验证码」继续。',
@@ -1430,8 +1477,16 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         </button>}
         {emailField}
       </EnrollmentContactFields>
-      {!privateLesson&&(!applicationClass||emailConfirmed)&&codeField}
+      {forAnother&&(applicationClass||waitlistClass||demandOnly)&&<label className="enrollment-field">{t(['联系人姓名','Contact name','Nama kontak'])} *<input required maxLength={120} value={contactName} readOnly={applicationDraftLocked} onChange={e=>{setContactName(e.target.value);saveDraft({contactName:e.target.value});}}/></label>}
+      {!privateLesson&&!applicationClass&&!waitlistClass&&!demandOnly&&codeField}
     </>}
+  </div>;
+  if(applicationClass&&error==='enrollment_already_has_seat')return <div className="enrollment-last-seat">
+    <EnrollmentJourneyLink className="enrollment-back" to={applicationClass.detailsPath}><ArrowLeft size={15} aria-hidden="true"/>{t(['返回班次详情','Back to class details','Kembali ke detail kelas'])}</EnrollmentJourneyLink>
+    <h1 ref={applicationHeading} tabIndex={-1}>{t(['本次未新建订单','No new order was created','Tidak ada pesanan baru'])}</h1>
+    <p>{t(['为避免重复报名，请前往「我的报名」核对已有报名。查看旧订单需要验证邮箱；新报名无需先验证邮箱。','To avoid a duplicate booking, check your existing enrollments in My enrollments. Email verification protects access to earlier orders; it is not required before a new booking.','Untuk menghindari pendaftaran ganda, periksa pendaftaran sebelumnya di Pendaftaran saya. Verifikasi email melindungi akses pesanan lama; tidak diperlukan sebelum pendaftaran baru.'])}</p>
+    <p>{t(['你提交的资料已保留，本次没有新增应付金额。','Your submitted details are saved. This attempt added no amount due.','Data yang Anda kirim tersimpan. Percobaan ini tidak menambah tagihan.'])}</p>
+    <div className="enrollment-journey-actions"><button type="button" className="enrollment-quiet" onClick={()=>setError('')}>{t(['返回报名表','Back to application','Kembali ke formulir'])}</button><EnrollmentJourneyLink className="enrollment-primary" to={'/enrollment/mine?'+new URLSearchParams({lang:language})}>{t(['查看已有报名','View existing enrollments','Lihat pendaftaran sebelumnya'])}</EnrollmentJourneyLink></div>
   </div>;
   if (applicationClass && error==='enrollment_class_full') {
     const next = new URLSearchParams(params);
@@ -1474,7 +1529,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       </EnrollmentJourneyLink>}
     <h1 ref={applicationHeading} tabIndex={-1}>{verificationStep ? t(['验证邮箱','Verify your email','Verifikasi email']) : applyText}</h1>
     {error && <p className="enrollment-form-error" role="alert">{message}</p>}
-    {pendingApplication&&emailConfirmed&&<button type="button" className="enrollment-quiet" disabled={busy||checkingApplicationReceipt}
+    {pendingApplication&&<button type="button" className="enrollment-quiet" disabled={busy||checkingApplicationReceipt}
       aria-busy={checkingApplicationReceipt} onClick={()=>void run(checkApplication)}>
       {t(checkingApplicationReceipt?['正在查询上次申请…','Checking last application…','Memeriksa pendaftaran terakhir…']:
         ['查询上次申请','Check last application','Periksa pendaftaran terakhir'])}
@@ -1503,11 +1558,14 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     </form> : <form className="enrollment-journey-form" onSubmit={event=>{
       event.preventDefault();
       if(busy||checkingApplicationReceipt||!phoneField.check())return;
-      if(emailConfirmed){void verifyApplication();return;}
-      void beginApplicationVerification();
+      void verifyApplication();
     }}>
-      <EnrollmentIntakeSummary teacherType={applicationClass.teacherType} firstLesson={applicationClass.firstLesson} timeZone={applicationClass.timeZone} sessions={applicationClass.sessions} minutes={applicationClass.minutes} title={applicationClass.title} detail={applicationClass.schedule} amount={applicationClass.price}
+      <EnrollmentIntakeSummary teacherType={acceptedQuote?.teacherType??applicationClass.teacherType} firstLesson={acceptedQuote?.firstLesson??applicationClass.firstLesson} timeZone={applicationClass.timeZone} sessions={acceptedQuote?.sessions??applicationClass.sessions} minutes={acceptedQuote?.minutes??applicationClass.minutes} title={applicationClass.title} detail={acceptedQuote?.schedule??applicationClass.schedule} amount={acceptedQuote?.price??applicationClass.price}
         label={t(['本班学费','Class tuition','Biaya kelas'])} language={language}/>
+      {error==='enrollment_quote_changed'&&<section className="enrollment-intake-notice" role="alert">
+        <strong>{t(['报价或上课信息已更新，本次尚未新建订单。','The price or class details changed. No new order has been created.','Harga atau informasi kelas berubah. Belum ada pesanan baru.'])}</strong>
+        {quoteToConfirm?<><p>{formatCurrency(acceptedQuote?.price??applicationClass.price)} → {formatCurrency(quoteToConfirm.price)} · {quoteToConfirm.schedule} · {quoteToConfirm.firstLesson}</p><button type="button" className="enrollment-primary" disabled={busy} onClick={()=>void acceptApplicationQuote()}>{t(['确认更新并继续','Confirm changes and continue','Konfirmasi perubahan dan lanjutkan'])}</button></>:<button type="button" className="enrollment-record-link" onClick={()=>void refreshApplicationQuote()}>{t(['查看最新报价','Check the latest price','Periksa harga terbaru'])}</button>}
+      </section>}
       {learnerFields}
       <label className="enrollment-priority">
         <input type="checkbox" checked={priority} disabled={applicationDraftLocked} onChange={event=>setPriority(event.target.checked)}/>
@@ -1521,14 +1579,12 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       </label>
       <div className="enrollment-journey-actions">
         <p>{t(['财务核实足额到账后，报名才算成功。','Enrollment is confirmed after Finance verifies full payment.','Pendaftaran berhasil setelah pembayaran penuh diverifikasi.'])}</p>
-        <button className="enrollment-primary" type="submit" disabled={busy||checkingApplicationReceipt}>{t(emailConfirmed
-          ?['提交申请','Submit application','Ajukan pendaftaran']
-          :['验证邮箱并继续','Verify email and continue','Verifikasi email dan lanjutkan'])}</button>
+        <button className="enrollment-primary" type="submit" disabled={busy||checkingApplicationReceipt||error==='enrollment_quote_changed'}>{t(['提交报名并查看付款方式','Submit and view payment options','Ajukan dan lihat cara pembayaran'])}</button>
       </div>
       {!emailConfirmed&&<p className="enrollment-journey-note">{t([
-        '点击后将保存本次报名资料，并向你的邮箱发送验证码。验证通过后继续提交申请。',
-        'We will save this enrollment submission and email you a code. Verify your email to continue the application.',
-        'Data pengajuan ini akan disimpan dan kode dikirim melalui email. Verifikasi email untuk melanjutkan pendaftaran.',
+        '无需先验证邮箱。提交成功后直接付款，订单通知将发送至所填邮箱，请核对地址。',
+        'No email verification is needed first. Continue straight to payment. Check the email address for order notices.',
+        'Tidak perlu verifikasi email dahulu. Langsung lanjut ke pembayaran. Periksa alamat email untuk pemberitahuan pesanan.',
       ])}</p>}
     </form>}
   </div>;
@@ -1539,6 +1595,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   }
   if (waitlistClass || demandOnly) {
     const completed = joined || savedDemand;
+    const pendingGuest=pendingGuestInterest(owner,formKey);
     const waitlist = !!waitlistClass;
     const pendingDemand=demandOnly?readPendingDemand(owner,currentEmail):undefined;
     const prefill=enrollmentDemandPrefill(params,language);
@@ -1577,6 +1634,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     return <>
       {privateLessonNavigation?.registrationHeading}
       {error && <p className="enrollment-form-error" role="alert">{message}</p>}
+      {!completed&&pendingGuest&&<button type="button" className="enrollment-quiet" disabled={busy} onClick={()=>void run(()=>saveGuestRequest(pendingGuest.payload,true))}>{t(['核对上次提交','Check previous submission','Periksa pengiriman sebelumnya'])}</button>}
       {!completed&&emailConfirmed&&typeof pendingDemand==='object'&&pendingDemand.appointmentId===privateLesson?.id&&<button type="button" className="enrollment-quiet" disabled={busy}
         onClick={()=>void run(()=>submitDemand(pendingDemand,true,true))}>
         {t(['重试上次提交','Retry previous submission','Kirim ulang pengiriman sebelumnya'])}
@@ -1602,16 +1660,15 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         <div className="enrollment-journey-actions">
           {hasNoSeat ? <>
             <p>{t(withSpamFolderHint(['候补无需付款。有空位时会通知你自行申请。','There is no payment to join the waitlist. We’ll let you know when a seat opens so you can apply.','Daftar tunggu tidak memerlukan pembayaran. Kami akan memberi kabar saat ada kursi agar Anda bisa mendaftar.']))}</p>
-            <button type="submit" className="enrollment-primary" disabled={busy||awaitingCode}>
-              {t(emailConfirmed?['加入候补','Join waitlist','Masuk daftar tunggu']:['验证并加入候补','Verify and join waitlist','Verifikasi dan masuk daftar tunggu'])}
+            <button type="submit" className="enrollment-primary" disabled={busy}>
+              {joinText}
             </button>
           </> : <EnrollmentJourneyLink className="enrollment-primary" to={'/enrollment?'+sourceQuery()}>
             {t(['返回课程报名','Back to classes','Kembali ke daftar kelas'])}
           </EnrollmentJourneyLink>}
         </div>
       </form> : EnrollmentDemandForm&&<EnrollmentDemandForm language={language} prefill={registrationPrefill} privateLesson={!!privateLesson} busy={busy} onSave={savePreferences}
-        awaitingCode={awaitingCode} emailVerified={emailConfirmed} summary={privateSummary}
-        verification={privateLesson&&!emailConfirmed?codeField:undefined}
+        awaitingCode={false} emailVerified={emailConfirmed} guest summary={privateSummary}
         contact={{name,phone,fields:learnerFields,checkPhone:phoneField.check}} draft={{owner,key:formKey+':criteria'}}/>}
     </>;
   }
@@ -2064,6 +2121,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
             {t(['重试读取','Try again','Coba lagi'])}
           </button>}
         </p>}
+        <EnrollmentOrderMail orderId={order.id} language={language}/>
         <EnrollmentPayment order={classCancelled||paymentRefresh?{...order,bank:undefined}:order} course={resultCourse} classInfo={aftercare?.currentClass} language={language}
           status={status ?? ''} canUpload={!!canUpload} file={file} busy={busy||checkingProofReceipt} setFile={setFile}
           proofTransfer={proofTransfer} onProofTransferChange={updateProofTransfer}
@@ -2097,7 +2155,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         {t(['退款咨询','Refund assistance','Bantuan pengembalian dana'])}
       </EnrollmentJourneyLink>}
       {!showAftercare && !showOrderResult && payment && !order.bank && <button type="button" onClick={()=>void run(()=>getOrder(order.id))}>{t(['刷新状态','Refresh status','Muat ulang status'])}</button>}
-    </> : (error==='enrollment_order_read_failed' && orderId || recordsReadFailed) && !verified ? null : !verified && (mine||payment) ? <form className="enrollment-journey-form enrollment-lookup"
+    </> : (error==='enrollment_order_read_failed' && orderId || recordsReadFailed) && !verified ? null : !verified && (mine||payment) ? <><EnrollmentGuestOrders language={language}/><form className="enrollment-journey-form enrollment-lookup"
       onSubmit={event=>{event.preventDefault();if (!awaitingCode) void verify();}}>
       <p className="enrollment-journey-note">{t(payment?[
         '使用这笔订单的报名邮箱查看付款信息或补交凭证。',
@@ -2114,11 +2172,11 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         <button type="submit" className="enrollment-primary" disabled={busy||awaitingCode}>
           {t(emailConfirmed?['查看报名','View enrollments','Lihat pendaftaran']:['验证并查看','Verify and view','Verifikasi dan lihat'])}</button>
       </div>
-    </form> : !verified ? <form onSubmit={event=>{event.preventDefault();void (challenge?verify():sendCode());}}>
+    </form></> : !verified ? <form onSubmit={event=>{event.preventDefault();void (challenge?verify():sendCode());}}>
       <h2>{t(['验证邮箱','Verify your email','Verifikasi email'])}</h2>
       <label>{t(['电子邮箱','Email','Email'])}<input type="email" autoComplete="email" required value={email} disabled={busy} onChange={event=>editEmail(event.target.value)}/></label>
       {challenge && <label>{t(['六位验证码','Six-digit code','Kode enam digit'])}<input autoComplete="one-time-code" required pattern="[0-9]{6}" inputMode="numeric" value={code} onChange={event=>setCode(event.target.value)}/></label>}
-      {challenge && <p className="enrollment-code-feedback" role="status">{t(enrollmentCodeSentCopy)}</p>}
+      {challenge && <p className="enrollment-code-feedback" role="status">{t(successfulCodeSends>=2?enrollmentCodeHelpCopy.resent:enrollmentCodeHelpCopy.sent)}</p>}
       <button className="enrollment-action" type="submit" disabled={busy}>{t(challenge?['验证','Verify','Verifikasi']:['发送验证码','Send code','Kirim kode'])}</button>
       {challenge && <button type="button" disabled={busy||resendCountdown.waiting} onClick={()=>void sendCode()}>{sendLabel}</button>}
     </form> : payment ? null

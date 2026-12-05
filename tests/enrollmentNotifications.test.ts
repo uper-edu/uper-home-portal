@@ -94,3 +94,12 @@ test('assisted verification requires its committed verification fact and opens o
   const source=await readEnrollmentNotificationSource(db,'enrollment.email_verified',payload);assert.equal(source?.assistanceId,'offer-a');assert.match(enrollmentNotificationPath(source!),/opportunity=opp-a/);
   const card=standardLarkCard({kind:'enrollment.email_verified',language:'en',name:source!.name,enrollment:source!},undefined,undefined,new Date());assert.equal(card.card.elements[1].actions[0].text.content,'View linked opportunity');
 });
+
+test('assistance source distinguishes unknown/no-order and cancels obsolete or duplicate-order notices',async()=>{
+ let row:any={id:'intent',data:{classTitle:'Fictional class',orderOutcome:{state:'unknown',at:'2030-01-06T07:00:00Z',reason:'enrollment_order_unconfirmed'}},profile:{},name:'Fictional',order_id:null,state:'pending'};
+ const db={query:async()=>({rows:[row]})},payload={enrollmentNotice:{intentId:'intent'}};
+ const unknown=await readEnrollmentNotificationSource(db,'enrollment.application_needs_help',payload);assert.equal(unknown?.orderOutcome,'unknown');
+ assert.match(enrollmentNotificationPath(unknown!),/customerArea=applications/);
+ row={...row,order_id:'committed'};assert.equal(await readEnrollmentNotificationSource(db,'enrollment.application_needs_help',payload),null);
+ row={...row,order_id:null,data:{...row.data,orderOutcome:{state:'not_created',reason:'enrollment_already_has_seat'}}};assert.equal(await readEnrollmentNotificationSource(db,'enrollment.application_needs_help',payload),null);
+});

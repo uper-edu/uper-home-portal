@@ -4,6 +4,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import {verifyStartupDatabase} from '../cloud/mysql/startup-database.mjs';
 import spec from '../cloud/mysql/startup-schema.json' with {type:'json'};
 import metaSpec from '../cloud/mysql/meta-conversion-schema.json' with {type:'json'};
+import guestSpec from '../cloud/mysql/guest-enrollment-schema.json' with {type:'json'};
 import intentSpec from '../cloud/mysql/enrollment-intent-schema.json' with {type:'json'};
 import {collections} from '../cloud/mysql/content-query.mjs';
 import notificationDefaults from '../src/data/system-defaults/notifications.ts';
@@ -15,6 +16,7 @@ import {canonicalCampaignPromotionId} from '../src/utils/threadsPromotion.ts';
 
 function fixture(){
   const readyTables={...spec.tables,...metaSpec.tables,...intentSpec.tables};
+  for(const [name,extension] of Object.entries(guestSpec.tables)){const previous=readyTables[name]??{columns:{},indexes:{}};readyTables[name]={columns:{...previous.columns,...extension.columns},indexes:{...previous.indexes,...extension.indexes}};}
   const tables=[...spec.baseline,...Object.keys(readyTables)].map(name=>({name,engine:'InnoDB'}));
   const columns=[],indexes=[];
   for(const [tbl,{columns:cs,indexes:ix}] of Object.entries(readyTables)){

@@ -58,7 +58,7 @@ type CourseRecord = {
 type EnrollmentEmail = {id:string;orderId:string;kind:string;state:string;subject:string|null;language:string|null;recordedAt:string};
 type OpportunityFollowup = {kind:'agreement'|'task';id:string;type?:string;action?:string;at?:string;date?:string};
 type Opportunity = {
-  id:string; level:string;customerId:string;customerName:string;businessNumber:string;owner:string|null;identityPending:boolean;
+  id:string; level:string;customerId:string;customerName:string;learnerName?:string;businessNumber:string;owner:string|null;identityPending:boolean;
   state:'enrolled'|'aftercare'|'applying'|'waiting'|'interest'|'closed';records:CourseRecord[];salesStage:string;revision:number;
   emails?:EnrollmentEmail[];assistanceDueAt?:string;canAssist?:boolean;
   chatEvidence?:OpportunitySource[];
@@ -69,7 +69,7 @@ type Opportunity = {
 type OpportunityList = {opportunities:Opportunity[];customer?:{id:string;name:string}};
 
 function opportunityDisplayName(row:Opportunity) {
-  return [...row.records].reverse().find(record=>record.learnerName?.trim())?.learnerName?.trim()||row.customerName;
+  return row.learnerName?.trim()||[...row.records].reverse().find(record=>record.learnerName?.trim())?.learnerName?.trim()||row.customerName;
 }
 
 function opportunityTitle(row:Opportunity) {

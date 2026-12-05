@@ -105,3 +105,7 @@ mysql --host=<主机> --port=<端口> --user=<账号> -p --batch --default-chara
 - 三环境交付：[releases/v20261203071737](../releases/v20261203071737/README.md)。各环境增量 `v20261203071737_meta_conversions.sql` 与 full.sql 一致。
 - 新增四张 meta_conversion_* 表及索引，原 SQL 只初始化缺少的旧关闭配置；手动执行，启动只读检查，不补发历史。旧启停字段不再控制当前自动回传版本，见 [v20261203170356](../releases/v20261203170356/README.md)。
 - 执行前核对库名/环境；门禁、重跑、验证及回退见版本 README。本地 dev 已手动执行；公司 test／生产尚无本轮执行记录，发布前分别核实。本次文档更新不执行 SQL。
+
+## v20261205072931 · Guest enrollment V2
+
+Manual increments: `releases/v20261205072931/{dev,test,prod}/sql/increments/v20261205091107_guest_enrollment.sql`, created 2026-12-05 09:11:07 UTC. Prerequisite: ready v20 and enrollment intents. Adds order-scoped guest authorization and code-free email diagnostics tables, plus nullable intent opportunity / opportunity learner columns; no customers, accounts, configuration, money or historical events are changed. Re-running is a no-op including audit. Execute after environment/database confirmation and backup. Keep the additive schema on rollback; guest data requires compatible application rollback.

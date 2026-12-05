@@ -1,3 +1,5 @@
+import {attachEnrollmentApplicationSummaries} from './enrollmentIntentReporting.ts';
+import {metaEnvironment} from './metaConversionSettings.ts';
 import {readNotificationIssues} from './notificationIssues.ts';
 import {checkNotificationSettingsVersion,notificationGroupSettingsVersion,readNotificationSettingsReceipt,writeNotificationSettings} from './notificationSettingsOperations.ts';
 import {isAiAdministrator} from '../../src/utils/aiServicePolicy.ts';
@@ -261,6 +263,12 @@ async function leadAccess(req: Request, permission = "crm.read") {
   if(['GET','HEAD'].includes(req.method)&&!identityEndpoint)l.profile=(await projectIdentityProfiles(pool,[l.profile]))[0]||l.profile;
   return { e, l };
 }
+async function attachEnrollmentEmailVerification(db:any,leads:any[]){
+ const ids=leads.filter(l=>l.enrollmentEmailPending===true).map(l=>l.id);if(!ids.length)return;
+ const rows=(await db.query(`SELECT p.lead_id,i.mail_state,i.mail_attempts,i.last_mail_at,i.data FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id
+  WHERE p.environment=:p1 AND p.lead_id IN (SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) AS visible_ids) AND i.verified_at IS NULL AND i.state<>'superseded' ORDER BY i.updated_at DESC,i.id`,[metaEnvironment(),JSON.stringify(ids)])).rows;
+ for(const lead of leads){const row=rows.find((r:any)=>r.lead_id===lead.id);if(row)lead.enrollmentEmailVerification={state:row.mail_state,attempts:Number(row.mail_attempts),acceptedAttempts:Number(row.data?.mailAcceptedAttempts??0),lastMailAt:row.last_mail_at?(row.last_mail_at instanceof Date?row.last_mail_at:new Date(String(row.last_mail_at).replace(' ','T').replace(/Z?$/,'Z'))).toISOString():null};}
+}
 async function visibleLeadProfiles(e: any) {
   const snapshot = (await pool.query("SELECT DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ') AS cutoff")).rows[0].cutoff;
   const leads = await projectIdentityProfiles(pool,(await pool.exportLeads([])).rows
@@ -270,6 +278,8 @@ async function visibleLeadProfiles(e: any) {
     }))
     .filter((p) => allowed(e, p)));
   await attachLeadAttention(e, leads, snapshot);
+  await attachEnrollmentEmailVerification(pool,leads);
+  await attachEnrollmentApplicationSummaries(pool,leads);
   await attachBuyingEvidence(pool,leads);
   await attachPurchaseIntentSuggestions(pool,leads,e);
   await attachFactMilestones(pool,leads);
