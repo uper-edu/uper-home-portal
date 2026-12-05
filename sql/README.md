@@ -1,5 +1,13 @@
 # 数据库增量 SQL 目录
 
+## v20261205032613 — enrollment group notices
+
+| Increment | Created (UTC) | Environment / target | Purpose / execution / verification |
+| --- | --- | --- | --- |
+| `releases/v20261205032613/{dev,test,prod}/sql/increments/v20261205050507_enrollment_notifications.sql` | 2026-12-05 05:05:07 | Three environment-specific files; ready v20 + enrollment intent schema | Manual only; add three missing group policies and version/audit rows, preserve existing data/configuration. Re-run yields zero changes. See [release instructions](../releases/v20261205032613/README.md) for guards, destination review and rollback. |
+| `releases/v20261205032613/{dev,test,prod}/sql/increments/v20261205053208_notification_routes.sql` | 2026-12-05 05:32:08 | Three environment-specific files; ready v20 | Manual alternative to the authorized editor/API: four shared-group sales routes, five removed broadcasts and one dormant-reference cleanup. Preserves custom choices and history; business delivery must be off. SQL static checks, eight read-only guards and ten JSON projections passed; DML execution not tested. Local3000 uses the audited editor API. |
+
+
 本目录统一管理**可分发、需人工执行**的数据库增量 SQL。适用于同事本地库、测试环境和生产环境的增量发布；无论是人还是 AI，新增数据库增量时都必须遵守本规范。
 
 ## 命名规范
@@ -19,6 +27,7 @@ v<YYYYMMDDHHMMSS>_<简短用途>.sql
 
 | 文件 | 创建时间 | 目标结构 | 作用 | 执行方式 | 验证 |
 |---|---|---|---|---|---|
+| [`releases/v20261205212827`](../releases/v20261205212827/README.md) · `v20261205212828_reporting_views_delivery.sql` | 20261205212828 | 2 个 `rpt_` 报表视图（需先有 `schema.reporting_views_v1`） | Grafana 投递口径：按雅加达营业日汇总通知任务（渠道、最终结果）和招生邮件尝试（发信账号、最终结果）；只读视图，不含收件人，不改表、不改数据、不建账号 | 应用账号按版本 README 手工执行对应环境 `sql/full.sql` | 2 个视图存在、与原表计数一致；`schema.reporting_views_v2` 审计 1 条；重复执行零变更 |
 | [`releases/v20261205162902`](../releases/v20261205162902/README.md) · `v20261205162903_reporting_views.sql` | 20261205162903 | 9 个 `rpt_` 报表视图 | Grafana 业务口径层：按雅加达营业日汇总客户登记、咨询、AI 回复、报名申请、下单、付款、资金和 GA 同步数据；只读视图，不改表、不改数据、不建账号 | 应用账号按版本 README 手工执行对应环境 `sql/full.sql` | 9 个视图存在、能查询；`schema.reporting_views_v1` 审计 1 条；重复执行零变更 |
 | [`releases/v20261204205333`](../releases/v20261204205333/README.md) · `v20261204210423_enrollment_intents.sql` | 20261204210423 UTC | 两张报名预登记表 | 待验证客户、报名意向及验证/投递/建单事实；无历史回填 | 分环境、备份后获授权手工执行 | 尚待本次隔离验收；重跑应零变更 |
 | `v20261105220918_cms_cos_incremental.sql` | 2026-11-05 22:09 | COS v16（含于 v18 体系） | 已有库对象存储改造：补 COS 字段/索引，写入 208 张正式媒体真实 COS URL，定向替换 CMS 图片引用；保留业务内容、账号与原 BLOB，可重复执行 | 新 mysql 进程 stdin 重定向整文件执行，禁 `--force`，详见 [docs/operations/cms-cos-incremental.md](../docs/operations/cms-cos-incremental.md) | 幂等零变更、9 个原生场景与 17 项回归，见该文档 |
@@ -98,3 +107,7 @@ mysql --host=<主机> --port=<端口> --user=<账号> -p --batch --default-chara
 - 三环境交付：[releases/v20261203071737](../releases/v20261203071737/README.md)。各环境增量 `v20261203071737_meta_conversions.sql` 与 full.sql 一致。
 - 新增四张 meta_conversion_* 表及索引，原 SQL 只初始化缺少的旧关闭配置；手动执行，启动只读检查，不补发历史。旧启停字段不再控制当前自动回传版本，见 [v20261203170356](../releases/v20261203170356/README.md)。
 - 执行前核对库名/环境；门禁、重跑、验证及回退见版本 README。本地 dev 已手动执行；公司 test／生产尚无本轮执行记录，发布前分别核实。本次文档更新不执行 SQL。
+
+## v20261205072931 · Guest enrollment V2
+
+Manual increments: `releases/v20261205072931/{dev,test,prod}/sql/increments/v20261205091107_guest_enrollment.sql`, created 2026-12-05 09:11:07 UTC. Prerequisite: ready v20 and enrollment intents. Adds order-scoped guest authorization and code-free email diagnostics tables, plus nullable intent opportunity / opportunity learner columns; no customers, accounts, configuration, money or historical events are changed. Re-running is a no-op including audit. Execute after environment/database confirmation and backup. Keep the additive schema on rollback; guest data requires compatible application rollback.

@@ -1,3 +1,11 @@
+import {enrollmentCancellationCapability} from './enrollmentCancellation.ts';
+import {observeEnrollmentOrderRecovery,recoverEnrollmentOrder} from './enrollmentOrderRecovery.ts';
+import {orderConfirmationMail,resendOrderConfirmation} from './enrollmentOrderMail.ts';
+import {enrollmentQuote,requireEnrollmentQuote} from './enrollmentQuote.ts';
+import {applyGuestEmailSession} from './enrollmentEmailProof.ts';
+import {mountGuestEnrollmentInterests} from './enrollmentGuestInterests.ts';
+import {beginEmailAttempt,emailAttemptDelivery,emailAttemptVerification} from './enrollmentEmailAttempts.ts';
+import {grantGuestOrder,guestOrderEmail,revokeGuestOrders,revokeOtherGuestOrders,guestVisitorDigest,requireExistingOrderAccess} from './enrollmentGuestAccess.ts';
 import {mountEnrollmentIntentReporting} from './enrollmentIntentReporting.ts';
 import {recordMetaOrder,snapshotMetaAssistedOrder} from './metaConversions.ts';
 import {enrollmentMetaCourse} from '../../src/utils/metaCourseContext.ts';
@@ -5,7 +13,7 @@ import {captureEnrollmentAssistedAttribution,recordEnrollmentAssistedAttribution
 import type {EnrollmentAssistedAttribution} from '../../src/utils/enrollmentAssistedAttribution.ts';
 import {classOpeningMidnight,classPaymentClock,classRecruitmentOpen} from './enrollmentClassTimeSql.ts';
 import {measureEnrollmentPhase} from '../requestTracing.ts';
-import {enrollmentSessionCookie,enrollmentVisitorDigest,inspectEnrollmentEmailSession,readEnrollmentEmailSession,readEnrollmentSessionDigest,revokeEnrollmentEmailSession} from './enrollmentVisitorSession.ts';
+import {portalVisitorToken,enrollmentSessionCookie,enrollmentVisitorDigest,inspectEnrollmentEmailSession,readEnrollmentEmailSession,readEnrollmentSessionDigest,revokeEnrollmentEmailSession} from './enrollmentVisitorSession.ts';
 import {dispatchEnrollmentMail,enrollmentMailDelivery,enrollmentMailDeliveryState,enrollmentMailbox,enrollmentMailReadiness} from './enrollmentMail.ts';
 import express, {type Express, type Request, type Response} from 'express';
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -36,6 +44,7 @@ import {enrollmentFinanceEvidence,enrollmentLearnerPayment,enrollmentPaymentPaus
 import {readEnrollmentFinanceProgress,readEnrollmentFinanceWorklist} from './enrollmentFinanceWorklist.ts';
 import {createEnrollmentConsultation, findEnrollmentConsultation, issueEnrollmentSalesLink, readEnrollmentSalesAssistanceReport, recordEnrollmentAttribution} from './enrollmentAttribution.ts';
 import { latestAssistanceMail, orderNotice, proofNotices, retryAssistanceMail, sendAssistanceMail, startEnrollmentWeeklySimulation } from './enrollmentNotices.ts';
+import {queueEnrollmentNotification} from './enrollmentNotifications.ts';
 
 import { applyEnrollmentPaymentCredits, lockEnrollmentFunds, updateEnrollmentPayment } from './enrollmentPaymentCredits.ts';
 import { mountEnrollmentCardTargets } from './enrollmentCardTargets.ts';
@@ -45,7 +54,7 @@ import { lockEnrollmentEmail } from './enrollmentEmailAccess.ts';
 import { hasConfiguredEnrollmentBank,mountEnrollmentBank,readEnrollmentBank,readEnrollmentReceivingAccounts } from './enrollmentBank.ts';
 import {enrollmentReceivingAccountMaxLength} from '../../src/utils/enrollmentBank.ts';
 import {enrollmentManagementScopes} from '../../src/utils/crmEnrollmentManagement.ts';
-import {createEnrollmentIntent,ownedEnrollmentIntent,beginEnrollmentIntentMail,finishEnrollmentIntentMail,verifyEnrollmentIntent,linkEnrollmentIntentOrder} from './enrollmentIntents.ts';
+import {createEnrollmentIntent,ownedEnrollmentIntent,beginEnrollmentIntentMail,finishEnrollmentIntentMail,verifyEnrollmentIntent,linkEnrollmentIntentOrder,verifyGuestContactEmail,recordGuestOrderOutcome,enrollmentIntentEnvironment} from './enrollmentIntents.ts';
 
 type Route = (q: Request, r: Response) => Promise<unknown>;
 type Client = { query: (sql: string, args?: unknown[]) => Promise<{ rows: any[] }> };
@@ -126,7 +135,7 @@ function view(row: any, classState: string, timeZone=row.class_time_zone??row.cl
 async function learnerPaymentView(c:Client,order:any,classState:string,timeZone?:string) {
   const rows=await readEnrollmentLearnerPaymentRows(c,[order.id]);
   const {payment,transfers}=enrollmentLearnerPayment(order,classState,withEnrollmentReceiptProofLinks(rows.get(order.id),order.data?.learnerReceiptProofLinks));
-  return {...view(order,classState,timeZone),payment,transfers,
+  return {...view(order,classState,timeZone),...await enrollmentCancellationCapability(c,order,classState),payment,transfers,
     bank:payment.action==='transfer'||payment.action==='top_up'?order.data.bank:undefined};
 }
 
@@ -267,13 +276,82 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   mountEnrollmentClassActions({post,staff,transact:moneyTx,lockClass,servicing:policy.servicing});
   if (!policy.servicing) return;
 
+  post(base+'/order-access/observe',async(q,r)=>{const scope=await visitor(q,r);r.json(await enrollTx(c=>observeEnrollmentOrderRecovery(c,scope.id,q.body)));});
+  post(base+'/order-access/recover',async(q,r)=>{const scope=await visitor(q,r);r.json(await enrollTx(c=>recoverEnrollmentOrder(c,scope.id,q.body)));});
+
+  // Same summary and payment rules for email-authorized and visitor-authorized lists.
+  async function readOrderSummaries(c:Client,email?:string,browser?:string){
+      const { rows } = await c.query(`SELECT o.id,o.class_id,o.price,o.received,o.payment_due_at,
+        CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<${classPaymentClock('e.')}
+          AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6)) THEN 'expired' ELSE o.state END AS state,
+        o.data,e.state AS class_state,e.data AS class_data,e.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,
+        i.id AS invitation_id,i.time_zone AS invitation_time_zone,DATE_FORMAT(i.expires_at,'%Y-%m-%dT%H:%i:%sZ') AS invitation_deadline,
+        o.payment_due_at>=${classPaymentClock('e.')} AS before_due,
+        (e.state='published' AND ${classRecruitmentOpen('e.')} AND (o.state='partial' OR
+          (o.state IN ('awaiting_payment','proof_review') AND o.payment_due_at>=UTC_TIMESTAMP(6)))) AS needs_payment,
+        DATE_FORMAT(GREATEST(o.created_at,COALESCE(o.activity_at,o.created_at),COALESCE(n.latest,o.created_at),
+          COALESCE(i.created_at,o.created_at),IF(e.state='cancelled',e.updated_at,o.created_at)),
+          '%Y-%m-%dT%H:%i:%s.%fZ') AS updated_at_iso
+        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id
+        LEFT JOIN LATERAL (SELECT MAX(recorded_at) AS latest FROM enrollment_notification_receipts
+          WHERE subject_id=o.id AND channel='email') n ON TRUE
+        LEFT JOIN LATERAL (SELECT offer.id,offer.created_at,offer.expires_at,target.data->>'$.timeZone' AS time_zone FROM enrollment_transfer_invitations offer
+          JOIN enrollment_classes target ON target.id=offer.target_class_id AND target.state='published' AND ${classRecruitmentOpen('target.')}
+          WHERE offer.order_id=o.id AND offer.source_class_id=o.class_id AND offer.state='offered'
+            AND LEAST(offer.expires_at, ${classOpeningMidnight('target.')})>UTC_TIMESTAMP(6)
+            AND e.state='cancelled' AND o.state IN ('paid','recovered')
+          ORDER BY offer.created_at DESC,offer.id LIMIT 1) i ON TRUE
+        WHERE ${browser ? `EXISTS(SELECT 1 FROM enrollment_guest_order_access g WHERE g.environment=:p1 AND g.order_id=o.id AND g.visitor_digest=:p2 AND g.expires_at>UTC_TIMESTAMP(6) AND EXISTS(SELECT 1 FROM visitor_sessions WHERE id=:p3 AND expires_at>UTC_TIMESTAMP(6)))` : `o.email=:p1`} ORDER BY (i.id IS NOT NULL OR needs_payment) DESC,updated_at_iso DESC,o.id DESC ${browser ? '' : 'LIMIT 100'}`, browser ? [enrollmentIntentEnvironment(),guestVisitorDigest(browser),browser] : [email]);
+      const paymentRows=await readEnrollmentLearnerPaymentRows(c,rows.filter(row=>['proof_review','partial'].includes(row.state)).map(row=>row.id));
+      const orders=rows.map(row => {
+        const {payment}=enrollmentLearnerPayment(row,row.class_state,withEnrollmentReceiptProofLinks(paymentRows.get(row.id),row.data?.learnerReceiptProofLinks));
+        return { ...view(row,row.class_state), level: row.class_data.level,format:row.class_data.format,teacherType:row.class_data.teacherType,schedule:row.class_data.schedule,weeklySchedule:row.class_data.weeklySchedule,minutes:row.class_data.minutes,sessions:row.class_data.sessions, firstLesson: row.class_data.firstLesson,
+          classCancelled:row.class_state==='cancelled',updatedAt:row.updated_at_iso,payment,
+          needsPayment:['transfer','top_up','support'].includes(payment.action),
+          invitation:row.invitation_id?{id:row.invitation_id,deadline:row.invitation_deadline,timeZone:row.invitation_time_zone??undefined}:undefined };
+      });
+      return orders;
+  }
+
+  app.get(base+'/guest-orders',wrap(async(q,r)=>{
+    const visitorId=portalVisitorToken(q.headers.cookie);
+    if(q.query.view==='list'){
+      const orders=visitorId?await enrollTx(c=>readOrderSummaries(c,undefined,visitorId)):[];
+      r.set('Cache-Control','no-store').json({orders,scope:'browser'});
+      return;
+    }
+    const orders=visitorId?await enrollTx(async c=>(await c.query(`SELECT o.id,b.data->>'$.level' AS level FROM enrollment_guest_order_access g
+      JOIN enrollment_orders o ON o.id=g.order_id JOIN enrollment_classes b ON b.id=o.class_id
+      WHERE g.environment=:p1 AND g.visitor_digest=:p2 AND g.expires_at>UTC_TIMESTAMP(6)
+      AND EXISTS(SELECT 1 FROM visitor_sessions WHERE id=:p3 AND expires_at>UTC_TIMESTAMP(6)) ORDER BY o.created_at DESC,o.id DESC LIMIT 1`,[enrollmentIntentEnvironment(),guestVisitorDigest(visitorId),visitorId])).rows):[];
+    r.set('Cache-Control','no-store').json({orders});
+  }));
+
   post(base+'/application-intents',async(q,r)=>{
     const scope=await visitor(q,r);
     const result=await enrollTx(async c=>{
       if(!(await readEnrollmentRules(c)).enrollmentEnabled)invalid('enrollment_class_unavailable',409);
+      if(q.body?.forAnother===true&&(typeof q.body.contactName!=='string'||!q.body.contactName.trim()))invalid('enrollment_invalid_application');
       return createEnrollmentIntent(c,scope.id,q.body,q);
     });
     r.json(result);
+  });
+
+  app.get(base+'/application-intents/:id/quote',wrap(async(q,r)=>{
+    const scope=await visitor(q,r);
+    const result=await enrollTx(async c=>{const intent=await ownedEnrollmentIntent(c,q.params.id,scope.id);return enrollmentQuote(await lockClass(c,intent.class_id));});
+    r.set('Cache-Control','no-store').json(result);
+  }));
+  post(base+'/application-intents/:id/quote',async(q,r)=>{
+    const scope=await visitor(q,r);
+    const result=await moneyTx(async c=>{
+      const intent=await ownedEnrollmentIntent(c,q.params.id,scope.id,undefined,true);
+      if(intent.order_id)invalid('enrollment_intent_already_ordered',409);
+      const quote=enrollmentQuote(await lockClass(c,intent.class_id));
+      if(q.body.version!==quote.version)invalid('enrollment_quote_changed',409);
+      await c.query('UPDATE enrollment_application_intents SET data=:p3,updated_at=UTC_TIMESTAMP(6) WHERE environment=:p1 AND id=:p2',[enrollmentIntentEnvironment(),intent.id,{...intent.data,quote:{...intent.data.quote,acceptedVersion:quote.version,snapshot:quote,confirmedAt:new Date().toISOString()}}]);
+      return quote;
+    });r.json(result);
   });
   post(base+'/application-intents/:id/verify',async(q,r)=>{
     const scope=await visitor(q,r);
@@ -294,6 +372,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const result=await enrollTx(c=>createEnrollmentConsultation(c,q.body?.source,owner.id,Date.now(),q.body?.surface));
     r.json({consultation:result});
   });
+  mountGuestEnrollmentInterests(app,{wrap,post,transact:enrollTx,visitor,lockClass,expireSeats,requireNewEnrollment});
   mountEnrollmentInterests(app,{wrap,post,transact:enrollTx,session,lockClass,expireSeats,requireNewEnrollment});
   const supportActor = async (q:Request) => {
     const actor=await staff(q,'crm.followup');
@@ -305,7 +384,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
 
   app.get(base+'/orders/:id/aftercare',wrap(async(q,r)=>{
     const result=await enrollTx(async c=>{
-      const email=await session(c,q);
+      const {email}=await guestOrderEmail(c,q);
       const {order,cohort}=await lockOrder(c,String(q.params.id),email);
       const verified=Number(order.received);
       const confirmed=(await c.query('SELECT class_id FROM enrollment_class_openings WHERE class_id=:p1',[cohort.id])).rows[0];
@@ -345,12 +424,14 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const intent=q.body.intentId;
     if(intent!==undefined&&(assisted||q.body.purpose!=='apply'))invalid('enrollment_intent_invalid');
     const intentVisitor=intent!==undefined?await visitor(q,r):undefined;
-    const {resendDeadline,pending,unavailable}=await measureEnrollmentPhase(r,'transaction',()=>enrollTx(async (c: Client) => {
+    const {resendDeadline,pending,unavailable,blocked}=await measureEnrollmentPhase(r,'transaction',()=>enrollTx(async (c: Client) => {
       const email=suppliedEmail??await readAssistanceEmail(c,q.body);
+      await beginEmailAttempt(c,id,email,q);
       const {delivery,configured}=await enrollmentMailDeliveryState(c);
       const local=enrollmentMailbox(delivery.mode);
       if(delivery.mode==='disabled'||delivery.mode==='simulation'&&!local){
-        if(intent===undefined)invalid('enrollment_email_unavailable',503);
+        await emailAttemptDelivery(c,id,email,'rejected');
+        if(intent===undefined)return {resendDeadline:performance.now(),unavailable:true};
         await beginEnrollmentIntentMail(c,intent,intentVisitor!.id,email,id);
         await finishEnrollmentIntentMail(c,intent,intentVisitor!.id,id,'rejected');
         return {resendDeadline:performance.now(),unavailable:true};
@@ -360,7 +441,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         VALUES(:p1,:p2,:p3,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE email=email`, [email, id, otpHash(id, code)]);
       const row = (await c.query(`SELECT resend_at>UTC_TIMESTAMP(6) AS blocked,locked_until>UTC_TIMESTAMP(6) AS locked
         FROM enrollment_email_challenges WHERE email=:p1 FOR UPDATE`, [email])).rows[0];
-      if (Number(row.blocked) || Number(row.locked)) invalid('enrollment_code_wait', 429);
+      if (Number(row.blocked) || Number(row.locked)){await emailAttemptDelivery(c,id,email,'waiting');return {resendDeadline:performance.now(),blocked:true};}
       const {emailCodeMinutes,emailResendSeconds}=await readEnrollmentRules(c);
       await c.query(`UPDATE enrollment_email_challenges SET challenge_id=:p1,digest=:p2,attempts=0,used=FALSE,locked_until=NULL,
         expires_at=TIMESTAMPADD(MINUTE,:p4,UTC_TIMESTAMP(6)),resend_at=TIMESTAMPADD(SECOND,:p5,UTC_TIMESTAMP(6)) WHERE email=:p3`,
@@ -370,17 +451,20 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         language:q.body.language,code,codeMinutes:emailCodeMinutes,
       });
       if(intent!==undefined)await beginEnrollmentIntentMail(c,intent,intentVisitor!.id,email,id);
+      await emailAttemptDelivery(c,id,email,'unknown');
       if(configured)return {resendDeadline,pending:{message,delivery,email}};
       if(!local)invalid('enrollment_email_unavailable',503);
       await local.deliver(id,email,code,message);
       if(intent!==undefined)await finishEnrollmentIntentMail(c,intent,intentVisitor!.id,id,'simulated');
+      await emailAttemptDelivery(c,id,email,'simulated');
       return {resendDeadline};
     }));
+    if(blocked)invalid('enrollment_code_wait',429);
     if(unavailable)invalid('enrollment_email_unavailable',503);
     if(pending){
       const {email}=pending;
       const result=await measureEnrollmentPhase(r,'mail_dispatch',()=>dispatchEnrollmentMail('otp:'+id,email,pending.message,{code,deliveryId:id,expected:pending.delivery}));
-      if(intent!==undefined)await enrollTx(c=>finishEnrollmentIntentMail(c,intent,intentVisitor!.id,id,result.state));
+      await enrollTx(async c=>{await emailAttemptDelivery(c,id,email,result.state);if(intent!==undefined)await finishEnrollmentIntentMail(c,intent,intentVisitor!.id,id,result.state);});
       if(result.state!=='accepted'&&result.state!=='simulated'){
         await enrollTx(c=>c.query(`UPDATE enrollment_email_challenges SET used=TRUE,
           resend_at=IF(:p3,UTC_TIMESTAMP(6),resend_at) WHERE email=:p1 AND challenge_id=:p2`,
@@ -409,6 +493,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const expected=q.get('X-Enrollment-Email');
     const revoked=await enrollTx(c=>revokeEnrollmentEmailSession(c,q.headers.cookie,expected));
     if(!revoked)invalid('enrollment_verification_required',401);
+    await enrollTx(c=>revokeGuestOrders(c,q.headers.cookie));
     r.clearCookie(enrollmentSessionCookie,{path:base,httpOnly:true,secure:q.secure,sameSite:'strict'});
     r.json({signedOut:true});
   });
@@ -424,23 +509,32 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       await lockEnrollmentEmail(c, email);
       const row = (await c.query(`SELECT *,expires_at>UTC_TIMESTAMP(6) AS active
         FROM enrollment_email_challenges WHERE email=:p1 FOR UPDATE`, [email])).rows[0];
-      if (!row || row.challenge_id !== challengeId || !Number(row.active) || Number(row.used) || row.locked_until) return null;
+      if (!row || row.challenge_id !== challengeId || !Number(row.active) || Number(row.used) || row.locked_until){await emailAttemptVerification(c,challengeId,email,row&&!Number(row.active)?'expired':'invalid');return null;}
       const rules=await readEnrollmentRules(c);
       if (!timingSafeEqual(Buffer.from(otpHash(challengeId, code), 'hex'), Buffer.from(row.digest, 'hex'))) {
+        await emailAttemptVerification(c,challengeId,email,'invalid');
         await c.query(`UPDATE enrollment_email_challenges SET attempts=:p1,
           locked_until=IF(:p1>=:p3,TIMESTAMPADD(MINUTE,:p4,UTC_TIMESTAMP(6)),NULL) WHERE email=:p2`,
         [Number(row.attempts)+1,email,rules.emailAttemptLimit,rules.emailLockMinutes]);
         return null;
       }
       await c.query('UPDATE enrollment_email_challenges SET used=TRUE WHERE email=:p1', [email]);
+      await emailAttemptVerification(c,challengeId,email,'verified');
       await revokeEnrollmentEmailSession(c,q.headers.cookie);
+      await revokeOtherGuestOrders(c,q.headers.cookie,email);
       await c.query('INSERT INTO enrollment_email_sessions(digest,email,expires_at) VALUES(:p1,:p2,TIMESTAMPADD(HOUR,:p3,UTC_TIMESTAMP(6)))',
         [enrollmentVisitorDigest(token,scope.id),email,rules.emailSessionHours]);
+      if(assisted){
+        const offer=(await c.query(offerProjection+' FOR UPDATE',offerLookup(q.body))).rows[0];
+        if(activeAssistanceEmail(offer)!==email)invalid('enrollment_assistance_unavailable',409);
+        await queueEnrollmentNotification(c,'enrollment.email_verified','assistance:'+offer.id,{assistanceId:offer.id});
+      }
       if(!assisted&&q.body.intentId!==undefined){
         // The new session is already proven in this transaction, but its cookie is not in the incoming request yet.
         const cookies=(q.headers.cookie??'').split(';').filter(x=>!/^\s*uper_(?:enrollment_session|visitor)=/.test(x)).concat('uper_visitor='+scope.id,enrollmentSessionCookie+'=v2.'+token).join('; ');
         await verifyEnrollmentIntent(c,q.body.intentId,scope.id,email,{cookies,scope:sha(scope.id)},challengeId);
       }
+      if(!assisted)await verifyGuestContactEmail(c,scope.id,email,challengeId);
       return rules.emailSessionHours;
     });
     if (sessionHours===null) invalid('enrollment_invalid_code', 401);
@@ -451,18 +545,21 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   post(base + '/assistance/email/verify',verifyEmailCode(true));
 
   async function reserveSeat(c:Client,cohort:Awaited<ReturnType<typeof lockClass>>,seats:number,input:{
-    email:string;name:string;phone:string;requestId:string;fingerprint:string;price:number;priority:boolean;source?:unknown;actor?:string;visitorContext?:EnrollmentVisitorContext;assistance?:{id:string;customerId:string;opportunityId:string;attribution?:EnrollmentAssistedAttribution};
+    email:string;name:string;phone:string;requestId:string;fingerprint:string;price:number;priority:boolean;source?:unknown;actor?:string;visitorContext?:EnrollmentVisitorContext;guest?:{visitorId:string;leadId:string;opportunityId:string|null;intentId:string;contactName:string};assistance?:{id:string;customerId:string;opportunityId:string;attribution?:EnrollmentAssistedAttribution};
   }) {
     const id=randomUUID();
-    const {email,name,phone,requestId,fingerprint,price,priority,source,actor,assistance,visitorContext}=input;
+    const {email,name,phone,requestId,fingerprint,price,priority,source,actor,assistance,visitorContext,guest}=input;
     const {paymentHours}=await readEnrollmentRules(c);
     const {readiness,bank}=await readEnrollmentIntake(c,undefined,true);
     if(!readiness.accepting)invalid('enrollment_intake_'+readiness.reasons[0],503);
     if(!bank)invalid('enrollment_intake_bank_required',503);
     await c.query(`INSERT INTO enrollment_orders(id,class_id,email,request_id,fingerprint,state,price,payment_due_at,created_at,data)
       VALUES(:p1,:p2,:p3,:p4,:p5,'awaiting_payment',:p6,TIMESTAMPADD(HOUR,:p8,UTC_TIMESTAMP(6)),UTC_TIMESTAMP(6),:p7)`,
-    [id,cohort.id,email,requestId,fingerprint,price,{name,phone,priority,bank},paymentHours]);
-    if(assistance){
+    [id,cohort.id,email,requestId,fingerprint,price,{name,phone,priority,bank,...(guest?{contactName:guest.contactName,guestSubmission:true,intentId:guest.intentId}:{})},paymentHours]);
+    if(guest){
+      await c.query("INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at) VALUES('order',:p1,:p2,:p3,UTC_TIMESTAMP(6))",[id,guest.leadId,guest.opportunityId]);
+      await grantGuestOrder(c,guest.visitorId,id);
+    }else if(assistance){
       await c.query(`INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at)
         VALUES('order',:p1,:p2,:p3,UTC_TIMESTAMP(6))`,[id,assistance.customerId,assistance.opportunityId]);
       await c.query(`UPDATE enrollment_assisted_applications SET order_id=:p2,confirmed_at=UTC_TIMESTAMP(6) WHERE id=:p1`,[assistance.id,id]);
@@ -475,7 +572,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       if(!assistance||!await recordEnrollmentAssistedAttribution(c,id,assistance.attribution))
         await recordEnrollmentAttribution(c,'order',id,source);
     }
-    if(!actor)await recordMetaOrder(c,id,source,{selfEnrollment:!!visitorContext});
+    if(!actor)await recordMetaOrder(c,id,source,{selfEnrollment:!!visitorContext,contactSubmission:!!guest});
     else await snapshotMetaAssistedOrder(c,id);
     await convertLearnerWaitlist(c,cohort.id,email,name,id);
     await reconcileWaitlist(c,cohort,seats+1);
@@ -484,6 +581,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     if(!actor&&await applyEnrollmentPaymentCredits(c,{order:reserved,cohort},lockOrder))
       reserved=(await c.query(reservedOrderSql,[id])).rows[0];
     if(Number(reserved.received)<price)await orderNotice(c,'seat_reserved',id,undefined,{price:price-Number(reserved.received)});
+    await queueEnrollmentNotification(c,'enrollment.order_created',id,{orderId:id});
     return view(reserved,cohort.state,cohort.data.timeZone);
   }
 
@@ -600,7 +698,17 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const requestId=String(q.params.requestId);
     if(!uuid.test(requestId))invalid('enrollment_invalid_application');
     const result=await enrollTx(async(c:Client)=>{
-      const email=await session(c,q);
+      const scope=await visitor(q,r);
+      const guest=(await c.query(`SELECT i.id AS intent_id,i.order_id AS id,i.data FROM enrollment_application_intents i
+        WHERE i.environment=:p1 AND i.visitor_id=:p2 AND i.request_id=:p3 FOR UPDATE`,[enrollmentIntentEnvironment(),scope.id,requestId])).rows[0];
+      if(guest&&!guest.id){
+        let issue=guest.data.orderOutcome?.reason;
+        // Older attempts used a generic 401 for an existing seat. Preserve the recorded fact, but explain lookup correctly.
+        if(issue==='enrollment_verification_required'&&guest.data.guestSubmission&&await activeLearnerOrder(c,guest.data.input.classId,guest.data.input.email,guest.data.input.name))issue='enrollment_already_has_seat';
+        return {state:'unconfirmed',intentId:guest.intent_id,issue};
+      }
+      if(guest){await grantGuestOrder(c,scope.id,guest.id);q.params.id=guest.id;}
+      const email=guest?(await guestOrderEmail(c,q)).email:await session(c,q);
       const {rows:[row]}=await c.query(`SELECT o.*, b.state AS class_state, b.data->>'$.timeZone' AS class_time_zone,
         b.data->>'$.recruitmentPausedAt' AS recruitment_paused_at FROM enrollment_orders o
         JOIN enrollment_classes b ON b.id=o.class_id WHERE o.email=:p1 AND o.request_id=:p2`,[email,requestId]);
@@ -619,7 +727,11 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         typeof priority !== 'boolean'||q.body.forAnother!==undefined&&typeof q.body.forAnother!=='boolean') invalid('enrollment_invalid_application');
     const intentVisitor=q.body.intentId!==undefined?await visitor(q,r):undefined;
     const result = await measureEnrollmentPhase(r,'transaction',()=>moneyTx(async (c: Client) => {
-      const email = await session(c, q);
+      const savedIntent=q.body.intentId!==undefined?await ownedEnrollmentIntent(c,q.body.intentId,intentVisitor!.id,undefined,true):null;
+      const guest=savedIntent?.data.guestSubmission===true;
+      if(guest&&savedIntent!.data.input.forAnother&&!savedIntent!.data.input.contactName)invalid('enrollment_invalid_application');
+      if(guest&&savedIntent!.request_id!==requestId)invalid('enrollment_request_conflict',409);
+      const email=guest?savedIntent!.email:await session(c,q);
       const linkIntent=async(id:string)=>{if(q.body.intentId!==undefined)await linkEnrollmentIntentOrder(c,q.body.intentId,intentVisitor!.id,email,id,
         {classId,name,phone,priority,forAnother:q.body.forAnother===true});};
       const fingerprint = sha(JSON.stringify([classId, name.trim(), phone.trim(), priority]));
@@ -628,6 +740,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       const existing = (await c.query('SELECT * FROM enrollment_orders WHERE email=:p1 AND request_id=:p2', [email, requestId])).rows[0];
       if (existing) {
         if (existing.fingerprint !== fingerprint) invalid('enrollment_request_conflict', 409);
+        if(guest&&savedIntent!.order_id!==existing.id)invalid('enrollment_verification_required',401);
         const registeredClass=existing.class_id===classId?cohort:
           (await c.query('SELECT state,data FROM enrollment_classes WHERE id=:p1',[existing.class_id])).rows[0];
         await linkIntent(existing.id);
@@ -636,14 +749,29 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       const active = (await c.query("SELECT value FROM crm_courses WHERE id=:p1 FOR SHARE", [cohort.course_id])).rows[0]?.value.active;
       if (!allowsEnrollment(cohort) || active !== true) invalid('enrollment_class_unavailable', 409);
       const existingSeat = await activeLearnerOrder(c,classId,email,name);
+      if(existingSeat&&guest&&savedIntent!.order_id!==existingSeat.id){
+        await requireExistingOrderAccess(c,q,existingSeat.id,existingSeat.email);
+      }
       if (existingSeat){await linkIntent(existingSeat.id);return view(existingSeat,cohort.state,cohort.data.timeZone);}
+      if(guest)requireEnrollmentQuote(savedIntent,cohort);
       const seats = await takenSeats(c,classId);
       if (Number(seats) >= cohort.data.capacity) invalid('enrollment_class_full', 409);
       const reserved=await reserveSeat(c,cohort,seats,{email,name:name.trim(),phone,requestId,fingerprint,price:cohort.data.price,priority,source:q.body.source,
-        visitorContext:q.body.forAnother===false?{cookies:q.headers.cookie,scope:q.get('X-Visitor-Scope')}:undefined});
+        visitorContext:q.body.forAnother===false?{cookies:q.headers.cookie,scope:q.get('X-Visitor-Scope')}:undefined,
+        ...(guest?{guest:{visitorId:intentVisitor!.id,leadId:savedIntent!.lead_id,opportunityId:savedIntent!.opportunity_id,intentId:savedIntent!.id,contactName:savedIntent!.data.input.contactName??savedIntent!.data.input.name}}:{})});
       await linkIntent(reserved.id);
+      if(guest)await recordGuestOrderOutcome(c,savedIntent!.id,intentVisitor!.id);
       return reserved;
-    }));
+    })).catch(async error=>{
+      if(q.body.intentId&&intentVisitor&&Number(error.status)>=400&&Number(error.status)<500){
+        await enrollTx(c=>recordGuestOrderOutcome(c,q.body.intentId,intentVisitor.id,String(error.message)));
+      }
+      if(q.body.intentId&&intentVisitor&&(!error.status||Number(error.status)>=500)){
+        try{await enrollTx(c=>recordGuestOrderOutcome(c,q.body.intentId,intentVisitor.id,'enrollment_order_unconfirmed',true));}catch{/* A database outage cannot be converted into a fictitious confirmed failure. */}
+        invalid('enrollment_order_unconfirmed',503);
+      }
+      throw error;
+    });
     r.json(result);
   });
 
@@ -682,60 +810,42 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     if(!readEnrollmentSessionDigest(q.headers.cookie))invalid('enrollment_verification_required',401);
     const result = await tx(async (c: Client) => {
       const email = await session(c, q);
-      const { rows } = await c.query(`SELECT o.id,o.class_id,o.price,o.received,o.payment_due_at,
-        CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<${classPaymentClock('e.')}
-          AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6)) THEN 'expired' ELSE o.state END AS state,
-        o.data,e.state AS class_state,e.data AS class_data,e.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,
-        i.id AS invitation_id,i.time_zone AS invitation_time_zone,DATE_FORMAT(i.expires_at,'%Y-%m-%dT%H:%i:%sZ') AS invitation_deadline,
-        o.payment_due_at>=${classPaymentClock('e.')} AS before_due,
-        (e.state='published' AND ${classRecruitmentOpen('e.')} AND (o.state='partial' OR
-          (o.state IN ('awaiting_payment','proof_review') AND o.payment_due_at>=UTC_TIMESTAMP(6)))) AS needs_payment,
-        DATE_FORMAT(GREATEST(o.created_at,COALESCE(o.activity_at,o.created_at),COALESCE(n.latest,o.created_at),
-          COALESCE(i.created_at,o.created_at),IF(e.state='cancelled',e.updated_at,o.created_at)),
-          '%Y-%m-%dT%H:%i:%s.%fZ') AS updated_at_iso
-        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id
-        LEFT JOIN LATERAL (SELECT MAX(recorded_at) AS latest FROM enrollment_notification_receipts
-          WHERE subject_id=o.id AND channel='email') n ON TRUE
-        LEFT JOIN LATERAL (SELECT offer.id,offer.created_at,offer.expires_at,target.data->>'$.timeZone' AS time_zone FROM enrollment_transfer_invitations offer
-          JOIN enrollment_classes target ON target.id=offer.target_class_id AND target.state='published' AND ${classRecruitmentOpen('target.')}
-          WHERE offer.order_id=o.id AND offer.source_class_id=o.class_id AND offer.state='offered'
-            AND LEAST(offer.expires_at, ${classOpeningMidnight('target.')})>UTC_TIMESTAMP(6)
-            AND e.state='cancelled' AND o.state IN ('paid','recovered')
-          ORDER BY offer.created_at DESC,offer.id LIMIT 1) i ON TRUE
-        WHERE o.email=:p1 ORDER BY (i.id IS NOT NULL OR needs_payment) DESC,updated_at_iso DESC,o.id DESC LIMIT 100`, [email]);
+      const orders=await readOrderSummaries(c,email);
       const applications=(await c.query(`SELECT id,data,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') AS createdAt,
         DATE_FORMAT(expires_at,'%Y-%m-%dT%H:%i:%sZ') AS expiresAt,expires_at>UTC_TIMESTAMP(6) AS active
         FROM enrollment_assisted_applications WHERE email=:p1 AND order_id IS NULL ORDER BY created_at DESC,id LIMIT 100`,[email])).rows
         .map(row=>({id:row.id,quote:row.data.quote,name:row.data.name,createdAt:row.createdAt,expiresAt:row.expiresAt,active:Number(row.active)===1}));
-      const paymentRows=await readEnrollmentLearnerPaymentRows(c,rows.filter(row=>['proof_review','partial'].includes(row.state)).map(row=>row.id));
-      const orders=rows.map(row => {
-        const {payment}=enrollmentLearnerPayment(row,row.class_state,withEnrollmentReceiptProofLinks(paymentRows.get(row.id),row.data?.learnerReceiptProofLinks));
-        return { ...view(row,row.class_state), level: row.class_data.level,format:row.class_data.format,teacherType:row.class_data.teacherType,schedule:row.class_data.schedule,weeklySchedule:row.class_data.weeklySchedule,minutes:row.class_data.minutes,sessions:row.class_data.sessions, firstLesson: row.class_data.firstLesson,
-          classCancelled:row.class_state==='cancelled',updatedAt:row.updated_at_iso,payment,
-          needsPayment:['transfer','top_up','support'].includes(payment.action),
-          invitation:row.invitation_id?{id:row.invitation_id,deadline:row.invitation_deadline,timeZone:row.invitation_time_zone??undefined}:undefined };
-      });
       return {orders,applications,verifiedEmail:email};
     });
     r.set('Cache-Control', 'no-store').json(result);
   }));
 
   app.get(base + '/orders/:id', wrap(async (q, r) => {
-    if(!readEnrollmentSessionDigest(q.headers.cookie))invalid('enrollment_verification_required',401);
+    if(!readEnrollmentSessionDigest(q.headers.cookie)&&!portalVisitorToken(q.headers.cookie))invalid('enrollment_verification_required',401);
     const result = await enrollTx(async (c: Client) => {
-      const verifiedEmail = await session(c,q);
-      const { order,cohort } = await lockOrder(c, String(q.params.id), verifiedEmail);
-      return { ...await learnerPaymentView(c,order,cohort.state,cohort.data.timeZone), verifiedEmail, phoneDisplay:enrollmentPhoneDisplay(order.data?.phone) };
+      const access=await guestOrderEmail(c,q);
+      const { order,cohort } = await lockOrder(c, String(q.params.id), access.email);
+      if(access.verified)await applyGuestEmailSession(c,access.email,q.headers.cookie,{orderId:order.id});
+      return { ...await learnerPaymentView(c,order,cohort.state,cohort.data.timeZone), accessEmail:access.email,guestAccess:!access.verified,...(access.verified?{verifiedEmail:access.email}:{}), phoneDisplay:enrollmentPhoneDisplay(order.data?.phone) };
     });
     r.set('Cache-Control', 'no-store').json(result);
   }));
+
+  app.get(base+'/orders/:id/confirmation-email',wrap(async(q,r)=>{
+    const result=await enrollTx(async c=>{const {order}=await lockOrder(c,String(q.params.id),(await guestOrderEmail(c,q)).email);return orderConfirmationMail(c,order);});
+    r.set('Cache-Control','no-store').json(result);
+  }));
+  post(base+'/orders/:id/confirmation-email',async(q,r)=>{
+    const result=await enrollTx(async c=>{const {order}=await lockOrder(c,String(q.params.id),(await guestOrderEmail(c,q)).email);return resendOrderConfirmation(c,order,q.body?.requestId,q.body?.previousAttempt);});
+    r.json(result);
+  });
 
   app.get(base+'/orders/:id/proofs/:uploadId/result',wrap(async(q,r)=>{
     r.set('Cache-Control','no-store');
     const {id,uploadId}=q.params;
     if(!uuid.test(String(id))||!uuid.test(String(uploadId)))invalid('enrollment_invalid_proof');
     const result=await enrollTx(async(c:Client)=>{
-      const email=await session(c,q);
+      const {email}=await guestOrderEmail(c,q);
       const {rows:[row]}=await c.query(`SELECT o.*, b.state AS class_state, b.data->>'$.timeZone' AS class_time_zone, b.data->>'$.recruitmentPausedAt' AS recruitment_paused_at, p.id AS saved_proof,
         o.payment_due_at>=${classPaymentClock('b.')} AS before_due,
         (o.upload_id=:p3 AND o.upload_expires_at>=UTC_TIMESTAMP(6)) AS upload_active
@@ -754,7 +864,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     if(previousUploadId!==undefined&&(typeof previousUploadId!=='string'||!uuid.test(previousUploadId)))
       invalid('enrollment_invalid_proof');
     const result = await enrollTx(async (c: Client) => {
-      const { order,cohort } = await lockOrder(c, String(q.params.id), await session(c, q));
+      const { order,cohort } = await lockOrder(c, String(q.params.id), (await guestOrderEmail(c,q)).email);
       // A delayed finish may have committed while this retry waited for the
       // same order lock. Return its result before opening another upload.
       if(previousUploadId&&(await c.query('SELECT id FROM enrollment_proofs WHERE id=:p1 AND order_id=:p2',
@@ -782,7 +892,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const {uploadId,reportedAmount,bankReference,transferId,mime,content}=await readProofSubmission(q,r);
     // End the current attempt on a rejected upload, so a later attempt uses a fresh server clock.
     const result = await measureEnrollmentPhase(r,'transaction',()=>enrollTx(async (c: Client) => {
-      const { order,cohort } = await lockOrder(c, String(q.params.id), await session(c, q));
+      const { order,cohort } = await lockOrder(c, String(q.params.id), (await guestOrderEmail(c,q)).email);
       const prior = (await c.query('SELECT order_id FROM enrollment_proofs WHERE id=:p1', [uploadId])).rows[0];
       if (prior?.order_id === order.id) return learnerPaymentView(c,order,cohort.state,cohort.data.timeZone);
       if (order.upload_id !== uploadId || !Number(order.upload_active) || !allowsEnrollmentProof(order.state,order.data?.closureReason)) {

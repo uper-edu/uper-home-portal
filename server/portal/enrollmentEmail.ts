@@ -54,7 +54,7 @@ export function enrollmentOrderEmailPath(kind:EnrollmentEmailKind,language:strin
   return (kind==='seat_reserved'?'/enrollment/payment':'/enrollment/mine')+'?'+query;
 }
 type Facts = {language:unknown; salutation?:string; class?:string; firstLesson?:string; schedule?:string; code?:string; codeMinutes?:number;
-  deadline?:string; url?:string; assistanceId?:string; orderId?:string; price?:number; received?:number; expected?:number; refunded?:number;
+  deadline?:string; url?:string; orderDetailsUrl?:string; recoveryLink?:boolean; recoveryHours?:number; assistanceId?:string; orderId?:string; price?:number; received?:number; expected?:number; refunded?:number;
   teacherType?:'local'|'foreign';sessions?:number;targetTeacherType?:'local'|'foreign';targetSessions?:number;
   format?:string; period?:string; installment?:number; targetClass?:string; targetFirstLesson?:string;
   weeklySchedule?:EnrollmentWeeklySchedule; minutes?:number;
@@ -90,7 +90,7 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
   const greeting=name?tr([name+'，您好！','Dear '+name+',','Halo '+name+',']):tr(['您好！','Hello,','Halo,']);
   const actions:Partial<Record<EnrollmentEmailKind,Copy>>={
     assistance_confirmation:['确认报名申请','Confirm application','Konfirmasi pengajuan'],
-    seat_reserved:['查看转账信息','View bank transfer instructions','Lihat petunjuk transfer bank'],
+    seat_reserved:['查看付款方式并提交凭证','View payment details and submit proof','Lihat cara pembayaran dan kirim bukti'],
     transfer_invitation:['查看转班邀请','Review class transfer invitation','Lihat undangan pindah kelas'],
     refund_accepted:['查看退款进度','Track refund','Lihat status pengembalian dana'],
     refund_recorded:['查看退款进度','Track refund','Lihat status pengembalian dana'],
@@ -248,6 +248,7 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
     [tr(['官网','Website','Situs web']),origin+'/?lang='+language],
     [tr(['课程报名','Course enrollment','Pendaftaran kelas']),origin+'/enrollment?lang='+language],
     [tr(['课程咨询','Course advice','Konsultasi kelas']),origin+'/chat?lang='+language],
+    ...(!otp?[[tr(['我的报名','My enrollments','Pendaftaran saya']),origin+'/enrollment/mine?lang='+language]]:[]),
     [tr(['WhatsApp 联系我们','Contact us on WhatsApp','Hubungi kami via WhatsApp']),
       origin+enrollmentEmailWhatsAppPath+'?'+new URLSearchParams({text:supportMessage})],
   ]:[];
@@ -255,19 +256,23 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
     ?enrollmentAssistanceLink(facts.assistanceId,language,env)
     :origin&&!otp&&facts.url?.startsWith('/')&&!facts.url.startsWith('//')?origin+facts.url:undefined;
   const codeMinutes=facts.codeMinutes??enrollmentRuleDefaults.emailCodeMinutes;
+  const recoveryHours=facts.recoveryHours??168,recoveryDuration=recoveryHours%24===0?tr([`${recoveryHours/24}天`,`${recoveryHours/24} days`,`${recoveryHours/24} hari`]):tr([`${recoveryHours}小时`,`${recoveryHours} hours`,`${recoveryHours} jam`]);
   const paragraphs=[
     ...(otp?[tr([`验证码 ${codeMinutes} 分钟内有效，请勿转发。若非本人操作，可忽略。`,`The code expires in ${codeMinutes} ${codeMinutes===1?'minute':'minutes'}. Keep it private. If you did not request it, ignore this email.`,`Kode berlaku ${codeMinutes} menit. Jangan bagikan kode ini kepada siapa pun. Abaikan email ini jika Anda tidak memintanya.`])]:[]),
+    ...(facts.recoveryLink?[tr([`此链接${recoveryDuration}内有效，仅用于这一笔报名，请勿转发。`,`This link is valid for ${recoveryDuration} and opens only this enrollment. Keep it private.`,`Tautan berlaku ${recoveryDuration} dan hanya membuka pendaftaran ini. Jangan bagikan tautan ini.`])]:[]),
     ...details[kind], ...(!otp?[detail(['报名编号','Enrollment reference','Kode pendaftaran'],facts.orderId)]:[]),
   ].filter(Boolean);
+  const detailsUrl=origin&&!otp&&kind==='seat_reserved'&&facts.orderDetailsUrl?.startsWith('/enrollment/recover?')?origin+facts.orderDetailsUrl:undefined;
+  const detailsAction=tr(['查看报名详情','View enrollment details','Lihat detail pendaftaran']);
   const code=otp?facts.code:undefined;
   const opening=tr(intro[kind]);
-  const text=[greeting,opening,code,...paragraphs,url? action+' '+url:'',closing+'\n'+signing,...foot.map(([label,link])=>label+' '+link)].filter(Boolean).join('\n\n');
+  const text=[greeting,opening,code,...paragraphs,url? action+' '+url:'',detailsUrl?detailsAction+' '+detailsUrl:'',closing+'\n'+signing,...foot.map(([label,link])=>label+' '+link)].filter(Boolean).join('\n\n');
   const footer=foot.length?`<p style="border-top:1px solid #dbe7e3;padding-top:12px;font-size:13px">${foot.map(([label,link])=>`<a style="color:#08776a" href="${escape(link)}">${escape(label)}</a>`).join(' &nbsp;·&nbsp; ')}</p>`:'';
   const foreignTeacherRows=new Set([
     facts.teacherType==='foreign'&&detail(['授课教师','Teacher','Pengajar'],enrollmentTeacherLabel('foreign',language)),
     facts.teacherType==='foreign'&&detail(['原班教师','Original teacher','Pengajar kelas asal'],enrollmentTeacherLabel('foreign',language)),
     facts.targetTeacherType==='foreign'&&detail(['新班教师','New class teacher','Pengajar kelas baru'],enrollmentTeacherLabel('foreign',language)),
   ].filter(Boolean));
-  const html=`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;background:#f2f7f6;color:#17263d;font:16px/1.55 Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 12px"><table role="presentation" width="100%" style="max-width:580px;background:#fff;border:1px solid #dbe7e3;border-radius:16px"><tr><td style="padding:26px"><p style="color:#08776a;font-size:20px;font-weight:bold;margin:0">UPER Education</p><p style="margin:20px 0 14px">${escape(greeting)}</p><p>${escape(opening)}</p>${code?`<p style="font-size:30px;letter-spacing:5px;font-weight:bold">${escape(code)}</p>`:''}${paragraphs.map(p=>`<p${foreignTeacherRows.has(p)?' style="color:#8c3a13;background:#fff0e5;border:1px solid #c25a25;border-radius:5px;padding:4px 8px"':''}>${escape(p)}</p>`).join('')}${url?`<p style="margin:26px 0"><a href="${escape(url)}" style="display:inline-block;padding:11px 18px;background:#08776a;color:#fff;border-radius:8px;text-decoration:none">${escape(action)}</a></p>`:''}<p>${escape(closing)}<br>${escape(signing)}</p>${footer}</td></tr></table></td></tr></table></body></html>`;
+  const html=`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;background:#f2f7f6;color:#17263d;font:16px/1.55 Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 12px"><table role="presentation" width="100%" style="max-width:580px;background:#fff;border:1px solid #dbe7e3;border-radius:16px"><tr><td style="padding:26px"><p style="color:#08776a;font-size:20px;font-weight:bold;margin:0">UPER Education</p><p style="margin:20px 0 14px">${escape(greeting)}</p><p>${escape(opening)}</p>${code?`<p style="font-size:30px;letter-spacing:5px;font-weight:bold">${escape(code)}</p>`:''}${paragraphs.map(p=>`<p${foreignTeacherRows.has(p)?' style="color:#8c3a13;background:#fff0e5;border:1px solid #c25a25;border-radius:5px;padding:4px 8px"':''}>${escape(p)}</p>`).join('')}${url?`<p style="margin:26px 0"><a href="${escape(url)}" style="display:inline-block;padding:11px 18px;background:#08776a;color:#fff;border-radius:8px;text-decoration:none">${escape(action)}</a>${detailsUrl?`<br><a href="${escape(detailsUrl)}" style="display:inline-block;margin-top:12px;color:#08776a">${escape(detailsAction)}</a>`:''}</p>`:''}<p>${escape(closing)}<br>${escape(signing)}</p>${footer}</td></tr></table></td></tr></table></body></html>`;
   return {subject,html,text,language};
 }

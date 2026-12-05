@@ -160,7 +160,7 @@ export function mountMetadataHtml(app: Express, directory: string, db: any, read
         }catch{discovery.unavailable=true;options={unavailable:true};}
       }
       // A class URL must be backed by the same public catalogue filter as its API.
-      if(readers&&/^\/enrollment\/[a-zA-Z0-9-]{1,64}$/.test(route)&&!['mine','payment','assist','interest'].includes(route.split('/')[2])&&!params.has('order')){
+      if(readers&&/^\/enrollment\/[a-zA-Z0-9-]{1,64}$/.test(route)&&!['mine','payment','assist','interest','recover'].includes(route.split('/')[2])&&!params.has('order')){
         try{if(!(await readers.catalog()).some(row=>row.id===route.split('/')[2]))options={notFound:true};}
         catch{options={unavailable:true};}
       }

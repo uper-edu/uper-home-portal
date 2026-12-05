@@ -1,3 +1,5 @@
+import {guestOrderEmail} from './enrollmentGuestAccess.ts';
+import {requireEnrollmentCancellation} from './enrollmentCancellation.ts';
 import {readEnrollmentAssistedAttribution} from './enrollmentAssistedAttribution.ts';
 import {classOpeningMidnight,classFirstLessonLocal} from './enrollmentClassTimeSql.ts';
 import type { Express, Request, Response } from 'express';
@@ -149,12 +151,13 @@ export function mountEnrollmentResolution(app:Express,ctx:Context) {
   post(learner+'/cancel',async(q,r)=>{
     const id=String(q.params.id);
     const result=await transact(async c=>{
-      const {order,cohort}=await lockOrder(c,id,await session(c,q));
+      let access=await guestOrderEmail(c,q);
+      const {order,cohort}=await lockOrder(c,id,access.email);
+      access=await guestOrderEmail(c,q,order.email,true);
       if(enrollmentClosureReason(order.state,order.data?.closureReason)==='learner_cancelled')
         return {orderId:id,state:'ended',closureReason:'learner_cancelled'};
-      if(order.state!=='awaiting_payment'||Number(order.received)!==0||Number(order.upload_active)||
-        (await c.query('SELECT 1 FROM enrollment_proofs WHERE order_id=:p1 LIMIT 1',[id])).rows.length)
-        invalid('enrollment_cancel_not_available',409);
+      await requireEnrollmentCancellation(c,order,cohort.state);
+      if(q.body?.notTransferred!==true)invalid('enrollment_cancel_transfer_confirmation_required');
       const cancellation=parseEnrollmentCancellation(q.body);
       if(!cancellation)invalid('enrollment_cancel_reason_invalid');
       await c.query(`UPDATE enrollment_orders SET state='ended',data=JSON_SET(data,'$.closureReason','learner_cancelled'),
@@ -162,7 +165,7 @@ export function mountEnrollmentResolution(app:Express,ctx:Context) {
       await releaseInvites(c,id);
       await reconcileWaitlist(c,cohort,await takenSeats(c,cohort.id));
       await c.query("INSERT INTO portal_audit(actor,action,data) VALUES('learner','enrollment.order.cancel',:p1)",
-        [{orderId:id,classId:cohort.id,closureReason:'learner_cancelled',cancellation}]);
+        [{orderId:id,classId:cohort.id,closureReason:'learner_cancelled',authorization:access.verified?'email_session':'guest_order',notTransferred:true,cancellation}]);
       return {orderId:id,state:'ended',closureReason:'learner_cancelled'};
     });
     r.json(result);

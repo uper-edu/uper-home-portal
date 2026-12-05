@@ -5,13 +5,13 @@ import {ownerManagerOnly} from '../src/utils/crmAccessPolicy.ts';
 import {identityComparisonSubject} from '../server/portal/identityReview.ts';
 import {canClaimForContact} from '../src/utils/crmOutreach.ts';
 const row=(id:string,pending:boolean,submittedAt:string)=>({id,fullName:id,owner:'Fadhil',currentStage:'New',tier:'Hot',submittedAt,identityReview:{pending},attention:{tasks:[]}});
-test('identity pending leads are first under every sort, only within the selected filters',()=>{
+test('identity cases do not override explicit sort or verified service urgency',()=>{
  const leads=[row('normal',false,'2026-10-20'),row('pending-old',true,'2026-10-01'),row('pending-new',true,'2026-10-10')];
- for(const sort of ['priority','newest','activity','deadline'] as const){const result=filterAndSummarize(leads,{...defaultLeadFilters('all'),sort},'Fadhil','Asia/Jakarta',Date.parse('2026-10-22T00:00:00Z'));assert.ok(result.leads.slice(0,2).every(l=>l.identityReview.pending));assert.equal(result.leads[2].id,'normal');assert.equal(result.total,3);}
+ for(const sort of ['priority','newest','activity','deadline'] as const){const result=filterAndSummarize(leads,{...defaultLeadFilters('all'),sort},'Fadhil','Asia/Jakarta',Date.parse('2026-10-22T00:00:00Z'));assert.equal(result.leads[0].id,'normal');assert.equal(result.total,3);}
  const filtered=filterAndSummarize(leads,{...defaultLeadFilters('all'),search:'normal'},'Fadhil','Asia/Jakarta',Date.now());assert.deepEqual(filtered.leads.map(l=>l.id),['normal']);
 });
-test('background refresh pins new identity cases and restores server order after a decision',()=>{
- const normal=row('normal',false,'2026-10-20'),p=row('pending',true,'2026-10-01');assert.deepEqual(stableCrmOrder([normal],[p,normal]).map(l=>l.id),['pending','normal']);
+test('background refresh preserves visible order without pinning every identity case above customers',()=>{
+ const normal=row('normal',false,'2026-10-20'),p=row('pending',true,'2026-10-01');assert.deepEqual(stableCrmOrder([normal],[p,normal]).map(l=>l.id),['normal','pending']);
  assert.deepEqual(stableCrmOrder([p,normal],[normal,{...p,identityReview:{pending:false}}]).map(l=>l.id),['normal','pending']);
 });
 test('owner restriction defaults off; previous inverse choice is preserved without rewriting configuration',()=>{

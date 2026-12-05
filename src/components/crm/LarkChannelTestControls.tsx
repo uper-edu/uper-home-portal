@@ -2,6 +2,9 @@ import { useRef, useState } from "react";
 import { AdminDiscardDialog } from "../admin/AdminDiscardDialog";
 import { crmId } from "../../utils/crmIndonesian";
 import { crmError, type CrmLanguage } from "../../utils/crmLanguage";
+import {AdminEditor} from '../admin/AdminEditor';
+import {AdminSingleSelect} from '../admin/AdminSingleSelect';
+import {AdminField} from '../AdminForm';
 
 type Receipt = {
   requestId: string;
@@ -28,7 +31,8 @@ export function LarkChannelTestControls({ id, name, test, lang, isLight, request
   personal?: boolean;
 }) {
   const t = (en: string, zh: string) => lang === "zh" ? zh : lang === "id" ? crmId(en) : en;
-  const [view, setView] = useState<"send" | "result" | "receive" | null>(null);
+  const tr=(en:string,id:string,zh:string)=>lang==='zh'?zh:lang==='id'?id:en;
+  const [view, setView] = useState<"choose" | "send" | "result" | "receive" | null>(null);
   const [confirmation, setConfirmation] = useState({ version: test.version, simulated: test.simulated });
   const [localReceipt, setLocalReceipt] = useState<Receipt | null>(null);
   const [dismissedReceipt, setDismissedReceipt] = useState("");
@@ -56,9 +60,9 @@ export function LarkChannelTestControls({ id, name, test, lang, isLight, request
       setView("result");
       return;
     }
-    setConfirmation({ version: test.version, simulated: test.simulated });
+    setConfirmation({ version: test.version, simulated: true });
     setError("");
-    setView("send");
+    setView("choose");
   }
 
   function close() {
@@ -80,7 +84,8 @@ export function LarkChannelTestControls({ id, name, test, lang, isLight, request
     setView("result");
     try {
       const result: Receipt = action === "send"
-        ? await request(path, { requestId, version: confirmation.version, confirmed: true })
+        ? await request(path, { requestId, version: confirmation.version, confirmed: true,
+          deliveryMode:confirmation.simulated?'simulation':'live',confirmedLive:!confirmation.simulated })
         : action === "receive"
           ? await request(path + "/" + requestId + "/received", {})
           : await request(path + "/" + requestId);
@@ -152,6 +157,16 @@ export function LarkChannelTestControls({ id, name, test, lang, isLight, request
       {t("Send test message", "发送测试消息")}
     </button>
     {blockedText && <p className="notification-channel-help notification-channel-test-help">{blockedText}</p>}
+    {view==='choose'&&<AdminEditor lang={lang} light={isLight} title={tr('Test notification channel','Uji kanal notifikasi','测试通知渠道')} description={name} onClose={close}
+      footer={<><button type="button" onClick={close}>{t('Cancel','取消')}</button><button type="button" data-primary="" onClick={()=>setView('send')}>{tr('Continue','Lanjutkan','继续')}</button></>}>
+      <AdminField>{tr('Test mode','Mode pengujian','测试方式')}<AdminSingleSelect lang={lang} isLight={isLight} label={tr('Test mode','Mode pengujian','测试方式')}
+        value={confirmation.simulated?'simulation':'live'} onChange={v=>setConfirmation(p=>({...p,simulated:v!=='live'}))} options={[
+          {value:'simulation',label:tr('Simulation check','Pemeriksaan simulasi','模拟检查')},
+          {value:'live',label:tr('Real TEST message','Pesan TEST nyata','真实 TEST 消息'),disabled:test.simulated,
+            description:test.simulated?tr('The saved channel mode is simulation.','Mode kanal tersimpan adalah simulasi.','渠道保存为模拟模式，不能真实测试。'):undefined},
+        ]}/></AdminField>
+      <p className="notification-channel-help">{tr('Simulation sends nothing. A real test requires another confirmation and sends one TEST message without customer data. It does not change the business master mode.','Simulasi tidak mengirim pesan. Uji nyata memerlukan konfirmasi berikutnya dan mengirim satu pesan TEST tanpa data pelanggan. Mode utama bisnis tidak berubah.','模拟检查不发消息。真实测试需再次确认，仅发送一条不含客户资料的 TEST 消息，不改变业务总开关。')}</p>
+    </AdminEditor>}
     {dialog && <AdminDiscardDialog {...dialog} lang={lang} isLight={isLight} announceDescription onKeep={close}/>}
   </>;
 }

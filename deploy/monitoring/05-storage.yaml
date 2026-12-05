@@ -1,6 +1,7 @@
-# Expandable CBS storage for long-retention monitoring data. The cluster default class `cbs` cannot be
-# expanded, so Prometheus moves to a new 50Gi volume (13 months of samples at the current series count
-# is ~15GB). The old 20Gi `prometheus-data` claim is kept until the new one is verified, then released.
+# Expandable CBS storage for monitoring data. The cluster default class `cbs` cannot be expanded.
+# Prometheus keeps 30 days (about 1-2GB at the current series count) on a 50Gi volume created when the
+# plan was 13 months; a PVC cannot shrink, and the headroom costs little. The old 20Gi `prometheus-data`
+# claim is kept until it is released in the TKE console (PV deletion is blocked by the cluster policy).
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:

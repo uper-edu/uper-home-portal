@@ -15,13 +15,16 @@ test('enrollment notices enqueue with one consistent mail configuration read',as
   const expiresAt='2027-01-02T09:00:00Z';
   let mode:'smtp'|'disabled'='smtp',revision=1,reads=0;
   const receipts:unknown[][]=[];
+  const events:unknown[][]=[];
   const client={query:async(sql:string,args:unknown[] = [])=>{
+    if(sql.startsWith('SELECT value FROM portal_settings'))return {rows:[]};
     if(sql.includes('enrollment_mail_configuration')){
       reads++;
       return {rows:[{revision,config:{accounts:[],delivery:{mode,generation:'fixture-generation'}}}]};
     }
     if(sql.includes('FROM enrollment_orders'))return {rows:[{email:learner,data:{name:'Fixture'},class_data:quote,deadline:expiresAt}]};
     if(sql.includes('INSERT INTO enrollment_notification_receipts')){receipts.push(args);return {rows:[]};}
+    if(sql.includes('INSERT INTO outbox')){events.push(args);return {rows:[]};}
     if(sql.includes('FROM enrollment_notification_receipts'))return {rows:[{state:receipts.at(-1)?.[5]}]};
     assert.fail('Unexpected query: '+sql);
   }};
@@ -40,7 +43,10 @@ test('enrollment notices enqueue with one consistent mail configuration read',as
   mode='disabled';
   await proofNotices(client,'fixture-order','fixture-class','fixture-proof','HSK 1');
   assert.equal(reads,3);
-  assert.deepEqual(receipts.slice(-2).map(row=>[row[1],row[5]]),[['email','simulated'],['lark','simulated']]);
+  assert.deepEqual(receipts.at(-1)?.slice(1,3),['email','proof_received']);
+  assert.equal(events.length,1);
+  assert.equal(events[0][1],'enrollment.proof_received');
+  assert.ok(receipts.every(row=>row[1]!=='lark'),'proof notices use the common notification queue rather than a simulated Lark receipt');
   assert.equal(Object.hasOwn(receipts[2][4] as object,'delivery'),false);
 
   mode='smtp';
@@ -57,6 +63,7 @@ test('a simulated enrollment receipt uses WAT for class facts and the payment de
   const cohort={id:'wat-fixture-class',data:{level:'HSK 1',timeZone:'Africa/Lagos',firstLesson:'2026-11-27T19:00',
     weeklySchedule:{days:[5],start:'19:00',lessons:1},minutes:45,minimumPaid:5,capacity:10}};
   const client={query:async(sql:string,args:unknown[] = [])=>{
+    if(sql.startsWith('SELECT value FROM portal_settings'))return {rows:[]};
     if(sql.includes('enrollment_mail_configuration'))return {rows:[]};
     if(sql.includes('INSERT INTO enrollment_notification_receipts')){
       assert.equal(args[5],'simulated');
@@ -172,15 +179,15 @@ test('enrollment email footer follows the current public origin and puts Chat th
       const hrefs=[...email.html.matchAll(/href="([^"]+)"/g)].map(match=>new URL(match[1]));
       assert.ok(hrefs.every(link=>link.origin===origin));
       assert.deepEqual(hrefs.map(link=>link.pathname),[
-        '/enrollment/payment','/','/enrollment','/chat',enrollmentEmailWhatsAppPath,
+        '/enrollment/payment','/','/enrollment','/chat','/enrollment/mine',enrollmentEmailWhatsAppPath,
       ]);
       assert.ok(hrefs.slice(1,4).every(link=>link.searchParams.get('lang')===language));
-      const foot=email.text.split('\n\n').slice(-4).map(line=>new URL(line.split(' ').at(-1)!));
+      const foot=email.text.split('\n\n').slice(-5).map(line=>new URL(line.split(' ').at(-1)!));
       assert.deepEqual(foot.map(String),hrefs.slice(1).map(String));
-      const target=new URL(enrollmentEmailWhatsAppDestination(foot[3].searchParams.get('text')));
+      const target=new URL(enrollmentEmailWhatsAppDestination(foot[4].searchParams.get('text')));
       assert.equal(target.origin,'https://wa.me');
       assert.equal(target.pathname,'/6281116612062');
-      assert.equal(target.searchParams.get('text'),foot[3].searchParams.get('text'));
+      assert.equal(target.searchParams.get('text'),foot[4].searchParams.get('text'));
     }
   }
   const misconfigured=renderEnrollmentEmail('otp_apply',{language:'zh',code:'123456'},{PORTAL_ENV:'test'});
@@ -285,6 +292,7 @@ test('assistance mail retries only the latest failed attempt and creates one sim
   let queued=0;
   const client={query:async(sql:string,args:unknown[] = [])=>{
     if(sql.includes('FROM enrollment_notification_receipts'))return {rows:latest?[latest]:[]};
+    if(sql.startsWith('SELECT value FROM portal_settings'))return {rows:[]};
     if(sql.includes('enrollment_mail_configuration'))return {rows:[{revision:1,config:{
       accounts:[],delivery:{mode:'smtp',generation:'fixture-generation'},
     }}]};

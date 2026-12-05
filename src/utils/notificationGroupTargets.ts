@@ -1,4 +1,5 @@
 import {LEAD_ASSIGNED_EVENT} from "./leadAssignmentNotification.ts";
+import {isEnrollmentNotification} from './enrollmentNotification.ts';
 
 export const MAX_NOTIFICATION_GROUPS = 20;
 export const LARK_GROUP = "lark_group";
@@ -10,7 +11,7 @@ export function allowsLarkGroup(event: string) {
 }
 
 export function allowsLarkPersonal(event: string) {
-  return event !== DAILY_SUMMARY_EVENT && event !== "notification.failed";
+  return event !== DAILY_SUMMARY_EVENT && event !== "notification.failed" && !isEnrollmentNotification(event);
 }
 
 export function policyDeliveryChannels<T extends string>(rule: {event: string; channels: readonly T[]}) {

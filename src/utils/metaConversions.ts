@@ -6,7 +6,7 @@ export const metaPolicyVersion='2026-12-03';
 export const metaRetentionMs=180*24*60*60*1000;
 export const metaSourceKeys=['p','utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_id','meta_campaign_id','meta_adset_id','meta_ad_id'] as const;
 export type MetaSource = {landingPath:string;parameters:Partial<Record<typeof metaSourceKeys[number],string>>;evidence?:{key:string;value:string}[];conflicts:string[];status:'reported'|'verified'|'conflict';platform?:'meta';verifiedAccountId?:string;verifiedAt?:string};
-export const metaPublicPath=(path:string)=>path==='/'||path==='/chat'||path==='/enrollment'||/^\/hsk(?:\/[1-4])?$/.test(path)||/^\/enrollment\/[a-zA-Z0-9_-]+$/.test(path)&&!['mine','payment','assist','interest','help'].includes(path.split('/')[2]);
+export const metaPublicPath=(path:string)=>path==='/'||path==='/chat'||path==='/enrollment'||/^\/hsk(?:\/[1-4])?$/.test(path)||/^\/enrollment\/[a-zA-Z0-9_-]+$/.test(path)&&!['mine','payment','assist','interest','help','recover'].includes(path.split('/')[2]);
 export function metaSource(input:string|URLSearchParams,path='/'):MetaSource {
   const params=typeof input==='string'?new URLSearchParams(input.slice(0,4096)):(input??new URLSearchParams());
   const parameters:MetaSource['parameters']={},conflicts:string[]=[],evidence:{key:string;value:string}[]=[];

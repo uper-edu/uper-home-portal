@@ -35,7 +35,7 @@ test("clear conditions retains sorting; role default restores all accessible wit
   assert.equal(c.sort, "activity");
   assert.equal(c.ownership, "all");
   assert.equal(leadConditionCount(c), 0);
-  assert.equal(defaultLeadFilters("own").ownership, "all");
+  assert.equal(defaultLeadFilters("own").ownership, "mine");
   assert.equal(defaultLeadFilters("own").workScope, "all");
   assert.equal(f.search, "Maya");
 });
@@ -156,7 +156,7 @@ test("all active conditions remain visible with primary selectors and accessible
     "移除负责人：未分配",
     "移除授课方式：线上",
     "移除客户诉求／意向：请求顾问联系",
-    "清空条件",
+    "清除筛选",
     "恢复默认筛选",
   ])
     assert.ok(html.includes(text), text);

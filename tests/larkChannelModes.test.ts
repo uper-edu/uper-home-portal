@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { legacyLarkChannelModes, migrateLarkChannelModes, personalLarkChannel } from "../server/portal/larkChannelModes.ts";
+import { confirmedLarkTestPlan, legacyLarkChannelModes, migrateLarkChannelModes, personalLarkChannel } from "../server/portal/larkChannelModes.ts";
 import defaults from "../src/data/system-defaults/index.ts";
+
+test('manual diagnostics default to simulation; live needs separate explicit confirmation and a live channel',()=>{
+  const live={simulated:false,version:'fixture'},mock={simulated:true,version:'fixture'};
+  assert.equal(confirmedLarkTestPlan(live,undefined,true,{}).simulated,true);
+  assert.equal(confirmedLarkTestPlan(live,'simulation',false,{}).simulated,true);
+  assert.equal(confirmedLarkTestPlan(live,'live',true,{}).simulated,false);
+  assert.throws(()=>confirmedLarkTestPlan(live,'live',false,{}),/Confirm/);
+  assert.throws(()=>confirmedLarkTestPlan(live,'unknown',true,{}),/Confirm/);
+  assert.throws(()=>confirmedLarkTestPlan(mock,'live',true,{}),/unavailable/);
+  assert.throws(()=>confirmedLarkTestPlan(live,'live',true,{PORTAL_ENV:'dev',TRIAL_DATASET:'synthetic'}),/unavailable/);
+  assert.throws(()=>confirmedLarkTestPlan(live,'live',true,{PLATFORM_MODE:'mock'}),/unavailable/);
+});
 
 test("existing simulation settings never become live when migrating channel modes", () => {
   const flags = { PORTAL_NOTIFICATION_MODE: "configured", LARK_PERSONAL_DELIVERY_ENABLED: "true" };

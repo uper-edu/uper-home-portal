@@ -11,6 +11,7 @@ import {platform} from './identity.ts';
 import {validMutationOrigin} from './accessTransport.ts';
 import {larkApp,larkBindings} from './larkApp.ts';
 import {larkDeliveryEnabled,personalLarkChannel} from './larkChannelModes.ts';
+import {larkBusinessSendAllowed,requireLarkBusinessSend,LARK_BUSINESS_STOPPED} from './larkBusinessSettings.ts';
 const fail=(status:number,message:string):never=>{throw Object.assign(Error(message),{status});};
 const hash=(s:string)=>crypto.createHash('sha256').update(s).digest('hex');
 const session=(q:Request)=>{const key='uper_crm_session_'+(process.env.PORT||'3000')+'=';const value=(q.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(key))?.slice(key.length);if(!value)fail(401,'Login required');return hash(value!);};
@@ -40,16 +41,16 @@ export async function sendLarkBindingNotice(key:string){
  const notice=await tx(async(c:any)=>{await locked(c);const n=await read(c,key);if(n?.state!=='pending')return null;
  const binding=(await larkBindings(c))[n.employeeId];const user=(await c.query('SELECT * FROM crm_users WHERE id=:p1',[n.employeeId])).rows[0];
  if(!user?.active||binding?.openId!==n.openId||binding?.revision!==n.bindingRevision||binding?.appId!==(await larkSettings(c)).appId){await write(c,key,{...n,state:'cancelled'});return null;}
- if((await personalLarkChannel(c)).mode!=='live'||!(await larkDeliveryEnabled(c))){await write(c,key,{...n,state:'simulated',completedAt:new Date().toISOString()});return null;}
+ if((await personalLarkChannel(c)).mode!=='live'||!(await larkDeliveryEnabled(c))||!await larkBusinessSendAllowed(c,{recordedAt:n.recordedAt})){await write(c,key,{...n,state:'simulated',completedAt:new Date().toISOString()});return null;}
  await write(c,key,{...n,state:'sending',startedAt:new Date().toISOString()});return {...n,appId:binding.appId};});
  if(!notice)return;
  let state='unknown';
  try{
  const t=(en:string,id:string,zh:string)=>notice.lang==='zh'?zh:notice.lang==='id'?id:en;
  const client=larkApp;
- const r=await client.send(notice.openId,{msg_type:'interactive',card:{config:{wide_screen_mode:true},header:{template:'green',title:{tag:'plain_text',content:t('Lark personal notifications connected','Notifikasi pribadi Lark terhubung','Lark个人通知已绑定')}},elements:[{tag:'div',text:{tag:'plain_text',content:t('Your CRM account has been linked to this Lark account. Personal business notifications can be delivered here when enabled. You can manage the connection from the CRM account menu.','Akun CRM Anda telah terhubung ke akun Lark ini. Notifikasi bisnis pribadi dapat dikirim di sini jika diaktifkan. Kelola koneksi melalui menu akun CRM.','你的CRM账号已绑定此Lark账号。个人业务通知开启后，可通过这里接收。你可以在CRM账号菜单中管理绑定。')}},{tag:'action',actions:[{tag:'button',type:'primary',text:{tag:'plain_text',content:t('Notification settings','Pengaturan notifikasi','通知设置')},url:notice.manageUrl}]}]}},notice.uuid, 'live',notice.appId);
+ const r=await client.send(notice.openId,{msg_type:'interactive',card:{config:{wide_screen_mode:true},header:{template:'green',title:{tag:'plain_text',content:t('Lark personal notifications connected','Notifikasi pribadi Lark terhubung','Lark个人通知已绑定')}},elements:[{tag:'div',text:{tag:'plain_text',content:t('Your CRM account has been linked to this Lark account. Personal business notifications can be delivered here when enabled. You can manage the connection from the CRM account menu.','Akun CRM Anda telah terhubung ke akun Lark ini. Notifikasi bisnis pribadi dapat dikirim di sini jika diaktifkan. Kelola koneksi melalui menu akun CRM.','你的CRM账号已绑定此Lark账号。个人业务通知开启后，可通过这里接收。你可以在CRM账号菜单中管理绑定。')}},{tag:'action',actions:[{tag:'button',type:'primary',text:{tag:'plain_text',content:t('Notification settings','Pengaturan notifikasi','通知设置')},url:notice.manageUrl}]}]}},notice.uuid, 'live',notice.appId,()=>requireLarkBusinessSend(pool,{recordedAt:notice.recordedAt}));
  const body=await r.json();state=r.ok&&body.code===0&&body.data?.message_id?'accepted':body.code===0?'unknown':'failed';
- }catch{}
+ }catch(e){if((e as Error).message===LARK_BUSINESS_STOPPED)state='simulated';}
  await tx(async(c:any)=>{await locked(c);const n=await read(c,key);if(n?.state==='sending')await write(c,key,{...n,state,completedAt:new Date().toISOString()});});
 }
 export async function processLarkBindingConfirmations(){
@@ -127,8 +128,9 @@ export function mountLarkSelfService(server:Express){
  const binding={appId:f.appId,openId:f.openId,revision:Number(old?.revision||0)+1,updatedAt:new Date().toISOString(),method:'oauth'};all[e.id]=binding;
  await c.query("INSERT INTO access_state(id,value) VALUES('lark_bindings',:p1) ON DUPLICATE KEY UPDATE value=:p1",[JSON.stringify(all)]);
  const preference=await personalNotificationPreferences(c,e.id);
+ const recordedAt=(await c.query("SELECT DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ') AS now")).rows[0]?.now;
  const uuid=crypto.randomUUID();noticeKey='lark_notice:'+uuid;
- await write(c,noticeKey,{employeeId:e.id,openId:f.openId,bindingRevision:binding.revision,uuid,lang:preference.language==='rule'?f.lang:preference.language,state:'pending',manageUrl:new URL(f.returnTo,f.redirect).origin+new URL(f.returnTo,f.redirect).pathname+'?lark=manage'});
+ await write(c,noticeKey,{employeeId:e.id,openId:f.openId,bindingRevision:binding.revision,uuid,recordedAt,lang:preference.language==='rule'?f.lang:preference.language,state:'pending',manageUrl:new URL(f.returnTo,f.redirect).origin+new URL(f.returnTo,f.redirect).pathname+'?lark=manage'});
  await write(c,'lark_oauth:'+q.body.flowId,{...f,state:'saved',noticeKey,savedBindingRevision:binding.revision});
  await c.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',[e.id,'access.lark.self.bind',{revision:binding.revision,method:'oauth'}]);
  auditLog(e.id,'access.lark.self.bind');

@@ -8,7 +8,7 @@ import { PublicSingleSelect } from './PublicSingleSelect';
 import { demandFormats, demandLevels, demandPeriods, parseDemand, type DemandCriteria, type DemandItem } from '../utils/enrollmentInterests';
 import {interestOption,interestText,type InterestLanguage} from '../utils/enrollmentInterestCopy';
 
-export function EnrollmentDemandForm({ language, initial, prefill, onSave, onCancel, busy, awaitingCode, emailVerified, contact, draft, privateLesson=false, summary, verification }: {
+export function EnrollmentDemandForm({ language, initial, prefill, onSave, onCancel, busy, awaitingCode, emailVerified, contact, draft, privateLesson=false, summary, verification,guest=false }: {
   language:InterestLanguage; initial?:DemandItem; prefill?:DemandCriteria;
   onSave:(record:{id:string;revision:number;criteria:DemandCriteria;name?:string})=>void;
   onCancel?:()=>void;
@@ -18,6 +18,7 @@ export function EnrollmentDemandForm({ language, initial, prefill, onSave, onCan
   privateLesson?:boolean;
   summary?:ReactNode;
   verification?:ReactNode;
+  guest?:boolean;
 }) {
   const t=(text:readonly [string,string,string])=>interestText(language,text);
   const [id]=useState(initial?.id||createBrowserUuid());
@@ -74,13 +75,14 @@ export function EnrollmentDemandForm({ language, initial, prefill, onSave, onCan
       </div>}
     </>}
     {verification}
+    {guest&&<p className="enrollment-journey-note">{t(['首次提交无需验证邮箱。查询或管理已有记录时再验证；提交需求不代表已创建付款订单。','No email verification is needed to submit. Verify later to view or manage records. A request is not a payment order.','Pengajuan awal tidak memerlukan verifikasi email. Verifikasi nanti untuk melihat atau mengelola catatan. Permintaan bukan pesanan pembayaran.'])}</p>}
     {invalid && <p role="alert">{t(['请检查联系方式和补充说明。','Check your phone number and additional details.','Periksa nomor telepon dan rincian tambahan.'])}</p>}
     {contact ? <div className="enrollment-journey-actions">
       <p>{t(privateLesson?['登记后可在「我的报名」查看，并通过 WhatsApp 确认时间。','You can check your request in My enrollments and confirm lesson times on WhatsApp.','Lihat permintaan di Pendaftaran Saya dan konfirmasikan jadwal lewat WhatsApp.']:
         ['有合适班次时，我们会通过可用渠道通知你。','We’ll let you know when we find a suitable class.','Kami akan memberi kabar jika ada kelas yang sesuai.'])}</p>
       <button className="enrollment-primary" type="submit" disabled={busy||awaitingCode}>{t(privateLesson
-        ? emailVerified?['确认登记','Confirm request','Konfirmasi permintaan']:['验证并确认登记','Verify and confirm request','Verifikasi dan konfirmasi']
-        : emailVerified
+        ? guest||emailVerified?['确认登记','Confirm request','Konfirmasi permintaan']:['验证并确认登记','Verify and confirm request','Verifikasi dan konfirmasi']
+        : guest||emailVerified
         ?['保存选课需求','Save course preferences','Simpan preferensi kursus']
         :['验证并保存需求','Verify and save preferences','Verifikasi dan simpan preferensi'])}</button>
     </div> : onCancel ? <div className="enrollment-demand-editor-actions">

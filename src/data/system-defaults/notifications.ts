@@ -29,7 +29,7 @@ export default {
       "lark"
     ],
     "recipient": "owner",
-    "group": "sales",
+    "group": "lark-group-default",
     "sources": [],
     "tiers": [],
     "states": [],
@@ -48,6 +48,27 @@ export default {
   // Event-specific overrides. Retired event types are intentionally absent.
   "rules": [
     {
+      "event": "enrollment.email_verified",
+      "channels": ["lark_group"],
+      "group": "lark-group-default",
+      "recipient": "managers",
+      "dedupeMinutes": 0
+    },
+    {
+      "event": "enrollment.order_created",
+      "channels": ["lark_group"],
+      "group": "lark-group-default",
+      "recipient": "managers",
+      "dedupeMinutes": 0
+    },
+    {
+      "event": "enrollment.proof_received",
+      "channels": ["lark_group"],
+      "group": "lark-group-default",
+      "recipient": "managers",
+      "dedupeMinutes": 0
+    },
+    {
       "event": "commitment.due",
       "channels": [
         "inapp",
@@ -60,7 +81,9 @@ export default {
       "event": "conversation.updated",
       "channels": [
         "inapp"
-      ]
+      ],
+      "group": "",
+      "groupIds": []
     },
     {
       "event": "lead.created",
@@ -83,9 +106,10 @@ export default {
       "event": "conversation.reactivated",
       "channels": [
         "inapp",
-        "lark_group",
         "lark_personal"
-      ]
+      ],
+      "group": "",
+      "groupIds": []
     },
     {
       "event": "handoff.requested",
@@ -115,37 +139,39 @@ export default {
       "event": "assessment.completed",
       "channels": [
         "inapp",
-        "lark_group",
         "lark_personal"
       ],
+      "group": "",
+      "groupIds": [],
       "timing": "digest"
     },
     {
       "event": "task.overdue",
       "channels": [
         "inapp",
-        "lark_group",
         "lark_personal"
-      ]
+      ],
+      "group": "",
+      "groupIds": []
     },
     {
       "event": "ai.failed",
       "channels": [
         "inapp",
-        "lark_group",
         "lark_personal"
       ],
       "recipient": "managers",
-      "group": "ops"
+      "group": "",
+      "groupIds": []
     },
     {
       "event": "notification.failed",
       "channels": [
-        "inapp",
-        "lark_group"
+        "inapp"
       ],
       "recipient": "managers",
-      "group": "ops"
+      "group": "",
+      "groupIds": []
     },
     {
       "event": "daily.digest",

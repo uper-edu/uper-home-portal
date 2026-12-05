@@ -24,6 +24,8 @@ import {saveAiSettings, supplierInUse} from './aiSupplierSettings.ts';
 import {resolveMailPassword} from './enrollmentMailCredentials.ts';
 import {LarkApp} from './larkApp.ts';
 import {larkSettings,larkSettingsTarget,larkIdentityLocked,saveLarkSettings} from './larkSettings.ts';
+import {larkBusinessEnvironment,readLarkBusinessSettings,saveLarkBusinessSettings} from './larkBusinessSettings.ts';
+import {isolatedLarkRuntime} from './larkChannelModes.ts';
 import {cmsMediaConfiguration,verifyCmsStorageCredential} from '../../cloud/mysql/cms-media-storage.mjs';
 import {metaAdsCredentialTarget,verifyMetaAdsCredential,type MetaAdsVerification} from './metaAdsCredential.ts';
 import type {MetaAdsAccount} from '../../src/utils/metaAdsIntegration.ts';
@@ -232,6 +234,39 @@ export function mountIntegrationCredentials(app: Express, {
       return next;
     });
     r.json({settings,allowedMeasurementId:allowedGaMeasurementId()});
+  }));
+  const businessPath=path+'/lark-business-delivery';
+  const businessReceipt=async(db:CredentialClient,actor:string,id:string)=>
+    (await db.query('SELECT fingerprint,result FROM access_operations WHERE actor_id=:p1 AND operation_id=:p2',[actor,'lark-business:'+id])).rows[0];
+  app.get(businessPath,route(async(q,r)=>{
+    await requireAdministrator(q);
+    const settings=await readLarkBusinessSettings(pool);
+    const updatedByName=settings.updatedBy?(await pool.query('SELECT display_name FROM crm_users WHERE id=:p1',[settings.updatedBy])).rows[0]?.display_name:undefined;
+    r.json({settings,updatedByName,environment:larkBusinessEnvironment(),isolated:isolatedLarkRuntime()});
+  }));
+  app.get(businessPath+'/results/:id',route(async(q,r)=>{
+    const actor=await requireAdministrator(q),id=String(q.params.id);
+    if(!uuid.test(id))return fail(400,'credential_invalid');
+    const receipt=await businessReceipt(pool,actor.id,id);
+    r.json(receipt?{state:'committed',settings:receipt.result}:{state:'unconfirmed'});
+  }));
+  app.post(businessPath,route(async(q,r)=>{
+    const actor=await requireAdministrator(q),{requestId,settings,confirmed}=q.body??{};
+    if(typeof requestId!=='string'||!uuid.test(requestId))return fail(400,'credential_invalid');
+    const fingerprint=credentialTarget([larkBusinessEnvironment(),JSON.stringify(settings)??'',String(confirmed===true)]);
+    const result=await tx(async db=>{
+      await db.query("SELECT value FROM access_state WHERE id='policy' FOR UPDATE");
+      if((await requireAdministrator(q)).id!==actor.id)return fail(403,'credential_forbidden');
+      const previous=await businessReceipt(db,actor.id,requestId);
+      if(previous){if(previous.fingerprint!==fingerprint)return fail(409,'credential_conflict');return previous.result;}
+      const {settings:next,changed}=await saveLarkBusinessSettings(db,settings,actor.id,confirmed);
+      await db.query('INSERT INTO access_operations(actor_id,operation_id,action,fingerprint,result) VALUES(:p1,:p2,:p3,:p4,:p5)',
+        [actor.id,'lark-business:'+requestId,'access.integration.lark_delivery',fingerprint,next]);
+      if(changed)await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',
+        [actor.id,'access.integration.lark_delivery',{environment:larkBusinessEnvironment(),...next}]);
+      return next;
+    });
+    r.json({settings:result});
   }));
   const settingsPath=path+'/lark-settings';
   const settingsResult=async(db:CredentialClient,actor:string,id:string)=>

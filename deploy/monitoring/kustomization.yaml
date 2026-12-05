@@ -10,6 +10,8 @@ resources:
   - 20-alertmanager.yaml
   - 30-exporters.yaml
   - 40-grafana.yaml
+  - 45-grafana-ingress.yaml
+  - 46-grafana-public-ingress.yaml
   - 50-elastalert.yaml
 generatorOptions:
   disableNameSuffixHash: true

@@ -9,15 +9,17 @@ const email='contact@example.invalid',phone='+6281234567890';
 const course={courseId:'course-1',templateId:'template-1',classId:'class-1',level:'HSK 3',format:'small' as const,teacherOrigin:'china' as const};
 const commercial={content_ids:['course-1'],content_type:'product',course_id:'course-1',template_id:'template-1',class_id:'class-1',hsk_level:'HSK 3',class_format:'small',teacher_origin:'china'};
 function fixture(){const touches=new Map<string,any>(),events=new Map<string,any>(),order={id:'order',email,lead_id:'student',data:{phone},price:100000,meta_class_id:'class-1',meta_course_id:'course-1',meta_class_data:{templateId:'template-1',level:'HSK 3',format:'small',teacherType:'foreign'}};
+const profile:any={};
 const db={async query(sql:string,p:any[]=[]){let rows:any[]=[];
 if(sql.startsWith('SELECT value FROM portal_settings'))rows=p[0]==='meta_conversions_v1:dev'?[{value:{...emptyMetaSettings(),revision:1,datasetId:'1234567890',generation:'fixture'}}]:[];
+else if(sql==='SELECT profile FROM portal_leads WHERE id=:p1')rows=[{profile}];
 else if(sql.startsWith('SELECT o.*,r.lead_id'))rows=[order];
 else if(sql.startsWith('SELECT e.id FROM meta_conversion_events'))rows=[...events.values()].filter(e=>e.event==='Lead');
 else if(sql.startsWith('SELECT * FROM meta_conversion_touches')){const key=sql.includes("business_kind='lead'")?'lead:'+p[1]:sql.includes("business_kind='intent'")?'intent:'+p[1]:p[1]+':'+p[2];rows=touches.has(key)?[touches.get(key)]:[];}
 else if(sql.startsWith('INSERT INTO meta_conversion_touches'))touches.set(p[2]+':'+p[3],{id:p[1],business_kind:p[2],business_id:p[3],lead_id:p[4],first_source:p[5],last_source:p[6],payload:p[8]});
 else if(sql.startsWith('INSERT INTO meta_conversion_events')){if(!events.has(p[1]))events.set(p[1],{id:p[1],event:p[2],key:p[3],payload:p[12],state:p[10]});}
 else throw Error('Unexpected SQL '+sql);return {rows};}};
-return {db,touches,events,order,matching:(key:string)=>{const t=touches.get(key);return openMetaData('dev',t.id,t.payload);},event:(name:string)=>{const e=[...events.values()].find(e=>e.event===name);return JSON.parse(openMetaData('dev',e.id,e.payload).event);}};}
+return {db,profile,touches,events,order,matching:(key:string)=>{const t=touches.get(key);return openMetaData('dev',t.id,t.payload);},event:(name:string)=>{const e=[...events.values()].find(e=>e.event===name);return JSON.parse(openMetaData('dev',e.id,e.payload).event);}};}
 function request(work:()=>Promise<unknown>,options:{path?:string;peer?:string;forwarded?:string;trusted?:boolean;cookie?:string}={}){
 const app=express();app.set('trust proxy',(ip:string)=>options.trusted===true&&ip==='127.0.0.1');
 const req=Object.assign(Object.create(express.request),{app,url:options.path??'/api/portal/register',headers:{'user-agent':'Fixture customer browser',cookie:options.cookie??'',...(options.forwarded?{'x-forwarded-for':options.forwarded}:{})},socket:{remoteAddress:options.peer??'198.51.100.8'}});
@@ -81,4 +83,11 @@ test('SubmitApplication is anonymous and stable; only verified Lead adds contact
 test('a missing anonymous browser context records suppression, never invents matching contacts',async()=>{
  const f=fixture();await request(()=>recordMetaApplicationIntent(f.db,'intent-1',{parameters:{},conflicts:[],status:'declared',landingPath:'/enrollment'} as any,course),{peer:'127.0.0.1'});
  assert.equal([...f.events.values()][0].state,'suppressed');
+});
+
+test('guest contact is processable without OTP; legacy provisional contact stays suppressed',async()=>{const f=fixture();Object.assign(f.profile,{enrollmentEmailPending:true});await request(()=>recordMetaCustomer(f.db,'guest',{email,phone,isNew:true,pending:false}),{cookie:cookies()});assert.equal(f.events.size,0);f.profile.enrollmentGuestSubmission=true;await request(()=>recordMetaCustomer(f.db,'guest',{email,phone,isNew:true,pending:false}),{cookie:cookies()});await request(()=>recordMetaCustomer(f.db,'guest',{email,phone,isNew:true,pending:false}),{cookie:cookies()});assert.equal(f.events.size,1);assert.equal(f.event('Lead').user_data.em,metaContact({email}).em);assert.ok(f.event('Lead').user_data.ph);});
+
+test('V2 delegate contact phone belongs to the explicitly labelled contact, while an unresolved identity uses browser-only Checkout',async()=>{
+ const parent=fixture();await request(()=>recordMetaOrder(parent.db,'order','',{contactSubmission:true}),{cookie:cookies()});assert.equal(parent.event('InitiateCheckout').user_data.ph,metaContact({phone}).ph);
+ const pending=fixture();pending.profile.identityLifecycle='pending';await request(()=>recordMetaOrder(pending.db,'order','',{contactSubmission:true}),{cookie:cookies()});const data=pending.event('InitiateCheckout').user_data;assert.ok(data.fbc&&data.fbp);assert.equal(data.em,undefined);assert.equal(data.ph,undefined);assert.equal(data.external_id,undefined);
 });

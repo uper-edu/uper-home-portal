@@ -1,3 +1,6 @@
+import {attachEnrollmentApplicationSummaries} from './enrollmentIntentReporting.ts';
+import {metaEnvironment} from './metaConversionSettings.ts';
+import {readNotificationIssues} from './notificationIssues.ts';
 import {checkNotificationSettingsVersion,notificationGroupSettingsVersion,readNotificationSettingsReceipt,writeNotificationSettings} from './notificationSettingsOperations.ts';
 import {isAiAdministrator} from '../../src/utils/aiServicePolicy.ts';
 import {operationContext} from './operationContext.ts';
@@ -91,10 +94,12 @@ import { normalizeCrmMessage } from "../../src/utils/crmMessageTime.ts";
 import { safeHskResult } from "../../src/data/hskReportHistory.ts";
 import type { Express, Request, Response } from "express";
 import {LARK_GROUP,notificationGroupIds} from "../../src/utils/notificationGroupTargets.ts";
+import {isEnrollmentNotification} from '../../src/utils/enrollmentNotification.ts';
 import {deleteNotificationGroupChannel, lockNotificationGroupChannels, notificationGroupPolicyReferences} from "./notificationGroupChannels.ts";
 import {deleteNotificationPolicy} from "./notificationPolicyDeletion.ts";
 import {isSystemLarkGroup, readSystemLarkGroupIds, systemLarkGroupName} from "./larkSystemChannels.ts";
-import {isolatedLarkRuntime,larkDeliveryEnabled,personalLarkChannel,PERSONAL_CHANNEL_SETTING} from "./larkChannelModes.ts";
+import {isolatedLarkRuntime,confirmedLarkTestPlan,personalLarkChannel,PERSONAL_CHANNEL_SETTING} from "./larkChannelModes.ts";
+import {readLarkBusinessContext,larkBusinessDelivery} from './larkDeliveryDiagnostics.ts';
 import { encryptGroupWebhook, groupWebhookUsesEnvironment, publicGroupChannelConfig, usesEnvironmentGroupWebhook, usesLegacyProductionGroupWebhook, validWebhook } from "./larkGroupWebhook.ts";
 import { findLarkChannelTest, planGroupChannelTest, recordLarkChannelTest, sendGroupChannelTest, type LarkChannelTestReceipt } from "./larkGroupChannelTest.ts";
 import { larkBindings } from "./larkApp.ts";
@@ -258,6 +263,12 @@ async function leadAccess(req: Request, permission = "crm.read") {
   if(['GET','HEAD'].includes(req.method)&&!identityEndpoint)l.profile=(await projectIdentityProfiles(pool,[l.profile]))[0]||l.profile;
   return { e, l };
 }
+async function attachEnrollmentEmailVerification(db:any,leads:any[]){
+ const ids=leads.filter(l=>l.enrollmentEmailPending===true).map(l=>l.id);if(!ids.length)return;
+ const rows=(await db.query(`SELECT p.lead_id,i.mail_state,i.mail_attempts,i.last_mail_at,i.data FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id
+  WHERE p.environment=:p1 AND p.lead_id IN (SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) AS visible_ids) AND i.verified_at IS NULL AND i.state<>'superseded' ORDER BY i.updated_at DESC,i.id`,[metaEnvironment(),JSON.stringify(ids)])).rows;
+ for(const lead of leads){const row=rows.find((r:any)=>r.lead_id===lead.id);if(row)lead.enrollmentEmailVerification={state:row.mail_state,attempts:Number(row.mail_attempts),acceptedAttempts:Number(row.data?.mailAcceptedAttempts??0),lastMailAt:row.last_mail_at?(row.last_mail_at instanceof Date?row.last_mail_at:new Date(String(row.last_mail_at).replace(' ','T').replace(/Z?$/,'Z'))).toISOString():null};}
+}
 async function visibleLeadProfiles(e: any) {
   const snapshot = (await pool.query("SELECT DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ') AS cutoff")).rows[0].cutoff;
   const leads = await projectIdentityProfiles(pool,(await pool.exportLeads([])).rows
@@ -267,6 +278,8 @@ async function visibleLeadProfiles(e: any) {
     }))
     .filter((p) => allowed(e, p)));
   await attachLeadAttention(e, leads, snapshot);
+  await attachEnrollmentEmailVerification(pool,leads);
+  await attachEnrollmentApplicationSummaries(pool,leads);
   await attachBuyingEvidence(pool,leads);
   await attachPurchaseIntentSuggestions(pool,leads,e);
   await attachFactMilestones(pool,leads);
@@ -1361,7 +1374,7 @@ export async function mountPortal(app: Express) {
         fail(400, "This notification event has been retired.");
       if(config.teams?.length)fail(400,"Retired team filters require explicit review");
       delete config.team;delete config.teams;
-      config.recipient=config.event.includes("failed") || config.event==="daily.digest"?"managers":"owner";
+      config.recipient=isEnrollmentNotification(config.event)||config.event.includes("failed") || config.event==="daily.digest"?"managers":"owner";
       const calendar = (
         await pool.query("SELECT value FROM portal_settings WHERE id='sla'")
       ).rows[0]?.value;
@@ -1514,15 +1527,14 @@ export async function mountPortal(app: Express) {
       res.json({ success: true });
     }),
   );
-  app.get(
-    "/api/crm/integration-readiness",
-    wrap(async (req, res) => {
-      await staff(req, "notifications.manage");
+  async function notificationReadiness(){
+      const businessContext=await readLarkBusinessContext(pool);
       const channels = await Promise.all((
         await pool.query("SELECT * FROM notification_channels")
       ).rows.filter(row => !row.config.deleted).map(async (row) => {
         const config = row.config;
         const connection = channelConnection(row.id, config, await groupCredential(row.id, config) ?? {});
+        const rateLimit=await groupRateLimit(pool,row.id,config);
         return {
           id: row.id,
           groupName: config.groupName,
@@ -1533,12 +1545,16 @@ export async function mountPortal(app: Express) {
           signingSecretConfigured: connection.signingSecretConfigured,
           status: connection.status,
           realReceiptVerified: false,
+          businessDelivery:larkBusinessDelivery(businessContext,config,{...connection,maxPerHour:rateLimit.maxPerHour}),
         };
       }));
       const channelIds = new Set(channels.map(channel => channel.id));
-      const missingReferences = (await notificationGroupPolicyReferences(pool)).filter(ref => !channelIds.has(ref.channel));
-      res.json({
+      const refs=await notificationGroupPolicyReferences(pool);
+      const missingReferences = refs.filter(ref => !channelIds.has(ref.channel));
+      for(const channel of channels)Object.assign(channel,{policies:refs.filter(ref=>ref.channel===channel.id&&ref.enabled)});
+      return {
         missingReferences,
+        businessContext,
         identity: {
           mode: process.env.PLATFORM_MODE || "disabled",
           adapter:
@@ -1553,9 +1569,14 @@ export async function mountPortal(app: Express) {
           "Real platform identity/directory/scope contract",
           "Lark group receipt with event/job IDs",
         ],
-      });
-    }),
-  );
+      };
+  }
+  app.get('/api/crm/integration-readiness',wrap(async(req,res)=>{await staff(req,'notifications.manage');res.set('Cache-Control','private, no-store').json(await notificationReadiness());}));
+  app.get('/api/crm/notification-issues',wrap(async(req,res)=>{
+    await staff(req,'notifications.manage');
+    const ready=await notificationReadiness();
+    res.set('Cache-Control','private, no-store').json(await tx(c=>readNotificationIssues(c,ready,new URL('http://localhost'+req.originalUrl).searchParams)));
+  }));
   app.get(
     "/api/crm/notification-jobs",
     wrap(async (req, res) => {
@@ -1604,14 +1625,20 @@ export async function mountPortal(app: Express) {
         personalTestPlan(pool, employee.id),
         findLarkChannelTest(pool, testAuditId(personalTestChannelId, employee.id), null),
       ]);
+      const businessContext=await readLarkBusinessContext(pool);
+      const channelRows=(await pool.query("SELECT * FROM notification_channels")).rows.filter(row=>!row.config.deleted);
+      const channelIds=new Set(channelRows.map(row=>row.id));
       res.json({
+        businessContext,
+        missingReferences:references.filter(ref=>!channelIds.has(ref.channel)),
         channels: await Promise.all(
-          (await pool.query("SELECT * FROM notification_channels")).rows.filter(row => !row.config.deleted).map(
+          channelRows.map(
             async (row) => {
               const credential = await groupCredential(row.id, row.config) ?? {};
               const { blocked, simulated, version } = planGroupChannelTest(row.id, row.config, process.env, credential);
               const latest = await findLarkChannelTest(pool, row.id, null);
               const linked = references.filter(ref => ref.channel === row.id);
+              const connection=channelConnection(row.id,row.config,credential),rateLimit=await groupRateLimit(pool,row.id,row.config);
               return {
               ...row,
               settingsVersion:notificationGroupSettingsVersion(row.config),
@@ -1620,12 +1647,13 @@ export async function mountPortal(app: Express) {
                 ...(usesLegacyProductionGroupWebhook(row.config) ? { secretRef: row.config.secretRef } : {}),
               },
               systemManaged: isSystemLarkGroup(row.id, row.config),
-              connection: channelConnection(row.id, row.config, credential),
+              connection,
+              businessDelivery:larkBusinessDelivery(businessContext,row.config,{...connection,maxPerHour:rateLimit.maxPerHour}),
               testDelivery: {
                 blocked, simulated, version,
                 latest: latest?.data.version === version ? latest.data : null,
               },
-              rateLimit: await groupRateLimit(pool, row.id, row.config),
+              rateLimit,
               usage: { total: linked.length, enabled: linked.filter(ref => ref.enabled).length },
               };
             },
@@ -1637,6 +1665,7 @@ export async function mountPortal(app: Express) {
         canManageCredentials: isAiAdministrator(employee),
         personalChannel: {
           ...personal.channel, systemManaged: true, appConfigured: personal.appConfigured,
+          businessDelivery:larkBusinessDelivery(businessContext,personal.channel,{personal:true,appConfigured:personal.appConfigured}),
           testDelivery: {
             blocked: personal.blocked, simulated: personal.simulated, version: personal.version,
             latest: personalLatest?.data.version === personal.version ? personalLatest.data : null,
@@ -1685,9 +1714,8 @@ export async function mountPortal(app: Express) {
         const locked = await lockedChannelTestPlan(c, channelId, employee.id);
         const prior = await findLarkChannelTest(c, auditId, requestId);
         if (prior) return { receipt: prior.data, target: null };
-        // With this environment's Lark switch off, a test is recorded as simulated and nothing is sent.
-        const target = locked.plan.simulated || await larkDeliveryEnabled(c) ? locked
-          : { ...locked, plan: { ...locked.plan, simulated: true } } as typeof locked;
+        // Manual tests never enable business delivery. Omitted mode is always simulation.
+        const target = {...locked,plan:confirmedLarkTestPlan(locked.plan,req.body.deliveryMode,req.body.confirmedLive)} as typeof locked;
         const { plan } = target;
         if (version !== plan.version) fail(409, "Channel settings changed. Refresh before testing.");
         if (plan.blocked) fail(409, "Channel is not ready for a test message.");

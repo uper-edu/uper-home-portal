@@ -320,7 +320,8 @@ export async function connection() {
       for (const row of records) {
         const p = row.profile;
         if (
-          dayKey(row.created_at, zone) !== date.replaceAll("-", "") ||
+          (p.enrollmentEmailPending === true && p.enrollmentGuestSubmission !== true) ||
+          dayKey(p.enrollmentQualifiedAt ? new Date(p.enrollmentQualifiedAt) : row.created_at, zone) !== date.replaceAll("-", "") ||
           (tiers.length && !tiers.includes(p.tier)) ||
           (states.length && !states.includes(p.currentStage)) ||
           (sources.length && !sources.includes(p.entryPoint))

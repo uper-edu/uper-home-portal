@@ -1,5 +1,7 @@
+import {CrmCustomerEnrollmentProgress} from './CrmEnrollmentProgress';
 import {AdminRecordEntry,AdminRowAction} from '../admin/AdminListControl';
-import {CrmCustomerContactRestrictions,CrmIdentityStatus} from './CrmCurrentSalesState';
+import {worklistPriorityLabel} from '../../utils/crmWorklistPriority';
+import {CrmCustomerContactRestrictions,CrmIdentityStatus,CrmEmailVerificationStatus,CrmEnrollmentApplicationStatus} from './CrmCurrentSalesState';
 import {CrmIdentityAction} from './CrmIdentityAction';
 import {CrmPurchaseIntentReviewAction} from './CrmPurchaseIntentReview';
 import {CrmProgressAction} from './CrmProgressAction';
@@ -64,6 +66,7 @@ function LearningNeedText({value,lang}:{value:string;lang:CrmLanguage}){
 function CustomerOpportunities({lead,lang,table=false}:{lead:CrmLeadRecord;lang:CrmLanguage;table?:boolean}){
  const summary=lead.enrollmentOpportunitySummary;
  if(!summary)return '—';
+ if(!table&&summary.progress)return <CrmCustomerEnrollmentProgress progress={summary.progress} customerId={lead.id} lang={lang}/>;
  if(!summary.count)return table?'0':<span className="crm-work-muted">{lang==='zh'?'暂无进行中商机':lang==='id'?'Belum ada peluang aktif':'No active opportunities'}</span>;
  const list='/crm?'+new URLSearchParams({tab:'opportunities',customerId:lead.id,opportunityOwner:'all'});
  if(!table&&summary.only)return <>
@@ -184,7 +187,7 @@ export function CrmLeadWorkspace({
             onClick={() => open(lead)}
           >
             {lead.fullName || t("Unnamed customer", "未填写姓名")}
-          </AdminRecordEntry>{lead.enrollmentOpportunitySummary?.hasEnrollment&&<div className="crm-work-muted">{enrollmentLabel(lang)}</div>}{reviewPurchaseIntent(lead)}<CrmIdentityStatus lead={lead} lang={lang} explain/>{!fields.includes("followup")&&identityAction(lead)}</div>
+          </AdminRecordEntry>{lead.enrollmentOpportunitySummary?.hasEnrollment&&<div className="crm-work-muted">{enrollmentLabel(lang)}</div>}{reviewPurchaseIntent(lead)}<CrmEmailVerificationStatus lead={lead} lang={lang}/><CrmEnrollmentApplicationStatus lead={lead} lang={lang}/><CrmIdentityStatus lead={lead} lang={lang} explain/>{!fields.includes("followup")&&identityAction(lead)}</div>
         );
       case "owner":
         return owner(lead);
@@ -386,7 +389,7 @@ export function CrmLeadWorkspace({
                         {lead.enrollmentOpportunitySummary?.hasEnrollment&&<> · {enrollmentLabel(lang)}</>}
                       </div>
                       {identityFacts.length>0&&<div className="crm-work-muted crm-work-demographics" aria-label={lang==='zh'?'居住地与客户身份':lang==='id'?'Domisili dan identitas pelanggan':'Residence and customer identity'}>{identityFacts.join(' · ')}</div>}
-                      {reviewPurchaseIntent(lead)}
+                      {reviewPurchaseIntent(lead)}<CrmEmailVerificationStatus lead={lead} lang={lang}/><CrmEnrollmentApplicationStatus lead={lead} lang={lang}/>
                       {!lead.identityReview?.canReview&&<CrmIdentityStatus lead={lead} lang={lang} explain/>}
                       {['ai.failed','task.overdue'].includes(lead.attention?.latest?.type||'')&&<LeadActivity
                         lead={lead}
@@ -411,9 +414,9 @@ export function CrmLeadWorkspace({
                           <CrmProgressAction state={progressAction?.(lead)??(canProcess?.(lead)===false?'hidden':'enabled')} lang={lang} primary onClick={()=>onProcess?onProcess(lead):open(lead,"activities")}/>}
                       </div>}
                     </div>
-                    <div className="crm-work-next">{follow(lead, true)}<CrmListAgreements lead={lead} lang={lang} timezone={timezone} now={agreementNow}  onOpen={()=>open(lead,'activities')}/>{<CrmInteractionTimelines lead={lead} lang={lang} timezone={timezone} isLight={isLight} compact/>}{listLeadHint(lead,lang)&&<p className="crm-work-muted crm-list-key-hint">{listLeadHint(lead,lang)}</p>}</div>
+                    <div className="crm-work-next"><p className="crm-work-muted crm-list-key-hint">{worklistPriorityLabel(lead,lang,timezone,agreementNow)}</p>{follow(lead, true)}<CrmListAgreements lead={lead} lang={lang} timezone={timezone} now={agreementNow}  onOpen={()=>open(lead,'activities')}/>{<CrmInteractionTimelines lead={lead} lang={lang} timezone={timezone} isLight={isLight} compact/>}{listLeadHint(lead,lang)&&<p className="crm-work-muted crm-list-key-hint">{listLeadHint(lead,lang)}</p>}</div>
                     <div className="crm-work-progress">
-                      <div className="crm-list-stage-line"><CustomerOpportunities lead={lead} lang={lang}/><span className="crm-work-group" title={t('Customer group','客户分组')}>{crmValue(lead.tier,lang)}</span></div>
+                      <div className="crm-list-stage-line"><CustomerOpportunities lead={lead} lang={lang}/>{lead.tier?.trim()&&lead.tier.trim()!=='Unqualified'&&<span className="crm-work-group" title={t('Customer group','客户分组')}>{crmValue(lead.tier,lang)}</span>}</div>
                       {intents.length>0&&<div className="crm-list-intent"><span className="crm-list-progress-label">{intents[0].evidence.kind==='questionnaire'?t('Questionnaire interest','问卷关注'):t('Requests and interests','诉求与意向')}</span>
                         {intents.map(({evidence,unknownCount})=>{const label=buyingEvidenceLabel(evidence,lang),valid=Boolean(crmInstant(evidence.at||undefined)),stamp=valid?formatCrmOperatingTime(evidence.at!,viewerTimeZone()):'';const time=valid?stamp.slice(5,16):lang==='zh'?'时间未知':lang==='id'?'Waktu tidak diketahui':'Time unknown';const description=valid?`${unknownCount?t('Latest known occurrence: ','最近已知发生时间：'):t('Occurred: ','实际发生于：')}${stamp}`:t('Occurrence time unknown','实际发生时间未知');return <AdminRowAction key={evidence.value} className="crm-list-intent-row admin-row-action-with-meta" title={`${label} · ${description}`} aria-label={`${label}, ${description}, ${t('View original evidence and history','查看原文依据及历次记录')}`} onClick={()=>onSignal?onSignal(lead,evidence.id):open(lead,'profile')}><span className="admin-action-label">{label}</span><span className="crm-list-intent-time" data-unknown={!valid}>{time}</span></AdminRowAction>;})}
                       </div>}

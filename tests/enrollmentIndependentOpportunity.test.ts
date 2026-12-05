@@ -1,0 +1,15 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {stubModules} from './helpers/moduleStubs.mjs';
+const hook=stubModules([['/cloud/mysql/runtime.mjs',`const unused=()=>{throw Error('No real DB in unit test');};export const nativePool={},pool={},initialize=unused,connection=unused,tx=unused,event=unused,id=unused;`]]);
+const {ensureEnrollmentIntentOpportunity}=await import('../server/portal/enrollmentCrm.ts');hook.deregister();
+const customer={id:'contact',profile:{identityLifecycle:'independent'}};
+function fixture(seats:any[]=[]){const created:any[]=[],links:any[]=[];return {created,links,db:{async query(sql:string,p:any[]=[]){
+ if(sql.startsWith('SELECT e.id,e.data,r.opportunity_id'))return {rows:seats.filter(s=>s.classId===p[1])};
+ if(sql.startsWith('INSERT INTO enrollment_opportunities')){created.push(p);return {rows:[]};}
+ if(sql.startsWith('UPDATE enrollment_customer_records')){links.push(p);return {rows:[]};}
+ throw Error('Unexpected query '+sql);
+}}};}
+test('same-level fixed classes create independent opportunities, never query level-wide matches',async()=>{const f=fixture();const ids=[];for(const classId of ['standard-early','small-early','standard-later'])ids.push(await ensureEnrollmentIntentOpportunity(f.db,customer,'HSK 1','Learner A',{classId}));assert.equal(new Set(ids).size,3);assert.equal(f.created.length,3);assert.ok(f.created.every(p=>p[1]==='contact'&&p[2]==='HSK 1'&&p[3]==='Learner A'));});
+test('only the matching learner seat can reuse its existing opportunity, without changing its association',async()=>{const f=fixture([{id:'order',classId:'class',data:{name:'Learner A'},opportunity_id:'original'}]);assert.equal(await ensureEnrollmentIntentOpportunity(f.db,customer,'HSK 1','learner a',{classId:'class'}),'original');const other=await ensureEnrollmentIntentOpportunity(f.db,customer,'HSK 1','Learner B',{classId:'class'});assert.notEqual(other,'original');assert.equal(f.created.length,1);assert.deepEqual(f.links,[]);});
+test('identity review prefers its exact historical order over a later active seat and never rewrites an existing link',async()=>{const f=fixture([{id:'later',classId:'class',data:{name:'Learner A'},opportunity_id:'later-opportunity'},{id:'original-order',classId:'class',data:{name:'Learner A'},opportunity_id:'historical'}]);assert.equal(await ensureEnrollmentIntentOpportunity(f.db,customer,'HSK 1','Learner A',{classId:'class',orderId:'original-order'}),'historical');assert.deepEqual(f.created,[]);assert.deepEqual(f.links,[]);});
+test('resolved unlinked seat is linked once; pending identity and unsupported level create nothing',async()=>{const f=fixture([{id:'order',classId:'class',data:{name:'Learner A'},opportunity_id:null}]);const id=await ensureEnrollmentIntentOpportunity(f.db,customer,'HSK 1','Learner A',{classId:'class'});assert.deepEqual(f.links,[['order',id]]);for(const [lead,level]of[[{...customer,profile:{identityLifecycle:'pending'}},'HSK 1'],[customer,'Unknown']]as const)assert.equal(await ensureEnrollmentIntentOpportunity(f.db,lead,level,'Learner A',{classId:'class'}),null);assert.equal(f.created.length,1);});

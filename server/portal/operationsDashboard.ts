@@ -1,3 +1,8 @@
+import {readOrderProgress} from './enrollmentOrderProgress.ts';
+import type {EnrollmentProgressState} from '../../src/utils/crmEnrollmentProgress.ts';
+import {readSalesDaily} from './salesDailyReport.ts';
+import {pageSalesDaily} from '../../src/utils/salesDailyReport.ts';
+import {enrollmentFirstPaidSql} from './enrollmentFinancialFacts.ts';
 import {readEnrollmentIntentRecords,enrollmentIntentAnalytics} from './enrollmentIntentReporting.ts';
 import {classPaymentClock} from './enrollmentClassTimeSql.ts';
 import type {Express,Request,Response} from 'express';
@@ -63,8 +68,9 @@ const periods=(windows:ReturnType<typeof dashboardWindows>)=>{
   return {from,to,compareFrom,compareTo};
 };
 
+/** learnerId is the historical field name for canonical portal_leads customer.id; it is not a student identifier. */
 type OrderFact={
-  id:string;createdAt:string;paidAt:string|null;state:string;learnerId:string|null;
+  id:string;createdAt:string;paidAt:string|null;state:string;progress?:EnrollmentProgressState;learnerId:string|null;
   level?:string;format?:string;
   firstPaidAt?:string;firstProofAt?:string|null;entry?:string;language?:string;
   orderSource:DashboardSource;learnerSource:DashboardSource;mode:'self'|'assisted'|'staff'|'unclassified';
@@ -81,7 +87,7 @@ export function classifyDashboardSource(trusted:boolean,source:unknown,medium:un
   if(campaign)return {key:'campaign:'+campaign,kind:'campaign',source:'',medium:'',campaignId,campaignCode:campaign};
   return {key:'unknown',kind:'unknown',source:'',medium:''};
 }
-const confirmation="n.channel='email' AND n.kind IN ('payment_confirmed','payment_and_opening')";
+
 const orderAttributionColumns=`a.attribution->>'$.source' AS orderSource,a.attribution->>'$.medium' AS orderMedium,
   a.attribution->>'$.campaignId' AS orderCampaign,a.attribution->>'$.verified' AS verified,
   a.attribution->>'$.promotionId' AS orderPromotionId,order_campaign.id AS orderCampaignId`;
@@ -96,8 +102,8 @@ const canonicalJoin=`
   LEFT JOIN portal_leads customer ON customer.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)`;
 function orderFilters(){return "(:p3='' OR b.data->>'$.level'=:p3) AND (:p4='' OR b.data->>'$.format'=:p4)";}
 async function orderFacts(c:Client,window:Window,filters:DashboardFilters,includeProofs:boolean):Promise<OrderFact[]>{
-  const {rows}=await c.query(`SELECT o.id,b.data->>'$.level' AS level,b.data->>'$.format' AS format,${iso('o.created_at')} AS createdAt,
-    (SELECT ${iso('MIN(n.recorded_at)')} FROM enrollment_notification_receipts n WHERE n.subject_id=o.id AND ${confirmation}) AS paidAt,
+  const {rows}=await c.query(`SELECT o.id,o.price,o.received,o.data AS order_data,b.state AS class_state,b.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,b.data->>'$.level' AS level,b.data->>'$.format' AS format,${iso('o.created_at')} AS createdAt,
+    ${iso(enrollmentFirstPaidSql('o',':p6'))} AS paidAt,
     CASE WHEN :p5=1 THEN (SELECT ${iso('MIN(p.created_at)')} FROM enrollment_proofs p
       WHERE p.order_id=o.id AND p.created_at>=o.created_at) END AS firstProofAt,
     CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<${classPaymentClock('b.')}
@@ -116,20 +122,21 @@ async function orderFacts(c:Client,window:Window,filters:DashboardFilters,includ
     LEFT JOIN trial_campaigns first_campaign ON first_campaign.code=customer.profile->>'$.campaignId'
     LEFT JOIN trial_campaigns order_campaign ON order_campaign.code=a.attribution->>'$.campaignId'
     WHERE ${orderFilters()} AND (o.created_at>=:p1 AND o.created_at<:p2 OR EXISTS (
-      SELECT 1 FROM enrollment_notification_receipts n WHERE n.subject_id=o.id AND ${confirmation} AND n.recorded_at>=:p1 AND n.recorded_at<:p2
-    ))`,[...rangeArgs(window),filters.level,filters.format,Number(includeProofs)]);
+      SELECT 1 FROM crm_payment_analytics paid WHERE paid.environment=:p6 AND paid.project_id=CONCAT('enrollment:',o.id) AND paid.kind='purchase' AND paid.occurred_at>=:p1 AND paid.occurred_at<:p2
+    ))`,[...rangeArgs(window),filters.level,filters.format,Number(includeProofs),trafficEnvironment(process.env.PORTAL_ENV??'dev') ]);
   const ids=[...new Set(rows.filter(r=>r.learnerId&&r.paidAt).map(r=>r.learnerId))];
   const first=new Map<string,string>();
   for(let i=0;i<ids.length;i+=200){
-    const history=await c.query(`SELECT customer.id AS id,${iso('MIN(n.recorded_at)')} AS paidAt
+    const history=await c.query(`SELECT customer.id AS id,${iso('MIN(paid.occurred_at)')} AS paidAt
       FROM enrollment_orders o ${canonicalJoin}
-      JOIN enrollment_notification_receipts n ON n.subject_id=o.id AND ${confirmation}
+      JOIN crm_payment_analytics paid ON paid.environment=:p2 AND paid.project_id=CONCAT('enrollment:',o.id) AND paid.kind='purchase'
       WHERE customer.id IN (:p1) AND COALESCE(${learnerProfile},'')<>'pending'
-      GROUP BY customer.id`,[ids.slice(i,i+200)]);
+      GROUP BY customer.id`,[ids.slice(i,i+200),trafficEnvironment(process.env.PORTAL_ENV??'dev')]);
     for(const row of history.rows)first.set(row.id,row.paidAt);
   }
+  const progress=await readOrderProgress(c,rows);
   return rows.map(row=>({
-    id:row.id,level:row.level,format:row.format,createdAt:row.createdAt,paidAt:row.paidAt,state:row.state,learnerId:row.learnerId,
+    progress:progress.get(row.id),id:row.id,level:row.level,format:row.format,createdAt:row.createdAt,paidAt:row.paidAt,state:row.state,learnerId:row.learnerId,
     firstPaidAt:first.get(row.learnerId),firstProofAt:row.firstProofAt,
     entry:row.via==='ai_chat'||row.via==='whatsapp'?row.via:row.entry==='null'?undefined:row.entry,
     language:row.language==='en'||row.language==='id'||row.language==='zh'?row.language:'unknown',
@@ -144,7 +151,7 @@ const hasUnknownPaymentTime=(fact:OrderFact)=>!fact.paidAt&&closedPaidStates.inc
 
 export function summarizeDashboardOrders(facts:OrderFact[],window:Window,now:number){
   const metrics:DashboardMetrics={orders:0,paid:0,first:0,identityUnknown:0,timingUnknown:0,paidWithinWindow:0,
-    mature:0,observing:0,self:0,staff:0,assisted:0,unclassified:0,awaiting:0,partial:0,expired:0,cancelled:0,review:0};
+    mature:0,observing:0,self:0,staff:0,assisted:0,unclassified:0,awaiting:0,partial:0,expired:0,cancelled:0,review:0,paused:0};
   const sources=new Map<string,DashboardSources>();
   const entries=new Map<string,number>();
   const first=new Set<string>();
@@ -175,11 +182,14 @@ export function summarizeDashboardOrders(facts:OrderFact[],window:Window,now:num
           }
         }
       }else metrics.observing++;
-      if(fact.state==='awaiting_payment')metrics.awaiting++;
-      else if(fact.state==='partial')metrics.partial++;
-      else if(fact.state==='expired')metrics.expired++;
-      else if(fact.state==='ended')metrics.cancelled++;
-      else if(fact.state==='proof_review')metrics.review++;
+      const stage=fact.progress??fact.state;
+      if(stage==='payment_paused')metrics.paused=(metrics.paused??0)+1;
+      else if(['proof_review','partial_review','closed_review'].includes(stage))metrics.review++;
+      else if(stage==='awaiting_payment')metrics.awaiting++;
+      else if(stage==='partial')metrics.partial++;
+      else if(stage==='expired')metrics.expired++;
+      else if(stage==='ended')metrics.cancelled++;
+
     }
     if(contains(window,confirmed)){
       metrics.paid++;
@@ -560,6 +570,15 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
     const environment=trafficEnvironment(process.env.PORTAL_ENV??'dev');
     r.set('Cache-Control','private, no-store').json(await tx(c=>
       saveDashboardKpiEditorPlan(c,environment,String(q.params.month),q.body,{...actor,finance:dashboardScopes(actor).finance})));
+  }));
+  app.get('/api/crm/operations-dashboard/sales-daily',wrap(async(q,r)=>{
+    const actor=await staff(q,'crm.read');
+    if(!dashboardScopes(actor).view)invalid('dashboard_forbidden',403);
+    const params=new URL('http://localhost'+q.originalUrl).searchParams,filters=readDashboardFilters(params),now=Date.now();
+    const {current}=dashboardWindows(filters,now),page=Number(params.get('page')??0);
+    if(!Number.isSafeInteger(page)||page<0||page>100000)invalid('dashboard_invalid_period',400);
+    const report=await tx(c=>readSalesDaily(c,actor,filters,current.start,current.end,now));
+    r.set('Cache-Control','private, no-store').json(pageSalesDaily(report,params.get('section')??'',params.get('metric')??'',page));
   }));
   app.get('/api/crm/operations-dashboard',wrap(async(q,r)=>{
     const actor=await staff(q,'crm.read');

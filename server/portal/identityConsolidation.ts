@@ -25,9 +25,14 @@ export async function lockIdentityRegistry(db:any){
  await db.query('SELECT GET_LOCK(:p1,5)', ['crm-identity-registry-v1']);
 }
 export async function activateIdentityLead(db:any,profile:any,actor:string){
+ if(profile.enrollmentEmailPending===true&&profile.enrollmentGuestSubmission!==true){
+  const next={...profile,identityLifecycle:'independent',identityReleasedAt:new Date().toISOString()};
+  await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[profile.id,next]);
+  return next;
+ }
  await releaseMetaCustomer(db,profile.id);
- if(profile.entryPoint==='enrollment'&&profile.enrollmentEmailVerified){
-  const next={...profile,currentStage:'progress:unreached',tier:'Unqualified',stageUpdatedAt:profile.submittedAt,
+ if(profile.entryPoint==='enrollment'&&(profile.enrollmentEmailVerified||profile.enrollmentGuestSubmission)){
+  const next={...profile,currentStage:profile.currentStage||'progress:unreached',tier:profile.tier||'Unqualified',stageUpdatedAt:profile.stageUpdatedAt||profile.submittedAt,...(profile.enrollmentGuestSubmission?{enrollmentQualifiedAt:new Date().toISOString()}:{}),
     identityLifecycle:'independent',identityReleasedAt:new Date().toISOString()};
   await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[profile.id,next]);
   const {assignNewLead}=await import('./autoAssignment.ts');
@@ -104,7 +109,7 @@ export async function attachIdentityContactHolds(db:any,profiles:any[]){
 }
 /** This operation is a logical association; source rows and visitor credentials stay intact. */
 export async function mergeIdentityLead(db:any,subject:any,primary:any,actor:string,reason:string){
- if(subject.identityMergedInto||primary.identityMergedInto||primary.identityLifecycle==='pending')fail('IDENTITY_TARGET_CHANGED');
+ if(subject.identityMergedInto||primary.identityMergedInto||primary.identityLifecycle==='pending'||primary.enrollmentEmailPending===true&&primary.enrollmentGuestSubmission!==true)fail('IDENTITY_TARGET_CHANGED');
  const tasks=(await db.query('SELECT id FROM followup_tasks WHERE lead_id=:p1',[subject.id])).rows;
  if(subject.owner||tasks.length||(subject.followUpLogs||[]).length||(subject.commitments||[]).length||subject.contactArrangement||subject.currentStage&&!['New','progress:unreached'].includes(subject.currentStage))fail('IDENTITY_LEGACY_BUSINESS_REVIEW_REQUIRED');
  const other=(await db.query("SELECT candidate_id FROM identity_candidates WHERE lead_id=:p1 AND candidate_id<>:p2 AND decision='pending'",[subject.id,primary.id])).rows;

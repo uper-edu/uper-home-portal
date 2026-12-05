@@ -1,7 +1,8 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';
 import {crmValue,crmError,crmDeliveryResult,crmLocale} from '../src/utils/crmLanguage.ts';
 import {CrmPolicySettings} from '../src/components/crm/CrmPolicySettings.tsx';import {DEFAULT_CRM_POLICY_CONFIG} from '../src/types/crmPolicyConfig.ts';
-import {CrmUserGuide} from '../src/components/crm/CrmUserGuide.tsx';import {CrmCampaignHub} from '../src/components/crm/CrmCampaignHub.tsx';
+import {CrmUserGuide} from '../src/components/crm/CrmUserGuide.tsx';import {ignoreServerRenderStyles} from './helpers/serverRenderStyles.ts';
+const styleLoader=ignoreServerRenderStyles();const {CrmCampaignHub}=await import('../src/components/crm/CrmCampaignHub.tsx');styleLoader.deregister();
 const text=(html:string)=>html.replace(/<[^>]+>/g,' ').replace(/&#x27;/g,"'").replace(/&amp;/g,'&');
 test('CRM system enums are localized without mutating canonical values or arbitrary input',()=>{assert.equal(crmValue('Hot','zh'),'高意向');assert.equal(crmValue('New','zh'),'待初访');assert.equal(crmValue('New','en'),'New');assert.equal(crmValue('homepage_widget','zh'),'主页助手');assert.equal(crmValue('Asked price','zh'),'咨询价格');assert.equal(crmValue('KNOWN','zh'),'已自报等级');for(const [unit,label] of [['hours','小时'],['minutes','分钟'],['days','天']])assert.equal(crmValue(unit,'zh'),label);for(const name of ['Suki','张三','Robert Hui','Siti 中文'])for(const lang of ['en','zh'] as const)assert.equal(crmValue(name,lang),name);assert.equal(crmLocale('zh'),'zh-CN');});
 test('localized errors and delivery receipts do not mislabel accepted notices as failures',()=>{assert.equal(crmError('Invalid login ID or password','zh'),'登录账号或密码错误。');assert.ok(!/[\u4e00-\u9fff]/.test(crmError('服务错误','en')));assert.match(crmDeliveryResult('External receipt','accepted','zh'),/接口已接受/);assert.ok(!crmDeliveryResult('External receipt','accepted','zh').includes('失败'));});

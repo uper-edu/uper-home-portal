@@ -1,8 +1,10 @@
 # 营销获客与CRM转化反馈体系
 
+> V2本地候选口径：游客报名不先验邮箱；Lead按首次可跟进主客户，SubmitApplication保留提交诊断，Checkout按有效订单，Purchase按首次足额财务核验。客户、商机、意向、订单关系见[游客报名实现说明](guest-enrollment.md)。尚未发布到test／生产，不以此说明推断线上状态。
+
 - 线上入口：`/crm?tab=docs#crm-guide-marketing-playbook`。
 - 目录位置：CRM线上文档第四个一级目录，位于“WhatsApp接入方案”之后。
-- 当前正文：v2.1，修订于2026-12-04；字段核对基线为 `caeac59375930bff3765bb3bae409b101cf9ef66`。本地实现、生产待核验、经营建议和历史证据分别说明。
+- 当前正文：v2.2，修订于2026-12-05；本地游客V2候选在743333be基础上继续开发，未提交／未发布。本地实现、生产待核验、经营建议和历史证据分别说明。
 - 历史原文：`docs/reference/UPER_Marketing_CRM_Playbook_v2.0.html`，资料基线2026-10-30；当时导入的静态正文归档于 `docs/reference/marketingPlaybook.v2.0.json`。两份历史文件不随当前正文改写。
 - 原文件SHA-256：`3b65a82af7c839c3b12c8a5549084b9500b2acc044c2dd6c5808fae8319f6b22`。
 - 运行时使用经允许清单处理的静态正文 `src/components/crm/marketingPlaybook.json`，不执行上传HTML内的脚本或全局样式，不加载第三方嵌入资源。
@@ -16,9 +18,9 @@
 - 第4节：Sales → Website → 生产Dataset → Purchase 的具体入口；Campaign／Ad Set／Ad结构、链接参数、共享Dataset与实验规则。
 - 第7节：PageView／ViewContent由Pixel上报，SubmitApplication／Lead／InitiateCheckout／Purchase由CAPI回传；触发、排除、去重、匹配及课程字段逐项列出。UPERConnectionCheck只是凭证诊断，不作为广告优化目标。
 - 第7.4节：完整字段参考分六张表，逐项标明流量链接、Cookie／请求、联系人提交、系统生成、业务记录和管理员配置，以及是否回传Meta。包含完整CAPI路径、发送域名、内部来源头、加密存储、生产／测试及诊断例外。当前event_source_url固定使用正式域名前缀，不能以此证明真实生产访问。
-- 第7.7节：验证前保存意向与SubmitApplication的事务、去重、浏览器匹配门槛及CRM名单；未验证联系方式不外传。区分已有验证会话、邮件接受与实际投递，以及有效客户Lead。
+- 第7.7节：验证前保存意向与SubmitApplication的事务、去重、浏览器匹配门槛及CRM名单；SubmitApplication不发联系方式；Lead／Checkout／Purchase按实际联系人及身份条件使用匹配资料。区分已有验证会话、邮件接受与实际投递，以及有效客户Lead。
 - 第8节：内部来源证据与Meta匹配区别、实际加密存储、90天标识有效性和180天匹配资料保留，以及DEV/TEST、生产Dataset、Reporting App分工。
-- 第9、11、12节：官网完整案例、邮箱验证同批漏斗与明细下钻、成交对账和生产接入门槛。生产正式发布、真实匹配／归因和广告效果不能由本地模拟验收推断。
+- 第9、11、12节：官网完整案例、游客报名同批进展与辅助邮箱诊断与明细下钻、成交对账和生产接入门槛。生产正式发布、真实匹配／归因和广告效果不能由本地模拟验收推断。
 - 第10、13节：保留10月的3个Campaign／245次对话／46行上传历史证据，补充本版官方来源和未验证项。
 
 2026-12-03独立浏览器只读核对：DEV/TEST Dataset `1636263164937261` 的2026-11-05至2026-12-02视图有五个业务事件和UPERConnectionCheck；生产Dataset `1137126925705823` 在同一范围及当天视图未显示活动。该快照不是全历史审计，也不证明生产服务器配置状态。本次未修改Meta资产、广告配置或发送新事件。

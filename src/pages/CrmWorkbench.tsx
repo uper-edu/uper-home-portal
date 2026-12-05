@@ -359,7 +359,7 @@ function CrmWorkspace({
   const filteredLeads = leads;
   const hasActiveFilters =
     filterQuery(filters) !== filterQuery(defaultLeadFilters("all"));
-  const handleResetAllFilters = () => setFilters(defaultLeadFilters("all"));
+  const handleResetAllFilters = () => setFilters(defaultLeadFilters(employee.roles.includes('crm_leader')?'all':employee.scope));
   const handleSetViewMode = (mode: CustomerView) => {
     setViewMode(mode);
     try {
@@ -549,7 +549,7 @@ function CrmWorkspace({
     };
     if (discardDraft(finish)) finish();
   };
-  const intentArea=new URLSearchParams(window.location.search).get("customerArea")==="preverification";
+  const intentArea=new URLSearchParams(window.location.search).get("customerArea")!==null&&["preverification","applications"].includes(new URLSearchParams(window.location.search).get("customerArea")!);
   const changeCustomerArea=(href:string)=>{const finish=()=>window.location.assign(href);if(discardDraft(finish))finish();};
   const changeModule = (module: typeof crmModule) => {
     const finish = () => {leadRouteVersion.current++;const url=new URL(window.location.href);url.searchParams.set("tab",module);
@@ -1248,6 +1248,7 @@ function CrmWorkspace({
               setHistoryConversationBack(null);
             }}><ArrowLeft size={15} aria-hidden="true"/>{crmUiText('返回客户全景',lang)}</button>
               :<CrmCustomer360Button lang={lang} onClick={()=>openCustomerHistory({})}/>}
+            {selectedLead.enrollmentApplication&&<button type="button" className="crm-work-button" onClick={()=>changeCustomerArea('/crm?tab=leads&customerArea=applications&intentStage=all&intent='+encodeURIComponent(selectedLead.enrollmentApplication.id))}>{adminText(lang,'Application and email diagnostics','Diagnosis pengajuan dan email','报名与邮箱排查')}</button>}
             {canAssignSelectedOwner&&<button type="button" className="crm-work-button crm-owner-trigger" aria-label={selectedLead.owner?(lang==='zh'?'更换负责人':lang==='id'?'Ganti penanggung jawab':'Change owner'):(lang==='zh'?'分配负责人':lang==='id'?'Tetapkan penanggung jawab':'Assign owner')} disabled={isSubmittingLog} onClick={openOwnerEditor}><UserCheck size={15} aria-hidden="true"/>{selectedLead.owner?(lang==='zh'?'更换负责人':lang==='id'?'Ganti penanggung jawab':'Change owner'):(lang==='zh'?'分配负责人':lang==='id'?'Tetapkan penanggung jawab':'Assign owner')}</button>}
             {!selectedLead.identityReview?.pending&&<button type="button" disabled={!selectedLead.whatsapp?.trim() || selectedLead.contactArrangement?.state==='stopped'} title={!selectedLead.whatsapp?.trim()?t("No contact number recorded","尚未记录联系号码"):selectedLead.contactArrangement?.state==='stopped'?outreachText('CONTACT_STOPPED',lang):undefined} onClick={openContactPreview} className="crm-work-button">
               <MessageCircle size={15} aria-hidden="true" /> {t("Prepare contact","准备联系")}
@@ -1405,7 +1406,7 @@ function CrmWorkspace({
               value={filters}
               onChange={setFilters}
               lang={lang}
-              scope={employee.scope}
+              scope={employee.roles.includes('crm_leader')?'all':employee.scope}
               owners={Array.from(
                 new Set([
                   ...employees
@@ -1426,7 +1427,7 @@ function CrmWorkspace({
   </>);
   return (
     <CrmEnrollmentCorrectionAccess.Provider value={{open:selectedLead&&canEditLead(selectedLead)?(id:string)=>{setHistoryAmendNotice('');setEnrollmentTarget(id)}:undefined}}><CrmHistoryAccess.Provider value={openCustomerHistory}><div
-      data-admin-workspace="crm" data-theme={isLight ? "light" : "dark"}
+      data-fluid={crmModule==="dashboard"||crmModule==="policy"||undefined} data-admin-workspace="crm" data-theme={isLight ? "light" : "dark"}
       className={`min-h-screen flex flex-col font-sans transition-colors duration-200 select-text ${isLight ? "bg-[#f5f5f7] text-[#1d1d1f]" : "bg-slate-950 text-slate-100"}`}
     >
       <PageMetadata lang={lang} options={{module:crmModule === "leads" && leadAnalysis ? "analysis" : crmModule}}/>

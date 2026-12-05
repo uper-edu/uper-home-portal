@@ -218,22 +218,24 @@ export function EnrollmentListRecord({category,title,status,tone,children,primar
   </article>;
 }
 
-export function EnrollmentContactInformation({title,language,learnerName,verifiedEmail,phoneDisplay,additionalFields}:{
-  title:string;language:InterestLanguage;learnerName?:string;verifiedEmail?:string;phoneDisplay?:string;
+export function EnrollmentContactInformation({title,language,learnerName,verifiedEmail,contactEmail,phoneDisplay,additionalFields}:{
+  title:string;language:InterestLanguage;learnerName?:string;verifiedEmail?:string;contactEmail?:string;phoneDisplay?:string;
   additionalFields?:ReadonlyArray<EnrollmentDetailField>;
 }) {
   const t=(copy:readonly [string,string,string])=>enrollmentCopy(language,copy);
+  const email=contactEmail??verifiedEmail;
+  const emailVerified=!!email&&verifiedEmail===email;
   return <EnrollmentDetailSection title={title} fields={[
     [t(['学员姓名','Learner name','Nama siswa']),learnerName],
-    [t(['报名邮箱','Enrollment email','Email pendaftaran']),verifiedEmail&&maskEnrollmentEmail(verifiedEmail),
-      <EnrollmentStatusBadge status={t(['已验证','Verified','Terverifikasi'])} tone="confirmed"/>],
-    [t(['WhatsApp／手机号','WhatsApp or phone','WhatsApp atau nomor HP']),verifiedEmail&&phoneDisplay],
+    [t(['报名邮箱','Enrollment email','Email pendaftaran']),email&&maskEnrollmentEmail(email),
+      email&&<EnrollmentStatusBadge status={t(emailVerified?['已验证','Verified','Terverifikasi']:['未验证','Not verified','Belum diverifikasi'])} tone={emailVerified?'confirmed':'full'}/>],
+    [t(['WhatsApp／手机号','WhatsApp or phone','WhatsApp atau nomor HP']),email&&phoneDisplay],
     ...(additionalFields??[]),
   ]}/>;
 }
 
 export function EnrollmentOrderInformation({order,language,verifiedEmail}: {order:EnrollmentOrder;language:InterestLanguage;verifiedEmail?:string}) {
   return <EnrollmentContactInformation title={enrollmentCopy(language,['报名信息','Enrollment information','Informasi pendaftaran'])}
-    language={language} learnerName={order.learnerName} verifiedEmail={verifiedEmail} phoneDisplay={order.phoneDisplay}
+    language={language} learnerName={order.learnerName} verifiedEmail={verifiedEmail} contactEmail={order.contactEmail} phoneDisplay={order.phoneDisplay}
     additionalFields={[[enrollmentCopy(language,['报名编号','Order number','Nomor pendaftaran']),order.id]]}/>;
 }

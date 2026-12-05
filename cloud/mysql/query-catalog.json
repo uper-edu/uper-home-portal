@@ -84,6 +84,12 @@
       "server/portal/enrollmentCrm.ts"
     ]
   },
+  "DELETE FROM enrollment_guest_order_access WHERE environment=:p1 AND visitor_digest=:p2": {
+    "sql": "DELETE FROM enrollment_guest_order_access WHERE environment=:p1 AND visitor_digest=:p2",
+    "sources": [
+      "server/portal/enrollmentGuestAccess.ts"
+    ]
+  },
   "DELETE FROM portal_settings WHERE id LIKE 'lark_oauth:%' AND JSON_UNQUOTE(JSON_EXTRACT(value,'$.expiresAt'))<:p1": {
     "sql": "DELETE FROM portal_settings WHERE id LIKE 'lark_oauth:%' AND JSON_UNQUOTE(JSON_EXTRACT(value,'$.expiresAt'))<:p1",
     "sources": [
@@ -102,6 +108,12 @@
     "sql": "DELETE FROM trial_campaigns WHERE id=:p1",
     "sources": [
       "server/portal/mysqlCampaignStorage.ts"
+    ]
+  },
+  "DELETE g FROM enrollment_guest_order_access g JOIN enrollment_orders o ON o.id=g.order_id\n WHERE g.environment=:p1 AND g.visitor_digest=:p2 AND o.email<>:p3": {
+    "sql": "DELETE g FROM enrollment_guest_order_access g JOIN enrollment_orders o ON o.id=g.order_id\n WHERE g.environment=:p1 AND g.visitor_digest=:p2 AND o.email<>:p3",
+    "sources": [
+      "server/portal/enrollmentGuestAccess.ts"
     ]
   },
   "INSERT IGNORE INTO notification_migration_holds(kind,id,reason) SELECT 'job',id,'record_amendment_no_history_replay' FROM notification_jobs WHERE state IN ('pending','unknown') AND JSON_UNQUOTE(JSON_EXTRACT(snapshot,'$.payload.taskId'))=:p1": {
@@ -392,10 +404,29 @@
       "server/portal/enrollmentCrm.ts"
     ]
   },
+  "INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at) VALUES(:p1,:p2,:p3,:p4,UTC_TIMESTAMP(6))": {
+    "sql": "INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at) VALUES(:p1,:p2,:p3,:p4,UTC_TIMESTAMP(6))",
+    "sources": [
+      "server/portal/enrollmentGuestInterests.ts"
+    ]
+  },
+  "INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at) VALUES('order',:p1,:p2,:p3,UTC_TIMESTAMP(6))": {
+    "sql": "INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at) VALUES('order',:p1,:p2,:p3,UTC_TIMESTAMP(6))",
+    "sources": [
+      "server/portal/enrollmentApplication.ts"
+    ]
+  },
   "INSERT INTO enrollment_demands(id,email,revision,state,criteria,updated_at) VALUES(:p1,:p2,1,'active',:p3,UTC_TIMESTAMP(6))": {
     "sql": "INSERT INTO enrollment_demands(id,email,revision,state,criteria,updated_at) VALUES(:p1,:p2,1,'active',:p3,UTC_TIMESTAMP(6))",
     "sources": [
+      "server/portal/enrollmentGuestInterests.ts",
       "server/portal/enrollmentInterests.ts"
+    ]
+  },
+  "INSERT INTO enrollment_email_attempts(environment,id,email,visitor_digest,intent_id,purpose,delivery_state,verification_state,attempts,requested_at)\n VALUES(:p1,:p2,:p3,:p4,:p5,:p6,'unknown','pending',0,UTC_TIMESTAMP(6))": {
+    "sql": "INSERT INTO enrollment_email_attempts(environment,id,email,visitor_digest,intent_id,purpose,delivery_state,verification_state,attempts,requested_at)\n VALUES(:p1,:p2,:p3,:p4,:p5,:p6,'unknown','pending',0,UTC_TIMESTAMP(6))",
+    "sources": [
+      "server/portal/enrollmentEmailAttempts.ts"
     ]
   },
   "INSERT INTO enrollment_email_challenges(email,challenge_id,digest,expires_at,resend_at)\n        VALUES(:p1,:p2,:p3,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE email=email": {
@@ -410,10 +441,16 @@
       "server/portal/enrollmentApplication.ts"
     ]
   },
-  "INSERT INTO enrollment_intent_customers(environment,id,contact_key,name,email,phone,for_another,lead_id,created_at,updated_at,verified_at)\n  VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,NULL,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),NULL)": {
-    "sql": "INSERT INTO enrollment_intent_customers(environment,id,contact_key,name,email,phone,for_another,lead_id,created_at,updated_at,verified_at)\n  VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,NULL,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),NULL)",
+  "INSERT INTO enrollment_guest_order_access(environment,order_id,visitor_digest,expires_at,created_at)\n VALUES(:p1,:p2,:p3,:p4,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE order_id=order_id": {
+    "sql": "INSERT INTO enrollment_guest_order_access(environment,order_id,visitor_digest,expires_at,created_at)\n VALUES(:p1,:p2,:p3,:p4,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE order_id=order_id",
     "sources": [
-      "server/portal/enrollmentIntents.ts"
+      "server/portal/enrollmentGuestAccess.ts"
+    ]
+  },
+  "INSERT INTO enrollment_intent_customers(environment,id,contact_key,name,email,phone,for_another,lead_id,created_at,updated_at,verified_at)\n VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,NULL,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),NULL)": {
+    "sql": "INSERT INTO enrollment_intent_customers(environment,id,contact_key,name,email,phone,for_another,lead_id,created_at,updated_at,verified_at)\n VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,NULL,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),NULL)",
+    "sources": [
+      "server/portal/enrollmentGuestContact.ts"
     ]
   },
   "INSERT INTO enrollment_interest_events(kind,interest_id,class_id,cycle,created_at)\n      VALUES('vacancy',:p1,:p2,:p3,UTC_TIMESTAMP(6))\n      ON DUPLICATE KEY UPDATE created_at=enrollment_interest_events.created_at": {
@@ -464,8 +501,8 @@
       "server/portal/enrollmentNotices.ts"
     ]
   },
-  "INSERT INTO enrollment_opportunities(id,lead_id,level,created_at)\n        VALUES(:p1,:p2,:p3,UTC_TIMESTAMP(6))": {
-    "sql": "INSERT INTO enrollment_opportunities(id,lead_id,level,created_at)\n        VALUES(:p1,:p2,:p3,UTC_TIMESTAMP(6))",
+  "INSERT INTO enrollment_opportunities(id,lead_id,level,learner_name,sales_stage,created_at) VALUES(:p1,:p2,:p3,:p4,'progress:unreached',UTC_TIMESTAMP(6))": {
+    "sql": "INSERT INTO enrollment_opportunities(id,lead_id,level,learner_name,sales_stage,created_at) VALUES(:p1,:p2,:p3,:p4,'progress:unreached',UTC_TIMESTAMP(6))",
     "sources": [
       "server/portal/enrollmentCrm.ts"
     ]
@@ -557,6 +594,7 @@
   "INSERT INTO enrollment_waitlist(id,class_id,email,phone,learner_name,state,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,'waiting',UTC_TIMESTAMP(6))": {
     "sql": "INSERT INTO enrollment_waitlist(id,class_id,email,phone,learner_name,state,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,'waiting',UTC_TIMESTAMP(6))",
     "sources": [
+      "server/portal/enrollmentGuestInterests.ts",
       "server/portal/enrollmentInterests.ts"
     ]
   },
@@ -707,6 +745,12 @@
       "cloud/mysql/runtime.mjs"
     ]
   },
+  "INSERT INTO outbox(id,type,lead_id,payload) VALUES(:p1,:p2,NULL,:p3)\n    ON DUPLICATE KEY UPDATE id=id": {
+    "sql": "INSERT INTO outbox(id,type,lead_id,payload) VALUES(:p1,:p2,NULL,:p3)\n    ON DUPLICATE KEY UPDATE id=id",
+    "sources": [
+      "server/portal/enrollmentNotifications.ts"
+    ]
+  },
   "INSERT INTO outbox(id,type,lead_id,payload) VALUES(:p1,'commitment.due',:p2,:p3) ON DUPLICATE KEY UPDATE id=id": {
     "sql": "INSERT INTO outbox(id,type,lead_id,payload) VALUES(:p1,'commitment.due',:p2,:p3) ON DUPLICATE KEY UPDATE id=id",
     "sources": [
@@ -723,6 +767,12 @@
     "sql": "INSERT INTO outbox(id,type,payload,created_at) VALUES(:p1,'daily.digest',:p2,:p3) ON DUPLICATE KEY UPDATE id=id",
     "sources": [
       "server/portal/worker.ts"
+    ]
+  },
+  "INSERT INTO portal_audit(actor,action,data) SELECT 'visitor',:p1,:p2 WHERE NOT EXISTS(\n  SELECT 1 FROM portal_audit a WHERE a.action=:p1 AND a.data->>'$.environment'=:p3 AND a.data->>'$.orderId'=:p4\n   AND a.data->>'$.visitor'=:p5 AND a.data->>'$.day'=:p6 AND a.data->>'$.outcome'=:p7)": {
+    "sql": "INSERT INTO portal_audit(actor,action,data) SELECT 'visitor',:p1,:p2 WHERE NOT EXISTS(\n  SELECT 1 FROM portal_audit a WHERE a.action=:p1 AND a.data->>'$.environment'=:p3 AND a.data->>'$.orderId'=:p4\n   AND a.data->>'$.visitor'=:p5 AND a.data->>'$.day'=:p6 AND a.data->>'$.outcome'=:p7)",
+    "sources": [
+      "server/portal/enrollmentOrderRecovery.ts"
     ]
   },
   "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)": {
@@ -1043,10 +1093,22 @@
       "server/portal/enrollmentIntents.ts"
     ]
   },
+  "INSERT INTO portal_audit(actor,action,data) VALUES('visitor','enrollment.order_mail.requested',:p1)": {
+    "sql": "INSERT INTO portal_audit(actor,action,data) VALUES('visitor','enrollment.order_mail.requested',:p1)",
+    "sources": [
+      "server/portal/enrollmentOrderMail.ts"
+    ]
+  },
   "INSERT INTO portal_leads(id,business_number,profile) VALUES(:p1,:p2,:p3)": {
     "sql": "INSERT INTO portal_leads(id,business_number,profile) VALUES(:p1,:p2,:p3)",
     "sources": [
       "cloud/mysql/runtime.mjs"
+    ]
+  },
+  "INSERT INTO portal_leads(id,profile,created_at) VALUES(:p1,:p2,:p3)": {
+    "sql": "INSERT INTO portal_leads(id,profile,created_at) VALUES(:p1,:p2,:p3)",
+    "sources": [
+      "server/portal/enrollmentProvisionalCustomers.ts"
     ]
   },
   "INSERT INTO portal_leads(id,profile) VALUES(:p1,:p2)": {
@@ -1095,6 +1157,7 @@
       "server/portal/enrollmentTemplates.ts",
       "server/portal/faculty.ts",
       "server/portal/gaSettings.ts",
+      "server/portal/larkBusinessSettings.ts",
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",
       "server/portal/metaAdsSpend.ts",
@@ -1179,6 +1242,12 @@
       "server/portal/notificationPolicyDeletion.ts"
     ]
   },
+  "INSERT INTO site_submissions(id,kind,request_id,input_hash,visitor_id,lead_id,payload) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7)": {
+    "sql": "INSERT INTO site_submissions(id,kind,request_id,input_hash,visitor_id,lead_id,payload) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7)",
+    "sources": [
+      "server/portal/enrollmentGuestInterests.ts"
+    ]
+  },
   "INSERT INTO site_submissions(id,kind,request_id,input_hash,visitor_id,lead_id,payload) VALUES(:p1,'inquiry',:p2,:p3,:p4,:p5,:p6)": {
     "sql": "INSERT INTO site_submissions(id,kind,request_id,input_hash,visitor_id,lead_id,payload) VALUES(:p1,'inquiry',:p2,:p3,:p4,:p5,:p6)",
     "sources": [
@@ -1224,13 +1293,20 @@
   "INSERT INTO visitor_sessions(id,lead_id,expires_at) VALUES(:p1,:p2,UTC_TIMESTAMP(6))": {
     "sql": "INSERT INTO visitor_sessions(id,lead_id,expires_at) VALUES(:p1,:p2,UTC_TIMESTAMP(6))",
     "sources": [
-      "server/portal/enrollmentCrm.ts"
+      "server/portal/enrollmentCrm.ts",
+      "server/portal/enrollmentProvisionalCustomers.ts"
     ]
   },
   "SELECT\n    (SELECT COUNT(DISTINCT subject_id) FROM enrollment_notification_receipts WHERE channel='email'\n      AND kind IN ('payment_confirmed','payment_and_opening') AND recorded_at>=:p1 AND recorded_at<:p2) AS enrolled,\n    (SELECT COUNT(*) FROM enrollment_class_openings WHERE opened_at>=:p1 AND opened_at<:p2) AS opened,\n    (SELECT COALESCE(SUM(amount),0) FROM enrollment_receipts WHERE created_at>=:p1 AND created_at<:p2) AS received,\n    (SELECT COALESCE(SUM(amount),0) FROM enrollment_refund_payments WHERE created_at>=:p1 AND created_at<:p2) AS refunded": {
     "sql": "SELECT\n    (SELECT COUNT(DISTINCT subject_id) FROM enrollment_notification_receipts WHERE channel='email'\n      AND kind IN ('payment_confirmed','payment_and_opening') AND recorded_at>=:p1 AND recorded_at<:p2) AS enrolled,\n    (SELECT COUNT(*) FROM enrollment_class_openings WHERE opened_at>=:p1 AND opened_at<:p2) AS opened,\n    (SELECT COALESCE(SUM(amount),0) FROM enrollment_receipts WHERE created_at>=:p1 AND created_at<:p2) AS received,\n    (SELECT COALESCE(SUM(amount),0) FROM enrollment_refund_payments WHERE created_at>=:p1 AND created_at<:p2) AS refunded",
     "sources": [
       "server/portal/enrollmentWeekly.ts"
+    ]
+  },
+  "SELECT\n    EXISTS(SELECT 1 FROM enrollment_proofs WHERE order_id=:p1) AS proof,\n    EXISTS(SELECT 1 FROM enrollment_receipts WHERE order_id=:p1) AS receipt,\n    EXISTS(SELECT 1 FROM enrollment_refund_cases WHERE order_id=:p1) AS refund": {
+    "sql": "SELECT\n    EXISTS(SELECT 1 FROM enrollment_proofs WHERE order_id=:p1) AS proof,\n    EXISTS(SELECT 1 FROM enrollment_receipts WHERE order_id=:p1) AS receipt,\n    EXISTS(SELECT 1 FROM enrollment_refund_cases WHERE order_id=:p1) AS refund",
+    "sources": [
+      "server/portal/enrollmentCancellation.ts"
     ]
   },
   "SELECT\n    EXISTS(SELECT 1 FROM trial_campaigns WHERE id='organic' AND code='organic' AND config->>'$.systemManaged'='true') AS organic,\n    EXISTS(SELECT 1 FROM portal_settings WHERE id='sla' AND JSON_TYPE(value)='OBJECT' AND JSON_CONTAINS_PATH(value,'all','$.hotHours','$.warmHours','$.coldHours')) AS sla,\n    EXISTS(SELECT 1 FROM access_state WHERE id='policy' AND value->>'$.initialized'='true') AS accounts,\n    EXISTS(SELECT 1 FROM access_state WHERE id='teamless') AS teamless,\n    EXISTS(SELECT 1 FROM notification_channels WHERE COALESCE(config->>'$.deleted','false')<>'true' AND (id='lark-group-default' OR COALESCE(config->>'$.systemManaged','false')='true')) AS systemGroup,\n    EXISTS(SELECT 1 FROM portal_settings WHERE id='lark_personal_channel' AND value->>'$.mode' IN ('live','simulation') AND CAST(value->>'$.revision' AS UNSIGNED)>0) AS lark,\n    EXISTS(SELECT 1 FROM enrollment_mail_configuration WHERE environment=? AND config->>'$.delivery.mode' IN ('disabled','simulation','smtp') AND CHAR_LENGTH(config->>'$.delivery.generation')>0) AS mail": {
@@ -1506,6 +1582,18 @@
     "sql": "SELECT * FROM crm_users WHERE id='Robert' FOR UPDATE",
     "sources": [
       "server/portal/accessManagement.ts"
+    ]
+  },
+  "SELECT * FROM enrollment_email_attempts WHERE environment=:p1 AND email IN (SELECT value FROM JSON_TABLE(:p2,'$[*]' COLUMNS(value VARCHAR(254) PATH '$')) contact_emails) ORDER BY requested_at,id": {
+    "sql": "SELECT * FROM enrollment_email_attempts WHERE environment=:p1 AND email IN (SELECT value FROM JSON_TABLE(:p2,'$[*]' COLUMNS(value VARCHAR(254) PATH '$')) contact_emails) ORDER BY requested_at,id",
+    "sources": [
+      "server/portal/enrollmentIntentReporting.ts"
+    ]
+  },
+  "SELECT * FROM enrollment_intent_customers WHERE environment=:p1 AND id=:p2 FOR UPDATE": {
+    "sql": "SELECT * FROM enrollment_intent_customers WHERE environment=:p1 AND id=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentProvisionalCustomers.ts"
     ]
   },
   "SELECT * FROM enrollment_opportunities WHERE id=:p1": {
@@ -1825,8 +1913,13 @@
   "SELECT 1 FROM enrollment_proofs WHERE order_id=:p1 LIMIT 1": {
     "sql": "SELECT 1 FROM enrollment_proofs WHERE order_id=:p1 LIMIT 1",
     "sources": [
-      "server/portal/enrollmentApplication.ts",
-      "server/portal/enrollmentResolution.ts"
+      "server/portal/enrollmentApplication.ts"
+    ]
+  },
+  "SELECT a.action,a.data,a.created_at FROM portal_audit a\n  WHERE a.action IN ('enrollment.order_access.observed','enrollment.order_access.recovered') AND a.data->>'$.environment'=:p1 AND a.data->>'$.version'='2'\n   AND a.created_at>=:p2 AND a.created_at<:p3 AND JSON_CONTAINS(:p4,JSON_QUOTE(a.data->>'$.orderId'))": {
+    "sql": "SELECT a.action,a.data,a.created_at FROM portal_audit a\n  WHERE a.action IN ('enrollment.order_access.observed','enrollment.order_access.recovered') AND a.data->>'$.environment'=:p1 AND a.data->>'$.version'='2'\n   AND a.created_at>=:p2 AND a.created_at<:p3 AND JSON_CONTAINS(:p4,JSON_QUOTE(a.data->>'$.orderId'))",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
     ]
   },
   "SELECT a.activity_at,a.event_type,a.source FROM (\n          SELECT m.created_at AS activity_at,m.id AS activity_id,'conversation.updated' AS event_type,c.source FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE (c.lead_id=:p1 OR c.lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p1)) AND m.role='user' AND TRIM(m.content)<>''\n          UNION ALL SELECT o.created_at,o.id,o.type,o.payload->>'$.source' FROM outbox o WHERE o.lead_id=:p1 AND o.type IN ('lead.created','assessment.completed','conversation.reactivated','handoff.requested','booking.requested','enrollment.requested')\n        ) a WHERE a.activity_at<=COALESCE(STR_TO_DATE(:p2,'%Y-%m-%dT%H:%i:%s.%fZ'),UTC_TIMESTAMP(6)) ORDER BY a.activity_at DESC,a.activity_id DESC LIMIT 1": {
@@ -1839,6 +1932,12 @@
     "sql": "SELECT a.attribution->>'$.campaignId' AS campaign_id,\n   a.attribution->>'$.promotionId' AS promotion_id,\n   COALESCE(NULLIF(l.profile->>'$.identityMergedInto','null'),l.id) AS customer_id,\n   COUNT(*) AS submitted,SUM(a.kind='order') AS seats,\n   SUM(a.kind='order' AND (EXISTS(SELECT 1 FROM enrollment_notification_receipts n\n     WHERE n.subject_id=a.record_id AND n.channel='email' AND n.kind IN ('payment_confirmed','payment_and_opening'))\n     OR EXISTS(SELECT 1 FROM enrollment_transfers t WHERE t.order_id=a.record_id))) AS confirmed\n   FROM enrollment_record_attribution a\n   JOIN enrollment_customer_records r ON r.kind=a.kind AND r.record_id=a.record_id\n   JOIN portal_leads l ON l.id=r.lead_id\n   WHERE JSON_EXTRACT(a.attribution,'$.verified')=true\n   GROUP BY campaign_id,promotion_id,customer_id",
     "sources": [
       "server/portal/mysqlCampaignStorage.ts"
+    ]
+  },
+  "SELECT a.id,a.data,a.customer_id,a.opportunity_id,b.data AS class_data,l.profile,o.created_at AS verified_at\n        FROM enrollment_assisted_applications a JOIN outbox o ON o.id=:p1 AND o.type='enrollment.email_verified'\n        JOIN enrollment_classes b ON b.id=a.class_id LEFT JOIN portal_leads l ON l.id=a.customer_id\n        WHERE a.id=:p2 AND o.payload->>'$.enrollmentNotice.assistanceId'=a.id": {
+    "sql": "SELECT a.id,a.data,a.customer_id,a.opportunity_id,b.data AS class_data,l.profile,o.created_at AS verified_at\n        FROM enrollment_assisted_applications a JOIN outbox o ON o.id=:p1 AND o.type='enrollment.email_verified'\n        JOIN enrollment_classes b ON b.id=a.class_id LEFT JOIN portal_leads l ON l.id=a.customer_id\n        WHERE a.id=:p2 AND o.payload->>'$.enrollmentNotice.assistanceId'=a.id",
+    "sources": [
+      "server/portal/enrollmentNotifications.ts"
     ]
   },
   "SELECT a.model,a.error,a.created_at,m.model AS final_model FROM ai_attempts a LEFT JOIN messages m ON m.id=a.message_id ORDER BY a.created_at DESC LIMIT 12": {
@@ -2128,6 +2227,12 @@
       "server/portal/worker.ts"
     ]
   },
+  "SELECT COUNT(*) AS n FROM site_submissions WHERE visitor_id=:p1 AND kind IN ('guest_waitlist','guest_preferences','guest_private') AND created_at>=TIMESTAMPADD(HOUR,-1,UTC_TIMESTAMP(6))": {
+    "sql": "SELECT COUNT(*) AS n FROM site_submissions WHERE visitor_id=:p1 AND kind IN ('guest_waitlist','guest_preferences','guest_private') AND created_at>=TIMESTAMPADD(HOUR,-1,UTC_TIMESTAMP(6))",
+    "sources": [
+      "server/portal/enrollmentGuestInterests.ts"
+    ]
+  },
   "SELECT COUNT(*) AS open,\n    COALESCE(SUM(t.due_at<UTC_TIMESTAMP(6)),0) AS overdue\n    FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id\n    WHERE t.kind='consultation' AND t.status='open' AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending'\n      AND l.profile->>'$.identityMergedInto' IS NULL": {
     "sql": "SELECT COUNT(*) AS open,\n    COALESCE(SUM(t.due_at<UTC_TIMESTAMP(6)),0) AS overdue\n    FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id\n    WHERE t.kind='consultation' AND t.status='open' AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending'\n      AND l.profile->>'$.identityMergedInto' IS NULL",
     "sources": [
@@ -2297,9 +2402,17 @@
       "server/portal/runtime.ts"
     ]
   },
+  "SELECT DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ') AS now": {
+    "sql": "SELECT DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ') AS now",
+    "sources": [
+      "server/portal/larkBusinessSettings.ts",
+      "server/portal/larkSelfService.ts"
+    ]
+  },
   "SELECT display_name FROM crm_users WHERE id=:p1": {
     "sql": "SELECT display_name FROM crm_users WHERE id=:p1",
     "sources": [
+      "server/portal/integrationCredentialAdmin.ts",
       "server/portal/recordAmendments.ts",
       "server/portal/simpleSalesWorkflow.ts"
     ]
@@ -2352,8 +2465,8 @@
       "server/portal/metaConversions.ts"
     ]
   },
-  "SELECT e.id,e.course_id,e.data FROM enrollment_classes e JOIN crm_courses course ON course.id=e.course_id\n  WHERE e.id=:p1 AND e.state='published' AND JSON_EXTRACT(course.value,'$.active')=true AND (e.data->>'$.recruitmentPausedAt' IS NULL)\n  AND LEAST(e.enrollment_closes_at,TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))>UTC_TIMESTAMP(6)": {
-    "sql": "SELECT e.id,e.course_id,e.data FROM enrollment_classes e JOIN crm_courses course ON course.id=e.course_id\n  WHERE e.id=:p1 AND e.state='published' AND JSON_EXTRACT(course.value,'$.active')=true AND (e.data->>'$.recruitmentPausedAt' IS NULL)\n  AND LEAST(e.enrollment_closes_at,TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))>UTC_TIMESTAMP(6)",
+  "SELECT e.id,e.course_id,e.data FROM enrollment_classes e JOIN crm_courses course ON course.id=e.course_id\n  WHERE e.id=:p1 AND e.state IN ('published','cancelled','completed')": {
+    "sql": "SELECT e.id,e.course_id,e.data FROM enrollment_classes e JOIN crm_courses course ON course.id=e.course_id\n  WHERE e.id=:p1 AND e.state IN ('published','cancelled','completed')",
     "sources": [
       "server/portal/enrollmentIntents.ts"
     ]
@@ -2374,6 +2487,12 @@
     "sql": "SELECT e.id,e.data->>'$.level' AS level,e.data->>'$.format' AS format,\n          e.data->>'$.period' AS period,e.data->>'$.firstLesson' AS firstLesson,e.data->>'$.timeZone' AS timeZone,e.data->>'$.teacherType' AS teacherType,e.first_lesson_at AS firstLessonAt\n        FROM enrollment_classes e\n        WHERE e.id IN (SELECT i.target_class_id FROM enrollment_transfer_invitations i WHERE i.order_id=:p1)\n          OR e.id IN (SELECT x.source_class_id FROM enrollment_transfers x WHERE x.order_id=:p1)\n          OR e.id IN (SELECT x.target_class_id FROM enrollment_transfers x WHERE x.order_id=:p1)",
     "sources": [
       "server/portal/enrollmentResolution.ts"
+    ]
+  },
+  "SELECT e.id,e.data,r.opportunity_id FROM enrollment_orders e\n     JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=e.id\n     JOIN portal_leads l ON l.id=r.lead_id JOIN enrollment_classes b ON b.id=e.class_id\n     WHERE (l.id=:p1 OR l.profile->>'$.identityMergedInto'=:p1) AND e.class_id=:p2\n       AND (e.id=:p3 OR (e.state NOT IN ('expired','ended','refunding','refunded')\n         AND (e.state<>'awaiting_payment' OR e.received>0 OR e.payment_due_at>=COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6)) OR e.upload_expires_at>=UTC_TIMESTAMP(6)))) ORDER BY e.created_at,e.id": {
+    "sql": "SELECT e.id,e.data,r.opportunity_id FROM enrollment_orders e\n     JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=e.id\n     JOIN portal_leads l ON l.id=r.lead_id JOIN enrollment_classes b ON b.id=e.class_id\n     WHERE (l.id=:p1 OR l.profile->>'$.identityMergedInto'=:p1) AND e.class_id=:p2\n       AND (e.id=:p3 OR (e.state NOT IN ('expired','ended','refunding','refunded')\n         AND (e.state<>'awaiting_payment' OR e.received>0 OR e.payment_due_at>=COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6)) OR e.upload_expires_at>=UTC_TIMESTAMP(6)))) ORDER BY e.created_at,e.id",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
     ]
   },
   "SELECT e.kind,e.interest_id,\n        DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_waitlist w JOIN enrollment_interest_events e ON e.kind='vacancy' AND e.interest_id=w.id\n        WHERE w.email=:p1 GROUP BY e.kind,e.interest_id\n        UNION ALL\n        SELECT e.kind,e.interest_id,DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_demands d JOIN enrollment_interest_events e ON e.kind='match' AND e.interest_id=d.id\n        WHERE d.email=:p1 GROUP BY e.kind,e.interest_id": {
@@ -2398,6 +2517,12 @@
     "sql": "SELECT email FROM enrollment_email_sessions WHERE digest=:p1 FOR UPDATE",
     "sources": [
       "server/portal/enrollmentVisitorSession.ts"
+    ]
+  },
+  "SELECT email FROM enrollment_orders WHERE id=:p1": {
+    "sql": "SELECT email FROM enrollment_orders WHERE id=:p1",
+    "sources": [
+      "server/portal/enrollmentGuestAccess.ts"
     ]
   },
   "SELECT email FROM enrollment_orders WHERE id=:p1 FOR UPDATE": {
@@ -2433,13 +2558,20 @@
   "SELECT event_key FROM enrollment_notification_receipts WHERE event_key=:p1": {
     "sql": "SELECT event_key FROM enrollment_notification_receipts WHERE event_key=:p1",
     "sources": [
-      "server/portal/enrollmentNotices.ts"
+      "server/portal/enrollmentNotices.ts",
+      "server/portal/enrollmentOrderMail.ts"
     ]
   },
   "SELECT event_key,payload FROM enrollment_notification_receipts\n        WHERE channel='email' AND state='queued' AND payload->>'$.environment'=:p1\n        AND payload->>'$.delivery.generation'=:p3 AND payload->>'$.delivery.mode'=:p4\n        AND COALESCE(payload->>'$.delivery.recipientPolicy','')=:p5\n        AND COALESCE(CAST(payload->>'$.retryAfter' AS UNSIGNED),0)<=:p2\n        ORDER BY recorded_at,event_key LIMIT 40": {
     "sql": "SELECT event_key,payload FROM enrollment_notification_receipts\n        WHERE channel='email' AND state='queued' AND payload->>'$.environment'=:p1\n        AND payload->>'$.delivery.generation'=:p3 AND payload->>'$.delivery.mode'=:p4\n        AND COALESCE(payload->>'$.delivery.recipientPolicy','')=:p5\n        AND COALESCE(CAST(payload->>'$.retryAfter' AS UNSIGNED),0)<=:p2\n        ORDER BY recorded_at,event_key LIMIT 40",
     "sources": [
       "server/portal/enrollmentMail.ts"
+    ]
+  },
+  "SELECT event_key,state,DATE_FORMAT(recorded_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS requested_at,\n TIMESTAMPDIFF(SECOND,recorded_at,UTC_TIMESTAMP(6)) AS elapsed FROM enrollment_notification_receipts\n WHERE subject_id=:p1 AND channel='email' AND kind='seat_reserved' ORDER BY recorded_at DESC,event_key DESC LIMIT 1": {
+    "sql": "SELECT event_key,state,DATE_FORMAT(recorded_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS requested_at,\n TIMESTAMPDIFF(SECOND,recorded_at,UTC_TIMESTAMP(6)) AS elapsed FROM enrollment_notification_receipts\n WHERE subject_id=:p1 AND channel='email' AND kind='seat_reserved' ORDER BY recorded_at DESC,event_key DESC LIMIT 1",
+    "sources": [
+      "server/portal/enrollmentOrderMail.ts"
     ]
   },
   "SELECT event_key,state,payload->>'$.environment' AS environment\n          FROM enrollment_notification_receipts WHERE subject_id=:p1 AND channel='email'\n          AND kind='payment_confirmed'": {
@@ -2452,6 +2584,12 @@
     "sql": "SELECT expected,timing,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') AS createdAt\n    FROM enrollment_refund_cases WHERE order_id=:p1",
     "sources": [
       "server/portal/enrollmentResolution.ts"
+    ]
+  },
+  "SELECT expires_at FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR SHARE": {
+    "sql": "SELECT expires_at FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR SHARE",
+    "sources": [
+      "server/portal/enrollmentGuestAccess.ts"
     ]
   },
   "SELECT f.*,EXISTS(SELECT 1 FROM crm_facts x WHERE x.lead_id=f.lead_id AND x.kind='fact.corrected' AND JSON_UNQUOTE(JSON_EXTRACT(x.data,'$.correctionOf'))=f.id) AS withdrawn,m.id AS message_id,m.content AS message_content,m.created_at AS message_at FROM crm_facts f LEFT JOIN conversations c ON c.lead_id=f.lead_id AND c.id=JSON_UNQUOTE(JSON_EXTRACT(f.data,'$.conversationId')) LEFT JOIN messages m ON m.conversation_id=c.id AND m.role='user' AND (m.request_id=JSON_UNQUOTE(JSON_EXTRACT(f.data,'$.messageId')) OR m.id=JSON_UNQUOTE(JSON_EXTRACT(f.data,'$.messageId'))) WHERE JSON_CONTAINS(:p1,JSON_QUOTE(f.lead_id)) AND f.kind IN ('questionnaire.submitted','followup.recorded','task.request_evidence','information.extracted') ORDER BY f.created_at DESC,f.id": {
@@ -2523,6 +2661,12 @@
       "cloud/mysql/runtime.mjs"
     ]
   },
+  "SELECT i.* FROM enrollment_application_intents i JOIN portal_leads p ON p.id=i.lead_id\n      WHERE (p.id=:p1 OR p.profile->>'$.identityMergedInto'=:p1) AND i.data->>'$.guestSubmission'='true' AND i.opportunity_id IS NULL AND i.state<>'superseded' FOR UPDATE": {
+    "sql": "SELECT i.* FROM enrollment_application_intents i JOIN portal_leads p ON p.id=i.lead_id\n      WHERE (p.id=:p1 OR p.profile->>'$.identityMergedInto'=:p1) AND i.data->>'$.guestSubmission'='true' AND i.opportunity_id IS NULL AND i.state<>'superseded' FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
   "SELECT i.*,a.profile AS source_profile,b.profile AS candidate_profile FROM identity_candidates i\n    JOIN portal_leads a ON a.id=i.lead_id JOIN portal_leads b ON b.id=i.candidate_id\n    WHERE i.decision='pending' AND i.lead_id IN (SELECT id FROM JSON_TABLE(:p1,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) AS pending_leads)": {
     "sql": "SELECT i.*,a.profile AS source_profile,b.profile AS candidate_profile FROM identity_candidates i\n    JOIN portal_leads a ON a.id=i.lead_id JOIN portal_leads b ON b.id=i.candidate_id\n    WHERE i.decision='pending' AND i.lead_id IN (SELECT id FROM JSON_TABLE(:p1,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) AS pending_leads)",
     "sources": [
@@ -2547,16 +2691,28 @@
       "server/portal/identityReview.ts"
     ]
   },
+  "SELECT i.*,canonical.id AS canonical_id FROM enrollment_application_intents i JOIN portal_leads original ON original.id=i.lead_id\n JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n WHERE i.environment=:p1 AND JSON_CONTAINS(:p2,JSON_QUOTE(canonical.id)) AND i.data->>'$.guestSubmission'='true' AND i.state<>'superseded'\n ORDER BY (i.order_id IS NULL) DESC,i.updated_at DESC,i.id": {
+    "sql": "SELECT i.*,canonical.id AS canonical_id FROM enrollment_application_intents i JOIN portal_leads original ON original.id=i.lead_id\n JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n WHERE i.environment=:p1 AND JSON_CONTAINS(:p2,JSON_QUOTE(canonical.id)) AND i.data->>'$.guestSubmission'='true' AND i.state<>'superseded'\n ORDER BY (i.order_id IS NULL) DESC,i.updated_at DESC,i.id",
+    "sources": [
+      "server/portal/enrollmentIntentReporting.ts"
+    ]
+  },
+  "SELECT i.*,p.name,l.profile FROM enrollment_application_intents i\n      JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id\n      LEFT JOIN portal_leads l ON l.id=i.lead_id WHERE i.environment=:p1 AND i.id=:p2": {
+    "sql": "SELECT i.*,p.name,l.profile FROM enrollment_application_intents i\n      JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id\n      LEFT JOIN portal_leads l ON l.id=i.lead_id WHERE i.environment=:p1 AND i.id=:p2",
+    "sources": [
+      "server/portal/enrollmentNotifications.ts"
+    ]
+  },
   "SELECT i.*,p.name,p.email,p.phone,p.for_another,p.lead_id AS contact_lead_id,p.verified_at AS customer_verified_at\n FROM enrollment_application_intents i JOIN enrollment_intent_customers p\n ON p.environment=i.environment AND p.id=i.customer_id": {
     "sql": "SELECT i.*,p.name,p.email,p.phone,p.for_another,p.lead_id AS contact_lead_id,p.verified_at AS customer_verified_at\n FROM enrollment_application_intents i JOIN enrollment_intent_customers p\n ON p.environment=i.environment AND p.id=i.customer_id",
     "sources": [
       "server/portal/enrollmentIntents.ts"
     ]
   },
-  "SELECT i.*,p.name,p.email,p.phone,p.for_another,p.lead_id AS provisional_lead_id,\n  origin.profile AS origin_profile,canonical.profile AS profile,canonical.id AS canonical_lead_id,\n  touch.last_source AS captured_source, relation.opportunity_id,\n  (SELECT MIN(n.recorded_at) FROM enrollment_notification_receipts n WHERE n.subject_id=i.order_id\n   AND n.channel='email' AND n.kind IN ('payment_confirmed','payment_and_opening')) AS paid_at\n  FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id\n  LEFT JOIN portal_leads origin ON origin.id=COALESCE(i.lead_id,p.lead_id)\n  LEFT JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(origin.profile->>'$.identityMergedInto','null'),origin.id)\n  LEFT JOIN enrollment_customer_records relation ON relation.kind='order' AND relation.record_id=i.order_id\n  LEFT JOIN meta_conversion_touches touch ON touch.environment=i.environment AND touch.business_kind='intent' AND touch.business_id=i.id\n  WHERE i.environment=:p1 AND (:p2 IS NULL OR i.created_at>=:p2) AND (:p3 IS NULL OR i.created_at<:p3)\n   AND (:p4='' OR i.data->>'$.course.level'=:p4) AND (:p5='' OR i.data->>'$.course.format'=:p5)\n  ORDER BY i.created_at DESC,i.id DESC": {
-    "sql": "SELECT i.*,p.name,p.email,p.phone,p.for_another,p.lead_id AS provisional_lead_id,\n  origin.profile AS origin_profile,canonical.profile AS profile,canonical.id AS canonical_lead_id,\n  touch.last_source AS captured_source, relation.opportunity_id,\n  (SELECT MIN(n.recorded_at) FROM enrollment_notification_receipts n WHERE n.subject_id=i.order_id\n   AND n.channel='email' AND n.kind IN ('payment_confirmed','payment_and_opening')) AS paid_at\n  FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id\n  LEFT JOIN portal_leads origin ON origin.id=COALESCE(i.lead_id,p.lead_id)\n  LEFT JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(origin.profile->>'$.identityMergedInto','null'),origin.id)\n  LEFT JOIN enrollment_customer_records relation ON relation.kind='order' AND relation.record_id=i.order_id\n  LEFT JOIN meta_conversion_touches touch ON touch.environment=i.environment AND touch.business_kind='intent' AND touch.business_id=i.id\n  WHERE i.environment=:p1 AND (:p2 IS NULL OR i.created_at>=:p2) AND (:p3 IS NULL OR i.created_at<:p3)\n   AND (:p4='' OR i.data->>'$.course.level'=:p4) AND (:p5='' OR i.data->>'$.course.format'=:p5)\n  ORDER BY i.created_at DESC,i.id DESC",
+  "SELECT i.id AS intent_id,i.order_id AS id,i.data FROM enrollment_application_intents i\n        WHERE i.environment=:p1 AND i.visitor_id=:p2 AND i.request_id=:p3 FOR UPDATE": {
+    "sql": "SELECT i.id AS intent_id,i.order_id AS id,i.data FROM enrollment_application_intents i\n        WHERE i.environment=:p1 AND i.visitor_id=:p2 AND i.request_id=:p3 FOR UPDATE",
     "sources": [
-      "server/portal/enrollmentIntentReporting.ts"
+      "server/portal/enrollmentApplication.ts"
     ]
   },
   "SELECT i.id FROM enrollment_transfer_invitations i JOIN enrollment_classes e ON e.id=i.target_class_id\n            WHERE i.id=:p1 AND i.order_id=:p2 AND i.source_class_id=:p3 AND i.target_class_id=:p4 AND i.state='offered'\n              AND LEAST(i.expires_at, TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))>UTC_TIMESTAMP(6)\n            FOR UPDATE OF i": {
@@ -2575,6 +2731,18 @@
     "sql": "SELECT i.id,i.content,j.snapshot,j.completed_at,j.due_at FROM notification_inbox i JOIN notification_jobs j ON j.id=i.id WHERE i.employee_id=:p1 AND j.channel='inapp' AND j.state='accepted'",
     "sources": [
       "server/portal/inappInbox.ts"
+    ]
+  },
+  "SELECT i.id,i.data,i.verified_at,i.lead_id,i.state,p.name,l.profile,b.data AS class_data\n      FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id\n      LEFT JOIN portal_leads l ON l.id=i.lead_id\n      LEFT JOIN enrollment_classes b ON b.id=i.class_id\n      WHERE i.environment=:p1 AND i.id=:p2": {
+    "sql": "SELECT i.id,i.data,i.verified_at,i.lead_id,i.state,p.name,l.profile,b.data AS class_data\n      FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id\n      LEFT JOIN portal_leads l ON l.id=i.lead_id\n      LEFT JOIN enrollment_classes b ON b.id=i.class_id\n      WHERE i.environment=:p1 AND i.id=:p2",
+    "sources": [
+      "server/portal/enrollmentNotifications.ts"
+    ]
+  },
+  "SELECT i.id,i.lead_id,i.customer_id,i.data FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.id=i.customer_id AND p.environment=i.environment\n WHERE i.environment=:p1 AND p.email=:p2 AND i.data->>'$.guestSubmission'='true'\n AND ((:p3 IS NOT NULL AND i.visitor_id=:p3) OR (:p4 IS NOT NULL AND i.order_id=:p4) OR (:p5 IS NOT NULL AND i.id=:p5)) FOR UPDATE": {
+    "sql": "SELECT i.id,i.lead_id,i.customer_id,i.data FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.id=i.customer_id AND p.environment=i.environment\n WHERE i.environment=:p1 AND p.email=:p2 AND i.data->>'$.guestSubmission'='true'\n AND ((:p3 IS NOT NULL AND i.visitor_id=:p3) OR (:p4 IS NOT NULL AND i.order_id=:p4) OR (:p5 IS NOT NULL AND i.id=:p5)) FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentEmailProof.ts"
     ]
   },
   "SELECT i.id,i.target_class_id,\n    DATE_FORMAT(i.expires_at,'%Y-%m-%dT%H:%i:%sZ') AS expires_at_iso,\n    CASE WHEN i.state='offered'\n      AND LEAST(i.expires_at, TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))<=UTC_TIMESTAMP(6)\n      THEN 'expired' ELSE i.state END AS state,e.data\n    FROM enrollment_transfer_invitations i JOIN enrollment_classes e ON e.id=i.target_class_id\n    WHERE i.order_id=:p1 ORDER BY i.created_at DESC": {
@@ -2707,7 +2875,7 @@
   "SELECT id FROM enrollment_intent_customers WHERE environment=:p1 AND contact_key=:p2 FOR UPDATE": {
     "sql": "SELECT id FROM enrollment_intent_customers WHERE environment=:p1 AND contact_key=:p2 FOR UPDATE",
     "sources": [
-      "server/portal/enrollmentIntents.ts"
+      "server/portal/enrollmentGuestContact.ts"
     ]
   },
   "SELECT id FROM enrollment_mail_attempts\n        WHERE environment=:p1 AND event_key=:p2 AND state<>'rejected' LIMIT 1": {
@@ -2813,10 +2981,28 @@
       "server/portal/notificationGroupChannels.ts"
     ]
   },
+  "SELECT id FROM notification_jobs WHERE event_id=:p1 AND channel='lark' AND recipient=:p2 LIMIT 1": {
+    "sql": "SELECT id FROM notification_jobs WHERE event_id=:p1 AND channel='lark' AND recipient=:p2 LIMIT 1",
+    "sources": [
+      "server/portal/worker.ts"
+    ]
+  },
   "SELECT id FROM notification_rules": {
     "sql": "SELECT id FROM notification_rules",
     "sources": [
       "cloud/mysql/startup-database.mjs"
+    ]
+  },
+  "SELECT id FROM outbox WHERE id=:p1": {
+    "sql": "SELECT id FROM outbox WHERE id=:p1",
+    "sources": [
+      "server/portal/worker.ts"
+    ]
+  },
+  "SELECT id FROM outbox WHERE id=:p1 AND created_at>CAST(:p2 AS DATETIME(6))": {
+    "sql": "SELECT id FROM outbox WHERE id=:p1 AND created_at>CAST(:p2 AS DATETIME(6))",
+    "sources": [
+      "server/portal/larkBusinessSettings.ts"
     ]
   },
   "SELECT id FROM portal_audit WHERE action='campaign.promotion.review' AND (data->>'$.before.linkId'=:p1 OR data->>'$.after.linkId'=:p1) LIMIT 1": {
@@ -3036,6 +3222,12 @@
       "server/portal/larkNotificationV2.ts"
     ]
   },
+  "SELECT id,created_at,transfer_details FROM enrollment_proofs\n      WHERE order_id=:p1 AND digest=:p2 ORDER BY created_at,id LIMIT 1": {
+    "sql": "SELECT id,created_at,transfer_details FROM enrollment_proofs\n      WHERE order_id=:p1 AND digest=:p2 ORDER BY created_at,id LIMIT 1",
+    "sources": [
+      "server/portal/enrollmentNotifications.ts"
+    ]
+  },
   "SELECT id,data FROM crm_facts WHERE kind='insight.dimension_created' ORDER BY created_at,id": {
     "sql": "SELECT id,data FROM crm_facts WHERE kind='insight.dimension_created' ORDER BY created_at,id",
     "sources": [
@@ -3082,6 +3274,12 @@
     "sql": "SELECT id,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS availableAt\n          FROM enrollment_proofs WHERE order_id=:p1 ORDER BY created_at,id LIMIT 1",
     "sources": [
       "server/portal/enrollmentApplication.ts"
+    ]
+  },
+  "SELECT id,email FROM enrollment_orders WHERE id=:p1 FOR UPDATE": {
+    "sql": "SELECT id,email FROM enrollment_orders WHERE id=:p1 FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentOrderRecovery.ts"
     ]
   },
   "SELECT id,email,criteria,state,revision,DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_demands WHERE email=:p1 ORDER BY updated_at DESC,id DESC": {
@@ -3243,6 +3441,12 @@
       "server/portal/identityReview.ts"
     ]
   },
+  "SELECT id,profile FROM portal_leads WHERE id IN (SELECT value FROM JSON_TABLE(:p1,'$[*]' COLUMNS(value VARCHAR(191) PATH '$')) ids)": {
+    "sql": "SELECT id,profile FROM portal_leads WHERE id IN (SELECT value FROM JSON_TABLE(:p1,'$[*]' COLUMNS(value VARCHAR(191) PATH '$')) ids)",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
+    ]
+  },
   "SELECT id,profile FROM portal_leads WHERE id<>:p1 AND ((:p2<>'' AND lower(TRIM(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.email')),'null')))=:p2) OR REGEXP_REPLACE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.whatsapp')),'null'),'[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE": {
     "sql": "SELECT id,profile FROM portal_leads WHERE id<>:p1 AND ((:p2<>'' AND lower(TRIM(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.email')),'null')))=:p2) OR REGEXP_REPLACE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.whatsapp')),'null'),'[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE",
     "sources": [
@@ -3297,6 +3501,12 @@
     "sql": "SELECT id,profile,created_at FROM portal_leads",
     "sources": [
       "server/portal/runtime.ts"
+    ]
+  },
+  "SELECT id,profile,created_at FROM portal_leads WHERE (created_at>=:p1 AND created_at<:p2 OR STR_TO_DATE(profile->>'$.enrollmentQualifiedAt','%Y-%m-%dT%H:%i:%s.%fZ')>=:p1 AND STR_TO_DATE(profile->>'$.enrollmentQualifiedAt','%Y-%m-%dT%H:%i:%s.%fZ')<:p2 OR profile->>'$.identityLifecycle'='pending') AND profile->>'$.identityMergedInto' IS NULL": {
+    "sql": "SELECT id,profile,created_at FROM portal_leads WHERE (created_at>=:p1 AND created_at<:p2 OR STR_TO_DATE(profile->>'$.enrollmentQualifiedAt','%Y-%m-%dT%H:%i:%s.%fZ')>=:p1 AND STR_TO_DATE(profile->>'$.enrollmentQualifiedAt','%Y-%m-%dT%H:%i:%s.%fZ')<:p2 OR profile->>'$.identityLifecycle'='pending') AND profile->>'$.identityMergedInto' IS NULL",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
     ]
   },
   "SELECT id,result FROM hsk_attempts WHERE visitor_id=:p1 AND (lead_id=:p2 OR lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p2))": {
@@ -3451,6 +3661,12 @@
       "server/portal/purchaseIntentSuggestions.ts"
     ]
   },
+  "SELECT j.state,j.channel,j.recipient,\n  CASE WHEN j.result LIKE '%429%' THEN 'rate_limit' WHEN j.result LIKE '%timeout%' OR j.result LIKE '%Timeout%' THEN 'timeout'\n   WHEN j.result LIKE '%11232%' THEN 'provider_11232' ELSE 'delivery_error' END AS reason,\n  COUNT(*) AS jobs,COALESCE(SUM(j.attempts),0) AS attempts,\n  MIN(j.completed_at) AS firstAt,MAX(j.completed_at) AS lastAt,\n  SUM(j.completed_at IS NULL) AS timeUnknown\n  FROM notification_jobs j WHERE j.state IN ('failed','unknown') AND\n   (j.state='unknown' OR j.completed_at>=:p1 AND j.completed_at<:p2)\n  GROUP BY j.state,j.channel,j.recipient,reason": {
+    "sql": "SELECT j.state,j.channel,j.recipient,\n  CASE WHEN j.result LIKE '%429%' THEN 'rate_limit' WHEN j.result LIKE '%timeout%' OR j.result LIKE '%Timeout%' THEN 'timeout'\n   WHEN j.result LIKE '%11232%' THEN 'provider_11232' ELSE 'delivery_error' END AS reason,\n  COUNT(*) AS jobs,COALESCE(SUM(j.attempts),0) AS attempts,\n  MIN(j.completed_at) AS firstAt,MAX(j.completed_at) AS lastAt,\n  SUM(j.completed_at IS NULL) AS timeUnknown\n  FROM notification_jobs j WHERE j.state IN ('failed','unknown') AND\n   (j.state='unknown' OR j.completed_at>=:p1 AND j.completed_at<:p2)\n  GROUP BY j.state,j.channel,j.recipient,reason",
+    "sources": [
+      "server/portal/notificationIssues.ts"
+    ]
+  },
   "SELECT JSON_EXTRACT(config,'$.maxPerHour') AS value FROM notification_rules WHERE (CASE WHEN JSON_TYPE(config->'$.groupIds')='ARRAY' THEN JSON_CONTAINS(config->'$.groupIds',JSON_QUOTE(:p1)) ELSE config->>'$.group'=:p1 END) AND (JSON_CONTAINS(config->'$.channels',JSON_QUOTE('lark')) OR JSON_CONTAINS(config->'$.channels',JSON_QUOTE('lark_group'))) UNION ALL SELECT JSON_EXTRACT(snapshot,'$.rule.maxPerHour') AS value FROM notification_jobs WHERE channel='lark' AND recipient=:p1": {
     "sql": "SELECT JSON_EXTRACT(config,'$.maxPerHour') AS value FROM notification_rules WHERE (CASE WHEN JSON_TYPE(config->'$.groupIds')='ARRAY' THEN JSON_CONTAINS(config->'$.groupIds',JSON_QUOTE(:p1)) ELSE config->>'$.group'=:p1 END) AND (JSON_CONTAINS(config->'$.channels',JSON_QUOTE('lark')) OR JSON_CONTAINS(config->'$.channels',JSON_QUOTE('lark_group'))) UNION ALL SELECT JSON_EXTRACT(snapshot,'$.rule.maxPerHour') AS value FROM notification_jobs WHERE channel='lark' AND recipient=:p1",
     "sources": [
@@ -3502,7 +3718,7 @@
   "SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6)": {
     "sql": "SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6)",
     "sources": [
-      "server/portal/enrollmentIntents.ts"
+      "server/portal/enrollmentGuestContact.ts"
     ]
   },
   "SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE": {
@@ -3533,6 +3749,12 @@
     "sql": "SELECT lead_id,first_source,last_source,created_at,updated_at FROM meta_conversion_touches\n    WHERE environment=:p1 AND business_kind='lead' AND lead_id IN (:p2) ORDER BY created_at,id",
     "sources": [
       "server/portal/metaConversions.ts"
+    ]
+  },
+  "SELECT lead_id,payload FROM site_submissions s WHERE kind=:p1 AND visitor_id=:p2 AND input_hash=:p3 AND created_at>=TIMESTAMPADD(HOUR,-24,UTC_TIMESTAMP(6))\n    AND ((s.payload->>'$.recordKind'='waitlist' AND EXISTS(SELECT 1 FROM enrollment_waitlist w WHERE w.id=s.payload->>'$.recordId' AND w.state='waiting'))\n     OR (s.payload->>'$.recordKind'='demand' AND EXISTS(SELECT 1 FROM enrollment_demands d WHERE d.id=s.payload->>'$.recordId' AND d.state='active')))\n    ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE": {
+    "sql": "SELECT lead_id,payload FROM site_submissions s WHERE kind=:p1 AND visitor_id=:p2 AND input_hash=:p3 AND created_at>=TIMESTAMPADD(HOUR,-24,UTC_TIMESTAMP(6))\n    AND ((s.payload->>'$.recordKind'='waitlist' AND EXISTS(SELECT 1 FROM enrollment_waitlist w WHERE w.id=s.payload->>'$.recordId' AND w.state='waiting'))\n     OR (s.payload->>'$.recordKind'='demand' AND EXISTS(SELECT 1 FROM enrollment_demands d WHERE d.id=s.payload->>'$.recordId' AND d.state='active')))\n    ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentGuestInterests.ts"
     ]
   },
   "SELECT lead_id,state FROM crm_engagements WHERE kind='task_request' AND state='pending' AND JSON_CONTAINS(:p1,JSON_QUOTE(lead_id))": {
@@ -3705,6 +3927,12 @@
       "server/portal/enrollmentMail.ts"
     ]
   },
+  "SELECT n.event_key,n.subject_id,n.recorded_at,n.state FROM enrollment_notification_receipts n\n  WHERE n.channel='email' AND n.payload->>'$.environment'=:p1 AND n.payload->>'$.recoveryLink'='true'\n   AND n.recorded_at>=:p2 AND n.recorded_at<:p3 AND JSON_CONTAINS(:p4,JSON_QUOTE(n.subject_id))": {
+    "sql": "SELECT n.event_key,n.subject_id,n.recorded_at,n.state FROM enrollment_notification_receipts n\n  WHERE n.channel='email' AND n.payload->>'$.environment'=:p1 AND n.payload->>'$.recoveryLink'='true'\n   AND n.recorded_at>=:p2 AND n.recorded_at<:p3 AND JSON_CONTAINS(:p4,JSON_QUOTE(n.subject_id))",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
+    ]
+  },
   "SELECT name FROM cms_collections": {
     "sql": "SELECT name FROM cms_collections",
     "sources": [
@@ -3747,6 +3975,12 @@
       "server/portal/enrollmentCrm.ts"
     ]
   },
+  "SELECT o.*,b.state AS class_state,b.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,\n   o.payment_due_at>=COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6)) AS before_due\n   FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1 FOR UPDATE": {
+    "sql": "SELECT o.*,b.state AS class_state,b.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,\n   o.payment_due_at>=COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6)) AS before_due\n   FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1 FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentOrderRecovery.ts"
+    ]
+  },
   "SELECT o.*,customer.id AS customer_id\n    FROM enrollment_opportunities o JOIN portal_leads original ON original.id=o.lead_id\n    JOIN portal_leads customer ON customer.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n    WHERE JSON_CONTAINS(:p1,JSON_QUOTE(customer.id))": {
     "sql": "SELECT o.*,customer.id AS customer_id\n    FROM enrollment_opportunities o JOIN portal_leads original ON original.id=o.lead_id\n    JOIN portal_leads customer ON customer.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n    WHERE JSON_CONTAINS(:p1,JSON_QUOTE(customer.id))",
     "sources": [
@@ -3783,8 +4017,8 @@
       "server/portal/enrollmentTransferOffers.ts"
     ]
   },
-  "SELECT o.id,o.class_id,o.price,o.received,o.payment_due_at,\n        CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<COALESCE(CAST(e.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6))\n          AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6)) THEN 'expired' ELSE o.state END AS state,\n        o.data,e.state AS class_state,e.data AS class_data,e.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,\n        i.id AS invitation_id,i.time_zone AS invitation_time_zone,DATE_FORMAT(i.expires_at,'%Y-%m-%dT%H:%i:%sZ') AS invitation_deadline,\n        o.payment_due_at>=COALESCE(CAST(e.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6)) AS before_due,\n        (e.state='published' AND (e.data->>'$.recruitmentPausedAt' IS NULL) AND (o.state='partial' OR\n          (o.state IN ('awaiting_payment','proof_review') AND o.payment_due_at>=UTC_TIMESTAMP(6)))) AS needs_payment,\n        DATE_FORMAT(GREATEST(o.created_at,COALESCE(o.activity_at,o.created_at),COALESCE(n.latest,o.created_at),\n          COALESCE(i.created_at,o.created_at),IF(e.state='cancelled',e.updated_at,o.created_at)),\n          '%Y-%m-%dT%H:%i:%s.%fZ') AS updated_at_iso\n        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id\n        LEFT JOIN LATERAL (SELECT MAX(recorded_at) AS latest FROM enrollment_notification_receipts\n          WHERE subject_id=o.id AND channel='email') n ON TRUE\n        LEFT JOIN LATERAL (SELECT offer.id,offer.created_at,offer.expires_at,target.data->>'$.timeZone' AS time_zone FROM enrollment_transfer_invitations offer\n          JOIN enrollment_classes target ON target.id=offer.target_class_id AND target.state='published' AND (target.data->>'$.recruitmentPausedAt' IS NULL)\n          WHERE offer.order_id=o.id AND offer.source_class_id=o.class_id AND offer.state='offered'\n            AND LEAST(offer.expires_at, TIMESTAMPADD(HOUR,-(CASE target.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE target.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),target.first_lesson_at))))>UTC_TIMESTAMP(6)\n            AND e.state='cancelled' AND o.state IN ('paid','recovered')\n          ORDER BY offer.created_at DESC,offer.id LIMIT 1) i ON TRUE\n        WHERE o.email=:p1 ORDER BY (i.id IS NOT NULL OR needs_payment) DESC,updated_at_iso DESC,o.id DESC LIMIT 100": {
-    "sql": "SELECT o.id,o.class_id,o.price,o.received,o.payment_due_at,\n        CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<COALESCE(CAST(e.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6))\n          AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6)) THEN 'expired' ELSE o.state END AS state,\n        o.data,e.state AS class_state,e.data AS class_data,e.data->>'$.recruitmentPausedAt' AS recruitment_paused_at,\n        i.id AS invitation_id,i.time_zone AS invitation_time_zone,DATE_FORMAT(i.expires_at,'%Y-%m-%dT%H:%i:%sZ') AS invitation_deadline,\n        o.payment_due_at>=COALESCE(CAST(e.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6)) AS before_due,\n        (e.state='published' AND (e.data->>'$.recruitmentPausedAt' IS NULL) AND (o.state='partial' OR\n          (o.state IN ('awaiting_payment','proof_review') AND o.payment_due_at>=UTC_TIMESTAMP(6)))) AS needs_payment,\n        DATE_FORMAT(GREATEST(o.created_at,COALESCE(o.activity_at,o.created_at),COALESCE(n.latest,o.created_at),\n          COALESCE(i.created_at,o.created_at),IF(e.state='cancelled',e.updated_at,o.created_at)),\n          '%Y-%m-%dT%H:%i:%s.%fZ') AS updated_at_iso\n        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id\n        LEFT JOIN LATERAL (SELECT MAX(recorded_at) AS latest FROM enrollment_notification_receipts\n          WHERE subject_id=o.id AND channel='email') n ON TRUE\n        LEFT JOIN LATERAL (SELECT offer.id,offer.created_at,offer.expires_at,target.data->>'$.timeZone' AS time_zone FROM enrollment_transfer_invitations offer\n          JOIN enrollment_classes target ON target.id=offer.target_class_id AND target.state='published' AND (target.data->>'$.recruitmentPausedAt' IS NULL)\n          WHERE offer.order_id=o.id AND offer.source_class_id=o.class_id AND offer.state='offered'\n            AND LEAST(offer.expires_at, TIMESTAMPADD(HOUR,-(CASE target.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE target.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),target.first_lesson_at))))>UTC_TIMESTAMP(6)\n            AND e.state='cancelled' AND o.state IN ('paid','recovered')\n          ORDER BY offer.created_at DESC,offer.id LIMIT 1) i ON TRUE\n        WHERE o.email=:p1 ORDER BY (i.id IS NOT NULL OR needs_payment) DESC,updated_at_iso DESC,o.id DESC LIMIT 100",
+  "SELECT o.id,b.data->>'$.level' AS level FROM enrollment_guest_order_access g\n      JOIN enrollment_orders o ON o.id=g.order_id JOIN enrollment_classes b ON b.id=o.class_id\n      WHERE g.environment=:p1 AND g.visitor_digest=:p2 AND g.expires_at>UTC_TIMESTAMP(6)\n      AND EXISTS(SELECT 1 FROM visitor_sessions WHERE id=:p3 AND expires_at>UTC_TIMESTAMP(6)) ORDER BY o.created_at DESC,o.id DESC LIMIT 1": {
+    "sql": "SELECT o.id,b.data->>'$.level' AS level FROM enrollment_guest_order_access g\n      JOIN enrollment_orders o ON o.id=g.order_id JOIN enrollment_classes b ON b.id=o.class_id\n      WHERE g.environment=:p1 AND g.visitor_digest=:p2 AND g.expires_at>UTC_TIMESTAMP(6)\n      AND EXISTS(SELECT 1 FROM visitor_sessions WHERE id=:p3 AND expires_at>UTC_TIMESTAMP(6)) ORDER BY o.created_at DESC,o.id DESC LIMIT 1",
     "sources": [
       "server/portal/enrollmentApplication.ts"
     ]
@@ -3807,10 +4041,22 @@
       "server/portal/enrollmentCardTargets.ts"
     ]
   },
+  "SELECT o.id,o.state,o.price,o.received,o.data,o.created_at,b.data AS class_data,b.state AS class_state,\n      r.lead_id,r.opportunity_id,i.id AS intent_id,l.profile AS customer_profile\n    FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id\n    LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n    LEFT JOIN portal_leads l ON l.id=r.lead_id\n    LEFT JOIN enrollment_application_intents i ON i.environment=:p1 AND i.order_id=o.id\n    WHERE o.id=:p2 ORDER BY i.created_at,i.id LIMIT 1": {
+    "sql": "SELECT o.id,o.state,o.price,o.received,o.data,o.created_at,b.data AS class_data,b.state AS class_state,\n      r.lead_id,r.opportunity_id,i.id AS intent_id,l.profile AS customer_profile\n    FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id\n    LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n    LEFT JOIN portal_leads l ON l.id=r.lead_id\n    LEFT JOIN enrollment_application_intents i ON i.environment=:p1 AND i.order_id=o.id\n    WHERE o.id=:p2 ORDER BY i.created_at,i.id LIMIT 1",
+    "sources": [
+      "server/portal/enrollmentNotifications.ts"
+    ]
+  },
   "SELECT o.state,o.received,o.price,o.class_id,o.data,e.state AS class_state\n        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id WHERE o.id=:p1": {
     "sql": "SELECT o.state,o.received,o.price,o.class_id,o.data,e.state AS class_state\n        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id WHERE o.id=:p1",
     "sources": [
       "server/portal/enrollmentResolution.ts"
+    ]
+  },
+  "SELECT op.id,op.level,op.created_at,op.sales_stage,canonical.id AS lead_id,canonical.profile,\n  (SELECT JSON_ARRAYAGG(rel.record_id) FROM enrollment_customer_records rel WHERE rel.opportunity_id=op.id AND rel.kind='order') AS order_ids\n  FROM enrollment_opportunities op JOIN portal_leads original ON original.id=op.lead_id\n  JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n  WHERE op.created_at<=:p1 AND (:p2='' OR op.level=:p2)\n   AND (:p3='' OR EXISTS(SELECT 1 FROM enrollment_customer_records rel JOIN enrollment_orders o ON o.id=rel.record_id JOIN enrollment_classes b ON b.id=o.class_id WHERE rel.opportunity_id=op.id AND rel.kind='order' AND b.data->>'$.format'=:p3)\n    OR EXISTS(SELECT 1 FROM enrollment_application_intents i WHERE i.opportunity_id=op.id AND i.data->>'$.course.format'=:p3))": {
+    "sql": "SELECT op.id,op.level,op.created_at,op.sales_stage,canonical.id AS lead_id,canonical.profile,\n  (SELECT JSON_ARRAYAGG(rel.record_id) FROM enrollment_customer_records rel WHERE rel.opportunity_id=op.id AND rel.kind='order') AS order_ids\n  FROM enrollment_opportunities op JOIN portal_leads original ON original.id=op.lead_id\n  JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n  WHERE op.created_at<=:p1 AND (:p2='' OR op.level=:p2)\n   AND (:p3='' OR EXISTS(SELECT 1 FROM enrollment_customer_records rel JOIN enrollment_orders o ON o.id=rel.record_id JOIN enrollment_classes b ON b.id=o.class_id WHERE rel.opportunity_id=op.id AND rel.kind='order' AND b.data->>'$.format'=:p3)\n    OR EXISTS(SELECT 1 FROM enrollment_application_intents i WHERE i.opportunity_id=op.id AND i.data->>'$.course.format'=:p3))",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
     ]
   },
   "SELECT opened_at FROM enrollment_class_openings WHERE class_id=:p1": {
@@ -3847,6 +4093,18 @@
     "sql": "SELECT p,short_code FROM campaign_promotion_short_links",
     "sources": [
       "server/portal/campaignPromotion.ts"
+    ]
+  },
+  "SELECT p.lead_id,i.mail_state,i.mail_attempts,i.last_mail_at,i.data FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id\n  WHERE p.environment=:p1 AND p.lead_id IN (SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) AS visible_ids) AND i.verified_at IS NULL AND i.state<>'superseded' ORDER BY i.updated_at DESC,i.id": {
+    "sql": "SELECT p.lead_id,i.mail_state,i.mail_attempts,i.last_mail_at,i.data FROM enrollment_application_intents i JOIN enrollment_intent_customers p ON p.environment=i.environment AND p.id=i.customer_id\n  WHERE p.environment=:p1 AND p.lead_id IN (SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) AS visible_ids) AND i.verified_at IS NULL AND i.state<>'superseded' ORDER BY i.updated_at DESC,i.id",
+    "sources": [
+      "server/portal/runtime.ts"
+    ]
+  },
+  "SELECT p.order_id,p.digest,MIN(p.created_at) AS at,canonical.profile,\n  b.data->>'$.level' AS level,b.data->>'$.format' AS format\n  FROM enrollment_proofs p JOIN enrollment_orders o ON o.id=p.order_id JOIN enrollment_classes b ON b.id=o.class_id\n  LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n  LEFT JOIN portal_leads original ON original.id=r.lead_id\n  LEFT JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n  WHERE p.created_at>=:p1 AND p.created_at<:p2 AND NOT EXISTS(SELECT 1 FROM enrollment_proofs earlier WHERE earlier.order_id=p.order_id AND earlier.digest=p.digest AND earlier.created_at<:p1)\n   AND (:p3='' OR b.data->>'$.level'=:p3) AND (:p4='' OR b.data->>'$.format'=:p4)\n  GROUP BY p.order_id,p.digest,canonical.profile,b.data\n  HAVING MIN(p.created_at)>=:p1 AND MIN(p.created_at)<:p2": {
+    "sql": "SELECT p.order_id,p.digest,MIN(p.created_at) AS at,canonical.profile,\n  b.data->>'$.level' AS level,b.data->>'$.format' AS format\n  FROM enrollment_proofs p JOIN enrollment_orders o ON o.id=p.order_id JOIN enrollment_classes b ON b.id=o.class_id\n  LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n  LEFT JOIN portal_leads original ON original.id=r.lead_id\n  LEFT JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n  WHERE p.created_at>=:p1 AND p.created_at<:p2 AND NOT EXISTS(SELECT 1 FROM enrollment_proofs earlier WHERE earlier.order_id=p.order_id AND earlier.digest=p.digest AND earlier.created_at<:p1)\n   AND (:p3='' OR b.data->>'$.level'=:p3) AND (:p4='' OR b.data->>'$.format'=:p4)\n  GROUP BY p.order_id,p.digest,canonical.profile,b.data\n  HAVING MIN(p.created_at)>=:p1 AND MIN(p.created_at)<:p2",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
     ]
   },
   "SELECT p.reference,p.receipt_reference,p.amount,\n    (SELECT COALESCE(SUM(b.amount),0) FROM enrollment_refund_returns b WHERE b.refund_reference=p.reference) AS returned\n    FROM enrollment_refund_payments p WHERE p.order_id=:p1 ORDER BY p.created_at,p.reference": {
@@ -3892,6 +4150,7 @@
       "server/portal/aiExtraction.ts",
       "server/portal/chat.ts",
       "server/portal/identityConsolidation.ts",
+      "server/portal/metaConversions.ts",
       "server/portal/notificationTarget.ts",
       "server/portal/payments.ts",
       "server/portal/promotionReviews.ts",
@@ -3908,6 +4167,7 @@
       "server/portal/autoAssignment.ts",
       "server/portal/courseCatalog.ts",
       "server/portal/enrollmentAttribution.ts",
+      "server/portal/enrollmentProvisionalCustomers.ts",
       "server/portal/followup.ts",
       "server/portal/identityConsolidation.ts",
       "server/portal/noResponse.ts",
@@ -3950,12 +4210,6 @@
     "sql": "SELECT r.kind,r.record_id,DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%sZ') AS recorded_at,a.attribution\n    FROM enrollment_customer_records r JOIN portal_leads l ON l.id=r.lead_id\n    LEFT JOIN enrollment_demands d ON r.kind='demand' AND d.id=r.record_id\n    LEFT JOIN enrollment_waitlist w ON r.kind='waitlist' AND w.id=r.record_id\n    LEFT JOIN enrollment_record_attribution a ON a.kind=r.kind AND a.record_id=r.record_id\n    WHERE r.opportunity_id=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n      AND ((r.kind='demand' AND d.state='active') OR (r.kind='waitlist' AND w.state='waiting'))\n    ORDER BY r.created_at DESC,r.kind,r.record_id",
     "sources": [
       "server/portal/enrollmentAssistedAttribution.ts"
-    ]
-  },
-  "SELECT r.kind,r.record_id,r.opportunity_id,DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%sZ') AS record_created_at_iso,\n    CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6))\n      AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6)) THEN 'expired'\n      ELSE COALESCE(o.state,w.state,d.state) END AS state,\n    o.price,o.received,COALESCE(o.data->>'$.name',w.learner_name,d.criteria->>'$.appointment.learnerName') AS learner_name,COALESCE(o.email,w.email,d.email) AS enrollment_email,\n    CASE WHEN o.state IN ('proof_review','partial','expired') AND NOT EXISTS (\n      SELECT 1 FROM enrollment_receipts v WHERE v.order_id=o.id\n        AND v.created_at>=STR_TO_DATE(o.data->>'$.firstProofAvailableAt','%Y-%m-%dT%H:%i:%s.%fZ')\n    ) THEN o.data->>'$.firstReviewDueAt' END AS first_review_due_at,\n    DATE_FORMAT(o.payment_due_at,'%Y-%m-%dT%H:%i:%sZ') AS payment_due_at,\n    d.criteria,b.id AS class_id,b.state AS class_state,b.data AS class_data,g.opened_at,a.attribution,e.latest_notice\n  FROM enrollment_customer_records r\n  LEFT JOIN enrollment_orders o ON r.kind='order' AND o.id=r.record_id\n  LEFT JOIN enrollment_waitlist w ON r.kind='waitlist' AND w.id=r.record_id\n  LEFT JOIN enrollment_demands d ON r.kind='demand' AND d.id=r.record_id\n  LEFT JOIN enrollment_classes b ON b.id=COALESCE(o.class_id,w.class_id)\n  LEFT JOIN enrollment_class_openings g ON g.class_id=b.id\n  LEFT JOIN enrollment_record_attribution a ON a.kind=r.kind AND a.record_id=r.record_id\n  LEFT JOIN LATERAL (SELECT payload->>'$.subject' AS latest_notice FROM enrollment_notification_receipts\n    WHERE channel='email' AND subject_id=r.record_id AND kind NOT IN ('otp_apply','otp_mine')\n    ORDER BY recorded_at DESC,event_key DESC LIMIT 1) e ON TRUE": {
-    "sql": "SELECT r.kind,r.record_id,r.opportunity_id,DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%sZ') AS record_created_at_iso,\n    CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6))\n      AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6)) THEN 'expired'\n      ELSE COALESCE(o.state,w.state,d.state) END AS state,\n    o.price,o.received,COALESCE(o.data->>'$.name',w.learner_name,d.criteria->>'$.appointment.learnerName') AS learner_name,COALESCE(o.email,w.email,d.email) AS enrollment_email,\n    CASE WHEN o.state IN ('proof_review','partial','expired') AND NOT EXISTS (\n      SELECT 1 FROM enrollment_receipts v WHERE v.order_id=o.id\n        AND v.created_at>=STR_TO_DATE(o.data->>'$.firstProofAvailableAt','%Y-%m-%dT%H:%i:%s.%fZ')\n    ) THEN o.data->>'$.firstReviewDueAt' END AS first_review_due_at,\n    DATE_FORMAT(o.payment_due_at,'%Y-%m-%dT%H:%i:%sZ') AS payment_due_at,\n    d.criteria,b.id AS class_id,b.state AS class_state,b.data AS class_data,g.opened_at,a.attribution,e.latest_notice\n  FROM enrollment_customer_records r\n  LEFT JOIN enrollment_orders o ON r.kind='order' AND o.id=r.record_id\n  LEFT JOIN enrollment_waitlist w ON r.kind='waitlist' AND w.id=r.record_id\n  LEFT JOIN enrollment_demands d ON r.kind='demand' AND d.id=r.record_id\n  LEFT JOIN enrollment_classes b ON b.id=COALESCE(o.class_id,w.class_id)\n  LEFT JOIN enrollment_class_openings g ON g.class_id=b.id\n  LEFT JOIN enrollment_record_attribution a ON a.kind=r.kind AND a.record_id=r.record_id\n  LEFT JOIN LATERAL (SELECT payload->>'$.subject' AS latest_notice FROM enrollment_notification_receipts\n    WHERE channel='email' AND subject_id=r.record_id AND kind NOT IN ('otp_apply','otp_mine')\n    ORDER BY recorded_at DESC,event_key DESC LIMIT 1) e ON TRUE",
-    "sources": [
-      "server/portal/enrollmentCrm.ts"
     ]
   },
   "SELECT r.lead_id,a.attribution FROM enrollment_customer_records r\n    JOIN enrollment_record_attribution a ON a.kind=r.kind AND a.record_id=r.record_id\n    WHERE r.kind=:p1 AND r.record_id=:p2": {
@@ -4153,6 +4407,18 @@
       "server/portal/chat.ts"
     ]
   },
+  "SELECT s.id,s.kind,s.created_at,s.payload,canonical.id AS lead_id,canonical.profile\n   FROM site_submissions s JOIN portal_leads original ON original.id=s.lead_id\n   JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n   WHERE s.kind IN ('guest_waitlist','guest_preferences','guest_private') AND s.created_at<:p1\n    AND (:p2='' OR s.payload->>'$.course.level'=:p2) AND (:p3='' OR s.payload->>'$.course.format'=:p3)\n   ORDER BY s.created_at,s.id": {
+    "sql": "SELECT s.id,s.kind,s.created_at,s.payload,canonical.id AS lead_id,canonical.profile\n   FROM site_submissions s JOIN portal_leads original ON original.id=s.lead_id\n   JOIN portal_leads canonical ON canonical.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n   WHERE s.kind IN ('guest_waitlist','guest_preferences','guest_private') AND s.created_at<:p1\n    AND (:p2='' OR s.payload->>'$.course.level'=:p2) AND (:p3='' OR s.payload->>'$.course.format'=:p3)\n   ORDER BY s.created_at,s.id",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
+    ]
+  },
+  "SELECT s.id,s.payload FROM site_submissions s JOIN portal_leads p ON p.id=s.lead_id\n      WHERE s.kind IN ('guest_waitlist','guest_preferences','guest_private') AND (p.id=:p1 OR p.profile->>'$.identityMergedInto'=:p1)\n      AND s.payload->>'$.guestInterest'='true' AND s.payload->>'$.result.state'<>'existing' FOR UPDATE": {
+    "sql": "SELECT s.id,s.payload FROM site_submissions s JOIN portal_leads p ON p.id=s.lead_id\n      WHERE s.kind IN ('guest_waitlist','guest_preferences','guest_private') AND (p.id=:p1 OR p.profile->>'$.identityMergedInto'=:p1)\n      AND s.payload->>'$.guestInterest'='true' AND s.payload->>'$.result.state'<>'existing' FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
   "SELECT short_code FROM campaign_promotion_short_links WHERE p=:p1": {
     "sql": "SELECT short_code FROM campaign_promotion_short_links WHERE p=:p1",
     "sources": [
@@ -4265,6 +4531,12 @@
     "sql": "SELECT t.id,t.kind,t.status,t.owner_id,t.details,\n    DATE_FORMAT(t.due_at,'%Y-%m-%dT%H:%i:%sZ') AS dueAt,customer.id AS customerId\n    FROM followup_tasks t JOIN portal_leads original ON original.id=t.lead_id\n    JOIN portal_leads customer ON customer.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)\n    WHERE t.status IN ('open','overdue') AND JSON_CONTAINS(:p1,JSON_QUOTE(customer.id))\n      AND (t.details->>'$.opportunityId' IS NOT NULL OR t.details->>'$.enrollmentOrderId' IS NOT NULL)",
     "sources": [
       "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT t.id,t.lead_id,t.created_at,t.due_at,l.profile FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id\n  WHERE t.kind='consultation' AND t.status IN ('open','overdue') AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending' AND l.profile->>'$.identityMergedInto' IS NULL": {
+    "sql": "SELECT t.id,t.lead_id,t.created_at,t.due_at,l.profile FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id\n  WHERE t.kind='consultation' AND t.status IN ('open','overdue') AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending' AND l.profile->>'$.identityMergedInto' IS NULL",
+    "sources": [
+      "server/portal/salesDailyReport.ts"
     ]
   },
   "SELECT t.value AS template, c.value AS course\n    FROM portal_settings t JOIN crm_courses c ON c.id=t.value->>'$.courseId'\n      AND CAST(c.id AS BINARY)=CAST(t.value->>'$.courseId' AS BINARY)\n    WHERE COALESCE((SELECT\n  JSON_TYPE(JSON_EXTRACT(value,'$.enrollmentEnabled'))='BOOLEAN'\n  AND JSON_EXTRACT(value,'$.enrollmentEnabled')=true\n  FROM portal_settings WHERE id='enrollment_rules'),0)=1 AND t.id LIKE :p1 AND JSON_TYPE(t.value->'$.courseId')='STRING'\n      AND CAST(t.value->>'$.format' AS BINARY)='one-on-one'\n      AND (:p2 IS NULL OR t.id=:p2)\n    ORDER BY t.id": {
@@ -4407,6 +4679,7 @@
     "sources": [
       "server/portal/faculty.ts",
       "server/portal/gaSettings.ts",
+      "server/portal/larkBusinessSettings.ts",
       "server/portal/larkChannelModes.ts",
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",
@@ -4522,6 +4795,12 @@
       "server/portal/chatCourseContent.ts"
     ]
   },
+  "SELECT verified_at FROM enrollment_email_attempts WHERE environment=:p1 AND id=:p2 AND email=:p3 AND verification_state='verified'": {
+    "sql": "SELECT verified_at FROM enrollment_email_attempts WHERE environment=:p1 AND id=:p2 AND email=:p3 AND verification_state='verified'",
+    "sources": [
+      "server/portal/enrollmentEmailProof.ts"
+    ]
+  },
   "SELECT version,config FROM notification_rules WHERE id=:p1 FOR UPDATE": {
     "sql": "SELECT version,config FROM notification_rules WHERE id=:p1 FOR UPDATE",
     "sources": [
@@ -4541,10 +4820,22 @@
       "server/portal/assessments.ts"
     ]
   },
+  "SELECT visitor_id,input_hash,payload FROM site_submissions WHERE kind=:p1 AND request_id=:p2 FOR UPDATE": {
+    "sql": "SELECT visitor_id,input_hash,payload FROM site_submissions WHERE kind=:p1 AND request_id=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/enrollmentGuestInterests.ts"
+    ]
+  },
   "SELECT visitor_id,lead_id,payload FROM site_submissions WHERE kind='registration' AND request_id=:p1": {
     "sql": "SELECT visitor_id,lead_id,payload FROM site_submissions WHERE kind='registration' AND request_id=:p1",
     "sources": [
       "server/portal/runtime.ts"
+    ]
+  },
+  "SELECT visitor_id,payload FROM site_submissions WHERE kind=:p1 AND request_id=:p2": {
+    "sql": "SELECT visitor_id,payload FROM site_submissions WHERE kind=:p1 AND request_id=:p2",
+    "sources": [
+      "server/portal/enrollmentGuestInterests.ts"
     ]
   },
   "SELECT w.class_id,w.id,w.id AS record_id,'waitlist' AS kind,w.state,w.learner_name AS name,\n    w.email,w.phone,NULL AS price,NULL AS received,NULL AS due_at,NULL AS recorded_closure\n  FROM enrollment_waitlist w WHERE (:p1 IS NULL OR w.class_id=:p1)": {
@@ -4788,10 +5079,29 @@
       "server/portal/enrollmentIntents.ts"
     ]
   },
+  "UPDATE enrollment_application_intents SET data=:p3,updated_at=UTC_TIMESTAMP(6) WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE enrollment_application_intents SET data=:p3,updated_at=UTC_TIMESTAMP(6) WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/enrollmentApplication.ts",
+      "server/portal/enrollmentIntents.ts"
+    ]
+  },
+  "UPDATE enrollment_application_intents SET lead_id=:p3,opportunity_id=:p4,identity_ready_at=IF(:p5,NULL,UTC_TIMESTAMP(6)),data=:p6 WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE enrollment_application_intents SET lead_id=:p3,opportunity_id=:p4,identity_ready_at=IF(:p5,NULL,UTC_TIMESTAMP(6)),data=:p6 WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/enrollmentIntents.ts"
+    ]
+  },
   "UPDATE enrollment_application_intents SET mail_state='unknown',mail_attempts=mail_attempts+1,last_challenge_id=:p3,\n  last_mail_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6),data=:p4 WHERE environment=:p1 AND id=:p2": {
     "sql": "UPDATE enrollment_application_intents SET mail_state='unknown',mail_attempts=mail_attempts+1,last_challenge_id=:p3,\n  last_mail_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6),data=:p4 WHERE environment=:p1 AND id=:p2",
     "sources": [
       "server/portal/enrollmentIntents.ts"
+    ]
+  },
+  "UPDATE enrollment_application_intents SET opportunity_id=:p3,identity_ready_at=COALESCE(identity_ready_at,UTC_TIMESTAMP(6)) WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE enrollment_application_intents SET opportunity_id=:p3,identity_ready_at=COALESCE(identity_ready_at,UTC_TIMESTAMP(6)) WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
     ]
   },
   "UPDATE enrollment_application_intents SET state='ordered',order_id=:p3,ordered_at=COALESCE(ordered_at,UTC_TIMESTAMP(6)),updated_at=UTC_TIMESTAMP(6)\n  WHERE environment=:p1 AND id=:p2": {
@@ -4810,6 +5120,12 @@
     "sql": "UPDATE enrollment_application_intents SET state='verified',lead_id=:p4,verified_at=UTC_TIMESTAMP(6),identity_ready_at=IF(:p3,NULL,UTC_TIMESTAMP(6)),\n  updated_at=UTC_TIMESTAMP(6) WHERE environment=:p1 AND id=:p2",
     "sources": [
       "server/portal/enrollmentIntents.ts"
+    ]
+  },
+  "UPDATE enrollment_application_intents SET verified_at=COALESCE(verified_at,UTC_TIMESTAMP(6)),data=:p3,updated_at=UTC_TIMESTAMP(6) WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE enrollment_application_intents SET verified_at=COALESCE(verified_at,UTC_TIMESTAMP(6)),data=:p3,updated_at=UTC_TIMESTAMP(6) WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/enrollmentEmailProof.ts"
     ]
   },
   "UPDATE enrollment_assisted_applications SET expires_at=UTC_TIMESTAMP(6)\n          WHERE opportunity_id=:p1 AND order_id IS NULL AND expires_at>UTC_TIMESTAMP(6)": {
@@ -4854,6 +5170,18 @@
       "server/portal/enrollmentCrm.ts"
     ]
   },
+  "UPDATE enrollment_customer_records SET opportunity_id=:p2 WHERE kind='order' AND record_id=:p1 AND opportunity_id IS NULL": {
+    "sql": "UPDATE enrollment_customer_records SET opportunity_id=:p2 WHERE kind='order' AND record_id=:p1 AND opportunity_id IS NULL",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "UPDATE enrollment_customer_records SET opportunity_id=:p3 WHERE kind=:p1 AND record_id=:p2 AND opportunity_id IS NULL": {
+    "sql": "UPDATE enrollment_customer_records SET opportunity_id=:p3 WHERE kind=:p1 AND record_id=:p2 AND opportunity_id IS NULL",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
   "UPDATE enrollment_demands SET criteria=:p1,revision=revision+1,updated_at=UTC_TIMESTAMP(6) WHERE id=:p2": {
     "sql": "UPDATE enrollment_demands SET criteria=:p1,revision=revision+1,updated_at=UTC_TIMESTAMP(6) WHERE id=:p2",
     "sources": [
@@ -4871,6 +5199,18 @@
     "sql": "UPDATE enrollment_demands SET state='withdrawn',revision=revision+1,updated_at=UTC_TIMESTAMP(6) WHERE id=:p1",
     "sources": [
       "server/portal/enrollmentInterests.ts"
+    ]
+  },
+  "UPDATE enrollment_email_attempts a LEFT JOIN enrollment_email_challenges ch ON ch.email=a.email\n SET a.delivery_state=:p4,a.expires_at=ch.expires_at,a.resend_at=ch.resend_at WHERE a.environment=:p1 AND a.id=:p2 AND a.email=:p3": {
+    "sql": "UPDATE enrollment_email_attempts a LEFT JOIN enrollment_email_challenges ch ON ch.email=a.email\n SET a.delivery_state=:p4,a.expires_at=ch.expires_at,a.resend_at=ch.resend_at WHERE a.environment=:p1 AND a.id=:p2 AND a.email=:p3",
+    "sources": [
+      "server/portal/enrollmentEmailAttempts.ts"
+    ]
+  },
+  "UPDATE enrollment_email_attempts SET verification_state=:p4,attempts=attempts+1,last_verification_at=UTC_TIMESTAMP(6),verified_at=IF(:p4='verified',COALESCE(verified_at,UTC_TIMESTAMP(6)),verified_at)\n WHERE environment=:p1 AND id=:p2 AND email=:p3": {
+    "sql": "UPDATE enrollment_email_attempts SET verification_state=:p4,attempts=attempts+1,last_verification_at=UTC_TIMESTAMP(6),verified_at=IF(:p4='verified',COALESCE(verified_at,UTC_TIMESTAMP(6)),verified_at)\n WHERE environment=:p1 AND id=:p2 AND email=:p3",
+    "sources": [
+      "server/portal/enrollmentEmailAttempts.ts"
     ]
   },
   "UPDATE enrollment_email_challenges SET attempts=:p1,\n          locked_until=IF(:p1>=:p3,TIMESTAMPADD(MINUTE,:p4,UTC_TIMESTAMP(6)),NULL) WHERE email=:p2": {
@@ -4897,10 +5237,16 @@
       "server/portal/enrollmentApplication.ts"
     ]
   },
+  "UPDATE enrollment_intent_customers SET lead_id=:p3,updated_at=UTC_TIMESTAMP(6) WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE enrollment_intent_customers SET lead_id=:p3,updated_at=UTC_TIMESTAMP(6) WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/enrollmentProvisionalCustomers.ts"
+    ]
+  },
   "UPDATE enrollment_intent_customers SET lead_id=COALESCE(lead_id,:p3) WHERE environment=:p1 AND id=:p2": {
     "sql": "UPDATE enrollment_intent_customers SET lead_id=COALESCE(lead_id,:p3) WHERE environment=:p1 AND id=:p2",
     "sources": [
-      "server/portal/enrollmentIntents.ts"
+      "server/portal/enrollmentGuestContact.ts"
     ]
   },
   "UPDATE enrollment_intent_customers SET lead_id=COALESCE(lead_id,:p3),verified_at=COALESCE(verified_at,UTC_TIMESTAMP(6)),updated_at=UTC_TIMESTAMP(6)\n  WHERE environment=:p1 AND id=:p2": {
@@ -5394,6 +5740,12 @@
       "server/portal/worker.ts"
     ]
   },
+  "UPDATE notification_jobs SET state='cancelled',result='Enrollment source missing or unverified',completed_at=:p2 WHERE id=:p1": {
+    "sql": "UPDATE notification_jobs SET state='cancelled',result='Enrollment source missing or unverified',completed_at=:p2 WHERE id=:p1",
+    "sources": [
+      "server/portal/worker.ts"
+    ]
+  },
   "UPDATE notification_jobs SET state='cancelled',result='First follow-up processed',completed_at=UTC_TIMESTAMP(6) WHERE state='pending' AND JSON_UNQUOTE(JSON_EXTRACT(snapshot,'$.payload.taskId'))=:p1": {
     "sql": "UPDATE notification_jobs SET state='cancelled',result='First follow-up processed',completed_at=UTC_TIMESTAMP(6) WHERE state='pending' AND JSON_UNQUOTE(JSON_EXTRACT(snapshot,'$.payload.taskId'))=:p1",
     "sources": [
@@ -5593,6 +5945,10 @@
       "server/portal/enrollmentAttribution.ts",
       "server/portal/enrollmentCorrection.ts",
       "server/portal/enrollmentCrm.ts",
+      "server/portal/enrollmentEmailProof.ts",
+      "server/portal/enrollmentGuestInterests.ts",
+      "server/portal/enrollmentIntents.ts",
+      "server/portal/enrollmentProvisionalCustomers.ts",
       "server/portal/identityConsolidation.ts",
       "server/portal/noResponse.ts",
       "server/portal/ownerAssignment.ts",
@@ -5640,6 +5996,12 @@
       "server/portal/runtime.ts"
     ]
   },
+  "UPDATE site_submissions SET payload=:p2 WHERE id=:p1": {
+    "sql": "UPDATE site_submissions SET payload=:p2 WHERE id=:p1",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
   "UPDATE trial_campaigns SET config=:p2 WHERE id=:p1": {
     "sql": "UPDATE trial_campaigns SET config=:p2 WHERE id=:p1",
     "sources": [
@@ -5652,6 +6014,13 @@
     "sources": [
       "server/portal/runtime.ts",
       "cloud/mysql/site.mjs"
+    ]
+  },
+  "UPDATE visitor_sessions SET lead_id=:p2 WHERE id=:p1 AND lead_id IS NULL AND expires_at>UTC_TIMESTAMP(6)": {
+    "sql": "UPDATE visitor_sessions SET lead_id=:p2 WHERE id=:p1 AND lead_id IS NULL AND expires_at>UTC_TIMESTAMP(6)",
+    "sources": [
+      "server/portal/enrollmentGuestContact.ts",
+      "server/portal/enrollmentIntents.ts"
     ]
   }
 }

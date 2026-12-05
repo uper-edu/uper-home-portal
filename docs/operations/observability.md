@@ -6,16 +6,24 @@
 
 | 问题 | 数据 | 工具 |
 |---|---|---|
-| 系统、应用是否健康，现在卡在哪 | 指标 | 应用 OpenTelemetry → `/metrics`（Pod 内网 9464 端口）→ Prometheus（保留 400 天）→ 告警规则 → Alertmanager → 企业微信 |
+| 系统、应用是否健康，现在卡在哪 | 指标 | 应用 OpenTelemetry → `/metrics`（Pod 内网 9464 端口）→ Prometheus（保留 30 天）→ 告警规则 → Alertmanager → 企业微信 |
 | 业务结果有多少，同比环比如何 | 业务库 | `rpt_daily_*` 报表视图 → 只读账号 → Grafana |
 | 访客行为、漏斗过程 | GA4 埋点 | 日同步写入业务库 → 报表视图 → Grafana |
 | 某次请求或错误的细节 | 日志 | 应用每行输出一条 JSON 到 stdout → Filebeat → ES（保留 90 天）→ Kibana |
+
+Grafana 地址（同一个 Grafana，两个入口）：
+
+- 外网：https://grafana.uperedu.com （公网入口 → TKE ingress → `prod` 命名空间的 ExternalName 服务 → Grafana；证书用 `*.uperedu.com`）。
+- VPN：https://grafana.vpn.uperedu.com （`*.vpn.uperedu.com` 通配解析到跳板机，再经 TKE 内网 ingress 转发）。
+
+外网入口只靠 Grafana 自己的登录保护（不开放注册、不允许匿名、有暴力破解防护），管理员密码必须是强密码；其他同事建议发只读（Viewer）账号。
 
 Grafana 看板：「UPER 运营大屏」（电视用 kiosk 模式）、「UPER 应用性能」、「UPER 业务分析」、「UPER 集群与站点概览」。
 
 ## 规范
 
-1. **业务结果只从报表视图取数**，不从指标或日志统计。Prometheus 不适合要求精确的计数。
+1. **业务结果只从报表视图取数**，不从指标或日志统计。Prometheus 不适合要求精确的计数：数据库累计数做成的计数器只有指标上线后的历史，`increase()` 还会外推出小数。看板里"今日"和"所选时间范围"的业务计数都查报表视图（含 `rpt_daily_notifications`、`rpt_daily_mail`）；只有当前状态（排队、积压、额度、心跳）和接口 RED 用 Prometheus。
+   - 进程内计数器（HTTP 请求、采集失败）统计某段时间的次数时，看板用"窗口末值 − 窗口起点值（新序列按 0）"，不用 `increase()`，避免漏掉一个序列的第一次事件。
 2. **指标**：
    - 用 OpenTelemetry API 创建，通过 `server/observability/telemetry.ts` 的 `onMeter` 注册。
    - 名称遵循 OTel 语义约定，业务指标用 `uper.<领域>.<对象>.<度量>`，使用基本单位（秒、字节、0～1 比例）。
@@ -53,7 +61,7 @@ Grafana 看板：「UPER 运营大屏」（电视用 kiosk 模式）、「UPER �
 
 全部经跳板机执行，每一步都要单独授权：
 
-1. **报表视图**：按 `releases/v20261205162902/README.md` 用应用账号手工执行 SQL。只读账号由数据库管理员在控制台创建（授权模板见 `prod/config.md`），然后执行：
+1. **报表视图**：按 `releases/v20261205162902/README.md`、`releases/v20261205212827/README.md` 依次用应用账号手工执行 SQL。只读账号由数据库管理员在控制台创建（授权模板见 `prod/config.md`），然后执行：
    ```bash
    read -rsp 'Grafana 只读库密码: ' P; echo; kubectl -n monitoring create secret generic grafana-mysql-readonly --from-literal=password="$P"; unset P
    ```

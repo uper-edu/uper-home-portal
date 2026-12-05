@@ -36,7 +36,9 @@
       "uid": "prometheus"
      },
      "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
-     "legendFormat": "告警"
+     "legendFormat": "告警",
+     "instant": true,
+     "range": false
     }
    ],
    "fieldConfig": {
@@ -49,15 +51,26 @@
         "value": null
        },
        {
-        "color": "red",
+        "color": "#EAB839",
         "value": 1
        }
       ]
+     },
+     "noValue": "暂无数据",
+     "decimals": 0,
+     "color": {
+      "mode": "thresholds"
      }
     },
     "overrides": []
    },
-   "options": {}
+   "options": {
+    "textMode": "value",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "wideLayout": true,
+    "showPercentChange": false
+   }
   },
   {
    "id": 2,
@@ -80,8 +93,10 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "probe_success{job=~\"probe-.*\"}",
-     "legendFormat": "{{instance}}"
+     "expr": "label_replace(probe_success{job=~\"probe-.*\"}, \"site\", \"$1\", \"instance\", \"(?:https?://)?(.+?)(?:/|:443)?\")",
+     "legendFormat": "{{site}}",
+     "instant": true,
+     "range": false
     }
    ],
    "fieldConfig": {
@@ -90,13 +105,15 @@
       {
        "type": "value",
        "options": {
-        "0": {
-         "text": "不可用",
-         "color": "red"
-        },
         "1": {
          "text": "正常",
-         "color": "green"
+         "color": "green",
+         "index": 0
+        },
+        "0": {
+         "text": "故障",
+         "color": "red",
+         "index": 1
         }
        }
       }
@@ -113,11 +130,22 @@
         "value": 1
        }
       ]
+     },
+     "noValue": "暂无数据",
+     "color": {
+      "mode": "thresholds"
      }
     },
     "overrides": []
    },
-   "options": {}
+   "options": {
+    "textMode": "value_and_name",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "wideLayout": true,
+    "showPercentChange": false,
+    "colorMode": "background"
+   }
   },
   {
    "id": 3,
@@ -140,8 +168,10 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "min by (instance) ((probe_ssl_earliest_cert_expiry - time()) / 86400)",
-     "legendFormat": "{{instance}}"
+     "expr": "label_replace(min by (instance) ((probe_ssl_earliest_cert_expiry{job=~\"probe-.*\"} - time()) / 86400), \"site\", \"$1\", \"instance\", \"(?:https?://)?(.+?)(?:/|:443)?\")",
+     "legendFormat": "{{site}}",
+     "instant": true,
+     "range": false
     }
    ],
    "fieldConfig": {
@@ -155,19 +185,31 @@
         "value": null
        },
        {
-        "color": "orange",
-        "value": 3
+        "color": "#EAB839",
+        "value": 14
        },
        {
         "color": "green",
-        "value": 14
+        "value": 30
        }
       ]
+     },
+     "noValue": "暂无数据",
+     "unit": "none",
+     "color": {
+      "mode": "thresholds"
      }
     },
     "overrides": []
    },
-   "options": {}
+   "options": {
+    "textMode": "value_and_name",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "wideLayout": true,
+    "showPercentChange": false
+   },
+   "description": "HTTPS 证书距离到期的天数；少于 14 天告警"
   },
   {
    "id": 4,
@@ -196,18 +238,23 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "percentunit"
+     "unit": "percentunit",
+     "noValue": "暂无数据",
+     "custom": {
+      "fillOpacity": 12,
+      "lineWidth": 2,
+      "showPoints": "never",
+      "axisSoftMin": 0
+     }
     },
     "overrides": []
    },
    "options": {
     "legend": {
-     "displayMode": "table",
-     "placement": "right",
-     "calcs": [
-      "lastNotNull",
-      "max"
-     ]
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [],
+     "showLegend": true
     },
     "tooltip": {
      "mode": "multi",
@@ -242,18 +289,23 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "percentunit"
+     "unit": "percentunit",
+     "noValue": "暂无数据",
+     "custom": {
+      "fillOpacity": 12,
+      "lineWidth": 2,
+      "showPoints": "never",
+      "axisSoftMin": 0
+     }
     },
     "overrides": []
    },
    "options": {
     "legend": {
-     "displayMode": "table",
-     "placement": "right",
-     "calcs": [
-      "lastNotNull",
-      "max"
-     ]
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [],
+     "showLegend": true
     },
     "tooltip": {
      "mode": "multi",
@@ -283,23 +335,28 @@
       "uid": "prometheus"
      },
      "expr": "max by (node, device) (container_fs_usage_bytes{job=\"cadvisor\",id=\"/\",device=~\"/dev/vd.*\"} / container_fs_limit_bytes{job=\"cadvisor\",id=\"/\",device=~\"/dev/vd.*\"})",
-     "legendFormat": "{{node}} {{device}}"
+     "legendFormat": "{{node}}"
     }
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "percentunit"
+     "unit": "percentunit",
+     "noValue": "暂无数据",
+     "custom": {
+      "fillOpacity": 12,
+      "lineWidth": 2,
+      "showPoints": "never",
+      "axisSoftMin": 0
+     }
     },
     "overrides": []
    },
    "options": {
     "legend": {
-     "displayMode": "table",
-     "placement": "right",
-     "calcs": [
-      "lastNotNull",
-      "max"
-     ]
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [],
+     "showLegend": true
     },
     "tooltip": {
      "mode": "multi",
@@ -334,18 +391,23 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "none"
+     "unit": "none",
+     "noValue": "暂无数据",
+     "custom": {
+      "fillOpacity": 12,
+      "lineWidth": 2,
+      "showPoints": "never",
+      "axisSoftMin": 0
+     }
     },
     "overrides": []
    },
    "options": {
     "legend": {
-     "displayMode": "table",
-     "placement": "right",
-     "calcs": [
-      "lastNotNull",
-      "max"
-     ]
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [],
+     "showLegend": true
     },
     "tooltip": {
      "mode": "multi",
@@ -380,18 +442,23 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "bytes"
+     "unit": "bytes",
+     "noValue": "暂无数据",
+     "custom": {
+      "fillOpacity": 12,
+      "lineWidth": 2,
+      "showPoints": "never",
+      "axisSoftMin": 0
+     }
     },
     "overrides": []
    },
    "options": {
     "legend": {
-     "displayMode": "table",
-     "placement": "right",
-     "calcs": [
-      "lastNotNull",
-      "max"
-     ]
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [],
+     "showLegend": true
     },
     "tooltip": {
      "mode": "multi",
@@ -426,18 +493,24 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "none"
+     "unit": "none",
+     "noValue": "近 1 小时无容器重启",
+     "decimals": 0,
+     "custom": {
+      "fillOpacity": 12,
+      "lineWidth": 2,
+      "showPoints": "never",
+      "axisSoftMin": 0
+     }
     },
     "overrides": []
    },
    "options": {
     "legend": {
-     "displayMode": "table",
-     "placement": "right",
-     "calcs": [
-      "lastNotNull",
-      "max"
-     ]
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [],
+     "showLegend": true
     },
     "tooltip": {
      "mode": "multi",
@@ -466,24 +539,29 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "probe_duration_seconds{job=~\"probe-.*\"}",
-     "legendFormat": "{{instance}}"
+     "expr": "label_replace(probe_duration_seconds{job=~\"probe-.*\"}, \"site\", \"$1\", \"instance\", \"(?:https?://)?(.+?)(?:/|:443)?\")",
+     "legendFormat": "{{site}}"
     }
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "s"
+     "unit": "s",
+     "noValue": "暂无数据",
+     "custom": {
+      "fillOpacity": 12,
+      "lineWidth": 2,
+      "showPoints": "never",
+      "axisSoftMin": 0
+     }
     },
     "overrides": []
    },
    "options": {
     "legend": {
-     "displayMode": "table",
-     "placement": "right",
-     "calcs": [
-      "lastNotNull",
-      "max"
-     ]
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [],
+     "showLegend": true
     },
     "tooltip": {
      "mode": "multi",
@@ -518,18 +596,23 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "percentunit"
+     "unit": "percentunit",
+     "noValue": "暂无数据",
+     "custom": {
+      "fillOpacity": 12,
+      "lineWidth": 2,
+      "showPoints": "never",
+      "axisSoftMin": 0
+     }
     },
     "overrides": []
    },
    "options": {
     "legend": {
-     "displayMode": "table",
-     "placement": "right",
-     "calcs": [
-      "lastNotNull",
-      "max"
-     ]
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [],
+     "showLegend": true
     },
     "tooltip": {
      "mode": "multi",
@@ -564,18 +647,23 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "bytes"
+     "unit": "bytes",
+     "noValue": "暂无数据",
+     "custom": {
+      "fillOpacity": 12,
+      "lineWidth": 2,
+      "showPoints": "never",
+      "axisSoftMin": 0
+     }
     },
     "overrides": []
    },
    "options": {
     "legend": {
-     "displayMode": "table",
-     "placement": "right",
-     "calcs": [
-      "lastNotNull",
-      "max"
-     ]
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": [],
+     "showLegend": true
     },
     "tooltip": {
      "mode": "multi",

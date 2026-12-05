@@ -26,4 +26,4 @@ export function parseEnrollmentCancellation(
   return { reasons: selected, ...(trimmedNote ? { note: trimmedNote } : {}) };
 }
 
-export type EnrollmentCancellationFeedback = NonNullable<ReturnType<typeof parseEnrollmentCancellation>>;
+export type EnrollmentCancellationFeedback = NonNullable<ReturnType<typeof parseEnrollmentCancellation>> & {notTransferred?:boolean};

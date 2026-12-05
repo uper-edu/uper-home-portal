@@ -1,3 +1,6 @@
+import {enrollmentSourceDisplay,enrollmentSourcesSummary,type EnrollmentSourceAttribution} from '../../utils/enrollmentSource';
+import {enrollmentBusinessProgress} from '../../utils/crmEnrollmentProgress';
+import {CrmEnrollmentProgressStates} from './CrmEnrollmentProgress';
 import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
 import {enrollmentClassTitle,enrollmentClassStartLabel,type EnrollmentClassIdentity} from '../../utils/enrollmentCatalog';
 import {CrmEnrollmentAttribution} from './CrmEnrollmentAttribution';
@@ -12,7 +15,7 @@ import { GraduationCap, NotebookPen } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {containPaneKeys, revealRecord} from '../adminScroll';
 import {CrmDetailActions, CrmRecordFilters, CrmRecordRow, CrmRecordSearch, CrmRecordSidebar, CrmRecordTitle} from './CrmRecordWorkspace';
-import { CrmListFilters, CrmListSearch, CrmListStatus, CrmListTable, enrollmentListTone, CrmListViews } from './CrmList';
+import { CrmListFilters, CrmListSearch, CrmListStatus, CrmListTable, enrollmentListTone } from './CrmList';
 import { enrollmentClassManagementPath } from '../../utils/crmEnrollmentManagement';
 import { useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react';
 import { AdminPageHeader } from '../admin/AdminPageHeader';
@@ -49,16 +52,17 @@ type CourseRecord = {
   class:EnrollmentClassIdentity & {id?:string;level:string;firstLesson:string;schedule:string;opened:boolean;teacherType?:'local'|'foreign'}|null;
   criteria:{level:string;period:string;format:string;notes:string}|null;
   price:number|null;received:number|null;learnerName?:string|null;paymentDueAt?:string|null;firstReviewDueAt?:string|null;
-  attribution?:{entry:string;via?:string;source?:string;campaign?:string;campaignId?:string;promotionId?:string;promotionName?:string;verified:boolean}|null;
+  attribution?:EnrollmentSourceAttribution|null;
   latestNotice?:string;
   enrollmentEmail?:string;
   canLinkOpportunity?:boolean;
+  pendingProof?:boolean;paymentPaused?:boolean;classCancelled?:boolean;
   appointment?:{teacherType?:PrivateLessonRegistration['teacherType'];confirmation:NonNullable<PrivateLessonRegistration['confirmation']>|null};
 };
 type EnrollmentEmail = {id:string;orderId:string;kind:string;state:string;subject:string|null;language:string|null;recordedAt:string};
 type OpportunityFollowup = {kind:'agreement'|'task';id:string;type?:string;action?:string;at?:string;date?:string};
 type Opportunity = {
-  id:string; level:string;customerId:string;customerName:string;businessNumber:string;owner:string|null;identityPending:boolean;
+  id:string; level:string;customerId:string;customerName:string;learnerName?:string;businessNumber:string;owner:string|null;identityPending:boolean;
   state:'enrolled'|'aftercare'|'applying'|'waiting'|'interest'|'closed';records:CourseRecord[];salesStage:string;revision:number;
   emails?:EnrollmentEmail[];assistanceDueAt?:string;canAssist?:boolean;
   chatEvidence?:OpportunitySource[];
@@ -69,7 +73,7 @@ type Opportunity = {
 type OpportunityList = {opportunities:Opportunity[];customer?:{id:string;name:string}};
 
 function opportunityDisplayName(row:Opportunity) {
-  return [...row.records].reverse().find(record=>record.learnerName?.trim())?.learnerName?.trim()||row.customerName;
+  return row.learnerName?.trim()||[...row.records].reverse().find(record=>record.learnerName?.trim())?.learnerName?.trim()||row.customerName;
 }
 
 function opportunityTitle(row:Opportunity) {
@@ -315,25 +319,24 @@ function OrderEmailHistory({rows,lang,open}:{rows:EnrollmentEmail[];lang:CrmLang
       </li>)}</ol>}
   </AdminDisclosure>;
 }
-function sourceLabel(attribution:CourseRecord['attribution'],lang:CrmLanguage) {
-  if(!attribution) return '—';
-  const entry=attribution.entry==='linkhub'?'UPER Links':attribution.entry==='website'
-    ?t(lang,['官网','Website','Situs web']):t(lang,['直接访问','Direct','Langsung']);
-  return [entry,attribution.verified?attribution.source:null,attribution.campaign].filter(Boolean).join(' · ');
-}
-function CourseRecordAttribution({ attribution, lang }: {
-  attribution:NonNullable<CourseRecord['attribution']>;
-  lang:CrmLanguage;
-}) {
-  const promotion = attribution.verified && attribution.promotionId;
-  const guidance = attribution.via === 'ai_chat' ? 'AI Chat' : attribution.via === 'whatsapp' ? 'WhatsApp' : null;
-  return <>
-    <p>{t(lang,['报名来源','Enrollment source','Sumber pendaftaran'])} · {sourceLabel(attribution,lang)}</p>
-    {attribution.campaignId && <p>{t(lang,['活动编码','Campaign code','Kode kampanye'])} · {attribution.campaignId}</p>}
-    {promotion && <p>{t(lang,['推广链接','Promotion link','Tautan promosi'])} · {attribution.promotionName
-      ? `${attribution.promotionName} (${promotion})` : promotion}</p>}
-    {guidance && <p>{t(lang,['报名引导','Enrollment guidance','Panduan pendaftaran'])} · {guidance}</p>}
-  </>;
+function CourseRecordAttribution({attribution,lang}:{attribution:NonNullable<CourseRecord['attribution']>;lang:CrmLanguage}) {
+  const display=enrollmentSourceDisplay(attribution,lang);
+  const sourceRows=(source:EnrollmentSourceAttribution['sourceEvidence'])=>Object.entries(source?.parameters??{}).map(([key,value])=><p key={key}><strong>{key}</strong> · {value}</p>);
+  const hasSource=(source:EnrollmentSourceAttribution['sourceEvidence'])=>!!source&&(Object.keys(source.parameters).length>0||source.conflicts.length>0);
+  const hasAdIds=!!(display.source?.parameters.meta_campaign_id||display.source?.parameters.meta_adset_id||display.source?.parameters.meta_ad_id);
+  const guidance=attribution.via==='ai_chat'?'AI Chat':attribution.via==='whatsapp'?'WhatsApp':null;
+  return <AdminDisclosure heading={t(lang,['来源依据','Source evidence','Bukti sumber'])}>
+    <p><strong>{display.label}</strong>{display.status&&' · '+display.status}</p>
+    {hasAdIds&&<p className="crm-work-muted">{t(lang,['广告编号匹配仅表示与已导入报表一致，不代表已确认真实点击或成交归因。','Matched ad IDs agree with imported reports; this does not confirm a genuine click or an attributed sale.','ID iklan cocok dengan laporan yang diimpor; bukan konfirmasi klik asli atau atribusi penjualan.'])}</p>}
+    {sourceRows(display.source)}
+    {!!display.source?.conflicts.length&&<p>{t(lang,['冲突参数','Conflicting parameters','Parameter konflik'])} · {display.source.conflicts.join(', ')}</p>}
+    {hasSource(attribution.advertising?.first??undefined)&&<AdminDisclosure heading={t(lang,['首次来源快照','First source snapshot','Snapshot sumber pertama'])}>{sourceRows(attribution.advertising?.first??undefined)}</AdminDisclosure>}
+    {hasSource(attribution.advertising?.last??undefined)&&<AdminDisclosure heading={t(lang,['本记录最近有效触达','Latest touch for this record','Interaksi terakhir catatan ini'])}>{sourceRows(attribution.advertising?.last??undefined)}</AdminDisclosure>}
+    <p>{t(lang,['CRM 活动关联','CRM campaign association','Relasi kampanye CRM'])} · {attribution.campaignId??t(lang,['未关联','Not linked','Belum ditautkan'])}</p>
+    {attribution.verified&&attribution.promotionId&&<p>{t(lang,['CRM 推广链接','CRM promotion link','Tautan promosi CRM'])} · {attribution.promotionName??attribution.promotionId} ({attribution.promotionId})</p>}
+    <p>{t(lang,['网站入口','Website entry','Pintu masuk situs'])} · {attribution.entry==='linkhub'?'UPER Links':attribution.entry==='website'?t(lang,['官网','Website','Situs web']):t(lang,['未记录','Not recorded','Belum tercatat'])}</p>
+    {guidance&&<p>{t(lang,['报名引导','Enrollment guidance','Panduan pendaftaran'])} · {guidance}</p>}
+  </AdminDisclosure>;
 }
 function CourseRecords({ records, link, lang, emails, targetRecord, paymentHref, onChangeEmail, onLinkOpportunity,onConfirmLesson }: {
   records:CourseRecord[];link:boolean;lang:CrmLanguage;emails?:EnrollmentEmail[];assistanceDueAt?:string;canAssist?:boolean;targetRecord?:string|null;
@@ -656,7 +659,7 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
   const params=new URLSearchParams(window.location.search);
   const id=params.get('opportunity');
   const customerId=params.get('customerId');
-  const listEndpoint=base+(customerId?'?'+new URLSearchParams({customerId}):'');
+  const listEndpoint=base; // Customer choices and rows share the same server-authorized collection.
   const [listResponse,setResult]=useState<{endpoint:string;actorId:string;data:OpportunityList}>();
   const result=listResponse?.endpoint===listEndpoint&&listResponse.actorId===actorId?listResponse.data:undefined;
   const list=result?.opportunities;
@@ -680,6 +683,8 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
   const [filters,setFilters]=useState<Filters>(()=>Object.fromEntries(
     Object.entries(filterDefaults).map(([key,fallback])=>[key,params.get(key)??fallback]),
   ) as Filters);
+  const changeCustomer=(value:string)=>{const url=new URL(window.location.href);if(value)url.searchParams.set('customerId',value);else url.searchParams.delete('customerId');navigate(url.pathname+url.search,{replace:true});};
+  const clearFilters=()=>{setFilters({...filterDefaults});changeCustomer('');requestAnimationFrame(()=>searchField.current?.focus({preventScroll:true}));};
   const changeFilter=(key:keyof Filters,value:string)=>setFilters(current=>({...current,[key]:value}));
   useEffect(()=>{
     const restore=()=>{
@@ -868,7 +873,7 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
   const businessStates=[...new Set(list?.map(currentStatus)??[])];
   const query=filters.opportunityQuery.trim().toLowerCase();
   const visible=list?.filter(row=>{
-    return (filters.opportunityStatus==='all'||(filters.opportunityStatus==='closed'?ended(row):!ended(row))) &&
+    return (!customerId||row.customerId===customerId)&&(filters.opportunityStatus==='all'||(filters.opportunityStatus==='closed'?ended(row):!ended(row))) &&
       (filters.opportunityOwner==='all'||(filters.opportunityOwner==='mine'?row.owner===actorId:
         filters.opportunityOwner==='unassigned'?!row.owner:row.owner===filters.opportunityOwner)) &&
       (!filters.opportunityLevel||filters.opportunityLevel===row.level) &&
@@ -910,8 +915,14 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
   const searchLabel=t(lang,['搜索商机','Search opportunities','Cari peluang']);
   const searchHint=t(lang,['姓名、客户编号或级别','Name, customer number, or level','Nama, nomor pelanggan, atau level']);
   const filterLabel=t(lang,['商机筛选','Opportunity filters','Filter peluang']);
-  const filterCount=Object.entries(filters).filter(([key,value])=>value!==filterDefaults[key as keyof Filters]).length;
+  const filterCount=Number(Boolean(customerId))+Object.entries(filters).filter(([key,value])=>value!==filterDefaults[key as keyof Filters]).length;
+  const customerChoices=[...new Map((list??[]).map(row=>[row.customerId,{value:row.customerId,label:row.customerName,description:row.businessNumber}])).values()].sort((a,b)=>a.label.localeCompare(b.label)||a.value.localeCompare(b.value));
+  if(customerId&&!customerChoices.some(c=>c.value===customerId))customerChoices.unshift({value:customerId,label:t(lang,['当前客户（暂无可见商机）','Current customer (no visible opportunities)','Pelanggan saat ini (tanpa peluang terlihat)']),description:''});
   const filterControls=<>
+        <AdminSingleSelect label={scopeLabel} value={filters.opportunityStatus} options={scopes} lang={lang} isLight={isLight}
+          onChange={value=>changeFilter('opportunityStatus',value)}/>
+        <AdminSingleSelect label={t(lang,['客户','Customer','Pelanggan'])} value={customerId??''} searchable lang={lang} isLight={isLight} onChange={changeCustomer}
+          options={[{value:'',label:t(lang,['全部可见客户','All accessible customers','Semua pelanggan yang dapat diakses'])},...customerChoices]}/>
         <AdminSingleSelect label={t(lang,['负责人','Owner','Penanggung jawab'])} value={filters.opportunityOwner} lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityOwner',value)} options={[
           {value:'mine',label:t(lang,['我的商机','My opportunities','Peluang saya'])},{value:'all',label:t(lang,['权限内商机','Accessible opportunities','Peluang yang dapat diakses'])},
           {value:'unassigned',label:t(lang,['未分配','Unassigned','Belum ditugaskan'])},...ownerOptions.map(value=>({value,label:employeeName(value)||value})),
@@ -938,20 +949,10 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
       <CrmRecordSidebar {...recordLayout.sidebar} title={label} count={visible?.length}
         selectedId={activeRow?.id} busy={!list&&!listFailed} busyLabel={t(lang,['更新中…','Updating…','Memperbarui…'])}
         filters={<CrmRecordFilters lang={lang} count={filterCount}
-          search={<CrmRecordSearch label={searchLabel} placeholder={searchHint} value={filters.opportunityQuery}
+          search={<CrmRecordSearch inputRef={searchField} label={searchLabel} placeholder={searchHint} value={filters.opportunityQuery}
             onChange={value=>changeFilter('opportunityQuery',value)}/>}>
-          <AdminSingleSelect label={scopeLabel} value={filters.opportunityStatus} options={scopes} lang={lang} isLight={isLight}
-            onChange={value=>changeFilter('opportunityStatus',value)}/>
           {filterControls}
-          <div className="crm-record-filter-reset">
-            {filterCount>0&&<button type="button" className="crm-work-link"
-              onClick={()=>setFilters({...filterDefaults,opportunityStatus:'all',opportunityOwner:'all'})}>
-              {t(lang,['清空条件','Clear conditions','Hapus filter'])}
-            </button>}
-            <button type="button" className="crm-work-link" onClick={()=>setFilters({...filterDefaults})}>
-              {t(lang,['恢复默认筛选','Restore default filters','Pulihkan filter bawaan'])}
-            </button>
-          </div>
+          {filterCount>0&&<AdminRowAction onClick={clearFilters}>{t(lang,['清除筛选','Clear filters','Hapus filter'])}</AdminRowAction>}
         </CrmRecordFilters>}
         note={detail&&visible&&index<0?t(lang,[
           '当前商机不在筛选结果中，已打开的详情与草稿保持不变。',
@@ -1083,39 +1084,30 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
       {listFailed&&<p role="alert">{list
         ?t(lang,['刷新失败，仍显示上次读取的商机。','Refresh failed. Showing the last loaded opportunities.','Gagal menyegarkan. Peluang yang terakhir dimuat masih ditampilkan.'])
         :t(lang,['暂时无法读取商机。','Opportunities could not be loaded.','Peluang belum dapat dimuat.'])}</p>}
-      {result?.customer&&<div className="crm-opportunity-filters">
-        <span className="crm-work-muted">{t(lang,['客户','Customer','Pelanggan'])} · <a className="crm-work-link"
-          href={crmHref({tab:'leads',lead:result.customer.id})}>{result.customer.name}</a></span>
-        <a className="crm-work-link" href={crmHref({tab:'opportunities',...filters})}>{t(lang,['清除客户筛选','Clear customer filter','Hapus filter pelanggan'])}</a>
-      </div>}
-      <CrmListViews label={scopeLabel}>
-        {scopes.map(({value,label})=>
-          <button type="button" key={value} aria-pressed={filters.opportunityStatus===value} onClick={()=>changeFilter('opportunityStatus',value)}>{label}</button>)}
-      </CrmListViews>
       <CrmListFilters label={filterLabel}>
         <CrmListSearch inputRef={searchField} label={searchLabel} placeholder={searchHint}
           value={filters.opportunityQuery} onChange={value=>changeFilter('opportunityQuery',value)}/>
         {filterControls}
       </CrmListFilters>
-      {visible&&<p className="crm-list-meta" role="status">{t(lang,[`匹配 ${visible.length} 笔商机`,`${visible.length} matching opportunities`,`${visible.length} peluang cocok`])}</p>}
+      <div className="crm-opportunity-filter-summary">{visible&&<span className="crm-list-meta" role="status">{t(lang,[`匹配 ${visible.length} 笔商机`,`${visible.length} matching opportunities`,`${visible.length} peluang cocok`])}</span>}{filterCount>0&&<AdminRowAction onClick={clearFilters}>{t(lang,['清除筛选','Clear filters','Hapus filter'])}</AdminRowAction>}</div>
       {visible?.length===0?<p className="crm-work-muted">{t(lang,['当前没有符合条件的商机。','No opportunities match.','Tidak ada peluang yang sesuai.'])}</p>:visible&&
         <CrmListTable label={label} viewportRef={tableScroll} headers={([
             ['商机','Opportunity','Peluang'],['负责人','Owner','Penanggung jawab'],
-            ['销售阶段','Sales stage','Tahap penjualan'],['报名状态','Enrollment status','Status pendaftaran'],
+            ['销售阶段','Sales stage','Tahap penjualan'],['报名／付款进度','Enrollment / payment progress','Progres pendaftaran / pembayaran'],['订单数量','Orders','Jumlah pesanan'],
             ['下一步','Next step','Langkah berikutnya'],['本次来源','Opportunity source','Sumber peluang'],
           ] as const).map(copy=>t(lang,copy))}>
           {visible.map(row=>{
-            const status=currentStatus(row);
-            const attribution=[...row.records].reverse().find(record=>record.attribution)?.attribution;
+            const progress=enrollmentBusinessProgress(row.records,[]);
+            const source=enrollmentSourcesSummary(row.records.map(record=>record.attribution),lang);
             return <tr key={row.id} data-opportunity-id={row.id}>
               <td><AdminRecordEntry href={recordPath(row)} onClick={()=>rememberListPosition(row.id)}>
                 {opportunityTitle(row)}</AdminRecordEntry>
                 <small>{row.businessNumber}</small>
                 {references.has(row.id)&&<small>{recordReference(row)}</small>}</td>
-              <td>{owner(row)}</td><td>{stage(row,lang)}</td><td><CrmListStatus tone={enrollmentListTone(status)}>
-                {states[status]?t(lang,states[status]):status}</CrmListStatus></td>
+              <td>{owner(row)}</td><td>{stage(row,lang)}</td><td><CrmEnrollmentProgressStates progress={progress} lang={lang}/></td>
+              <td className="crm-opportunity-order-count" title={t(lang,['全部关联订单，包含已取消、过期及退款订单；不代表成交数量。','All linked orders, including cancelled, expired and refunded orders; this is not a sales count.','Semua pesanan terkait, termasuk yang dibatalkan, kedaluwarsa, dan dikembalikan; bukan jumlah penjualan.'])}>{progress.orderCount}</td>
               <td>{nextAction(row)}</td>
-              <td>{!row.records.length&&row.state==='interest'?t(lang,['销售记录','Sales record','Catatan sales']):sourceLabel(attribution,lang)}</td>
+              <td>{!row.records.length&&row.state==='interest'?t(lang,['销售记录','Sales record','Catatan sales']):<><span>{source.label}</span><small>{source.status}{source.status?' · ':''}<Link className="crm-work-link" to={recordPath(row)} onClick={()=>rememberListPosition(row.id)}>{t(lang,['查看依据','View evidence','Lihat bukti'])}</Link></small></>}</td>
             </tr>;
           })}
         </CrmListTable>}

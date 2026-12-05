@@ -100,8 +100,8 @@
     "系统记录"
   ],
   "Time not recorded": [
-    "Waktu belum tercatat",
-    "时间未填写"
+    "Waktu tidak tercatat",
+    "未记录时间"
   ],
   "Venue": [
     "Tempat",
@@ -379,13 +379,22 @@
     "Buang rincian tautan promosi yang belum disimpan? Tautan tersimpan tetap sama.",
     "放弃尚未保存的推广链接信息？已有链接保持不变。"
   ],
-  "QR code": ["Kode QR", "二维码"],
-  "Close": ["Tutup", "关闭"],
+  "QR code": [
+    "Kode QR",
+    "二维码"
+  ],
+  "Close": [
+    "Tutup",
+    "关闭"
+  ],
   "Download QR": [
     "Unduh kode QR",
     "下载二维码"
   ],
-  "Edit": ["Ubah", "编辑"],
+  "Edit": [
+    "Ubah",
+    "编辑"
+  ],
   "Edit information": [
     "Edit informasi",
     "编辑信息"
@@ -1742,10 +1751,18 @@
     "Halaman tujuan",
     "落地页"
   ],
-  "System preset": ["Bawaan sistem", "系统预置"],
-  "Created:": ["Dibuat:", "创建时间："],
-  "Time needs review": ["Waktu perlu diperiksa", "时间待核对"],
-  "Time not recorded": ["Waktu tidak tercatat", "未记录时间"],
+  "System preset": [
+    "Bawaan sistem",
+    "系统预置"
+  ],
+  "Created:": [
+    "Dibuat:",
+    "创建时间："
+  ],
+  "Time needs review": [
+    "Waktu perlu diperiksa",
+    "时间待核对"
+  ],
   "Delivery medium": [
     "Media penayangan",
     "投放媒介"
@@ -1766,43 +1783,154 @@
     "Promosi berbayar",
     "付费推广"
   ],
-  "Cancel": ["Batal", "取消"],
-  "Opens the consultation entry directly. Assessment depends on eligibility.": ["Langsung membuka konsultasi. Asesmen mengikuti syarat yang berlaku.", "直接打开在线咨询入口，是否进入测评取决于现有资格规则。"],
-  "Opens Link Hub. Visitors can choose online consultation, the handbook, or the community.": ["Membuka Link Hub. Pengunjung dapat memilih konsultasi daring, buku panduan, atau komunitas.", "打开链接导航页，访客可选择在线咨询、手册或社群。"],
-  "Opens the UPER homepage. Visitors can browse the site or choose an online consultation.": ["Membuka beranda UPER. Pengunjung dapat menjelajahi situs atau memilih konsultasi daring.", "打开 UPER 官网首页，访客可以浏览网站或进入在线咨询。"],
-  "Opens the HSK page for course and exam information.": ["Membuka halaman HSK untuk informasi kursus dan ujian.", "打开 HSK 专页，查看课程和考试信息。"],
-  "Opens course enrollment for class schedules, fees, and applications.": ["Membuka halaman pendaftaran untuk melihat jadwal, biaya, dan mengajukan pendaftaran.", "打开课程报名页，查看班次和学费并申请报名。"],
-  "Course enrollment by promotion link": ["Pendaftaran kursus menurut tautan promosi", "按推广链接统计课程报名"],
-  "Saved course records": ["Catatan kursus tersimpan", "已保存业务记录"],
-  "Seats reserved": ["Kursi diberikan", "已获席订单"],
-  "Enrollments confirmed after full payment": ["Pendaftaran terkonfirmasi setelah pelunasan", "核实足额到账后报名成功"],
-  "Saved records include course preferences, waitlists, and applications with a seat. Counts are cumulative.": ["Catatan mencakup preferensi kursus, daftar tunggu, dan permohonan yang mendapat kursi. Jumlah ditampilkan secara kumulatif.", "业务记录包括选课需求、候补和已获席申请，表中数字均为累计。"],
-  "Opens the CSCA page for assessment and preparation information.": ["Membuka halaman CSCA untuk informasi asesmen dan persiapan.", "打开 CSCA 专页，查看考试与备考信息。"],
-  "Opens the study abroad advisory page.": ["Membuka halaman konsultasi studi ke luar negeri.", "打开留学咨询服务页。"],
-  "Opens the study tours page for programme information.": ["Membuka halaman program tur studi.", "打开研学游页面，查看项目信息。"],
-  "Optional. Use a code to compare placements or creatives in reports.": ["Opsional. Gunakan kode untuk membandingkan penempatan atau materi promosi di laporan.", "选填。需要在报表中区分投放位置或素材时再填写。"],
-  "Display name in CRM.": ["Nama tampilan di CRM.", "CRM 中显示的链接名称。"],
-  "Link parameter: utm_source. Use a consistent code for the same source.": ["Parameter tautan utm_source. Gunakan kode yang sama untuk sumber yang sama.", "写入 utm_source。同一来源使用相同代码。"],
-  "Link parameter: utm_medium.": ["Parameter tautan utm_medium.", "写入 utm_medium。"],
-  "Sets the link path.": ["Menentukan jalur URL.", "决定链接路径。"],
-  "Default enrollment levels": ["Level awal pada halaman pendaftaran", "报名页默认级别"],
-  "All HSK levels": ["Semua level HSK", "全部 HSK 级别"],
-  "Check the default enrollment levels.": ["Periksa level awal pada halaman pendaftaran.", "请检查报名页默认级别。"],
-  "CRM reporting category.": ["Kategori laporan di CRM.", "用于 CRM 报表分类。"],
-  "Link parameter: lang.": ["Parameter tautan lang.", "写入 lang。"],
-  "Link parameter: utm_campaign.": ["Parameter tautan utm_campaign.", "所属活动写入 utm_campaign。"],
-  "Optional. When filled, adds utm_content to compare placements or creatives in reports.": ["Opsional. Jika diisi, utm_content membantu membandingkan penempatan atau materi di laporan.", "选填。填写后写入 utm_content，用于在报表中比较投放位置或素材。"],
-  "Suggested placement codes": ["Saran kode penempatan", "建议的位置或素材代码"],
-  "Use letters, numbers, hyphens or underscores for the placement code. Start with a letter or number.": ["Gunakan huruf, angka, tanda hubung, atau garis bawah. Mulai dengan huruf atau angka.", "位置或素材代码须以字母或数字开头，可包含字母、数字、连字符和下划线。"],
-  "Ad": ["Iklan", "广告"],
-  "Creative": ["Materi iklan", "广告素材"],
-  "Profile bio": ["Bio profil", "个人简介"],
-  "Organic post": ["Postingan organik", "自然帖子"],
-  "Channel description": ["Deskripsi kanal", "频道简介"],
-  "Video description": ["Deskripsi video", "视频简介"],
-  "Group post": ["Postingan grup", "群组帖子"],
-  "Broadcast": ["Siaran", "群发消息"],
-  "Newsletter": ["Buletin", "电子简报"],
+  "Cancel": [
+    "Batal",
+    "取消"
+  ],
+  "Opens the consultation entry directly. Assessment depends on eligibility.": [
+    "Langsung membuka konsultasi. Asesmen mengikuti syarat yang berlaku.",
+    "直接打开在线咨询入口，是否进入测评取决于现有资格规则。"
+  ],
+  "Opens Link Hub. Visitors can choose online consultation, the handbook, or the community.": [
+    "Membuka Link Hub. Pengunjung dapat memilih konsultasi daring, buku panduan, atau komunitas.",
+    "打开链接导航页，访客可选择在线咨询、手册或社群。"
+  ],
+  "Opens the UPER homepage. Visitors can browse the site or choose an online consultation.": [
+    "Membuka beranda UPER. Pengunjung dapat menjelajahi situs atau memilih konsultasi daring.",
+    "打开 UPER 官网首页，访客可以浏览网站或进入在线咨询。"
+  ],
+  "Opens the HSK page for course and exam information.": [
+    "Membuka halaman HSK untuk informasi kursus dan ujian.",
+    "打开 HSK 专页，查看课程和考试信息。"
+  ],
+  "Opens course enrollment for class schedules, fees, and applications.": [
+    "Membuka halaman pendaftaran untuk melihat jadwal, biaya, dan mengajukan pendaftaran.",
+    "打开课程报名页，查看班次和学费并申请报名。"
+  ],
+  "Course enrollment by promotion link": [
+    "Pendaftaran kursus menurut tautan promosi",
+    "按推广链接统计课程报名"
+  ],
+  "Saved course records": [
+    "Catatan kursus tersimpan",
+    "已保存业务记录"
+  ],
+  "Seats reserved": [
+    "Kursi diberikan",
+    "已获席订单"
+  ],
+  "Enrollments confirmed after full payment": [
+    "Pendaftaran terkonfirmasi setelah pelunasan",
+    "核实足额到账后报名成功"
+  ],
+  "Saved records include course preferences, waitlists, and applications with a seat. Counts are cumulative.": [
+    "Catatan mencakup preferensi kursus, daftar tunggu, dan permohonan yang mendapat kursi. Jumlah ditampilkan secara kumulatif.",
+    "业务记录包括选课需求、候补和已获席申请，表中数字均为累计。"
+  ],
+  "Opens the CSCA page for assessment and preparation information.": [
+    "Membuka halaman CSCA untuk informasi asesmen dan persiapan.",
+    "打开 CSCA 专页，查看考试与备考信息。"
+  ],
+  "Opens the study abroad advisory page.": [
+    "Membuka halaman konsultasi studi ke luar negeri.",
+    "打开留学咨询服务页。"
+  ],
+  "Opens the study tours page for programme information.": [
+    "Membuka halaman program tur studi.",
+    "打开研学游页面，查看项目信息。"
+  ],
+  "Optional. Use a code to compare placements or creatives in reports.": [
+    "Opsional. Gunakan kode untuk membandingkan penempatan atau materi promosi di laporan.",
+    "选填。需要在报表中区分投放位置或素材时再填写。"
+  ],
+  "Display name in CRM.": [
+    "Nama tampilan di CRM.",
+    "CRM 中显示的链接名称。"
+  ],
+  "Link parameter: utm_source. Use a consistent code for the same source.": [
+    "Parameter tautan utm_source. Gunakan kode yang sama untuk sumber yang sama.",
+    "写入 utm_source。同一来源使用相同代码。"
+  ],
+  "Link parameter: utm_medium.": [
+    "Parameter tautan utm_medium.",
+    "写入 utm_medium。"
+  ],
+  "Sets the link path.": [
+    "Menentukan jalur URL.",
+    "决定链接路径。"
+  ],
+  "Default enrollment levels": [
+    "Level awal pada halaman pendaftaran",
+    "报名页默认级别"
+  ],
+  "All HSK levels": [
+    "Semua level HSK",
+    "全部 HSK 级别"
+  ],
+  "Check the default enrollment levels.": [
+    "Periksa level awal pada halaman pendaftaran.",
+    "请检查报名页默认级别。"
+  ],
+  "CRM reporting category.": [
+    "Kategori laporan di CRM.",
+    "用于 CRM 报表分类。"
+  ],
+  "Link parameter: lang.": [
+    "Parameter tautan lang.",
+    "写入 lang。"
+  ],
+  "Link parameter: utm_campaign.": [
+    "Parameter tautan utm_campaign.",
+    "所属活动写入 utm_campaign。"
+  ],
+  "Optional. When filled, adds utm_content to compare placements or creatives in reports.": [
+    "Opsional. Jika diisi, utm_content membantu membandingkan penempatan atau materi di laporan.",
+    "选填。填写后写入 utm_content，用于在报表中比较投放位置或素材。"
+  ],
+  "Suggested placement codes": [
+    "Saran kode penempatan",
+    "建议的位置或素材代码"
+  ],
+  "Use letters, numbers, hyphens or underscores for the placement code. Start with a letter or number.": [
+    "Gunakan huruf, angka, tanda hubung, atau garis bawah. Mulai dengan huruf atau angka.",
+    "位置或素材代码须以字母或数字开头，可包含字母、数字、连字符和下划线。"
+  ],
+  "Ad": [
+    "Iklan",
+    "广告"
+  ],
+  "Creative": [
+    "Materi iklan",
+    "广告素材"
+  ],
+  "Profile bio": [
+    "Bio profil",
+    "个人简介"
+  ],
+  "Organic post": [
+    "Postingan organik",
+    "自然帖子"
+  ],
+  "Channel description": [
+    "Deskripsi kanal",
+    "频道简介"
+  ],
+  "Video description": [
+    "Deskripsi video",
+    "视频简介"
+  ],
+  "Group post": [
+    "Postingan grup",
+    "群组帖子"
+  ],
+  "Broadcast": [
+    "Siaran",
+    "群发消息"
+  ],
+  "Newsletter": [
+    "Buletin",
+    "电子简报"
+  ],
   "Placement or creative code": [
     "Kode penempatan atau materi",
     "位置或素材代码"
@@ -1915,7 +2043,10 @@
     "atau buka Masalah sumber promosi untuk memeriksa.",
     "也可打开「推广来源异常」核对。"
   ],
-  "Campaign": ["Kampanye", "营销活动"],
+  "Campaign": [
+    "Kampanye",
+    "营销活动"
+  ],
   "Delete promotion link": [
     "Hapus tautan promosi",
     "删除推广链接"
@@ -1971,5 +2102,57 @@
   "Working…": [
     "Memproses…",
     "处理中…"
+  ],
+  "Campaign / code": [
+    "Kampanye / kode",
+    "活动／编号"
+  ],
+  "Organizer": [
+    "Penanggung jawab",
+    "负责人"
+  ],
+  "Promotion entries": [
+    "Tautan promosi",
+    "推广入口"
+  ],
+  "Actions": [
+    "Tindakan",
+    "操作"
+  ],
+  "View legacy link": [
+    "Lihat tautan lama",
+    "查看旧链接"
+  ],
+  "Manage links": [
+    "Kelola tautan",
+    "管理链接"
+  ],
+  "Search name, code, venue or organizer…": [
+    "Cari nama, kode, lokasi, atau penanggung jawab…",
+    "搜索活动、编号、地点或负责人…"
+  ],
+  "Recently updated": [
+    "Terakhir diperbarui",
+    "最近更新"
+  ],
+  "Most attribution reviews": [
+    "Tinjauan atribusi terbanyak",
+    "待核对数最多"
+  ],
+  "Campaign start date": [
+    "Tanggal mulai kampanye",
+    "活动开始时间"
+  ],
+  "Visible columns": [
+    "Kolom terlihat",
+    "显示列"
+  ],
+  "Link / short URL": [
+    "Tautan / URL pendek",
+    "链接／短链接"
+  ],
+  "Source / placement": [
+    "Sumber / penempatan",
+    "渠道／投放位置"
   ]
 }

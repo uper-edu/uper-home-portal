@@ -1,4 +1,5 @@
 import {MetaConversionsPanel} from './MetaConversionsPanel';
+import {LarkBusinessDeliveryPanel} from './LarkBusinessDeliveryPanel';
 import {AdminTopicHeader} from './admin/AdminTopicHeader';
 import {AdminSecondaryActions} from './admin/AdminRecordActions';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
@@ -444,6 +445,9 @@ function LarkIntegration({lang,isLight,onDraftChange,onBusyChange}:IntegrationDi
   onDraftChange:(dirty:boolean)=>void;onBusyChange:(busy:boolean)=>void;
 }){
   const t=translate(lang);
+  const [deliveryDraft,setDeliveryDraft]=useState(false),[deliveryBusy,setDeliveryBusy]=useState(false);
+  const [deliveryRefresh,setDeliveryRefresh]=useState(0);
+  const appForm=useRef<HTMLFormElement>(null);
   const [data,setData]=useState<LarkSettingsData|null>(null);
   const [draft,setDraft]=useState<Partial<Omit<LarkSettingsForm,'revision'>>>({});
   const [baseRevision,setBaseRevision]=useState<number>();
@@ -470,13 +474,13 @@ function LarkIntegration({lang,isLight,onDraftChange,onBusyChange}:IntegrationDi
   const dirty=!!settings&&fields.some(([key])=>settings[key]!==current?.[key]);
   const conflict=dirty&&baseRevision!==current?.revision;
   useEffect(()=>{
-    onDraftChange(dirty);
+    onDraftChange(dirty||deliveryDraft);
     return ()=>onDraftChange(false);
-  },[dirty,onDraftChange]);
+  },[dirty,deliveryDraft,onDraftChange]);
   useEffect(()=>{
-    onBusyChange(busy);
+    onBusyChange(busy||deliveryBusy);
     return ()=>onBusyChange(false);
-  },[busy,onBusyChange]);
+  },[busy,deliveryBusy,onBusyChange]);
 
   const confirmSaved=async(updated:LarkSettingsForm)=>{
     if(!Number.isInteger(updated?.revision))throw Error('unknown');
@@ -535,17 +539,18 @@ function LarkIntegration({lang,isLight,onDraftChange,onBusyChange}:IntegrationDi
   const blocked=busy||loading||!!pending||!!failure;
   const label=t('Save','Simpan','保存');
   return <>
-    <AdminForm lang={lang} onSubmit={save} className="integration-settings-body">
       <AdminTopicHeader isLight={isLight} title={<>Lark{data&&<AdminRequiredNote lang={lang} inline/>}</>}
         subtitle={t('Set up the Lark app, employee binding and group notifications.','Kelola aplikasi Lark, penautan akun staf, dan notifikasi grup.','配置 Lark 应用，管理员工绑定和群通知凭证。')}
         actions={failure!=='denied'&&<>
           {pending&&<button type="button" className="crm-work-button" disabled={busy} onClick={()=>void check()}>
             {t('Check operation result','Periksa hasil operasi','核对操作结果')}</button>}
-          <AdminRefreshAction label={t('Refresh','Segarkan','刷新')} loading={loading} disabled={busy} onClick={()=>void load()}/>
-          {data&&!pending&&<AdminPageAction type="submit" icon={Save} label={label} variant="primary"
+          <AdminRefreshAction label={t('Refresh','Segarkan','刷新')} loading={loading} disabled={busy||deliveryBusy} onClick={()=>{void load();setDeliveryRefresh(v=>v+1);}}/>
+          {data&&!pending&&<AdminPageAction onClick={()=>appForm.current?.requestSubmit()} icon={Save} label={label} variant="primary"
             disabled={blocked||!dirty||conflict||error==='credential_conflict'}/>}
         </>}/>
       {awaitingSavedRead&&failure==='error'?<AdminSavedReadError lang={lang} busy={loading} onRetry={()=>void load()}/>:(!data||failure)&&<AdminListState lang={lang} state={failure??'loading'} onRetry={load}/>}
+      <LarkBusinessDeliveryPanel lang={lang} isLight={isLight} onDraftChange={setDeliveryDraft} onBusyChange={setDeliveryBusy} refreshKey={deliveryRefresh}/>
+      <AdminForm ref={appForm} lang={lang} onSubmit={save} className="integration-settings-body">
       {data&&settings&&<AdminFormSection title={app} variant="card">
         <AdminFormGrid>
           {fields.map(([key,fieldLabel])=>key!=='callback'&&data.locked?
@@ -579,10 +584,10 @@ function LarkIntegration({lang,isLight,onDraftChange,onBusyChange}:IntegrationDi
       </AdminFormSection>}/>}
     {data&&<AdminFormSection title={group} variant="card" actions={<AdminRecordEntry href="/crm?tab=policy&policyTopic=notification-channels">
       {t('Notification channels','Kanal notifikasi','通知渠道')}</AdminRecordEntry>}>
-      {data.groups.length?<AdminListTable label={group} headers={[t('Group','Grup','目标群'),t('Delivery mode','Mode pengiriman','投递方式'),
+      {data.groups.length?<AdminListTable label={group} headers={[t('Group','Grup','目标群'),t('Saved channel mode','Mode kanal tersimpan','渠道保存模式'),
         t('Credential status','Status kredensial','凭证状态'),t('Actions','Tindakan','操作')]}>
         {data.groups.map(row=><IntegrationCredentialControl key={row.id} kind="lark-group" resource={row.id} rowLabel={row.name}
-          rowDetails={row.mode==='live'?t('Live','Aktif','真实发送'):t('Simulation','Simulasi','模拟发送')} lang={lang} isLight={isLight}/>)}
+          rowDetails={row.mode==='live'?t('Live mode','Mode nyata','实发模式'):t('Simulation mode','Mode simulasi','模拟模式')} lang={lang} isLight={isLight}/>)}
       </AdminListTable>:<AdminListState lang={lang} state="empty"/>}
     </AdminFormSection>}
   </>;

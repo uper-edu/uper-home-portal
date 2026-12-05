@@ -2217,7 +2217,7 @@
   ],
   "销售跟进": [
     "Sales follow-up",
-    "Tindak lanjut penjualan"
+    "Tindak lanjut sales"
   ],
   "仅核实身份": [
     "Verify identity only",
@@ -8034,5 +8034,137 @@
   "当次未采用，保留不同记录": [
     "Not adopted at the time; alternative record retained",
     "Belum digunakan saat itu; catatan lain disimpan"
+  ],
+  "报名／付款进度": [
+    "Enrollment / payment progress",
+    "Progres pendaftaran / pembayaran"
+  ],
+  "订单数量": [
+    "Orders",
+    "Jumlah pesanan"
+  ],
+  "未记录销售跟进": [
+    "No sales follow-up recorded",
+    "Belum ada tindak lanjut sales tercatat"
+  ],
+  "尚未生成订单": [
+    "No order created yet",
+    "Belum ada pesanan"
+  ],
+  "订单数量包含已取消、过期及退款订单，不代表成交数量": [
+    "Order counts include cancelled, expired and refunded orders; they do not represent sales",
+    "Jumlah pesanan mencakup pesanan yang dibatalkan, kedaluwarsa, dan dikembalikan; bukan jumlah penjualan"
+  ],
+  "凭证待财务核实": [
+    "Proof awaiting verification",
+    "Bukti menunggu verifikasi"
+  ],
+  "部分到账 · 凭证待核实": [
+    "Partially paid · Proof awaiting verification",
+    "Dibayar sebagian · Bukti menunggu verifikasi"
+  ],
+  "订单已终止 · 凭证待核实": [
+    "Order ended · Proof awaiting verification",
+    "Pesanan berakhir · Bukti menunggu verifikasi"
+  ],
+  "部分到账 · 待补款": [
+    "Partially paid · Balance due",
+    "Dibayar sebagian · Menunggu pelunasan"
+  ],
+  "付款已暂停": [
+    "Payment paused",
+    "Pembayaran dijeda"
+  ],
+  "已到账 · 原班不开班": [
+    "Paid · Original class cancelled",
+    "Sudah dibayar · Kelas asal dibatalkan"
+  ],
+  "退款处理中": [
+    "Refund in progress",
+    "Pengembalian dana diproses"
+  ],
+  "候补中": [
+    "On waitlist",
+    "Dalam daftar tunggu"
+  ],
+  "待约课": [
+    "Schedule pending",
+    "Menunggu jadwal"
+  ],
+  "约课已确认": [
+    "Lessons confirmed",
+    "Jadwal dikonfirmasi"
+  ],
+  "选课需求已登记": [
+    "Course preferences saved",
+    "Preferensi kursus tersimpan"
+  ],
+  "已付清 · 报名确认": [
+    "Paid in full · Enrollment confirmed",
+    "Lunas · Pendaftaran dikonfirmasi"
+  ],
+  "退款已完成": [
+    "Refund complete",
+    "Pengembalian dana selesai"
+  ],
+  "付款超时 · 订单终止": [
+    "Payment deadline passed · Order ended",
+    "Tenggat pembayaran terlewati · Pesanan berakhir"
+  ],
+  "订单已结束": [
+    "Order ended",
+    "Pesanan berakhir"
+  ],
+  "候补／需求已结束": [
+    "Waitlist / request closed",
+    "Daftar tunggu / permintaan ditutup"
+  ],
+  "订单状态待核对": [
+    "Order status needs review",
+    "Status pesanan perlu diperiksa"
+  ],
+  "待付款": [
+    "Awaiting payment",
+    "Menunggu pembayaran"
+  ],
+  "商机": [
+    "Opportunities",
+    "Peluang"
+  ],
+  "当前报名进展": [
+    "Current enrollment progress",
+    "Progres pendaftaran saat ini"
+  ],
+  "当前无有效订单": [
+    "No current valid order",
+    "Tidak ada pesanan aktif"
+  ],
+  "订单已结束 · 款项待核对": [
+    "Order ended · funds need review",
+    "Pesanan berakhir · dana perlu diperiksa"
+  ],
+  "当前无待处理报名": [
+    "No enrollment currently needs attention",
+    "Tidak ada pendaftaran yang perlu ditangani"
+  ],
+  "其他待处理事项": [
+    "Other items needing attention",
+    "Hal lain yang perlu ditangani"
+  ],
+  "已确认报名": [
+    "Confirmed enrollments",
+    "Pendaftaran terkonfirmasi"
+  ],
+  "历史已结束订单": [
+    "Past ended orders",
+    "Riwayat pesanan berakhir"
+  ],
+  "已结束候补／需求": [
+    "Ended waitlists / requests",
+    "Daftar tunggu / permintaan berakhir"
+  ],
+  "查看该客户的全部商机和订单": [
+    "View all opportunities and orders for this customer",
+    "Lihat semua peluang dan pesanan pelanggan ini"
   ]
 }

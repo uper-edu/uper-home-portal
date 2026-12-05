@@ -420,14 +420,18 @@ test("priority uses projected open opportunities across levels and current tasks
       assert.deepEqual(JSON.parse(String(params?.[0])),rows.map(row=>row.id));
       return {rows:opportunities};
     }
-    assert.deepEqual(params,opportunities.map(row=>row.id));
+    const byCustomer=sql.includes(" WHERE COALESCE(NULLIF(record_source.profile");
+    assert.deepEqual(params,byCustomer?rows.map(row=>row.id):opportunities.map(row=>row.id));
     return {rows:opportunities.map(row=>({
-      record_id:row.id,opportunity_id:row.id,
+      record_id:row.id,opportunity_id:row.id,customer_id:row.customer_id,
       kind:row.level==="HSK 2"?"waitlist":"order",state:row.level==="HSK 2"?"waiting":"paid",
     }))};
   }},rows);
-  assert.deepEqual((rows[1] as any).enrollmentOpportunitySummary,{
+  const {worklist,...legacyProgress}=(rows[1] as any).enrollmentOpportunitySummary.progress;
+  assert.ok(worklist.current.some((item:any)=>item.state==='waitlist'));
+  assert.deepEqual({...((rows[1] as any).enrollmentOpportunitySummary),progress:legacyProgress},{
     count:1,hasEnrollment:true,only:{id:"mixed-waiting",level:"HSK 2",stage:"progress:unreached"},
+    progress:{orderCount:1,recordCount:2,opportunityCount:2,counts:{paid:1,waitlist:1},salesStages:[{stage:null,count:1}]},
   });
   const enrolled={...rows[0],attention:{tasks:[],customerRequests:[]}};
   const mixed={...rows[1],attention:enrolled.attention};

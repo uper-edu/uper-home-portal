@@ -12,7 +12,7 @@ const median = (values: number[]) => {
 };
 /** Read-only, permission-scoped cohort. Occurrence and processing are separate clocks. */
 export function processMetrics(leads: any[], now: number) {
-  const rows = leads.map((l) => leadAnalyticRow(l, now));
+  const rows = leads.map((l) => ({...leadAnalyticRow(l, now),emailPending:l.enrollmentEmailPending===true}));
   const summarize = (items: typeof rows) => {
     const count = (field: keyof (typeof rows)[number]) =>
       items.filter((r) => r[field] === true).length;
@@ -25,6 +25,7 @@ export function processMetrics(leads: any[], now: number) {
       stage = items.flatMap((r) => (r.stageMs === null ? [] : [r.stageMs]));
     return {
       customers: items.length,
+      emailPending:count("emailPending"),
       unassigned: count("unassigned"),
       firstPending: count("firstPending"),
       firstOverdue: count("firstOverdue"),

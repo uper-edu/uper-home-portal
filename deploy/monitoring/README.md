@@ -2,6 +2,9 @@
 
 > 2026-12-05 起清单纳入 Git，用 `kubectl diff -k deploy/monitoring` 核对差异、`kubectl apply -k deploy/monitoring` 应用。
 > 规则在 `prometheus/rules/`（测试用例在 `prometheus/tests/`），看板在 `grafana/dashboards/`，日志保留策略在 `elasticsearch/`。
+> **访问 Grafana**：
+> - 外网 https://grafana.uperedu.com （公网入口 43.173.2.69 → ingress-nginx → `prod/monitoring-grafana` Ingress 与 ExternalName 服务 → `monitoring/grafana`，证书复用 `prod/wildcard-uperedu-com`，见 `46-grafana-public-ingress.yaml`）。
+> - VPN https://grafana.vpn.uperedu.com （跳板机 nginx-proxy → TKE 内网 ingress 10.20.0.2 → Ingress grafana → Service grafana，跳板机配置见 `jump-host/grafana-vpn.conf`）。
 > 架构与规范见 [docs/operations/observability.md](../../docs/operations/observability.md)，指标见 [metrics-catalog.md](../../docs/operations/metrics-catalog.md)。
 
 安装时间：2026-12-02。集群：TKE 生产（节点 10.20.0.12、10.20.0.23）。跳板机副本：`/root/uper-monitoring/`。
@@ -19,8 +22,8 @@ K8s 对象(kube-state-metrics) ─┤
 
 | 组件 | 命名空间 | 副本 | 资源请求 / 上限 | 存储 |
 |---|---|---|---|---|
-| Prometheus v3.16.0 | monitoring | 1 | 100m·384Mi / 1核·1.5Gi | CBS 20Gi，保留 15 天 |
-| Alertmanager v0.35.1 + 企业微信转发 | monitoring | 1 | 15m·56Mi / 300m·192Mi | 临时卷 |
+| Prometheus v3.16.0 | monitoring | 1 | 100m·384Mi / 1核·1.5Gi | CBS 50Gi（可扩容），保留 30 天 |
+| Alertmanager v0.35.1 + 企业微信转发 | monitoring | 1 | 15m·56Mi / 300m·192Mi | CBS 10Gi（静默与发送记录，重启不丢） |
 | kube-state-metrics v2.20.0 | monitoring | 1 | 10m·48Mi / 200m·192Mi | 无 |
 | blackbox-exporter v0.29.1 | monitoring | 1 | 10m·24Mi / 100m·64Mi | 无 |
 | Grafana 13.3.2 | monitoring | 1 | 20m·96Mi / 500m·384Mi | CBS 10Gi |

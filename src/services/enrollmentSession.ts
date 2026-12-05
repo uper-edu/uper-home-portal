@@ -121,6 +121,10 @@ async function readEnrollmentResponse(path:string,email?:string,signal?:AbortSig
   return current()?response:null;
 }
 
+export function readEnrollmentBrowserOrdersResponse(signal:AbortSignal,networkRevision:()=>number) {
+  return readEnrollmentResponse('/api/enrollment/guest-orders?view=list',undefined,signal,networkRevision);
+}
+
 export function readEnrollmentOrdersResponse(email:string,signal:AbortSignal,networkRevision:()=>number) {
   return readEnrollmentResponse('/api/enrollment/orders',email,signal,networkRevision);
 }
@@ -273,7 +277,7 @@ export async function readEnrollmentOperation<T extends {id:string}>(path:string
   signal?.throwIfAborted();
   if(scope!==visitorScope()||response?.status===401)throw Error('enrollment_verification_required');
   if(!response?.ok)throw Error('enrollment_operation_unconfirmed');
-  const result=response.data as {state:'saved';order:T}|{state:'unconfirmed';proofTransport?:'binary-v1';uploadActive?:boolean}|null;
+  const result=response.data as {state:'saved';order:T}|{state:'unconfirmed';proofTransport?:'binary-v1';uploadActive?:boolean;issue?:string}|null;
   if(!result||(result.state==='unconfirmed'
     ? result.uploadActive!==undefined&&typeof result.uploadActive!=='boolean'
     : result.state!=='saved'||typeof result.order?.id!=='string'||!result.order.id||

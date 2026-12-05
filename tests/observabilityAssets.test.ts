@@ -39,21 +39,31 @@ test('the kustomization ships every rule file and dashboard in the repository', 
 });
 
 test('reporting views: one reviewed definition for every environment, read-only and registered', () => {
-  const name='v20261205162903_reporting_views.sql';
-  const prod=read(`${release}/prod/sql/increments/${name}`);
-  for(const environment of ['dev','test','prod']){
-    const sql=read(`${release}/${environment}/sql/increments/${name}`);
-    assert.equal(sql,prod.replace("@uper_expected_environment='prod'",`@uper_expected_environment='${environment}'`),`${environment} differs only in its gate`);
-    assert.equal(read(`${release}/${environment}/sql/full.sql`),sql,`${environment} full.sql is the ordered increments`);
+  const releases=[
+    {dir:release,name:'v20261205162903_reporting_views.sql',views:9},
+    {dir:'releases/v20261205212827',name:'v20261205212828_reporting_views_delivery.sql',views:2},
+  ];
+  const views=new Set<string>();
+  for(const {dir,name,views:count} of releases){
+    const prod=read(`${dir}/prod/sql/increments/${name}`);
+    for(const environment of ['dev','test','prod']){
+      const sql=read(`${dir}/${environment}/sql/increments/${name}`);
+      assert.equal(sql,prod.replace("@uper_expected_environment='prod'",`@uper_expected_environment='${environment}'`),`${name}: ${environment} differs only in its gate`);
+      assert.equal(read(`${dir}/${environment}/sql/full.sql`),sql,`${name}: ${environment} full.sql is the ordered increments`);
+    }
+    assert.doesNotMatch(prod,/FOREIGN KEY|REFERENCES|ON DELETE|ON UPDATE/i);
+    assert.doesNotMatch(prod,/\b(CREATE TABLE|ALTER TABLE|DROP TABLE|UPDATE |DELETE FROM|CREATE USER|GRANT )/i,`${name}: views and one audit row only`);
+    assert.match(prod,/^-- MANUAL ONLY\./);
+    assert.match(read('sql/README.md'),new RegExp(name));
+    const created=[...prod.matchAll(/CREATE OR REPLACE SQL SECURITY DEFINER VIEW (rpt_\w+)/g)].map(match=>match[1]);
+    assert.equal(new Set(created).size,count,`${name} creates ${count} views`);
+    for(const view of created){
+      assert.ok(!views.has(view),`${view} is defined by one release only`);
+      views.add(view);
+    }
+    // Views expose daily aggregates only: no customer identity or recipient columns.
+    assert.doesNotMatch(prod,/\b(email|phone|name|recipient)\b\s+AS\b/i);
   }
-  assert.doesNotMatch(prod,/FOREIGN KEY|REFERENCES|ON DELETE|ON UPDATE/i);
-  assert.doesNotMatch(prod,/\b(CREATE TABLE|ALTER TABLE|DROP TABLE|UPDATE |DELETE FROM|CREATE USER|GRANT )/i,'views and one audit row only');
-  assert.match(prod,/^-- MANUAL ONLY\./);
-  assert.match(read('sql/README.md'),new RegExp(name));
-  const views=new Set([...prod.matchAll(/CREATE OR REPLACE SQL SECURITY DEFINER VIEW (rpt_\w+)/g)].map(match=>match[1]));
-  assert.equal(views.size,9);
   for(const file of dashboards)
-    for(const [view] of read(file).matchAll(/\brpt_daily_\w+/g))assert.ok(views.has(view),`${file} queries ${view}, which the release does not create`);
-  // Views expose daily aggregates only: no customer identity columns.
-  assert.doesNotMatch(prod,/\b(email|phone|name)\b\s+AS\b/i);
+    for(const [view] of read(file).matchAll(/\brpt_daily_\w+/g))assert.ok(views.has(view),`${file} queries ${view}, which no release creates`);
 });

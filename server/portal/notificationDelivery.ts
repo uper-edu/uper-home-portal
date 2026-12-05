@@ -4,6 +4,7 @@ import {notificationDestination,type NotificationTargetKind} from '../../src/uti
 import {LEAD_ASSIGNED_EVENT} from '../../src/utils/leadAssignmentNotification.ts';
 import {dailyDigestPreview,type DailyDigestInput} from '../../src/utils/larkDailyDigest.ts';
 import {larkNotificationPreview,type LarkCardInput} from '../../src/utils/larkNotificationPresentation.ts';
+import {enrollmentNotificationPath} from '../../src/utils/enrollmentNotification.ts';
 import { permittedRecord } from "../../src/utils/accessControl.ts";
 import { allowed, type Employee } from "./identity.ts";
 import type { Rule } from "./policy.ts";
@@ -202,6 +203,16 @@ export function standardLarkCard(input:LarkCardInput,leadId:string|undefined,sec
     body.card.elements[1].actions[0].url=url.toString();
     body.card.elements[1].actions[0].text.content=input.kind==='ai.failed'&&leadId?(input.target?(input.language==='zh'?'查看失败回复':input.language==='id'?'Lihat balasan gagal':'View failed reply'):(input.language==='zh'?'查看客户对话':input.language==='id'?'Lihat percakapan':'View conversation')):(input.language==='zh'?'查看发送记录':input.language==='id'?'Lihat catatan pengiriman':'View delivery record');
   }
+  if(input.enrollment){
+    const action=body.card.elements[1].actions[0];
+    action.url=new URL(enrollmentNotificationPath(input.enrollment),process.env.APP_URL||'http://localhost:3000').toString();
+    const zh=input.language==='zh',id=input.language==='id';
+    action.text.content=input.enrollment.assistanceId?(zh?'查看关联商机':id?'Lihat peluang terkait':'View linked opportunity'):['enrollment.email_verified','enrollment.application_needs_help'].includes(input.enrollment.kind)?(zh?'查看报名验证记录':id?'Lihat verifikasi pendaftaran':'View enrollment verification'):(zh?'查看报名核款记录':id?'Lihat catatan pembayaran':'View enrollment payment');
+    if(input.enrollment.kind==='enrollment.order_created'&&input.enrollment.opportunityId){
+      const url=new URL('/crm',action.url);url.searchParams.set('tab','opportunities');url.searchParams.set('opportunity',input.enrollment.opportunityId);
+      body.card.elements[1].actions.push({tag:'button',type:'default',url:url.toString(),text:{tag:'plain_text',content:zh?'查看关联商机':id?'Lihat peluang terkait':'View linked opportunity'}});
+    }
+  }
   return body;
 }
 
@@ -211,6 +222,10 @@ export function dailyDigestCard(input:DailyDigestInput,secret:string|undefined,n
   body.card.elements[0]={tag:'div',text:{tag:'plain_text',content:[...preview.rows.map(r=>r.label+(input.language==='zh'?'：':': ')+r.value),preview.note].join('\n')}};
   body.card.elements[1].actions[0].text.content=input.language==='zh'?'查看客户列表':input.language==='id'?'Lihat daftar pelanggan':'View customer list';
   if(input.jobId){const url=new URL(body.card.elements[1].actions[0].url);url.searchParams.set('tab','leads');url.searchParams.set('digestJob',input.jobId);body.card.elements[1].actions[0].url=url.toString();}
+  if([4,5].includes(input.contentVersion??0)&&input.salesDaily?.version===1||input.contentVersion===6&&input.salesDaily?.version===2){
+    const url=new URL(body.card.elements[1].actions[0].url);url.search='';url.searchParams.set('tab','dashboard');url.searchParams.set('dashboardTopic','sales');url.searchParams.set('dashboardPeriod','custom');url.searchParams.set('dashboardFrom',input.salesDaily.from);url.searchParams.set('dashboardTo',input.salesDaily.to);
+    body.card.elements[1].actions[0].url=url.toString();body.card.elements[1].actions[0].text.content=input.language==='zh'?'查看销售日报':input.language==='id'?'Lihat laporan penjualan':'View sales daily report';
+  }
   return body;
 }
 

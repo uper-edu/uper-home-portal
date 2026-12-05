@@ -161,7 +161,10 @@ export function crmError(message: string, lang: CrmLanguage) {
   if(message==='NOTIFICATION_TARGET_UNAVAILABLE')return targetUnavailable(lang);
   if(/^(IDENTITY_|CONTACT_|SELF_CLAIM_DISABLED|OWNER_MANAGER_REQUIRED|CLAIM_BEFORE_CONTACT)/.test(message))return outreachText(message,lang);
   const campaignErrors: Record<string, [string, string, string]> = {
+    enrollment_notification_policy: ['Enrollment notices require Lark group delivery, per-record deduplication and no customer filters.', 'Notifikasi pendaftaran memerlukan grup Lark, deduplikasi per catatan, dan tanpa filter pelanggan.', '报名通知须使用 Lark 群、按业务记录去重，不按客户等级或阶段筛选。'],
     "Confirm the test destination first.": ["Confirm the test destination first.", "Konfirmasi tujuan uji terlebih dahulu.", "请先确认测试目标群。"],
+    "Confirm the live test first.": ["Confirm the live test first.", "Konfirmasi uji pengiriman nyata terlebih dahulu.", "请先明确确认真实测试。"],
+    "Live test is unavailable.": ["Live testing requires a live channel and a supported runtime.", "Uji nyata memerlukan kanal aktif dan lingkungan yang mendukung.", "真实测试需要实发渠道及允许真实测试的运行环境。"],
     "Notification channel not found.": ["Notification channel not found.", "Kanal notifikasi tidak ditemukan.", "未找到该通知渠道。"],
     "Channel settings changed. Refresh before testing.": ["Channel settings changed. Refresh before testing.", "Pengaturan kanal berubah. Muat ulang sebelum menguji.", "渠道配置已变更，请刷新后再测试。"],
     "Channel is not ready for a test message.": ["Channel is not ready for a test message.", "Kanal belum siap menerima pesan uji.", "此渠道尚未满足发送测试的条件。"],
@@ -315,6 +318,20 @@ export function crmDeliveryResult(
   state: string,
   lang: CrmLanguage,
 ) {
+  const diagnostic:Record<string,readonly[string,string,string]>={
+    'Lark delivery is switched off for this environment':['Business delivery is paused in this environment; simulated only.','Pengiriman bisnis dijeda di lingkungan ini; hanya simulasi.','本环境业务实发未开启，本条仅模拟，未向Lark外发。'],
+    'Lark business event predates current activation':['This event predates the current live period; simulated only.','Peristiwa ini mendahului periode aktif saat ini; hanya simulasi.','本条发生在本次开启实发之前，仅模拟，不补发旧消息。'],
+    'Lark business delivery stopped before sending':['Business delivery stopped before the request; simulated only.','Pengiriman bisnis dihentikan sebelum permintaan; hanya simulasi.','发送请求前业务实发已停止，本条仅模拟。'],
+    'No live channel configured':['The channel uses simulation; no external delivery.','Kanal memakai simulasi; tidak dikirim keluar.','渠道采用模拟模式，本条未实际外发。'],
+    'Missing notification channel':['The saved group channel is missing. Review its policy; no automatic rerouting.','Kanal grup tersimpan tidak ada. Tinjau kebijakan; tidak dialihkan otomatis.','策略所选群渠道不存在，请核对对应策略；未自动改投其他群。'],
+    'Merged within dedupe window':['Duplicate notice suppressed; the business record is retained.','Notifikasi duplikat ditekan; catatan bisnis dipertahankan.','重复通知已抑制，业务记录仍保留，并未合并消息内容。'],
+  };
+  if(diagnostic[result])return diagnostic[result][lang==='en'?0:lang==='id'?1:2];
+  if(result==='Enrollment source missing or unverified')return {
+    en:'The enrollment source is missing or unverified; notification cancelled.',
+    id:'Sumber pendaftaran tidak ditemukan atau belum terverifikasi; notifikasi dibatalkan.',
+    zh:'报名来源记录不存在或尚未验证，已取消通知。',
+  }[lang];
   if (/^HTTP \d+; code 11232(?:;|$)/.test(result)) {
     const text = state === 'pending'
       ? ['Lark rate limit reached; waiting for the configured retry.','Batas Lark tercapai; menunggu percobaan ulang sesuai pengaturan.','Lark 限流，等待按配置重试。']

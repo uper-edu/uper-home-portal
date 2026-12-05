@@ -1,3 +1,5 @@
+import {readEnrollmentRules} from './enrollmentRules.ts';
+import {createOrderRecoveryToken,orderRecoveryPath} from './enrollmentOrderRecovery.ts';
 import {enrollmentClassTitle,enrollmentTeacherLabel} from '../../src/utils/enrollmentCatalog.ts';
 import {enrollmentTimeZone,enrollmentTimeZoneLabel} from '../../src/utils/enrollmentDateFormat.ts';
 import {classPaymentClock} from './enrollmentClassTimeSql.ts';
@@ -9,6 +11,7 @@ import { cardMoney, enrollmentCard } from './enrollmentCards.ts';
 import { enrollmentWeekOf, enrollmentWeekTotals, latestDueEnrollmentWeek } from './enrollmentWeekly.ts';
 import { pendingEnrollmentProofTotals } from './enrollmentProofTotals.ts';
 import { canRetryEnrollmentAssistanceMail, enrollmentAssistancePath, type EnrollmentAssistanceMail } from '../../src/utils/enrollmentAssistance.ts';
+import {queueEnrollmentNotification} from './enrollmentNotifications.ts';
 
 type Client = { query:(sql:string,params?:unknown[])=>Promise<{rows:any[]}> };
 type Notice = Exclude<EnrollmentEmailKind,'otp_apply'|'otp_mine'|'assistance_confirmation'>;
@@ -69,11 +72,16 @@ export async function orderNotice(c:Client,kind:Notice,orderId:string,discrimina
     LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id WHERE o.id=:p1`,[orderId])).rows[0];
   if (!row) return;
   const language=row.attribution?.lang??'en';
+  const originalPath=enrollmentOrderEmailPath(kind,language,orderId,discriminator),originalUrl=new URL(originalPath,'https://example.invalid');
+  const recoveryHours=(await readEnrollmentRules(c)).emailSessionHours;
+  const recovery=createOrderRecoveryToken(orderId,row.email,kind==='seat_reserved',originalUrl.searchParams.get('view')??'',originalUrl.searchParams.get('target')??'',Date.now(),recoveryHours);
+  const recoveryOptions={payment:kind==='seat_reserved',view:originalUrl.searchParams.get('view')??'',target:originalUrl.searchParams.get('target')??''};
   const content={
     salutation:row.data.name, language, orderId, orderState:row.state,
     class:row.class_data.level,format:row.class_data.format,period:row.class_data.period,timeZone:row.class_data.timeZone,firstLesson:row.class_data.firstLesson,schedule:row.class_data.schedule,
     weeklySchedule:row.class_data.weeklySchedule,minutes:row.class_data.minutes,teacherType:row.class_data.teacherType,sessions:row.class_data.sessions,
-    deadline:row.deadline,...facts,url:enrollmentOrderEmailPath(kind,language,orderId,discriminator),
+    deadline:row.deadline,...facts,url:recovery?orderRecoveryPath(orderId,language,recovery,false,recoveryOptions):originalPath,
+    ...(recovery?{orderDetailsUrl:orderRecoveryPath(orderId,language,recovery,true,recoveryOptions),recoveryLink:true,recoveryHours}:{}),
   };
   await record(c,'email:'+kind+':'+orderId+':'+discriminator,'email',kind,orderId,{
     recipient:row.email,...content,...renderEnrollmentEmail(kind,content),
@@ -92,13 +100,8 @@ export async function interestNotice(c:Client,kind:'waitlist_vacancy'|'demand_ma
   });
 }
 export async function proofNotices(c:Client,orderId:string,classId:string,digest:string,level:string) {
-  const classData=await orderNotice(c,'proof_received',orderId,digest);
-  await record(c,'lark:proof:'+orderId+':'+digest,'lark','proof_received',orderId,{
-    title:'学员已提交转账记录 · 待财务核实',level,orderId,classId,verified:false,
-    ...enrollmentCard('payment',orderId,'学员已提交转账记录 · 待财务核实',{
-      班次:classData?enrollmentClassTitle(classData,'zh'):level,...(classData?.teacherType?{授课教师:enrollmentTeacherLabel(classData.teacherType,'zh')}:{}),报名编号:orderId,提交时间:new Date().toISOString(),核款状态:'待财务核实',
-    }),
-  });
+  await orderNotice(c,'proof_received',orderId,digest);
+  await queueEnrollmentNotification(c,'enrollment.proof_received',orderId+':'+digest,{orderId,proofDigest:digest});
 }
 export async function classOpeningNotices(c:Client,cohort:any) {
   const {rows}=await c.query(`SELECT

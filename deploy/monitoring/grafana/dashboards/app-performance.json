@@ -16,6 +16,7 @@
     "from": "now-6h",
     "to": "now"
   },
+  "liveNow": false,
   "templating": {
     "list": []
   },
@@ -40,14 +41,20 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "暂无数据",
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 12,
             "lineWidth": 2,
             "showPoints": "never",
+            "barAlignment": 0,
             "stacking": {
               "mode": "normal"
-            }
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
           },
           "unit": "reqps"
         },
@@ -55,12 +62,10 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
@@ -89,20 +94,27 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "portal:http_errors:rate5m / portal:http_requests:rate5m",
-          "legendFormat": "5xx"
+          "expr": "(sum(rate(http_server_request_duration_count{job=\"portal-app\",http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_server_request_duration_count{job=\"portal-app\"}[5m]))",
+          "legendFormat": "5xx 比例"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "暂无数据",
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 12,
             "lineWidth": 2,
             "showPoints": "never",
+            "barAlignment": 0,
             "stacking": {
               "mode": "none"
-            }
+            },
+            "axisSoftMin": 0,
+            "axisSoftMax": 0.05
+          },
+          "color": {
+            "mode": "palette-classic"
           },
           "unit": "percentunit"
         },
@@ -110,18 +122,17 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
         }
       },
+      "description": "服务端错误占全部请求的比例；告警阈值 5%",
       "id": 2,
       "gridPos": {
         "x": 12,
@@ -168,14 +179,20 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "暂无数据",
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 12,
             "lineWidth": 2,
             "showPoints": "never",
+            "barAlignment": 0,
             "stacking": {
               "mode": "none"
-            }
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
           },
           "unit": "s"
         },
@@ -183,12 +200,10 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
@@ -220,35 +235,101 @@
           "expr": "topk(10, histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_bucket{job=\"portal-app\",http_route=~\"/api/.*\"}[1h]))))",
           "legendFormat": "",
           "instant": true,
-          "range": false
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "近 1 小时没有接口请求",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
-          },
-          "unit": "s"
+            },
+            "inspect": false
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95 延迟"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 0.5
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "p95 延迟",
+            "desc": true
+          }
+        ]
       },
       "transformations": [
         {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "http_route",
+                "Value"
+              ]
+            }
+          }
+        },
+        {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true
+            "indexByName": {
+              "http_route": 0,
+              "Value": 1
             },
             "renameByName": {
               "http_route": "接口",
-              "Value": "p95"
+              "Value": "p95 延迟"
             }
           }
         }
@@ -275,33 +356,72 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "topk(10, sum by (http_route, http_response_status_code) (increase(http_server_request_duration_count{job=\"portal-app\",http_response_status_code=~\"5..\"}[24h]))) > 0",
+          "expr": "topk(10, sum by (http_route, http_response_status_code) (last_over_time(http_server_request_duration_count{job=\"portal-app\",http_response_status_code=~\"5..\"}[24h]) - (http_server_request_duration_count{job=\"portal-app\",http_response_status_code=~\"5..\"} offset 24h or last_over_time(http_server_request_duration_count{job=\"portal-app\",http_response_status_code=~\"5..\"}[24h]) * 0)) > 0)",
           "legendFormat": "",
           "instant": true,
-          "range": false
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "近 24 小时没有 5xx",
           "custom": {
             "align": "auto",
             "cellOptions": {
               "type": "auto"
-            }
+            },
+            "inspect": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "次数"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm"
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "次数",
+            "desc": true
+          }
+        ]
       },
       "transformations": [
         {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "http_route",
+                "http_response_status_code",
+                "Value"
+              ]
+            }
+          }
+        },
+        {
           "id": "organize",
           "options": {
-            "excludeByName": {
-              "Time": true
+            "indexByName": {
+              "http_route": 0,
+              "http_response_status_code": 1,
+              "Value": 2
             },
             "renameByName": {
               "http_route": "接口",
@@ -348,14 +468,20 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "暂无数据",
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 12,
             "lineWidth": 2,
             "showPoints": "never",
+            "barAlignment": 0,
             "stacking": {
               "mode": "none"
-            }
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
           },
           "unit": "s"
         },
@@ -363,18 +489,17 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
         }
       },
+      "description": "包含 10ms 采样精度；告警阈值 p99 > 0.5s",
       "id": 6,
       "gridPos": {
         "x": 12,
@@ -421,14 +546,20 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "暂无数据",
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 12,
             "lineWidth": 2,
             "showPoints": "never",
+            "barAlignment": 0,
             "stacking": {
               "mode": "none"
-            }
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
           },
           "unit": "bytes"
         },
@@ -436,12 +567,10 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
@@ -479,32 +608,37 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(kube_pod_container_status_restarts_total{namespace=\"prod\",container=\"uper-home-portal\"}[1h]))",
+          "expr": "sum(increase(kube_pod_container_status_restarts_total{namespace=\"prod\",container=\"uper-home-portal\"}[1h])) or vector(0)",
           "legendFormat": "近 1 小时重启"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "暂无数据",
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 12,
             "lineWidth": 2,
             "showPoints": "never",
+            "barAlignment": 0,
             "stacking": {
               "mode": "none"
-            }
-          }
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 2
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
@@ -521,7 +655,7 @@
     },
     {
       "type": "timeseries",
-      "title": "业务指标采集失败",
+      "title": "业务指标采集失败（近 15 分钟次数）",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -533,38 +667,44 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (collector) (increase(uper_metrics_collect_errors_total{job=\"portal-app\"}[15m]))",
+          "expr": "sum by (collector) (last_over_time(uper_metrics_collect_errors_total{job=\"portal-app\"}[15m]) - (uper_metrics_collect_errors_total{job=\"portal-app\"} offset 15m or last_over_time(uper_metrics_collect_errors_total{job=\"portal-app\"}[15m]) * 0)) > 0",
           "legendFormat": "{{collector}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "noValue": "无采集失败",
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 10,
+            "fillOpacity": 12,
             "lineWidth": 2,
             "showPoints": "never",
+            "barAlignment": 0,
             "stacking": {
               "mode": "none"
-            }
-          }
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [],
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
         }
       },
+      "description": "门户读取业务状态失败的次数（含每个采集项的第一次失败）；失败时该项指标停在上次的值",
       "id": 9,
       "gridPos": {
         "x": 0,

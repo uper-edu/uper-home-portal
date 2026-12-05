@@ -215,9 +215,9 @@ spec:
           args:
             - --config.file=/etc/prometheus/config/prometheus.yml
             - --storage.tsdb.path=/prometheus
-            # 13 months so state metrics (queues, quotas, backlogs) support year-over-year comparison.
-            - --storage.tsdb.retention.time=400d
-            - --storage.tsdb.retention.size=45GB
+            # One month of operational history. Business year-over-year comes from the rpt_ reporting views, not Prometheus.
+            - --storage.tsdb.retention.time=30d
+            - --storage.tsdb.retention.size=20GB
             - --web.enable-lifecycle
             - --web.console.templates=/dev/null
           ports:

@@ -1,3 +1,5 @@
+import {worklistPriority} from './crmWorklistPriority';
+import {emailVerificationPending,customerAwaitingEmailQualification} from './crmEmailVerification';
 import {matchesLeadMetric,metricSelections} from './crmLeadAnalytics';
 import {enrollmentNeedsNoSalesClaim,hasConfirmedEnrollment} from './crmEnrollment';
 import {salesProgressStages,isSalesProgressStage} from './crmSalesProgress';
@@ -12,6 +14,11 @@ import {
 } from "../types/crmPolicyConfig.ts";
 export type FilterOption = readonly [string, string, string];
 export const filterDimensions = {
+  verification:{en:'Email verification',zh:'邮箱验证',options:[
+    ['pending','Email verification pending','邮箱待验证'],
+    ['verified','Email verified','邮箱已验证'],
+    ['not_required','Other customers','其他客户'],
+  ]},
   tier: {
     en: "Customer group",
     zh: "客户分组",
@@ -104,6 +111,7 @@ export interface LeadFilters {
   task: string;
   search: string;
   sort: string;
+  verification:string[];
   tier: string[];
   stage: string[];
   communication: string[];
@@ -115,11 +123,12 @@ export interface LeadFilters {
 export function defaultLeadFilters(scope: string): LeadFilters {
   return {
     workScope: "all",
-    ownership: "all",
+    ownership: scope==="own"?"mine":"all",
     owner: "",
     task: "all",
     search: "",
     sort: "priority",
+    verification:[],
     tier: [],
     stage: [],
     communication: [],
@@ -159,7 +168,7 @@ export function parseLeadFilters(q: Record<string, unknown>): LeadFilters {
   f.owner = scalar("owner");
   f.task = scalar("task") || "all";
   f.search = scalar("search").trim();
-  f.sort = scalar("sort") || "newest";
+  f.sort = scalar("sort") || "priority";
   if (
     !["all", "mine", "unassigned", "person"].includes(f.ownership) ||
     !taskOptions.some((o) => o[0] === f.task) ||
@@ -252,6 +261,7 @@ export function leadMatches(
   )
     return false;
   const values: Record<string, any> = {
+    verification:emailVerificationPending(lead)?'pending':lead.enrollmentEmailVerified===true?'verified':'not_required',
     tier: lead.tier === "Unqualified" ? null : lead.tier,
     stage: isSalesProgressStage(lead.currentStage)?lead.currentStage:null,
     communication: humanCommunicationState(lead),
@@ -301,27 +311,10 @@ export function filterAndSummarize(
     leadMatches(l, f, employeeId, timezone, now, config),
   );
   const time = (v: any) => (Number.isFinite(Date.parse(v)) ? Date.parse(v) : 0);
-  const taskDue=(task:any)=>Math.min(time(task.dueAt)||Infinity,time(task.requestDueAt)||Infinity);
-  const priorityDue=(lead:any)=>Math.min(...activeTasks(lead).map(taskDue),
-    ...(lead.attention?.customerRequests||[]).map((request:any)=>time(request.dueAt)||Infinity));
-  rows.sort((a, b) => {
-    const reviewRank=Number(Boolean(b.identityReview?.pending))-Number(Boolean(a.identityReview?.pending));
-    if(reviewRank)return reviewRank;
-    if(f.sort==="priority"){
-      const rank=(lead:any)=>{
-        const tasks=activeTasks(lead);
-        const due=priorityDue(lead);
-        if(due<now)return 0;
-        if(Number.isFinite(due)&&calendarDay(due,timezone)===calendarDay(now,timezone))return 1;
-        if((lead.attention?.customerRequests||[]).length||tasks.some((task:any)=>["handoff","booking","enrollment"].includes(task.kind)))return 2;
-        if(tasks.length)return 3;
-        if(lead.enrollmentOpportunitySummary?.count>0)return 4;
-        return lead.followUpDisposition?.kind==="none"?6:5;
-      };
-      const delta=rank(a)-rank(b);if(delta)return delta;
-      const ad=priorityDue(a),bd=priorityDue(b);
-      if(ad!==bd)return ad<bd?-1:1;
-      return time(b.attention?.latest?.at)-time(a.attention?.latest?.at)||String(a.id).localeCompare(String(b.id));
+  rows.sort((a,b)=>{
+    if(f.sort==='priority'){
+      const ap=worklistPriority(a,timezone,now),bp=worklistPriority(b,timezone,now);
+      return ap.rank-bp.rank||(ap.at===bp.at?0:ap.at<bp.at?-1:1)||String(a.id).localeCompare(String(b.id));
     }
     if (f.sort === "deadline") {
       const due = (l: any) =>
@@ -340,23 +333,26 @@ export function filterAndSummarize(
       String(a.id).localeCompare(String(b.id))
     );
   });
-  const enrolled = rows.filter(hasConfirmedEnrollment).length;
+  const qualified=rows.filter(row=>!customerAwaitingEmailQualification(row)&&row.identityLifecycle!=='pending'&&!row.identityReview?.pending);
+  const enrolled = qualified.filter(hasConfirmedEnrollment).length;
   return {
     leads: rows,
     total: rows.length,
     stats: {
       total: rows.length,
-      hot: rows.filter((p) => p.tier === "Hot").length,
-      warmOffline: rows.filter((p) => p.tier === "Warm-Offline").length,
-      warmOnline: rows.filter((p) => p.tier === "Warm-Online").length,
-      school: rows.filter((p) => p.tier === "School").length,
-      coldNurture: rows.filter((p) => p.tier === "Cold-Nurture").length,
+      emailPending:rows.filter(emailVerificationPending).length,
+      qualified:qualified.length,
+      hot: qualified.filter((p) => p.tier === "Hot").length,
+      warmOffline: qualified.filter((p) => p.tier === "Warm-Offline").length,
+      warmOnline: qualified.filter((p) => p.tier === "Warm-Online").length,
+      school: qualified.filter((p) => p.tier === "School").length,
+      coldNurture: qualified.filter((p) => p.tier === "Cold-Nurture").length,
       overdueSla: rows.filter((p) =>
         activeTasks(p).some((t: any) => isOverdueTask(t, now)),
       ).length,
       enrolled,
       conversionRate:
-        (rows.length ? (enrolled * 100) / rows.length : 0).toFixed(1) + "%",
+        (qualified.length ? (enrolled * 100) / qualified.length : 0).toFixed(1) + "%",
     },
   };
 }
@@ -378,6 +374,6 @@ export function restoreLeadFilterPreferences(current:any,legacy:any,scope:string
  if(current?.version===3&&current.filters&&typeof current.filters==='object')return restoreLeadFilters(current.filters,scope);
  const restored=restoreLeadFilters(legacy,scope);
  const oldDefault={...defaultLeadFilters(scope),ownership:'mine' as const};
- if(scope==='own'&&legacy?.ownership==='mine'&&!legacy.unread&&filterQuery(restored)===filterQuery(oldDefault))return {...restored,ownership:'all',owner:''};
+ if(scope==='own'&&legacy?.ownership==='mine'&&!legacy.unread&&filterQuery(restored)===filterQuery(oldDefault))return {...restored,ownership:'mine',owner:''};
  return restored;
 }

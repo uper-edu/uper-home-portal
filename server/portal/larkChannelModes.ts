@@ -28,6 +28,15 @@ export function larkTestDeliveryMode(mode: string | undefined, env = process.env
   };
 }
 
+/** Manual diagnostics default to simulation independently of the business master switch. */
+export function confirmedLarkTestPlan<T extends {simulated:boolean}>(plan:T,mode:unknown,confirmedLive:unknown,env=process.env):T{
+  if(mode===undefined||mode==='simulation')return {...plan,simulated:true};
+  if(mode!=='live'||confirmedLive!==true)throw Object.assign(Error('Confirm the live test first.'),{status:400});
+  if(plan.simulated||isolatedLarkRuntime(env)||env.PLATFORM_MODE==='mock')
+    throw Object.assign(Error('Live test is unavailable.'),{status:409});
+  return {...plan,simulated:false};
+}
+
 export function legacyLarkChannelModes(env: NodeJS.ProcessEnv) {
   const groupLive = env.PORTAL_NOTIFICATION_MODE === "configured" && !isolatedLarkRuntime(env);
   return { groupLive, personalMode: groupLive && env.LARK_PERSONAL_DELIVERY_ENABLED === "true"

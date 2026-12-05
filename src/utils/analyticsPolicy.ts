@@ -46,7 +46,7 @@ const knownPaths = new Set([
   "/studio",
   "/style-guide",
 ]);
-const enrollmentServicePaths = new Set(["mine", "payment", "assist", "interest", "help"]);
+const enrollmentServicePaths = new Set(["mine", "payment", "assist", "interest", "help", "recover"]);
 const code = (value: string | null) =>
   value && /^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$/.test(value) ? value : undefined;
 export function analyticsContext(input: AnalyticsInput): AnalyticsParams {

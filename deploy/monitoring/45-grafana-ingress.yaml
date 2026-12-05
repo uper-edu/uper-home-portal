@@ -1,16 +1,22 @@
-# Grafana on the cluster's internal ingress (load balancer 10.20.0.2, reachable over the VPN only).
-# Not part of kustomization.yaml until the DNS record for the host below points at 10.20.0.2.
-# Then add it to `resources` and apply. Until then use: kubectl -n monitoring port-forward svc/grafana 3000:3000
+# Grafana over the VPN, entirely on the TKE internal network:
+#   grafana.vpn.uperedu.com (wildcard *.vpn -> 10.105.0.30, the jump host)
+#   -> jump host nginx-proxy (TLS with the *.vpn.uperedu.com certificate; /opt/nginx/conf.d/grafana-vpn.conf)
+#   -> ingress-nginx internal load balancer 10.20.0.2:80 -> this Ingress -> Service grafana:3000.
+# TLS ends at the jump host, so this Ingress must not redirect to HTTPS (the controller forces it globally).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: grafana
   namespace: monitoring
   labels: {app: grafana}
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
 spec:
   ingressClassName: nginx
   rules:
-    - host: grafana.jkt.uperedu.com
+    - host: grafana.vpn.uperedu.com
       http:
         paths:
           - path: /
