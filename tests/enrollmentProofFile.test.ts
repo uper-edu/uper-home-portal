@@ -153,6 +153,7 @@ test('proof retry checks the old receipt under the order lock before replacing a
       assert.deepEqual(args,[oldId]);
       return {rows:receipt?[{order_id:orderId}]:[]};
     }
+    if(sql.includes('AS proof,')&&sql.includes('enrollment_refund_cases'))return {rows:[{proof:Number(receipt),receipt:0,refund:0}]};
     if(sql.startsWith('WITH picked AS')){
       assert.deepEqual(args,[JSON.stringify([orderId])]);
       assert.ok(receipt);

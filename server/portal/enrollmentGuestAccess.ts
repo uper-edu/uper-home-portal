@@ -14,12 +14,12 @@ export async function grantGuestOrder(c:Client,visitorId:string,orderId:string,e
  await c.query(`INSERT INTO enrollment_guest_order_access(environment,order_id,visitor_digest,expires_at,created_at)
  VALUES(:p1,:p2,:p3,:p4,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE order_id=order_id`,[metaEnvironment(),orderId,guestVisitorDigest(visitorId),expires]);
 }
-export async function guestOrderEmail(c:Client,q:Pick<Request,'headers'|'get'|'params'>,expectedEmail?:string):Promise<{email:string;verified:boolean}>{
+export async function guestOrderEmail(c:Client,q:Pick<Request,'headers'|'get'|'params'>,expectedEmail?:string,protect=false):Promise<{email:string;verified:boolean}>{
  const visitor=portalVisitorToken(q.headers.cookie),orderId=String(q.params.id??'');
  if(visitor&&/^[a-f0-9-]{36}$/.test(orderId)){
   const row=(await c.query(`SELECT o.email FROM enrollment_guest_order_access g JOIN enrollment_orders o ON o.id=g.order_id
    WHERE g.environment=:p1 AND g.order_id=:p2 AND g.visitor_digest=:p3 AND g.expires_at>UTC_TIMESTAMP(6)
-   AND EXISTS(SELECT 1 FROM visitor_sessions WHERE id=:p4 AND expires_at>UTC_TIMESTAMP(6))`,[metaEnvironment(),orderId,guestVisitorDigest(visitor),visitor])).rows[0];
+   AND EXISTS(SELECT 1 FROM visitor_sessions WHERE id=:p4 AND expires_at>UTC_TIMESTAMP(6))${protect?' FOR SHARE':''}`,[metaEnvironment(),orderId,guestVisitorDigest(visitor),visitor])).rows[0];
   if(row&&(!expectedEmail||expectedEmail===row.email)){
    const verified=await readEnrollmentEmailSession(c,q.headers.cookie,row.email);
    return {email:row.email,verified:verified===row.email};

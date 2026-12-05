@@ -25,6 +25,7 @@ export type EnrollmentOrder = {
   closureReason?: EnrollmentClosureReason;
   price: number;
   received: number;
+  canCancel?: boolean;
   creditIn?: number;
   creditOut?: number;
   deadline: string;

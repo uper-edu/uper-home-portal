@@ -1,3 +1,4 @@
+import {enrollmentCancellationCapability} from './enrollmentCancellation.ts';
 import {observeEnrollmentOrderRecovery,recoverEnrollmentOrder} from './enrollmentOrderRecovery.ts';
 import {orderConfirmationMail,resendOrderConfirmation} from './enrollmentOrderMail.ts';
 import {enrollmentQuote,requireEnrollmentQuote} from './enrollmentQuote.ts';
@@ -134,7 +135,7 @@ function view(row: any, classState: string, timeZone=row.class_time_zone??row.cl
 async function learnerPaymentView(c:Client,order:any,classState:string,timeZone?:string) {
   const rows=await readEnrollmentLearnerPaymentRows(c,[order.id]);
   const {payment,transfers}=enrollmentLearnerPayment(order,classState,withEnrollmentReceiptProofLinks(rows.get(order.id),order.data?.learnerReceiptProofLinks));
-  return {...view(order,classState,timeZone),payment,transfers,
+  return {...view(order,classState,timeZone),...await enrollmentCancellationCapability(c,order,classState),payment,transfers,
     bank:payment.action==='transfer'||payment.action==='top_up'?order.data.bank:undefined};
 }
 

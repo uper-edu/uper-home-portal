@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import {enrollmentCopy} from '../utils/enrollmentCatalog';
 import {
   enrollmentCancellationNoteLimit,enrollmentCancellationReasons,enrollmentWithdrawalReasons,parseEnrollmentCancellation,
@@ -40,16 +40,18 @@ const reasonCopy:Record<EnrollmentCancellationReason,Copy>={
   already_arranged:['已找到合适的课程','I’ve found a suitable course','Saya sudah menemukan kursus yang sesuai'],
 };
 
-export function EnrollmentCancellationDialog({kind,language,busy,error,onClose,onConfirm}:{
+export function EnrollmentCancellationDialog({kind,language,busy,error,summary,initialFeedback,unconfirmed,onCheck,onClose,onConfirm}:{
   kind:EnrollmentCancellationKind;language:InterestLanguage;busy:boolean;error?:string;
+  summary?:ReactNode;initialFeedback?:EnrollmentCancellationFeedback;unconfirmed?:boolean;onCheck?:()=>void;
   onClose:()=>void;onConfirm:(feedback:EnrollmentCancellationFeedback)=>void;
 }) {
   const id=useId();
   const keep=useRef<HTMLButtonElement>(null);
   const errorMessage=useRef<HTMLParagraphElement>(null);
   const dialog=useNativeModal({initialFocus:keep,focusAfterClose:'restore',lockBodyScroll:true});
-  const [reasons,setReasons]=useState<EnrollmentCancellationReason[]>([]);
-  const [note,setNote]=useState('');
+  const [reasons,setReasons]=useState<EnrollmentCancellationReason[]>(initialFeedback?.reasons??[]);
+  const [note,setNote]=useState(initialFeedback?.note??'');
+  const [notTransferred,setNotTransferred]=useState(initialFeedback?.notTransferred===true);
   const text=copy[kind];
   const allowed=kind==='order'?enrollmentCancellationReasons:enrollmentWithdrawalReasons;
   const feedback=parseEnrollmentCancellation({reasons,note},allowed);
@@ -61,13 +63,14 @@ export function EnrollmentCancellationDialog({kind,language,busy,error,onClose,o
     aria-busy={busy||undefined} onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
     <form className="enrollment-cancel-form" onSubmit={event=>{
       event.preventDefault();
-      if(!busy&&feedback)onConfirm(feedback);
+      if(!busy&&!unconfirmed&&feedback&&(kind!=='order'||notTransferred))onConfirm({...feedback,...(kind==='order'?{notTransferred}: {})});
     }}>
       <header className="enrollment-cancel-heading">
         <h2 id={id+'-title'}>{t(text.title)}</h2>
         <p id={id+'-effect'}>{t(text.description)}</p>
       </header>
       <div className="enrollment-cancel-content">
+        {summary&&<div className="enrollment-cancel-summary">{summary}</div>}
         <fieldset className="enrollment-cancel-reasons" disabled={busy} aria-describedby={id+'-hint'}>
           <legend>{t(['原因','Reason','Alasan'])}</legend>
           <p id={id+'-hint'}>{t([
@@ -90,11 +93,13 @@ export function EnrollmentCancellationDialog({kind,language,busy,error,onClose,o
           <textarea rows={2} maxLength={enrollmentCancellationNoteLimit} disabled={busy}
             value={note} onChange={event=>setNote(event.currentTarget.value)}/>
         </label>
+        {kind==='order'&&<label className="enrollment-cancel-confirmation"><input type="checkbox" checked={notTransferred} disabled={busy||unconfirmed} onChange={event=>setNotTransferred(event.currentTarget.checked)}/>{t(['我尚未转账','I have not made a transfer','Saya belum melakukan transfer'])}</label>}
+        {unconfirmed&&onCheck&&<button type="button" className="enrollment-outline" disabled={busy} onClick={onCheck}>{t(['查询取消结果','Check cancellation result','Periksa hasil pembatalan'])}</button>}
         {error&&<p ref={errorMessage} tabIndex={-1} className="enrollment-form-error" role="alert">{error}</p>}
       </div>
       <footer className="enrollment-cancel-actions">
         <button ref={keep} type="button" className="enrollment-outline" disabled={busy} onClick={onClose}>{t(text.keep)}</button>
-        <button type="submit" className="enrollment-primary" disabled={busy||!feedback}>
+        <button type="submit" className="enrollment-primary" disabled={busy||unconfirmed||!feedback||kind==='order'&&!notTransferred}>
           {t(busy?['正在提交…','Submitting…','Mengirim…']:text.confirm)}
         </button>
       </footer>

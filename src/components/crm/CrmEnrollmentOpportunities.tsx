@@ -1,3 +1,4 @@
+import {enrollmentSourceDisplay,enrollmentSourcesSummary,type EnrollmentSourceAttribution} from '../../utils/enrollmentSource';
 import {enrollmentBusinessProgress} from '../../utils/crmEnrollmentProgress';
 import {CrmEnrollmentProgressStates} from './CrmEnrollmentProgress';
 import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
@@ -51,7 +52,7 @@ type CourseRecord = {
   class:EnrollmentClassIdentity & {id?:string;level:string;firstLesson:string;schedule:string;opened:boolean;teacherType?:'local'|'foreign'}|null;
   criteria:{level:string;period:string;format:string;notes:string}|null;
   price:number|null;received:number|null;learnerName?:string|null;paymentDueAt?:string|null;firstReviewDueAt?:string|null;
-  attribution?:{entry:string;via?:string;source?:string;campaign?:string;campaignId?:string;promotionId?:string;promotionName?:string;verified:boolean}|null;
+  attribution?:EnrollmentSourceAttribution|null;
   latestNotice?:string;
   enrollmentEmail?:string;
   canLinkOpportunity?:boolean;
@@ -318,25 +319,24 @@ function OrderEmailHistory({rows,lang,open}:{rows:EnrollmentEmail[];lang:CrmLang
       </li>)}</ol>}
   </AdminDisclosure>;
 }
-function sourceLabel(attribution:CourseRecord['attribution'],lang:CrmLanguage) {
-  if(!attribution) return '—';
-  const entry=attribution.entry==='linkhub'?'UPER Links':attribution.entry==='website'
-    ?t(lang,['官网','Website','Situs web']):t(lang,['直接访问','Direct','Langsung']);
-  return [entry,attribution.verified?attribution.source:null,attribution.campaign].filter(Boolean).join(' · ');
-}
-function CourseRecordAttribution({ attribution, lang }: {
-  attribution:NonNullable<CourseRecord['attribution']>;
-  lang:CrmLanguage;
-}) {
-  const promotion = attribution.verified && attribution.promotionId;
-  const guidance = attribution.via === 'ai_chat' ? 'AI Chat' : attribution.via === 'whatsapp' ? 'WhatsApp' : null;
-  return <>
-    <p>{t(lang,['报名来源','Enrollment source','Sumber pendaftaran'])} · {sourceLabel(attribution,lang)}</p>
-    {attribution.campaignId && <p>{t(lang,['活动编码','Campaign code','Kode kampanye'])} · {attribution.campaignId}</p>}
-    {promotion && <p>{t(lang,['推广链接','Promotion link','Tautan promosi'])} · {attribution.promotionName
-      ? `${attribution.promotionName} (${promotion})` : promotion}</p>}
-    {guidance && <p>{t(lang,['报名引导','Enrollment guidance','Panduan pendaftaran'])} · {guidance}</p>}
-  </>;
+function CourseRecordAttribution({attribution,lang}:{attribution:NonNullable<CourseRecord['attribution']>;lang:CrmLanguage}) {
+  const display=enrollmentSourceDisplay(attribution,lang);
+  const sourceRows=(source:EnrollmentSourceAttribution['sourceEvidence'])=>Object.entries(source?.parameters??{}).map(([key,value])=><p key={key}><strong>{key}</strong> · {value}</p>);
+  const hasSource=(source:EnrollmentSourceAttribution['sourceEvidence'])=>!!source&&(Object.keys(source.parameters).length>0||source.conflicts.length>0);
+  const hasAdIds=!!(display.source?.parameters.meta_campaign_id||display.source?.parameters.meta_adset_id||display.source?.parameters.meta_ad_id);
+  const guidance=attribution.via==='ai_chat'?'AI Chat':attribution.via==='whatsapp'?'WhatsApp':null;
+  return <AdminDisclosure heading={t(lang,['来源依据','Source evidence','Bukti sumber'])}>
+    <p><strong>{display.label}</strong>{display.status&&' · '+display.status}</p>
+    {hasAdIds&&<p className="crm-work-muted">{t(lang,['广告编号匹配仅表示与已导入报表一致，不代表已确认真实点击或成交归因。','Matched ad IDs agree with imported reports; this does not confirm a genuine click or an attributed sale.','ID iklan cocok dengan laporan yang diimpor; bukan konfirmasi klik asli atau atribusi penjualan.'])}</p>}
+    {sourceRows(display.source)}
+    {!!display.source?.conflicts.length&&<p>{t(lang,['冲突参数','Conflicting parameters','Parameter konflik'])} · {display.source.conflicts.join(', ')}</p>}
+    {hasSource(attribution.advertising?.first??undefined)&&<AdminDisclosure heading={t(lang,['首次来源快照','First source snapshot','Snapshot sumber pertama'])}>{sourceRows(attribution.advertising?.first??undefined)}</AdminDisclosure>}
+    {hasSource(attribution.advertising?.last??undefined)&&<AdminDisclosure heading={t(lang,['本记录最近有效触达','Latest touch for this record','Interaksi terakhir catatan ini'])}>{sourceRows(attribution.advertising?.last??undefined)}</AdminDisclosure>}
+    <p>{t(lang,['CRM 活动关联','CRM campaign association','Relasi kampanye CRM'])} · {attribution.campaignId??t(lang,['未关联','Not linked','Belum ditautkan'])}</p>
+    {attribution.verified&&attribution.promotionId&&<p>{t(lang,['CRM 推广链接','CRM promotion link','Tautan promosi CRM'])} · {attribution.promotionName??attribution.promotionId} ({attribution.promotionId})</p>}
+    <p>{t(lang,['网站入口','Website entry','Pintu masuk situs'])} · {attribution.entry==='linkhub'?'UPER Links':attribution.entry==='website'?t(lang,['官网','Website','Situs web']):t(lang,['未记录','Not recorded','Belum tercatat'])}</p>
+    {guidance&&<p>{t(lang,['报名引导','Enrollment guidance','Panduan pendaftaran'])} · {guidance}</p>}
+  </AdminDisclosure>;
 }
 function CourseRecords({ records, link, lang, emails, targetRecord, paymentHref, onChangeEmail, onLinkOpportunity,onConfirmLesson }: {
   records:CourseRecord[];link:boolean;lang:CrmLanguage;emails?:EnrollmentEmail[];assistanceDueAt?:string;canAssist?:boolean;targetRecord?:string|null;
@@ -1098,7 +1098,7 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
           ] as const).map(copy=>t(lang,copy))}>
           {visible.map(row=>{
             const progress=enrollmentBusinessProgress(row.records,[]);
-            const attribution=[...row.records].reverse().find(record=>record.attribution)?.attribution;
+            const source=enrollmentSourcesSummary(row.records.map(record=>record.attribution),lang);
             return <tr key={row.id} data-opportunity-id={row.id}>
               <td><AdminRecordEntry href={recordPath(row)} onClick={()=>rememberListPosition(row.id)}>
                 {opportunityTitle(row)}</AdminRecordEntry>
@@ -1107,7 +1107,7 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
               <td>{owner(row)}</td><td>{stage(row,lang)}</td><td><CrmEnrollmentProgressStates progress={progress} lang={lang}/></td>
               <td className="crm-opportunity-order-count" title={t(lang,['全部关联订单，包含已取消、过期及退款订单；不代表成交数量。','All linked orders, including cancelled, expired and refunded orders; this is not a sales count.','Semua pesanan terkait, termasuk yang dibatalkan, kedaluwarsa, dan dikembalikan; bukan jumlah penjualan.'])}>{progress.orderCount}</td>
               <td>{nextAction(row)}</td>
-              <td>{!row.records.length&&row.state==='interest'?t(lang,['销售记录','Sales record','Catatan sales']):sourceLabel(attribution,lang)}</td>
+              <td>{!row.records.length&&row.state==='interest'?t(lang,['销售记录','Sales record','Catatan sales']):<><span>{source.label}</span><small>{source.status}{source.status?' · ':''}<Link className="crm-work-link" to={recordPath(row)} onClick={()=>rememberListPosition(row.id)}>{t(lang,['查看依据','View evidence','Lihat bukti'])}</Link></small></>}</td>
             </tr>;
           })}
         </CrmListTable>}

@@ -360,6 +360,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     return ()=>window.removeEventListener('online',onOnline);
   },[]);
   const [cancellationTarget,setCancellationTarget]=useState<{kind:EnrollmentCancellationKind;id:string}>();
+  const [cancellationDraft,setCancellationDraft]=useState<EnrollmentCancellationFeedback>();
+  const [cancellationUnconfirmed,setCancellationUnconfirmed]=useState(false);
+  const cancellationRecovery=useRef<{id:string;email:string;owner:string;feedback:EnrollmentCancellationFeedback}|undefined>(undefined);
   const base = '/api/enrollment';
   function updateProofTransfer(next:typeof proofTransfer) {
     setProofTransfer(next);
@@ -940,6 +943,13 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       }
       else if (!classId) await getRecords();
       else setVerified(true);
+      const recovery=cancellationRecovery.current;
+      if(orderId&&recovery?.id===orderId&&recovery.email===currentEmail&&recovery.owner===owner){
+        cancellationRecovery.current=undefined;
+        setCancellationDraft(recovery.feedback);
+        setCancellationTarget({kind:'order',id:orderId});
+        setError('enrollment_cancel_reconfirm');
+      }
     });
   }
   function sourceQuery() {
@@ -1330,6 +1340,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     enrollment_interest_existing:['本次没有新增记录。请验证邮箱后查询已有报名或需求；你提交的资料已保留。','No new record was added. Verify your email to check existing enrollments or requests. Your submitted details are saved.','Tidak ada catatan baru. Verifikasi email untuk memeriksa pendaftaran atau permintaan sebelumnya. Data Anda tersimpan.'],
     ...enrollmentCodeRequestErrors,
     enrollment_withdraw_reason_invalid:['请选择撤回原因，或填写不超过 300 字的说明。','Select a reason for withdrawing or enter up to 300 characters.','Pilih alasan penarikan atau masukkan keterangan hingga 300 karakter.'],
+    enrollment_cancel_transfer_confirmation_required:['请先确认尚未转账。已转账请提交凭证。','Confirm you have not made a transfer. If you have paid, submit proof.','Konfirmasi bahwa Anda belum transfer. Jika sudah, kirim bukti.'],
+    enrollment_cancel_unconfirmed:['取消结果尚未确认。请先查询结果，不要重复提交。','Cancellation is unconfirmed. Check its result before submitting again.','Hasil pembatalan belum terkonfirmasi. Periksa hasil sebelum mengirim lagi.'],
+    enrollment_cancel_reconfirm:['访问权限已恢复。请核对当前状态后，再确认是否取消。','Access restored. Review the current status and confirm cancellation again.','Akses pulih. Periksa status terbaru lalu konfirmasi pembatalan kembali.'],
     enrollment_cancel_reason_invalid:['请选择取消原因，或填写不超过 300 字的说明。','Select a cancellation reason or enter up to 300 characters.','Pilih alasan pembatalan atau masukkan keterangan hingga 300 karakter.'],
     enrollment_cancel_not_available:['当前报名无法自行取消。请刷新核对是否已提交凭证、已到账或已超时。','This enrollment can no longer be canceled here. Refresh to check whether a proof was submitted, payment was verified, or the deadline passed.','Pendaftaran ini tidak lagi bisa dibatalkan di sini. Muat ulang untuk memeriksa bukti, pembayaran, atau tenggat.'],
     enrollment_invalid_code:['验证码无效或已过期。','The code is invalid or expired.','Kode tidak berlaku atau kedaluwarsa.'],
@@ -1395,10 +1408,12 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   };
   const paymentBar=mine&&order?.status==='awaiting_payment'&&!order.restored&&!order.paymentPaused;
   const canUpload = order && order.status!=='paid_cancelled' && allowsEnrollmentProof(order.status,order.closureReason) && !order.restored;
-  const cancelable=!payment&&order?.status==='awaiting_payment'&&order.received===0;
+  const cancelable=!payment&&order?.canCancel===true;
   function openCancellation() {
     if(cancelable&&order){
       setError('');
+      setCancellationDraft(undefined);
+      setCancellationUnconfirmed(false);
       setCancellationTarget({kind:'order',id:order.id});
     }
   }
@@ -1407,6 +1422,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     setCancellationTarget({kind:row.appointment?'appointment':'demand',id:row.id});
   }
   function closeCancellation() {
+    cancellationRecovery.current=undefined;
+    setCancellationDraft(undefined);
+    setCancellationUnconfirmed(false);
     setCancellationTarget(undefined);
     setError('');
   }
@@ -1417,7 +1435,22 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     const isOrder=kind==='order';
     void run(async()=>{
       const path=isOrder?'/orders/'+encodeURIComponent(id)+'/cancel':'/demands/'+encodeURIComponent(id)+'/withdraw';
-      await enrollmentPost(base+path,feedback,email);
+      setCancellationDraft(feedback);
+      try{await enrollmentPost(base+path,feedback,email);}
+      catch(cause){
+        if(isOrder){
+          const failure=cause as Error&{status?:number};
+          if(failure.message==='enrollment_verification_required'){
+            cancellationRecovery.current={id,email,owner,feedback};
+          }else if(!failure.status||failure.status>=500||failure.status===408){
+            setCancellationUnconfirmed(true);
+            throw Error('enrollment_cancel_unconfirmed');
+          }else if(failure.message==='enrollment_cancel_not_available'){
+            await getOrder(id);
+          }
+        }
+        throw cause;
+      }
       if(!formActive()||recordsEmail.current!==email)return;
       closeCancellation();
       if(isOrder)await getOrder(id);
@@ -2013,6 +2046,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const aftercareUnavailable=!!order&&aftercareFailedFor===order.id;
   const waitingForAftercare=aftercareUnavailable&&(showAftercare||['transfers','transfer','refund','refund-contact','invitation'].includes(aftercareView??''));
   const resultCourse = order && recordClasses.get(order.classId);
+  const cancellationClass=resultCourse??aftercare?.currentClass;
   const refundParams = new URLSearchParams(mineParams);
   if (order) refundParams.set('order',order.id);
   refundParams.set('view','refund');
@@ -2109,6 +2143,19 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     </p>}
     {cancellationTarget&&<EnrollmentCancellationDialog key={cancellationTarget.kind+':'+cancellationTarget.id}
       kind={cancellationTarget.kind} language={language} busy={busy} error={error?message:undefined}
+      initialFeedback={cancellationDraft} unconfirmed={cancellationUnconfirmed}
+      summary={cancellationTarget.kind==='order'&&order?<><strong>{order.learnerName}</strong><p>{cancellationClass&&enrollmentClassTitle(cancellationClass,language)}</p><small>{order.id}</small></>:undefined}
+      onCheck={()=>void run(async()=>{
+        const id=cancellationTarget.id;
+        const response=await fetch(base+'/orders/'+encodeURIComponent(id),{cache:'no-store',headers:recordsEmail.current?{'X-Enrollment-Email':recordsEmail.current}:undefined});
+        if(response.status===401){cancellationRecovery.current={id,email:recordsEmail.current,owner,feedback:cancellationDraft!};throw Error('enrollment_verification_required');}
+        if(!response.ok)throw Error('enrollment_cancel_unconfirmed');
+        const latest=await response.json();
+        if(!isOrderView(latest,id))throw Error('enrollment_cancel_unconfirmed');
+        await getOrder(id);
+        if(latest.closureReason==='learner_cancelled')closeCancellation();
+        else {setCancellationUnconfirmed(false);setError(latest.canCancel?'enrollment_cancel_reconfirm':'enrollment_cancel_not_available');}
+      })}
       onClose={closeCancellation} onConfirm={confirmCancellation}/>}
     {!showPaymentForm&&proofFeedback}
     {order&&proofReadFailure&&<p role="status">

@@ -1,3 +1,5 @@
+import {enrollmentSourceAttribution} from '../../src/utils/enrollmentSource.ts';
+import {metaEnvironment} from './metaConversionSettings.ts';
 import {customerEnrollmentProgress,type EnrollmentBusinessProgress} from '../../src/utils/crmEnrollmentProgress.ts';
 import {enrollmentFinanceEvidence,enrollmentPaymentPaused,readEnrollmentLearnerPaymentRows,withEnrollmentReceiptProofLinks} from './enrollmentLearnerPayments.ts';
 import {promoteProvisionalCustomer} from './enrollmentProvisionalCustomers.ts';
@@ -199,7 +201,7 @@ export async function recordEnrollmentCustomer(c: Client, record: Submission, vi
   [record.kind,record.id,leadId,opportunityId]);
 }
 
-const courseRecords = `SELECT r.kind,r.record_id,r.opportunity_id,r.lead_id AS record_lead_id,
+const courseRecords = () => `SELECT r.kind,r.record_id,r.opportunity_id,r.lead_id AS record_lead_id,
     COALESCE(NULLIF(record_source.profile->>'$.identityMergedInto','null'),r.lead_id) AS customer_id,o.data AS order_data,DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%sZ') AS record_created_at_iso,
     CASE WHEN o.state='awaiting_payment' AND o.received=0 AND o.payment_due_at<${classPaymentClock('b.')}
       AND (o.upload_expires_at IS NULL OR o.upload_expires_at<UTC_TIMESTAMP(6)) THEN 'expired'
@@ -210,7 +212,7 @@ const courseRecords = `SELECT r.kind,r.record_id,r.opportunity_id,r.lead_id AS r
         AND v.created_at>=STR_TO_DATE(o.data->>'$.firstProofAvailableAt','%Y-%m-%dT%H:%i:%s.%fZ')
     ) THEN o.data->>'$.firstReviewDueAt' END AS first_review_due_at,
     DATE_FORMAT(o.payment_due_at,'%Y-%m-%dT%H:%i:%sZ') AS payment_due_at,
-    d.criteria,b.id AS class_id,b.state AS class_state,b.data AS class_data,g.opened_at,a.attribution,e.latest_notice
+    d.criteria,b.id AS class_id,b.state AS class_state,b.data AS class_data,g.opened_at,a.attribution,m.first_source,m.last_source,e.latest_notice
   FROM enrollment_customer_records r
   LEFT JOIN portal_leads record_source ON record_source.id=r.lead_id
   LEFT JOIN enrollment_orders o ON r.kind='order' AND o.id=r.record_id
@@ -219,6 +221,7 @@ const courseRecords = `SELECT r.kind,r.record_id,r.opportunity_id,r.lead_id AS r
   LEFT JOIN enrollment_classes b ON b.id=COALESCE(o.class_id,w.class_id)
   LEFT JOIN enrollment_class_openings g ON g.class_id=b.id
   LEFT JOIN enrollment_record_attribution a ON a.kind=r.kind AND a.record_id=r.record_id
+  LEFT JOIN meta_conversion_touches m ON m.environment='${['dev','test','prod'].includes(process.env.PORTAL_ENV??'')?metaEnvironment():''}' AND m.business_kind=r.kind AND m.business_id=r.record_id
   LEFT JOIN LATERAL (SELECT payload->>'$.subject' AS latest_notice FROM enrollment_notification_receipts
     WHERE channel='email' AND subject_id=r.record_id AND kind NOT IN ('otp_apply','otp_mine')
     ORDER BY recorded_at DESC,event_key DESC LIMIT 1) e ON TRUE`;
@@ -232,9 +235,7 @@ function displayRecord(row: any) {
     price:row.price===null?null:Number(row.price),received:row.received===null?null:Number(row.received),
     criteria:row.criteria?{level:row.criteria.level,period:row.criteria.period,format:row.criteria.format,notes:row.criteria.notes}:null,
     ...(row.criteria?.appointment&&{appointment:{teacherType:row.criteria.appointment.teacherType,confirmation:row.criteria.appointment.confirmation??null}}),
-    attribution:row.attribution?{entry:row.attribution.entry,via:row.attribution.via,source:row.attribution.source,campaign:row.attribution.campaign,
-      campaignId:row.attribution.campaignId,promotionId:row.attribution.promotionId,
-      promotionName:row.attribution.promotionName,verified:row.attribution.verified}:null,
+    attribution:enrollmentSourceAttribution(row.attribution,row.first_source,row.last_source),
     latestNotice:row.latest_notice,
   };
 }
@@ -256,7 +257,7 @@ async function attachUnassignedEnrollmentRecord(c:Client,customerId:string,actor
 async function reconcileEnrollmentRecords(c:Client,customerId:string,actor:string,intentLevel?:string){
   const customer=await canonicalIdentity(c,customerId);
   if(!customer||customer.profile.identityLifecycle==='pending')return;
-  const rows=(await c.query(courseRecords+` JOIN portal_leads l ON l.id=r.lead_id
+  const rows=(await c.query(courseRecords()+` JOIN portal_leads l ON l.id=r.lead_id
     WHERE (l.id=:p1 OR l.profile->>'$.identityMergedInto'=:p1) AND r.opportunity_id IS NULL
     ORDER BY r.created_at,r.record_id`,[customer.id])).rows;
   const byLevel=new Map<string,typeof rows>();
@@ -325,7 +326,7 @@ function projectOpportunity(row: any, records: ReturnType<typeof displayRecord>[
 }
 
 const recordsForOpportunity=async(c:Client,id:string,includePayments=false)=>{
- const rows=(await c.query(courseRecords+' WHERE r.opportunity_id=:p1 ORDER BY r.created_at,r.record_id',[id])).rows;
+ const rows=(await c.query(courseRecords()+' WHERE r.opportunity_id=:p1 ORDER BY r.created_at,r.record_id',[id])).rows;
  return (includePayments?await withRecordPaymentProgress(c,rows):rows).map(displayRecord);
 };
 const isOpenOpportunity=(row:ReturnType<typeof projectOpportunity>)=>
@@ -433,7 +434,7 @@ async function opportunityRecordsById(c:Client,rows:{id:string}[],includePayment
   for(let start=0;start<rows.length;start+=100){
     const ids=rows.slice(start,start+100).map(row=>row.id);
     const predicates=ids.map((_,index)=>':p'+(index+1)).join(',');
-    const data=(await c.query(courseRecords+` WHERE r.opportunity_id IN (${predicates}) ORDER BY r.created_at,r.record_id`,ids)).rows;
+    const data=(await c.query(courseRecords()+` WHERE r.opportunity_id IN (${predicates}) ORDER BY r.created_at,r.record_id`,ids)).rows;
     for(const row of includePayments?await withRecordPaymentProgress(c,data):data){
       const group=records.get(row.opportunity_id)??[];
       group.push(displayRecord(row));
@@ -471,7 +472,7 @@ export async function attachEnrollmentOpportunitySummaries(c:Client,profiles:Opp
   const ids=profiles.map(profile=>profile.id);
   for(let start=0;start<ids.length;start+=100){
     const batch=ids.slice(start,start+100),placeholders=batch.map((_,i)=>':p'+(i+1)).join(',');
-    const raw=(await c.query(courseRecords+` WHERE COALESCE(NULLIF(record_source.profile->>'$.identityMergedInto','null'),r.lead_id) IN (${placeholders}) ORDER BY r.created_at,r.record_id`,batch)).rows;
+    const raw=(await c.query(courseRecords()+` WHERE COALESCE(NULLIF(record_source.profile->>'$.identityMergedInto','null'),r.lead_id) IN (${placeholders}) ORDER BY r.created_at,r.record_id`,batch)).rows;
     for(const row of await withRecordPaymentProgress(c,raw)){
       const group=customerRecords.get(row.customer_id)??[];group.push(displayRecord(row));customerRecords.set(row.customer_id,group);
     }
@@ -742,7 +743,7 @@ export function mountEnrollmentCrm(app:Express,{ wrap, staff, transact, saveProg
     const customer=await canonicalIdentity(c,String(q.params.id));
     if (!customer || !readProfile(actor,customer.profile)) invalid('enrollment_customer_not_found',404);
     const canChangeEmail=await canChangeEnrollmentEmail(c,actor,customer);
-    const rows=(await c.query(courseRecords+` JOIN portal_leads l ON l.id=r.lead_id
+    const rows=(await c.query(courseRecords()+` JOIN portal_leads l ON l.id=r.lead_id
       WHERE l.id=:p1 OR l.profile->>'$.identityMergedInto'=:p1 ORDER BY r.created_at DESC,r.record_id`,[customer.id])).rows;
     const canLink=canProgress(actor,customer.profile);
     return {records:rows.map(row=>({...displayRecord(row),enrollmentEmail:canChangeEmail?row.enrollment_email:undefined,
@@ -756,7 +757,7 @@ export function mountEnrollmentCrm(app:Express,{ wrap, staff, transact, saveProg
     const kind=String(q.params.kind),recordId=String(q.params.recordId);
     if(!Object.hasOwn(changeEmailStatements,kind)||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(recordId))
       invalid('enrollment_record_not_found',404);
-    const row=(await c.query(courseRecords+` JOIN portal_leads l ON l.id=r.lead_id
+    const row=(await c.query(courseRecords()+` JOIN portal_leads l ON l.id=r.lead_id
       WHERE (l.id=:p1 OR l.profile->>'$.identityMergedInto'=:p1) AND r.kind=:p2 AND r.record_id=:p3`,[customer.id,kind,recordId])).rows[0];
     if(!row)invalid('enrollment_record_not_found',404);
     return {customer,row,kind,recordId};

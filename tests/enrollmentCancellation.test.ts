@@ -20,7 +20,7 @@ test('learner cancellation records the feedback once and keeps the payment and o
   type Context = Parameters<typeof mountEnrollmentResolution>[1];
   type Handler = Parameters<Context['post']>[1];
   const routes = new Map<string,Handler>();
-  const order = {state:'awaiting_payment',received:0,upload_active:0,data:{closureReason:''}};
+  const order = {id:'order-1',email:'learner@example.invalid',before_due:1,state:'awaiting_payment',received:0,upload_active:0,data:{closureReason:''}};
   const cohort = {id:'class-1',state:'published',accepting:1,course_active:1,data:{capacity:12}};
   const audit: unknown[] = [];
   let proofExists=false;
@@ -28,7 +28,9 @@ test('learner cancellation records the feedback once and keeps the payment and o
   const unexpected=async()=>{throw Error('Unexpected operation');};
   const client = {
     async query(sql:string, params?:unknown[]) {
-      if(sql.includes('FROM enrollment_proofs'))return {rows:proofExists?[{}]:[]};
+      if(sql.includes('FROM enrollment_email_sessions'))return {rows:[{email:'learner@example.invalid'}]};
+      if(sql==='SELECT email FROM enrollment_orders WHERE id=:p1')return {rows:[{email:'learner@example.invalid'}]};
+      if(sql.includes('FROM enrollment_proofs'))return {rows:[{proof:Number(proofExists),receipt:0,refund:0}]};
       if(sql.startsWith('SELECT target_class_id FROM enrollment_transfer_invitations'))return {rows:[]};
       if(sql.startsWith('SELECT (SELECT COUNT(*) FROM enrollment_orders'))return {rows:[{count:1}]};
       if(sql.startsWith('SELECT is_full,cycle FROM enrollment_vacancy_cycles'))return {rows:[{is_full:0,cycle:0}]};
@@ -61,14 +63,18 @@ test('learner cancellation records the feedback once and keeps the payment and o
   const call=async(body:unknown,email='learner@example.invalid')=>{
     let result:unknown;
     await cancel(
-      {params:{id:'order-1'},headers:{'x-enrollment-email':email},body} as Request,
+      {params:{id:'order-1'},headers:{cookie:'uper_enrollment_session='+'a'.repeat(64),'x-enrollment-email':email},get:(key:string)=>key==='X-Enrollment-Email'?email:undefined,body:{notTransferred:true,...body as object}} as Request,
       {json:(data:unknown)=>{result=data;}} as Response,
     );
     return result;
   };
 
-  await assert.rejects(call({reasons:['budget']},'other@example.invalid'),{status:404});
+  await assert.rejects(call({reasons:['budget']},'other@example.invalid'),{status:401});
   await assert.rejects(call({}),{message:'enrollment_cancel_reason_invalid',status:400});
+  await assert.rejects(call({reasons:['budget'],notTransferred:false}),{message:'enrollment_cancel_transfer_confirmation_required',status:400});
+  order.before_due=0;
+  await assert.rejects(call({reasons:['budget']}),{message:'enrollment_cancel_not_available',status:409});
+  order.before_due=1;
   order.upload_active=1;
   await assert.rejects(call({reasons:['budget']}),{message:'enrollment_cancel_not_available',status:409});
   order.upload_active=0;
@@ -84,7 +90,7 @@ test('learner cancellation records the feedback once and keeps the payment and o
   assert.deepEqual(await call({reasons:['budget','schedule_conflict'],note:'  Changes at work.  '}),result);
   assert.deepEqual(await call({reasons:['plans_changed']}),result);
   assert.deepEqual(audit,[{
-    orderId:'order-1', classId:'class-1', closureReason:'learner_cancelled',
+    orderId:'order-1', classId:'class-1', closureReason:'learner_cancelled', authorization:'email_session',notTransferred:true,
     cancellation:{reasons:['schedule_conflict','budget'],note:'Changes at work.'},
   }]);
   assert.equal(writes,3);
