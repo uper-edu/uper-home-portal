@@ -1,0 +1,243 @@
+# ElastAlert2: log-event bridge only. It queries application logs already stored in Elasticsearch
+# and forwards matches to Alertmanager (label source=elastalert), so every notification still leaves
+# through the one Alertmanager -> WeCom channel. It never notifies on its own.
+# Runs in `middleware` next to Elasticsearch and reuses Filebeat's existing credential Secret by
+# reference (the value is never copied). Writes only its own `elastalert*` status indices.
+# Retire a rule once the application exposes the same signal as a Prometheus metric.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elastalert-config
+  namespace: middleware
+  labels: {app: elastalert, app.kubernetes.io/part-of: uper-monitoring}
+data:
+  config.yaml: |
+    rules_folder: /opt/elastalert/rules
+    scan_subdirectories: false
+    run_every:
+      minutes: 1
+    buffer_time:
+      minutes: 15
+    old_query_limit:
+      minutes: 30
+    alert_time_limit:
+      hours: 6
+    es_host: elasticsearch-svc.middleware.svc
+    es_port: 9200
+    es_username: elastic
+    writeback_index: elastalert
+    max_query_size: 1000
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elastalert-rules
+  namespace: middleware
+  labels: {app: elastalert, app.kubernetes.io/part-of: uper-monitoring}
+data:
+  portal-ai-chat-failed.yaml: |
+    name: portal-ai-chat-failed
+    type: frequency
+    index: prod-uper-home-portal-*
+    timestamp_field: "@timestamp"
+    num_events: 2
+    timeframe: {minutes: 10}
+    filter:
+      - term: {event.keyword: chat.all_providers_failed}
+    realert: {minutes: 30}
+    alert_subject: 门户 AI 对话：所有模型都失败
+    alert_text_type: alert_text_only
+    alert_text: 10 分钟内至少 2 次客户对话没有任何模型回复，客户只能看到失败提示。
+    alert: [alertmanager]
+    alertmanager_hosts: [http://alertmanager.monitoring.svc:9093]
+    alertmanager_api_version: v2
+    alertmanager_alertname: PortalAiChatFailed
+    alertmanager_labels: {severity: critical, category: business, source: elastalert, namespace: prod}
+  portal-http-5xx.yaml: |
+    name: portal-http-5xx
+    type: frequency
+    index: prod-uper-home-portal-*
+    timestamp_field: "@timestamp"
+    num_events: 5
+    timeframe: {minutes: 5}
+    filter:
+      - range: {status: {gte: 500}}
+    realert: {minutes: 30}
+    alert_subject: 门户接口 5 分钟内出现多次 5xx
+    alert_text_type: alert_text_only
+    alert_text: "5 分钟内至少 5 次服务端错误，最近一次：{0} {1}（状态 {2}，traceId {3}）"
+    alert_text_args: [method, path, status, traceId]
+    alert: [alertmanager]
+    alertmanager_hosts: [http://alertmanager.monitoring.svc:9093]
+    alertmanager_api_version: v2
+    alertmanager_alertname: PortalHttp5xx
+    alertmanager_labels: {severity: warning, category: availability, source: elastalert, namespace: prod}
+  portal-error-spike.yaml: |
+    name: portal-error-spike
+    type: frequency
+    index: prod-uper-home-portal-*
+    timestamp_field: "@timestamp"
+    num_events: 20
+    timeframe: {minutes: 15}
+    filter:
+      - terms: {level.keyword: [error, fatal]}
+    realert: {minutes: 60}
+    alert_subject: 门户错误日志激增
+    alert_text_type: alert_text_only
+    alert_text: "15 分钟内至少 20 条 error 日志，最近一条事件：{0}（traceId {1}）"
+    alert_text_args: [event, traceId]
+    alert: [alertmanager]
+    alertmanager_hosts: [http://alertmanager.monitoring.svc:9093]
+    alertmanager_api_version: v2
+    alertmanager_alertname: PortalErrorSpike
+    alertmanager_labels: {severity: warning, category: system, source: elastalert, namespace: prod}
+  portal-fatal.yaml: |
+    name: portal-fatal
+    type: any
+    index: prod-uper-home-portal-*
+    timestamp_field: "@timestamp"
+    filter:
+      - term: {level.keyword: fatal}
+    realert: {minutes: 15}
+    alert_subject: 门户出现 fatal 日志
+    alert_text_type: alert_text_only
+    alert_text: "事件：{0}（traceId {1}）"
+    alert_text_args: [event, traceId]
+    alert: [alertmanager]
+    alertmanager_hosts: [http://alertmanager.monitoring.svc:9093]
+    alertmanager_api_version: v2
+    alertmanager_alertname: PortalFatal
+    alertmanager_labels: {severity: critical, category: system, source: elastalert, namespace: prod}
+  enrollment-mail.yaml: |
+    name: enrollment-mail
+    type: any
+    index: prod-uper-home-portal-*
+    timestamp_field: "@timestamp"
+    filter:
+      - terms: {event.keyword: [enrollment.mail.poll_failed, enrollment.mail.bound_account_waiting]}
+    query_key: event.keyword
+    realert: {minutes: 60}
+    alert_subject: 招生邮件异常：{0}
+    alert_subject_args: [event]
+    alert_text_type: alert_text_only
+    alert_text: "poll_failed：收信轮询失败，付款凭证等回信可能收不到；bound_account_waiting：订单绑定的发信账号暂不可用，邮件在排队等待。"
+    alert: [alertmanager]
+    alertmanager_hosts: [http://alertmanager.monitoring.svc:9093]
+    alertmanager_api_version: v2
+    alertmanager_alertname: EnrollmentMailIssue
+    alertmanager_labels: {severity: warning, category: business, source: elastalert, namespace: prod}
+  notification-failed.yaml: |
+    # The worker logs notification failures with the business event name in `event`
+    # (e.g. lead.created), so a failed job is recognised by level=error plus a jobId.
+    name: notification-failed
+    type: any
+    index: prod-uper-home-portal-*
+    timestamp_field: "@timestamp"
+    filter:
+      - term: {level.keyword: error}
+      - exists: {field: jobId}
+    query_key: event.keyword
+    realert: {minutes: 30}
+    alert_subject: "通知发送失败：{0}"
+    alert_subject_args: [event]
+    alert_text_type: alert_text_only
+    alert_text: "通知任务已放弃重试（尝试 {0} 次），原因：{1}。客户或负责人可能没收到 Lark/邮件通知。"
+    alert_text_args: [attempts, result]
+    alert: [alertmanager]
+    alertmanager_hosts: [http://alertmanager.monitoring.svc:9093]
+    alertmanager_api_version: v2
+    alertmanager_alertname: NotificationFailed
+    alertmanager_labels: {severity: warning, category: business, source: elastalert, namespace: prod}
+  worker-errors.yaml: |
+    name: worker-errors
+    type: any
+    index: prod-uper-home-portal-*
+    timestamp_field: "@timestamp"
+    filter:
+      - terms: {event.keyword: [worker.tick_error, worker.payment_analytics_dispatch_error, worker.lock_release_failed, worker.extraction_batch_error, company.lease_lost, chat.cleanup_failed]}
+    query_key: event.keyword
+    realert: {minutes: 60}
+    alert_subject: "后台任务出错：{0}"
+    alert_subject_args: [event]
+    alert_text_type: alert_text_only
+    alert_text: "后台 worker 报错，通知发送、付款数据回传或 AI 提取可能停滞。"
+    alert: [alertmanager]
+    alertmanager_hosts: [http://alertmanager.monitoring.svc:9093]
+    alertmanager_api_version: v2
+    alertmanager_alertname: PortalWorkerError
+    alertmanager_labels: {severity: warning, category: system, source: elastalert, namespace: prod}
+  meta-spend-sync-failed.yaml: |
+    name: meta-spend-sync-failed
+    type: any
+    index: prod-uper-home-portal-*
+    timestamp_field: "@timestamp"
+    filter:
+      - term: {event.keyword: meta.spend_sync_failed}
+    realert: {hours: 6}
+    alert_subject: Meta 广告花费同步失败
+    alert_text_type: alert_text_only
+    alert_text: 活动花费与 ROI 数据会停在上次同步的时间，请检查「集成配置 → Meta 广告」。
+    alert: [alertmanager]
+    alertmanager_hosts: [http://alertmanager.monitoring.svc:9093]
+    alertmanager_api_version: v2
+    alertmanager_alertname: MetaSpendSyncFailed
+    alertmanager_labels: {severity: warning, category: business, source: elastalert, namespace: prod}
+  ai-extraction-failed.yaml: |
+    name: ai-extraction-failed
+    type: frequency
+    index: prod-uper-home-portal-*
+    timestamp_field: "@timestamp"
+    num_events: 3
+    timeframe: {minutes: 30}
+    filter:
+      - terms: {event.keyword: [ai.extraction_error, ai.extraction_provider_failed]}
+    realert: {hours: 2}
+    alert_subject: AI 客户信息提取连续失败
+    alert_text_type: alert_text_only
+    alert_text: 30 分钟内至少 3 次，CRM 里客户意向等字段可能没有自动更新。
+    alert: [alertmanager]
+    alertmanager_hosts: [http://alertmanager.monitoring.svc:9093]
+    alertmanager_api_version: v2
+    alertmanager_alertname: AiExtractionFailed
+    alertmanager_labels: {severity: warning, category: business, source: elastalert, namespace: prod}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: elastalert
+  namespace: middleware
+  labels: {app: elastalert, app.kubernetes.io/part-of: uper-monitoring}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: elastalert}
+  template:
+    metadata:
+      labels: {app: elastalert}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: elastalert
+          image: jertel/elastalert2:2.32.0
+          args: [--verbose]
+          env:
+            - name: TZ
+              value: Asia/Jakarta
+            - name: ES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: filebeat-es-credentials, key: ELASTIC_PASSWORD}
+          resources:
+            requests: {cpu: 20m, memory: 96Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          securityContext:  # the image already runs as its own non-root user "elastalert"
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /opt/elastalert/config.yaml, subPath: config.yaml}
+            - {name: rules, mountPath: /opt/elastalert/rules}
+      volumes:
+        - name: config
+          configMap: {name: elastalert-config}
+        - name: rules
+          configMap: {name: elastalert-rules}

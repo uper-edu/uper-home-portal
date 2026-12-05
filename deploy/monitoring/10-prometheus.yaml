@@ -1,0 +1,454 @@
+# Prometheus: the single metrics store and rule engine for system and business monitoring.
+# - System metrics: kubelet/cAdvisor (through the API server proxy), kube-state-metrics, blackbox probes.
+# - Business metrics: any pod annotated prometheus.io/scrape="true" (+ prometheus.io/port, prometheus.io/path)
+#   is scraped automatically; add alert rules to the business.yml key below.
+# Every alert carries severity (critical|warning) and category (system|availability|business|log),
+# which Alertmanager uses for routing.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 30s
+      scrape_timeout: 10s
+      evaluation_interval: 30s
+      external_labels:
+        cluster: tke-prod-jkt
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets: ['alertmanager.monitoring.svc:9093']
+    rule_files:
+      - /etc/prometheus/rules/*.yml
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets: ['localhost:9090']
+      - job_name: alertmanager
+        static_configs:
+          - targets: ['alertmanager.monitoring.svc:9093']
+      - job_name: kube-state-metrics
+        static_configs:
+          - targets: ['kube-state-metrics.monitoring.svc:8080']
+      - job_name: blackbox-exporter
+        static_configs:
+          - targets: ['blackbox-exporter.monitoring.svc:9115']
+
+      # Node and container resource usage from cAdvisor, reached through the API server proxy.
+      - job_name: cadvisor
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        authorization:
+          credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics/cadvisor
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: node
+        metric_relabel_configs:
+          - source_labels: [__name__]
+            regex: container_(cpu_usage_seconds_total|cpu_cfs_periods_total|cpu_cfs_throttled_periods_total|memory_working_set_bytes|fs_usage_bytes|fs_limit_bytes|network_receive_bytes_total|network_transmit_bytes_total|oom_events_total)|machine_(cpu_cores|memory_bytes)
+            action: keep
+          # Keep the node root cgroup (id="/") and real containers; drop pod-level cgroups and pause containers.
+          - source_labels: [container, id]
+            regex: ';/.+'
+            action: drop
+          - source_labels: [container]
+            regex: POD
+            action: drop
+          - regex: boot_id|machine_id|system_uuid|name|image
+            action: labeldrop
+
+      # Kubelet: persistent volume usage only.
+      - job_name: kubelet
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        authorization:
+          credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: node
+        metric_relabel_configs:
+          - source_labels: [__name__]
+            regex: kubelet_volume_stats_(used|capacity|available)_bytes|kubelet_running_pods
+            action: keep
+
+      # Application and business metrics: opt in with pod annotations.
+      - job_name: kubernetes-pods
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            regex: 'true'
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_phase]
+            regex: Pending|Succeeded|Failed|Unknown
+            action: drop
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scheme]
+            regex: (https?)
+            target_label: __scheme__
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            regex: (.+)
+            target_label: __metrics_path__
+          - source_labels: [__meta_kubernetes_pod_ip, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            regex: (.+);(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: app
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+
+      # External availability and certificate expiry, probed from inside the cluster.
+      - job_name: probe-http
+        scrape_interval: 60s
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - labels: {env: prod}
+            targets:
+              - https://www.uperedu.com/
+              - https://www.uperedu.com/api/health
+              - https://admin.uperedu.com/
+              - https://student.uperedu.com/
+              - https://workbench.uperedu.com/
+        relabel_configs: &probe_relabel
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-exporter.monitoring.svc:9115
+      - job_name: probe-tls
+        scrape_interval: 60s
+        metrics_path: /probe
+        params:
+          module: [tls_connect]
+        static_configs:
+          - labels: {env: prod}
+            targets:
+              - admin-api.uperedu.com:443
+              - student-api.uperedu.com:443
+              - workbench-api.uperedu.com:443
+        relabel_configs: *probe_relabel
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: monitoring
+data:
+  system.yml: |
+    groups:
+      - name: node
+        rules:
+          - alert: NodeNotReady
+            expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+            for: 2m
+            labels: {severity: critical, category: system}
+            annotations:
+              summary: 节点 {{ $labels.node }} 不可用
+              description: 节点 NotReady 超过 2 分钟，节点上的业务 Pod 可能已经中断。
+              action: kubectl describe node {{ $labels.node }}
+          - alert: NodePressure
+            expr: kube_node_status_condition{condition=~"MemoryPressure|DiskPressure|PIDPressure",status="true"} == 1
+            for: 2m
+            labels: {severity: critical, category: system}
+            annotations:
+              summary: 节点 {{ $labels.node }} 出现 {{ $labels.condition }}
+              description: kubelet 已报告资源压力，可能开始驱逐 Pod。
+              action: kubectl describe node {{ $labels.node }}
+          - alert: NodeCPUHigh
+            expr: sum by (node) (rate(container_cpu_usage_seconds_total{job="cadvisor",id="/"}[5m])) / sum by (node) (machine_cpu_cores) > 0.85
+            for: 15m
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: 节点 {{ $labels.node }} CPU 使用率 {{ $value | humanizePercentage }}
+              description: 持续 15 分钟高于 85%。
+          - alert: NodeMemoryHigh
+            expr: sum by (node) (container_memory_working_set_bytes{job="cadvisor",id="/"}) / sum by (node) (machine_memory_bytes) > 0.90
+            for: 10m
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: 节点 {{ $labels.node }} 内存使用率 {{ $value | humanizePercentage }}
+              description: 持续 10 分钟高于 90%。
+          - alert: NodeDiskHigh
+            expr: max by (node, device) (container_fs_usage_bytes{job="cadvisor",id="/",device=~"/dev/.*",device!="/dev/shm"} / container_fs_limit_bytes{job="cadvisor",id="/",device=~"/dev/.*",device!="/dev/shm"}) > 0.85
+            for: 10m
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: 节点 {{ $labels.node }} 磁盘 {{ $labels.device }} 使用率 {{ $value | humanizePercentage }}
+              description: 高于 85%，满盘后 kubelet 会驱逐 Pod、镜像无法拉取。
+          - alert: NodeDiskCritical
+            expr: max by (node, device) (container_fs_usage_bytes{job="cadvisor",id="/",device=~"/dev/.*",device!="/dev/shm"} / container_fs_limit_bytes{job="cadvisor",id="/",device=~"/dev/.*",device!="/dev/shm"}) > 0.93
+            for: 5m
+            labels: {severity: critical, category: system}
+            annotations:
+              summary: 节点 {{ $labels.node }} 磁盘 {{ $labels.device }} 即将写满（{{ $value | humanizePercentage }}）
+              description: 需要立即清理镜像或日志。
+          - alert: VolumeAlmostFull
+            expr: max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 0.85
+            for: 10m
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: 存储卷 {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} 使用率 {{ $value | humanizePercentage }}
+              description: 高于 85%。
+
+      - name: workload
+        rules:
+          - alert: PodCrashLooping
+            expr: max by (namespace, pod, container) (kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}) == 1
+            for: 3m
+            labels: {severity: critical, category: system}
+            annotations:
+              summary: '{{ $labels.namespace }}/{{ $labels.pod }} 反复崩溃重启'
+              description: 容器 {{ $labels.container }} 处于 CrashLoopBackOff。
+              action: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c {{ $labels.container }} --previous --tail=100
+          - alert: ContainerOOMKilled
+            expr: (max by (namespace, pod, container) (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}) == 1) and on (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[10m]) > 0)
+            labels: {severity: critical, category: system}
+            annotations:
+              summary: '{{ $labels.namespace }}/{{ $labels.pod }} 内存超限被杀（OOMKilled）'
+              description: 容器 {{ $labels.container }} 因超过内存上限被重启，需检查内存泄漏或调高上限。
+              action: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c {{ $labels.container }} --previous --tail=100
+          - alert: ContainerRestarted
+            expr: increase(kube_pod_container_status_restarts_total[10m]) >= 1
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: '{{ $labels.namespace }}/{{ $labels.pod }} 最近 10 分钟重启 {{ $value | printf "%.0f" }} 次'
+              description: 容器 {{ $labels.container }} 发生重启。
+              action: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c {{ $labels.container }} --previous --tail=100
+          - alert: ContainerStartFailed
+            expr: max by (namespace, pod, container, reason) (kube_pod_container_status_waiting_reason{reason=~"ImagePullBackOff|ErrImagePull|CreateContainerConfigError|CreateContainerError|InvalidImageName"}) == 1
+            for: 5m
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: '{{ $labels.namespace }}/{{ $labels.pod }} 无法启动：{{ $labels.reason }}'
+              description: 容器 {{ $labels.container }} 持续 5 分钟无法启动。
+              action: kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}
+          - alert: PodNotRunning
+            expr: (sum by (namespace, pod) (kube_pod_status_phase{phase=~"Pending|Unknown|Failed"}) > 0) unless on (namespace, pod) kube_pod_owner{owner_kind="Job"}
+            for: 10m
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: '{{ $labels.namespace }}/{{ $labels.pod }} 超过 10 分钟未正常运行'
+              description: Pod 处于 Pending、Unknown 或 Failed，可能是资源不足、调度失败或依赖的 Secret/卷不存在。
+              action: kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}
+          - alert: DeploymentUnavailable
+            expr: kube_deployment_status_replicas_available{namespace=~"prod|middleware|ingress-nginx"} < kube_deployment_spec_replicas{namespace=~"prod|middleware|ingress-nginx"}
+            for: 5m
+            labels: {severity: critical, category: system}
+            annotations:
+              summary: '{{ $labels.namespace }}/{{ $labels.deployment }} 可用副本不足'
+              description: >-
+                可用 {{ $value }} / 期望 {{ with printf "kube_deployment_spec_replicas{namespace='%s',deployment='%s'}" $labels.namespace $labels.deployment | query }}{{ . | first | value }}{{ end }}，已持续 5 分钟，服务可能已中断。
+              action: kubectl -n {{ $labels.namespace }} describe deploy {{ $labels.deployment }}
+          - alert: DeploymentDegraded
+            expr: kube_deployment_status_replicas_available{namespace!~"prod|middleware|ingress-nginx|kube-system"} < kube_deployment_spec_replicas{namespace!~"prod|middleware|ingress-nginx|kube-system"}
+            for: 10m
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: '{{ $labels.namespace }}/{{ $labels.deployment }} 可用副本不足'
+              description: >-
+                可用 {{ $value }} / 期望 {{ with printf "kube_deployment_spec_replicas{namespace='%s',deployment='%s'}" $labels.namespace $labels.deployment | query }}{{ . | first | value }}{{ end }}，已持续 10 分钟。
+              action: kubectl -n {{ $labels.namespace }} describe deploy {{ $labels.deployment }}
+          - alert: DaemonSetNotReady
+            expr: kube_daemonset_status_number_ready < kube_daemonset_status_desired_number_scheduled
+            for: 10m
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: '{{ $labels.namespace }}/{{ $labels.daemonset }} 有节点上的 Pod 未就绪'
+              description: 可能影响日志采集或节点组件。
+          - alert: ContainerMemoryNearLimit
+            expr: max by (namespace, pod, container) (container_memory_working_set_bytes{job="cadvisor",container!=""}) / max by (namespace, pod, container) (kube_pod_container_resource_limits{resource="memory"}) > 0.90
+            for: 10m
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: '{{ $labels.namespace }}/{{ $labels.pod }} 内存达到上限的 {{ $value | humanizePercentage }}'
+              description: 容器 {{ $labels.container }} 接近内存上限，继续增长会被 OOMKilled。
+              action: kubectl -n {{ $labels.namespace }} top pod {{ $labels.pod }} --containers
+          - alert: CronJobFailed
+            expr: kube_job_status_failed > 0 and on (namespace, job_name) kube_job_owner{owner_kind="CronJob"}
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: 定时任务 {{ $labels.namespace }}/{{ $labels.job_name }} 执行失败
+
+      - name: availability
+        rules:
+          - alert: SiteDown
+            expr: probe_success{job=~"probe-.*"} == 0
+            for: 3m
+            labels: {severity: critical, category: availability}
+            annotations:
+              summary: 站点不可访问：{{ $labels.instance }}
+              description: 集群内探测连续 3 分钟失败。
+              action: curl -sS -o /dev/null -w '%{http_code} %{time_total}s' {{ $labels.instance }}
+          - alert: SiteSlow
+            expr: probe_duration_seconds{job="probe-http"} > 5
+            for: 10m
+            labels: {severity: warning, category: availability}
+            annotations:
+              summary: 站点响应慢：{{ $labels.instance }}（{{ $value | printf "%.1f" }} 秒）
+              description: 持续 10 分钟超过 5 秒。
+          - alert: CertificateExpiringSoon
+            expr: (min by (instance) (probe_ssl_earliest_cert_expiry) - time()) / 86400 < 14
+            for: 10m
+            labels: {severity: warning, category: availability}
+            annotations:
+              summary: 证书将在 {{ $value | printf "%.0f" }} 天后过期：{{ $labels.instance }}
+          - alert: CertificateExpiryCritical
+            expr: (min by (instance) (probe_ssl_earliest_cert_expiry) - time()) / 86400 < 3
+            for: 10m
+            labels: {severity: critical, category: availability}
+            annotations:
+              summary: 证书 {{ $value | printf "%.1f" }} 天内过期：{{ $labels.instance }}
+
+      - name: monitoring
+        rules:
+          - alert: ScrapeTargetDown
+            expr: up == 0
+            for: 5m
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: 监控采集失败：{{ $labels.job }} {{ $labels.instance }}
+              description: 该目标的指标和告警暂时失效。
+          - alert: PrometheusRuleFailures
+            expr: increase(prometheus_rule_evaluation_failures_total[10m]) > 0
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: Prometheus 告警规则计算失败
+              description: 规则组 {{ $labels.rule_group }} 有计算失败，相关告警可能不生效。
+          - alert: AlertmanagerNotificationsFailing
+            expr: increase(alertmanager_notifications_failed_total[10m]) > 0
+            labels: {severity: warning, category: system}
+            annotations:
+              summary: 告警通知发送失败
+              description: Alertmanager 向 {{ $labels.integration }} 发送失败，请检查企业微信 Webhook。
+  business.yml: |
+    # Business alert rules. Business metrics come from application /metrics endpoints
+    # (pods annotated prometheus.io/scrape="true"). Use labels {severity, category: business}.
+    # Example:
+    #   - alert: EnrollmentPaymentStalled
+    #     expr: increase(portal_enrollment_payments_confirmed_total[6h]) == 0 and on() hour() >= 1 and on() hour() < 14
+    #     labels: {severity: warning, category: business}
+    #     annotations: {summary: 6 小时没有确认付款}
+    groups: []
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data
+  namespace: monitoring
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: cbs
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels: {app: prometheus}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: prometheus}
+  template:
+    metadata:
+      labels: {app: prometheus}
+    spec:
+      serviceAccountName: prometheus
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 65534
+      containers:
+        - name: prometheus
+          image: quay.io/prometheus/prometheus:v3.16.0
+          args:
+            - --config.file=/etc/prometheus/config/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=15d
+            - --storage.tsdb.retention.size=16GB
+            - --web.enable-lifecycle
+            - --web.console.templates=/dev/null
+          ports:
+            - {name: http, containerPort: 9090}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 100m, memory: 384Mi}
+            limits: {cpu: "1", memory: 1536Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus/config}
+            - {name: rules, mountPath: /etc/prometheus/rules}
+            - {name: data, mountPath: /prometheus}
+            - {name: sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+      volumes:
+        # TKE security mode forbids automounting; mount a short-lived token explicitly (read-only API access).
+        - name: sa-token
+          projected:
+            defaultMode: 0444
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef: {fieldPath: metadata.namespace}
+        - name: config
+          configMap: {name: prometheus-config}
+        - name: rules
+          configMap: {name: prometheus-rules}
+        - name: data
+          persistentVolumeClaim: {claimName: prometheus-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels: {app: prometheus}
+spec:
+  selector: {app: prometheus}
+  ports:
+    - {name: http, port: 9090, targetPort: http}
