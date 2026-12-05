@@ -1,0 +1,76 @@
+# Service level objectives with multi-window, multi-burn-rate alerts (Google SRE workbook):
+#   fast: 1h and 5m windows above 14.4x the budget rate -> critical (2% of a 30-day budget in 1h)
+#   slow: 6h and 30m windows above 6x the budget rate   -> warning  (5% of a 30-day budget in 6h)
+# A minimum request count keeps one error on a quiet hour from paging.
+#
+# SLO 1  enrollment API availability 99.5%  (error = 5xx on /api/enrollment/*)
+# SLO 2  public site availability    99.9%  (error = failed blackbox probe of the public pages)
+groups:
+  - name: slo-recording
+    rules:
+      - record: slo:enrollment_api_errors:ratio_rate5m
+        expr: |
+          sum(rate(http_server_request_duration_count{job="portal-app",http_route=~"/api/enrollment.*",http_response_status_code=~"5.."}[5m]))
+          / sum(rate(http_server_request_duration_count{job="portal-app",http_route=~"/api/enrollment.*"}[5m]))
+      - record: slo:enrollment_api_errors:ratio_rate30m
+        expr: |
+          sum(rate(http_server_request_duration_count{job="portal-app",http_route=~"/api/enrollment.*",http_response_status_code=~"5.."}[30m]))
+          / sum(rate(http_server_request_duration_count{job="portal-app",http_route=~"/api/enrollment.*"}[30m]))
+      - record: slo:enrollment_api_errors:ratio_rate1h
+        expr: |
+          sum(rate(http_server_request_duration_count{job="portal-app",http_route=~"/api/enrollment.*",http_response_status_code=~"5.."}[1h]))
+          / sum(rate(http_server_request_duration_count{job="portal-app",http_route=~"/api/enrollment.*"}[1h]))
+      - record: slo:enrollment_api_errors:ratio_rate6h
+        expr: |
+          sum(rate(http_server_request_duration_count{job="portal-app",http_route=~"/api/enrollment.*",http_response_status_code=~"5.."}[6h]))
+          / sum(rate(http_server_request_duration_count{job="portal-app",http_route=~"/api/enrollment.*"}[6h]))
+      - record: slo:enrollment_api_requests:increase1h
+        expr: sum(increase(http_server_request_duration_count{job="portal-app",http_route=~"/api/enrollment.*"}[1h]))
+      - record: slo:site_probe_errors:ratio_rate5m
+        expr: 1 - avg(avg_over_time(probe_success{job="probe-http"}[5m]))
+      - record: slo:site_probe_errors:ratio_rate30m
+        expr: 1 - avg(avg_over_time(probe_success{job="probe-http"}[30m]))
+      - record: slo:site_probe_errors:ratio_rate1h
+        expr: 1 - avg(avg_over_time(probe_success{job="probe-http"}[1h]))
+      - record: slo:site_probe_errors:ratio_rate6h
+        expr: 1 - avg(avg_over_time(probe_success{job="probe-http"}[6h]))
+      - record: slo:site_probe_errors:ratio_rate30d
+        expr: 1 - avg(avg_over_time(probe_success{job="probe-http"}[30d]))
+
+  - name: slo-alerts
+    rules:
+      - alert: EnrollmentApiErrorBudgetBurnFast
+        expr: |
+          slo:enrollment_api_errors:ratio_rate1h > (14.4 * 0.005)
+          and slo:enrollment_api_errors:ratio_rate5m > (14.4 * 0.005)
+          and slo:enrollment_api_requests:increase1h >= 20
+        labels: {severity: critical, category: availability, slo: enrollment-api}
+        annotations:
+          summary: 报名接口错误预算快速消耗（近 1 小时错误率 {{ $value | humanizePercentage }}）
+          description: 目标可用性 99.5%；按这个速度，一小时会耗掉 30 天预算的 2%。
+          action: Grafana「应用性能」查看出错的报名接口；Kibana 搜索 path:/api/enrollment*
+      - alert: EnrollmentApiErrorBudgetBurnSlow
+        expr: |
+          slo:enrollment_api_errors:ratio_rate6h > (6 * 0.005)
+          and slo:enrollment_api_errors:ratio_rate30m > (6 * 0.005)
+          and slo:enrollment_api_requests:increase1h >= 20
+        labels: {severity: warning, category: availability, slo: enrollment-api}
+        annotations:
+          summary: 报名接口错误预算持续消耗（近 6 小时错误率 {{ $value | humanizePercentage }}）
+          description: 目标可用性 99.5%。
+      - alert: SiteErrorBudgetBurnFast
+        expr: |
+          slo:site_probe_errors:ratio_rate1h > (14.4 * 0.001)
+          and slo:site_probe_errors:ratio_rate5m > (14.4 * 0.001)
+        labels: {severity: critical, category: availability, slo: public-site}
+        annotations:
+          summary: 公开站点可用性错误预算快速消耗（近 1 小时失败率 {{ $value | humanizePercentage }}）
+          description: 目标可用性 99.9%。
+      - alert: SiteErrorBudgetBurnSlow
+        expr: |
+          slo:site_probe_errors:ratio_rate6h > (6 * 0.001)
+          and slo:site_probe_errors:ratio_rate30m > (6 * 0.001)
+        labels: {severity: warning, category: availability, slo: public-site}
+        annotations:
+          summary: 公开站点可用性错误预算持续消耗（近 6 小时失败率 {{ $value | humanizePercentage }}）
+          description: 目标可用性 99.9%。

@@ -146,6 +146,46 @@ async function counters(c:Client,now:number,recipient=''){
     monthly:Number(row.monthly),recipients:Number(row.recipients),seen:!!Number(row.seen)};
   return {usage,day,month};
 }
+export type EnrollmentMailHealth={
+  mode:string;enabled:boolean;
+  accounts:{address:string;enabled:boolean;inPool:boolean;
+    daily:{used:number;limit:number};external:{used:number;limit:number};monthly:{used:number;limit:number|null}}[];
+  pools:{id:string;enabled:boolean;daily:{used:number;limit:number|null};recipients:{used:number;limit:number|null}}[];
+  queue:{count:number;oldestAt:string|null};
+  /** All-time finished attempts by final state; monotonic, for rate metrics. */
+  deliveries:Record<string,number>;
+};
+/**
+ * Read-only mail health for monitoring: per-account and per-pool usage against the saved limits
+ * (the counters the router itself uses) and the queued backlog of this environment.
+ */
+export async function readEnrollmentMailHealth(c:Client=pool,now=Date.now()):Promise<EnrollmentMailHealth>{
+  const {config,delivery}=await configuration(c);
+  const {usage,day}=await counters(c,now);
+  const members=new Set(mailPoolMembers(config));
+  const {rows:poolRows}=await c.query(`SELECT pool_id,COUNT(*) AS total,COUNT(DISTINCT LOWER(TRIM(recipient))) AS recipients
+    FROM enrollment_mail_attempts WHERE environment=:p1 AND day_key=:p2 AND pool_id IS NOT NULL AND state<>'rejected' GROUP BY pool_id`,
+    [environment(),day]);
+  const poolUsage=new Map(poolRows.map(row=>[row.pool_id,{total:Number(row.total),recipients:Number(row.recipients)}]));
+  const {rows:[queue]}=await c.query(`SELECT COUNT(*) AS queued,DATE_FORMAT(MIN(recorded_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest
+    FROM enrollment_notification_receipts WHERE channel='email' AND state='queued' AND payload->>'$.environment'=:p1`,[environment()]);
+  const {rows:finished}=await c.query(`SELECT state,COUNT(*) AS total FROM enrollment_mail_attempts
+    WHERE environment=:p1 AND state IN ('accepted','rejected','unknown','simulated') GROUP BY state`,[environment()]);
+  return {
+    deliveries:Object.fromEntries(finished.map(row=>[row.state,Number(row.total)])),
+    mode:delivery.mode,enabled:config.enabled,
+    accounts:config.accounts.map(account=>{
+      const used=usage[account.address]??{daily:0,external:0,monthly:0};
+      return {address:account.address,enabled:account.enabled,inPool:members.has(account.address),
+        daily:{used:used.daily,limit:account.daily},external:{used:used.external,limit:account.external},
+        monthly:{used:used.monthly,limit:account.monthly}};
+    }),
+    pools:(config.pools??[]).map(item=>({id:item.id,enabled:item.enabled,
+      daily:{used:poolUsage.get(item.id)?.total??0,limit:item.dailyLimit},
+      recipients:{used:poolUsage.get(item.id)?.recipients??0,limit:item.dailyRecipientLimit}})),
+    queue:{count:Number(queue?.queued??0),oldestAt:queue?.oldest??null},
+  };
+}
 const isExternal=(recipient:string)=>!(process.env.PORTAL_ENROLLMENT_MAIL_INTERNAL_DOMAINS??'')
   .split(',').map(v=>v.trim().toLowerCase()).includes(recipient.split('@').at(-1)??'');
 async function reserve(event:string,recipient:string,urgent:boolean,excluded:Set<string>,queueKey?:string,expected?:EnrollmentMailDelivery){

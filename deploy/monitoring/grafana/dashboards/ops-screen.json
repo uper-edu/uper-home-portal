@@ -1,0 +1,2342 @@
+{
+  "uid": "uper-ops-screen",
+  "title": "UPER 运营大屏",
+  "description": "全链路漏斗（本期/环比/同比）、业务卡点和系统健康。电视请用 kiosk 模式打开。",
+  "tags": [
+    "uper",
+    "business",
+    "screen"
+  ],
+  "timezone": "Asia/Jakarta",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now/M",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "constant",
+        "name": "env",
+        "label": "环境",
+        "query": "prod",
+        "hide": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "系统健康",
+      "collapsed": false,
+      "panels": [],
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "当前告警",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(ALERTS{alertstate=\"firing\"}) or vector(0)",
+          "legendFormat": "告警",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "#EAB839",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "严重告警",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(ALERTS{alertstate=\"firing\",severity=\"critical\"}) or vector(0)",
+          "legendFormat": "严重",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "站点可用",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(probe_success{job=~\"probe-.*\"}) / count(probe_success{job=~\"probe-.*\"})",
+          "legendFormat": "可用比例",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "集群内对公开站点和 API 域名的探测",
+      "id": 4,
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "报名接口 30 天可用性",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "1 - (sum(increase(http_server_request_duration_count{job=\"portal-app\",http_route=~\"/api/enrollment.*\",http_response_status_code=~\"5..\"}[30d])) / sum(increase(http_server_request_duration_count{job=\"portal-app\",http_route=~\"/api/enrollment.*\"}[30d])))",
+          "legendFormat": "可用性",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.995
+              }
+            ]
+          },
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "SLO 目标 99.5%；数据从门户指标上线起累积",
+      "id": 5,
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "站点 30 天可用性",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "1 - slo:site_probe_errors:ratio_rate30d",
+          "legendFormat": "可用性",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          },
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "SLO 目标 99.9%",
+      "id": 6,
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "table",
+      "title": "正在触发的告警",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "ALERTS{alertstate=\"firing\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "级别"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "critical": {
+                        "text": "严重",
+                        "color": "red"
+                      },
+                      "warning": {
+                        "text": "警告",
+                        "color": "#EAB839"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "alertstate": true,
+              "job": true,
+              "instance": true
+            },
+            "renameByName": {
+              "alertname": "告警",
+              "severity": "级别",
+              "category": "类别",
+              "namespace": "命名空间",
+              "pod": "Pod",
+              "channel": "渠道",
+              "account": "账号"
+            }
+          }
+        }
+      ],
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 6
+      }
+    },
+    {
+      "type": "row",
+      "title": "主流程漏斗（按雅加达营业日；环比 = 紧邻的上一个同长度期间，同比 = 去年同期）",
+      "collapsed": false,
+      "panels": [],
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "table",
+      "title": "主流程：本期 / 环比 / 同比",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH r AS (SELECT f,t,f - INTERVAL (DATEDIFF(t,f)+1) DAY AS pf,f - INTERVAL 1 DAY AS pt,\n  f - INTERVAL 1 YEAR AS lf,t - INTERVAL 1 YEAR AS lt\n  FROM (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS f,DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) AS t) d)\nSELECT step AS `步骤`,cur AS `本期`,prev AS `上期`,CASE WHEN prev>0 THEN (cur-prev)/prev END AS `环比`,\n  ly AS `去年同期`,CASE WHEN ly>0 THEN (cur-ly)/ly END AS `同比`\nFROM (\n  SELECT 1 AS ord,'网站访问（GA）' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.sessions END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.sessions END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.sessions END) AS ly\n  FROM rpt_daily_ga_traffic v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 2 AS ord,'查看课程（GA）' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.viewed_class END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.viewed_class END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.viewed_class END) AS ly\n  FROM rpt_daily_ga_funnel v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 3 AS ord,'打开申请表（GA）' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.started END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.started END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.started END) AS ly\n  FROM rpt_daily_ga_funnel v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 4 AS ord,'AI 咨询' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.conversations END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.conversations END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.conversations END) AS ly\n  FROM rpt_daily_conversations v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 5 AS ord,'新客户登记' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.customers END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.customers END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.customers END) AS ly\n  FROM rpt_daily_leads v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 6 AS ord,'报名申请' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.submitted END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.submitted END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.submitted END) AS ly\n  FROM rpt_daily_intents v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 7 AS ord,'邮箱验证' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.verified END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.verified END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.verified END) AS ly\n  FROM rpt_daily_intents v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t AND v.environment='$env'\n  UNION ALL\n  SELECT 8 AS ord,'下单' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.orders END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.orders END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.orders END) AS ly\n  FROM rpt_daily_orders v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 9 AS ord,'付款确认' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN v.paid END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN v.paid END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN v.paid END) AS ly\n  FROM rpt_daily_payments v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t\n  UNION ALL\n  SELECT 10 AS ord,'净收款（IDR）' AS step,\n    SUM(CASE WHEN v.business_date BETWEEN r.f AND r.t THEN CASE v.kind WHEN 'refunded' THEN -v.amount ELSE v.amount END END) AS cur,\n    SUM(CASE WHEN v.business_date BETWEEN r.pf AND r.pt THEN CASE v.kind WHEN 'refunded' THEN -v.amount ELSE v.amount END END) AS prev,\n    SUM(CASE WHEN v.business_date BETWEEN r.lf AND r.lt THEN CASE v.kind WHEN 'refunded' THEN -v.amount ELSE v.amount END END) AS ly\n  FROM rpt_daily_cash v CROSS JOIN r WHERE v.business_date BETWEEN r.lf AND r.t\n) x ORDER BY ord"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "环比"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "同比"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "description": "业务结果来自报表视图（与 CRM 经营看板同一口径），访问和漏斗过程来自 GA 日同步（数据到昨天）。空白表示该期间无数据，不等于 0。按天统计：选「今天」时上期为昨天全天。",
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 16,
+        "h": 11
+      }
+    },
+    {
+      "type": "stat",
+      "title": "推广链接打开",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(uper_promotion_opens_total{job=\"portal-app\"}[$__range]))",
+          "legendFormat": "本期",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(uper_promotion_opens_total{job=\"portal-app\"}[$__range] offset $__range))",
+          "legendFormat": "上期",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "服务端核实的推广短链打开次数；从门户指标上线起累积",
+      "id": 10,
+      "gridPos": {
+        "x": 16,
+        "y": 12,
+        "w": 8,
+        "h": 5
+      }
+    },
+    {
+      "type": "stat",
+      "title": "转化率",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH r AS (SELECT DATE($__timeFrom() + INTERVAL 7 HOUR) AS f,DATE($__timeTo() - INTERVAL 1 SECOND + INTERVAL 7 HOUR) AS t)\nSELECT SUM(verified)/NULLIF(SUM(submitted),0) AS `邮箱验证率`,SUM(ordered)/NULLIF(SUM(submitted),0) AS `申请下单率`\nFROM rpt_daily_intents v CROSS JOIN r WHERE v.environment='$env' AND v.business_date BETWEEN r.f AND r.t"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "同一批报名申请中已验证邮箱、已下单的比例",
+      "id": 11,
+      "gridPos": {
+        "x": 16,
+        "y": 17,
+        "w": 8,
+        "h": 6
+      }
+    },
+    {
+      "type": "row",
+      "title": "卡点（状态颜色来自正在触发的告警，阈值只在告警规则里定义）",
+      "collapsed": false,
+      "panels": [],
+      "id": 12,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "招生邮件",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "S",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(2 * (max(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"MailQueueStuck.*|MailDeliveryFailures\"}) > 0) or 1 * (max(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"MailQueueStuck.*|MailDeliveryFailures\"}) > 0) or vector(0))",
+          "legendFormat": "状态",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(uper_mail_queue_messages{job=\"portal-app\"})",
+          "legendFormat": "排队",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(uper_mail_queue_age{job=\"portal-app\"})",
+          "legendFormat": "最久等待",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "S"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "正常",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "警告",
+                        "color": "#EAB839",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "严重",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "排队中的招生邮件；被拒或结果未知会告警",
+      "id": 13,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 5,
+        "h": 5
+      }
+    },
+    {
+      "type": "stat",
+      "title": "发信额度",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "S",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(2 * (max(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"Mail(Pool)?Quota.*\"}) > 0) or 1 * (max(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"Mail(Pool)?Quota.*\"}) > 0) or vector(0))",
+          "legendFormat": "状态",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(uper_mail_quota_used{job=\"portal-app\"} / (uper_mail_quota_limit{job=\"portal-app\"} > 0))",
+          "legendFormat": "最高用量",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "S"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "正常",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "警告",
+                        "color": "#EAB839",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "严重",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "各发信账号日/外部/月额度中用量最高的比例；95% 时普通邮件开始排队",
+      "id": 14,
+      "gridPos": {
+        "x": 5,
+        "y": 24,
+        "w": 5,
+        "h": 5
+      }
+    },
+    {
+      "type": "stat",
+      "title": "通知",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "S",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(2 * (max(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"Notification.*\"}) > 0) or 1 * (max(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"Notification.*\"}) > 0) or vector(0))",
+          "legendFormat": "状态",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(uper_notification_overdue_jobs{job=\"portal-app\"})",
+          "legendFormat": "逾期未发",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(uper_notification_deliveries_total{job=\"portal-app\",result=~\"failed|unknown\"}[24h]))",
+          "legendFormat": "24h 失败",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "S"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "正常",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "警告",
+                        "color": "#EAB839",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "严重",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "Lark、站内、邮件通知的积压与失败",
+      "id": 15,
+      "gridPos": {
+        "x": 10,
+        "y": 24,
+        "w": 5,
+        "h": 5
+      }
+    },
+    {
+      "type": "stat",
+      "title": "收款审核",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "S",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(2 * (max(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"ProofReviewWaiting.*\"}) > 0) or 1 * (max(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"ProofReviewWaiting.*\"}) > 0) or vector(0))",
+          "legendFormat": "状态",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(uper_finance_review_pending{job=\"portal-app\"})",
+          "legendFormat": "待审",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(uper_finance_review_age{job=\"portal-app\"})",
+          "legendFormat": "最久等待",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "S"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "正常",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "警告",
+                        "color": "#EAB839",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "严重",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "学员上传、等待财务核验的付款凭证",
+      "id": 16,
+      "gridPos": {
+        "x": 15,
+        "y": 24,
+        "w": 5,
+        "h": 5
+      }
+    },
+    {
+      "type": "stat",
+      "title": "AI 咨询",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "S",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(2 * (max(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"ChatFailureRateHigh\"}) > 0) or 1 * (max(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"ChatFailureRateHigh\"}) > 0) or vector(0))",
+          "legendFormat": "状态",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(uper_chat_replies_total{job=\"portal-app\"}[24h]))",
+          "legendFormat": "24h 回复",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(uper_chat_replies_total{job=\"portal-app\",outcome=\"failed\"}[24h]))",
+          "legendFormat": "24h 失败",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "S"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "正常",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "警告",
+                        "color": "#EAB839",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "严重",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "所有模型都没回复的咨询",
+      "id": 17,
+      "gridPos": {
+        "x": 20,
+        "y": 24,
+        "w": 4,
+        "h": 5
+      }
+    },
+    {
+      "type": "stat",
+      "title": "报名入口",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "S",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(2 * (max(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"IntakeUnexpectedlyClosed\"}) > 0) or 1 * (max(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"IntakeUnexpectedlyClosed\"}) > 0) or vector(0))",
+          "legendFormat": "状态",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(uper_enrollment_intake_open{job=\"portal-app\"})",
+          "legendFormat": "入口",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "S"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "正常",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "警告",
+                        "color": "#EAB839",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "严重",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "开放"
+                      },
+                      "0": {
+                        "text": "关闭"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "后台开放但入口不接受报名时为严重",
+      "id": 18,
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "type": "stat",
+      "title": "业务事件",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "S",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(2 * (max(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"OutboxBacklog.*\"}) > 0) or 1 * (max(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"OutboxBacklog.*\"}) > 0) or vector(0))",
+          "legendFormat": "状态",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(uper_outbox_pending_events{job=\"portal-app\"})",
+          "legendFormat": "未处理",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(uper_outbox_age{job=\"portal-app\"})",
+          "legendFormat": "最久等待",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "S"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "正常",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "警告",
+                        "color": "#EAB839",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "严重",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "等待后台任务处理的业务事件",
+      "id": 19,
+      "gridPos": {
+        "x": 6,
+        "y": 29,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "type": "stat",
+      "title": "后台任务",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "S",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(2 * (max(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"WorkerStalled.*\"}) > 0) or 1 * (max(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"WorkerStalled.*\"}) > 0) or vector(0))",
+          "legendFormat": "状态",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "time() - max(uper_worker_heartbeat_timestamp{job=\"portal-app\"})",
+          "legendFormat": "距上次运行",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "S"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "正常",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "警告",
+                        "color": "#EAB839",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "严重",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "通知、付款回传、AI 提取都由后台任务处理",
+      "id": 20,
+      "gridPos": {
+        "x": 12,
+        "y": 29,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "type": "stat",
+      "title": "数据同步",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "S",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(2 * (max(ALERTS{alertstate=\"firing\",severity=\"critical\",alertname=~\"DataSyncStale|MetaSpendSyncStale\"}) > 0) or 1 * (max(ALERTS{alertstate=\"firing\",severity=\"warning\",alertname=~\"DataSyncStale|MetaSpendSyncStale\"}) > 0) or vector(0))",
+          "legendFormat": "状态",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(uper_data_sync_age{job=\"portal-app\"})",
+          "legendFormat": "最久未更新",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "S"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "正常",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "警告",
+                        "color": "#EAB839",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "严重",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      },
+      "description": "GA 流量、报名漏斗、Meta 花费的同步新鲜度；未配置的来源不显示",
+      "id": 21,
+      "gridPos": {
+        "x": 18,
+        "y": 29,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "type": "row",
+      "title": "收入与订单趋势",
+      "collapsed": false,
+      "panels": [],
+      "id": 22,
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "每日净收款（IDR）",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(CASE kind WHEN 'refunded' THEN -amount ELSE amount END) AS `净收款`\nFROM rpt_daily_cash WHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 40,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "unit": "locale"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 23,
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "每日下单与付款",
+      "datasource": {
+        "type": "mysql",
+        "uid": "portal-mysql"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(orders) AS `下单` FROM rpt_daily_orders\nWHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "mysql",
+            "uid": "portal-mysql"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT TIMESTAMP(business_date) - INTERVAL 7 HOUR AS time,SUM(paid) AS `付款确认` FROM rpt_daily_payments\nWHERE business_date BETWEEN DATE($__timeFrom() + INTERVAL 7 HOUR) AND DATE($__timeTo() + INTERVAL 7 HOUR) GROUP BY business_date ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 40,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 24,
+      "gridPos": {
+        "x": 12,
+        "y": 35,
+        "w": 12,
+        "h": 8
+      }
+    }
+  ],
+  "timepicker": {
+    "refresh_intervals": [
+      "30s",
+      "1m",
+      "5m",
+      "15m"
+    ]
+  }
+}

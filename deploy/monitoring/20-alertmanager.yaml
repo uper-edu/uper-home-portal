@@ -1,0 +1,256 @@
+# Alertmanager: the single notification exit for system, availability, business and log alerts.
+# Alerts go to a WeCom (企业微信) group robot through a small sidecar that formats Markdown.
+# The robot webhook URL lives only in Secret monitoring/wecom-webhook (key: url), created by an
+# operator; until it exists the sidecar refuses to send and Alertmanager keeps retrying.
+# To route business alerts to another group later: add a receiver with its own sidecar path/secret
+# and a route matching category="business".
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: monitoring
+data:
+  alertmanager.yml: |
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: wecom
+      group_by: [alertname, namespace]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        # Log events forwarded by ElastAlert2 have no natural "resolved" state.
+        - matchers: ['source="elastalert"']
+          receiver: wecom-events
+          group_by: [alertname]
+          repeat_interval: 12h
+    inhibit_rules:
+      # Only when both alerts name the same pod (an absent label on both sides would otherwise count as equal).
+      - source_matchers: ['severity="critical"', 'pod=~".+"']
+        target_matchers: ['severity="warning"', 'pod=~".+"']
+        equal: [namespace, pod]
+      - source_matchers: ['alertname="NodeNotReady"']
+        target_matchers: ['alertname=~"ScrapeTargetDown|NodeCPUHigh|NodeMemoryHigh"']
+        equal: [node]
+    receivers:
+      - name: wecom
+        webhook_configs:
+          - url: http://127.0.0.1:8080/alert
+            send_resolved: true
+            max_alerts: 20
+      - name: wecom-events
+        webhook_configs:
+          - url: http://127.0.0.1:8080/alert
+            send_resolved: false
+            max_alerts: 20
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wecom-adapter
+  namespace: monitoring
+data:
+  wecom.py: |
+    """Alertmanager webhook -> WeCom group robot (Markdown). Standard library only.
+
+    Listens on 127.0.0.1 so only the Alertmanager container in the same pod can post.
+    The robot URL is read from a mounted Secret on every request, so creating or rotating
+    the Secret takes effect without a restart. The URL is never logged.
+    """
+    import json
+    import sys
+    import urllib.request
+    from datetime import datetime, timedelta, timezone
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    URL_FILE = '/etc/wecom/url'
+    JAKARTA = timezone(timedelta(hours=7))
+    BEIJING = timezone(timedelta(hours=8))
+    LIMIT = 4000  # WeCom markdown content limit is 4096 bytes
+    SEVERITY = {'critical': '严重', 'warning': '警告', 'info': '提示'}
+    CATEGORY = {'system': '系统', 'availability': '可用性', 'business': '业务', 'log': '日志'}
+    SCOPE = ('namespace', 'deployment', 'pod', 'container', 'node', 'persistentvolumeclaim', 'instance')
+
+
+    def webhook_url():
+        try:
+            with open(URL_FILE, encoding='utf-8') as handle:
+                return handle.read().strip()
+        except OSError:
+            return ''
+
+
+    def local_time(value):
+        """Jakarta time with the Beijing equivalent, e.g. '12-02 21:44 WIB（北京 22:44）'."""
+        try:
+            moment = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+        except ValueError:
+            return '-'
+        jakarta = moment.astimezone(JAKARTA).strftime('%m-%d %H:%M')
+        return f'{jakarta} WIB（北京 {moment.astimezone(BEIJING).strftime("%H:%M")}）'
+
+
+    def scope_of(labels):
+        # In-cluster scraper addresses (kube-state-metrics, API server proxy) say nothing about the problem.
+        return [f'{key}={labels[key]}' for key in SCOPE
+                if labels.get(key) and not (key == 'instance' and '.svc' in labels[key])]
+
+
+    def render(payload):
+        blocks = []
+        for alert in payload.get('alerts', []):
+            labels = alert.get('labels', {})
+            notes = alert.get('annotations', {})
+            firing = alert.get('status') == 'firing'
+            if firing:
+                level = SEVERITY.get(labels.get('severity'), '告警')
+                color = 'warning' if labels.get('severity') == 'critical' else 'comment'
+                head = f'<font color="{color}">【{level}】</font>'
+            else:
+                head = '<font color="info">【已恢复】</font>'
+            category = CATEGORY.get(labels.get('category') or ('log' if labels.get('source') == 'elastalert' else ''), '')
+            title = notes.get('summary') or labels.get('alertname', '告警')
+            lines = [f'{head}**{title}**' + (f'  `{category}`' if category else '')]
+            if firing and notes.get('description'):
+                lines.append(f'> {notes["description"]}')
+            scope = scope_of(labels)
+            if scope:
+                lines.append('> ' + '  '.join(scope))
+            stamp = f'> 开始 {local_time(alert.get("startsAt"))}'
+            if not firing:
+                stamp += f'，恢复 {local_time(alert.get("endsAt"))}'
+            lines.append(stamp + f'  ·  {labels.get("alertname", "")}')
+            if firing and notes.get('action'):
+                lines.append(f'> 排查：`{notes["action"]}`')
+            blocks.append('\n'.join(lines))
+        text = '\n\n'.join(blocks) or '（空告警）'
+        data = text.encode('utf-8')
+        if len(data) > LIMIT:
+            text = data[:LIMIT - 80].decode('utf-8', 'ignore') + '\n\n……内容过长已截断，详见 Alertmanager'
+        return text
+
+
+    def send(text):
+        url = webhook_url()
+        if not url:
+            raise RuntimeError('secret monitoring/wecom-webhook is not configured')
+        body = json.dumps({'msgtype': 'markdown', 'markdown': {'content': text}}).encode('utf-8')
+        request = urllib.request.Request(url, data=body, headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            result = json.load(response)
+        if result.get('errcode') != 0:
+            raise RuntimeError(f'wecom rejected the message: errcode={result.get("errcode")} {result.get("errmsg")}')
+
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.path != '/alert':
+                self.send_response(404)
+                self.end_headers()
+                return
+            try:
+                length = int(self.headers.get('Content-Length') or 0)
+                payload = json.loads(self.rfile.read(length) or b'{}')
+                send(render(payload))
+                status = 200
+            except Exception as error:  # reported to Alertmanager as a failure so it retries
+                print(f'wecom send failed: {type(error).__name__}: {error}', file=sys.stderr, flush=True)
+                status = 502
+            self.send_response(status)
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+
+    if __name__ == '__main__':
+        print('wecom adapter listening on 127.0.0.1:8080', flush=True)
+        ThreadingHTTPServer(('127.0.0.1', 8080), Handler).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: monitoring
+  labels: {app: alertmanager}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: alertmanager}
+  template:
+    metadata:
+      labels: {app: alertmanager}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 65534
+      containers:
+        - name: alertmanager
+          image: quay.io/prometheus/alertmanager:v0.35.1
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+            - --data.retention=168h
+            - --cluster.listen-address=
+          ports:
+            - {name: http, containerPort: 9093}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/alertmanager}
+            - {name: data, mountPath: /alertmanager}
+        - name: wecom-adapter
+          image: python:3.12-alpine3.24
+          command: [python3, -u, -B, /app/wecom.py]
+          resources:
+            requests: {cpu: 5m, memory: 24Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: adapter, mountPath: /app}
+            - {name: wecom, mountPath: /etc/wecom, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: alertmanager-config}
+        - name: adapter
+          configMap: {name: wecom-adapter}
+        - name: wecom
+          secret:
+            secretName: wecom-webhook
+            optional: true
+        # Silences and the notification log only; losing them on a restart is acceptable.
+        - name: data
+          emptyDir: {sizeLimit: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+  namespace: monitoring
+  labels: {app: alertmanager}
+spec:
+  selector: {app: alertmanager}
+  ports:
+    - {name: http, port: 9093, targetPort: http}

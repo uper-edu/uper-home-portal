@@ -1,0 +1,148 @@
+# Grafana: dashboards for system and business metrics (Prometheus datasource provisioned).
+# State (users, dashboards created in the UI) is kept on a 10Gi CBS volume.
+# The admin password comes from Secret monitoring/grafana-admin (key: password), created by an operator;
+# the pod waits in ContainerCreating until that Secret exists.
+# Not exposed outside the cluster: use kubectl port-forward (see README.md).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisioning
+  namespace: monitoring
+data:
+  datasources.yml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus.monitoring.svc:9090
+        isDefault: true
+        jsonData:
+          timeInterval: 30s
+      - name: Alertmanager
+        uid: alertmanager
+        type: alertmanager
+        access: proxy
+        url: http://alertmanager.monitoring.svc:9093
+        jsonData:
+          implementation: prometheus
+      # Business metric layer: the rpt_ reporting views only, through a SELECT-only account created by
+      # the database administrator. The password comes from Secret monitoring/grafana-mysql-readonly;
+      # until it exists the datasource is present but cannot connect, and Grafana keeps running.
+      - name: Portal reporting (MySQL)
+        uid: portal-mysql
+        type: mysql
+        access: proxy
+        url: 10.105.0.30:3306
+        user: grafana_ro
+        jsonData:
+          database: prod_uper_trial_home
+          maxOpenConns: 2
+          maxIdleConns: 1
+          connMaxLifetime: 14400
+          timezone: '+00:00'
+        secureJsonData:
+          password: $GF_PORTAL_MYSQL_PASSWORD
+  dashboards.yml: |
+    apiVersion: 1
+    providers:
+      - name: uper
+        folder: UPER
+        type: file
+        allowUiUpdates: false
+        options:
+          path: /var/lib/grafana-dashboards
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-data
+  namespace: monitoring
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: cbs
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: monitoring
+  labels: {app: grafana}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: grafana}
+  template:
+    metadata:
+      labels: {app: grafana}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 472
+      containers:
+        - name: grafana
+          image: grafana/grafana:13.3.2
+          env:
+            - {name: GF_SECURITY_ADMIN_USER, value: admin}
+            - {name: GF_SECURITY_ADMIN_PASSWORD__FILE, value: /etc/grafana-admin/password}
+            - name: GF_PORTAL_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: grafana-mysql-readonly, key: password, optional: true}
+            - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false"}
+            - {name: GF_NEWS_NEWS_FEED_ENABLED, value: "false"}
+            - {name: GF_DEFAULT_LOCALE, value: zh-Hans}
+            - {name: GF_USERS_DEFAULT_LANGUAGE, value: zh-Hans}
+            - {name: GF_DATE_FORMATS_DEFAULT_TIMEZONE, value: browser}
+          ports:
+            - {name: http, containerPort: 3000}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /api/health, port: http}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 20m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 472
+            runAsGroup: 472
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: provisioning, mountPath: /etc/grafana/provisioning/datasources/datasources.yml, subPath: datasources.yml}
+            - {name: provisioning, mountPath: /etc/grafana/provisioning/dashboards/dashboards.yml, subPath: dashboards.yml}
+            - {name: dashboards, mountPath: /var/lib/grafana-dashboards}
+            - {name: admin, mountPath: /etc/grafana-admin, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: grafana-data}
+        - name: provisioning
+          configMap: {name: grafana-provisioning}
+        - name: dashboards
+          configMap: {name: grafana-dashboards}
+        - name: admin
+          secret: {secretName: grafana-admin}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: monitoring
+  labels: {app: grafana}
+spec:
+  selector: {app: grafana}
+  ports:
+    - {name: http, port: 3000, targetPort: http}

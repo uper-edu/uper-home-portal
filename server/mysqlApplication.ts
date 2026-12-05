@@ -37,6 +37,9 @@ import {campaignContextMiddleware} from '../cloud/mysql/campaign-context.mjs';
 import {loadCampaigns,getCurrentCampaigns,saveCampaign,deleteCampaign,trackPromotionOpen,synthesizeCampaignAiAssets,getCampaignByIdOrCode} from './campaignStorage.ts';
 import {log} from './logger.ts';
 import {mountRequestTracing,requestErrorContext} from './requestTracing.ts';
+import {mountHttpMetrics} from './observability/httpMetrics.ts';
+import {startTelemetry,stopTelemetry} from './observability/telemetry.ts';
+import './observability/businessMetrics.ts';
 import {mountLocalCanonicalHost} from './localCanonicalHost.ts';
 export async function startMysqlApplication(runtimeVersion=createRuntimeVersion()){
 const company=companyConfiguration();
@@ -70,6 +73,7 @@ if(process.env.TRIAL_MODEL_STUB==='true'||process.env.TRIAL_PRIMARY_FAILURE==='t
 const app=express();
 // First middleware: trace id adoption plus the per-request access-log line.
 mountRequestTracing(app);
+mountHttpMetrics(app);
 mountLocalCanonicalHost(app,{environment:runtimeVersion.environment,port,localDevelopment:activeLocal&&!deployment&&!remoteDev});
 mountMetadataHeaders(app);configureAccessTransport(app);mountRuntimeVersion(app,runtimeVersion);app.use('/api/client-diagnostics',express.json({limit:'12kb'}));mountClientDiagnostics(app);app.use(express.json({limit:'16mb'}));
 app.use('/api',passwordChangeGate);
@@ -170,10 +174,13 @@ const server=app.listen(port,deployment?.host || '127.0.0.1',()=>{
   startEnrollmentMail();
   startEnrollmentMaintenance();
   metaTimer=startMetaSpendSync();
+  // Internal metrics port on the application's own bind address; never published through a Service or Ingress.
+  void startTelemetry({host:deployment?.host || '127.0.0.1',environment:runtimeVersion.environment,
+    version:runtimeVersion.backend?.gitCommit?.slice(0,7) || 'source'});
   log.info('app.ready',{mysqlReady:true,port,workerEnabled:!!timer});
 });
 let closing=false;
-async function shutdown(){if(closing)return;closing=true;log.info('app.shutdown',{draining:true});if(metaTimer)await metaTimer.stop();if(timer)await stopWorker(timer);modelStub?.close();server.close(async()=>{if(releaseCompanyLease)await releaseCompanyLease();await pool.end();log.info('app.shutdown',{draining:false});setImmediate(()=>process.exit(0));});}
+async function shutdown(){if(closing)return;closing=true;log.info('app.shutdown',{draining:true});if(metaTimer)await metaTimer.stop();if(timer)await stopWorker(timer);await stopTelemetry();modelStub?.close();server.close(async()=>{if(releaseCompanyLease)await releaseCompanyLease();await pool.end();log.info('app.shutdown',{draining:false});setImmediate(()=>process.exit(0));});}
 process.once('SIGINT',shutdown);process.once('SIGTERM',shutdown);
 return {app,server};
 }

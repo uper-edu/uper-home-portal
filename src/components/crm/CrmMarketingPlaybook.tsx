@@ -44,7 +44,7 @@ export function CrmMarketingPlaybook({ lang, onChoose }: {
     <section className="crm-doc-card crm-doc-section" id="crm-guide-marketing-playbook" tabIndex={-1}>
       <h3>{content.title}</h3>
       <div className="crm-doc-playbook-overview" lang="zh-CN">
-        <p className="crm-doc-playbook-subtitle">五个官网事件、CRM回传字段与Purchase投放操作</p>
+        <p className="crm-doc-playbook-subtitle">六个官网业务事件、报名待验证监测、CRM回传字段与Purchase投放操作</p>
         <p className="crm-doc-playbook-meta">{content.version} · 修订 {content.revisionDate} · 历史资料 {content.sourceDate} · 本地实现／生产待核验／经营建议分开</p>
         <dl className="crm-doc-playbook-stats">
           <div><dt>Campaign</dt><dd><strong>3</strong><p>报告涉及的广告活动</p></dd></div>

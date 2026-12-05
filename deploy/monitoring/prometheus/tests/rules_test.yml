@@ -1,0 +1,120 @@
+# promtool test rules deploy/monitoring/prometheus/tests/rules_test.yml
+rule_files:
+  - ../rules/business.yml
+  - ../rules/app.yml
+  - ../rules/slo.yml
+evaluation_interval: 1m
+tests:
+  - name: sender mailbox at 85% of its daily limit warns, not critical
+    interval: 1m
+    input_series:
+      - series: 'uper_mail_quota_used{job="portal-app",account="a@uperedu.com",period="daily"}'
+        values: '170x10'
+      - series: 'uper_mail_quota_limit{job="portal-app",account="a@uperedu.com",period="daily"}'
+        values: '200x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MailQuotaHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, category: business, account: a@uperedu.com, period: daily}
+            exp_annotations:
+              summary: 发信账号 a@uperedu.com daily 额度已用 85%
+              description: 普通邮件在 95% 时开始排队（路由为验证码预留 5%）。
+              action: 系统管理 → 招生邮件，调整额度或增加发信账号
+      - eval_time: 6m
+        alertname: MailQuotaCritical
+        exp_alerts: []
+
+  - name: a mailbox with no saved limit never alerts
+    interval: 1m
+    input_series:
+      - series: 'uper_mail_quota_used{job="portal-app",account="b@uperedu.com",period="monthly"}'
+        values: '500x10'
+      - series: 'uper_mail_quota_limit{job="portal-app",account="b@uperedu.com",period="monthly"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MailQuotaCritical
+        exp_alerts: []
+
+  - name: enrollment switched on but intake closed is critical after 5 minutes
+    interval: 1m
+    input_series:
+      - series: 'uper_enrollment_enabled{job="portal-app"}'
+        values: '1x10'
+      - series: 'uper_enrollment_intake_open{job="portal-app"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: IntakeUnexpectedlyClosed
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: IntakeUnexpectedlyClosed
+        exp_alerts:
+          - exp_labels: {severity: critical, category: business}
+            exp_annotations:
+              summary: 报名入口意外关闭
+              description: 后台设为开放报名，但入口实际不接受报名（常见原因：收款账户或正式发信未就绪）。
+              action: CRM → 报名设置；系统管理 → 招生邮件
+
+  - name: one failed Lark notification within the hour warns
+    interval: 1m
+    input_series:
+      - series: 'uper_notification_deliveries_total{job="portal-app",channel="lark",result="failed"}'
+        values: '0 0 1 1 1'
+      - series: 'uper_notification_deliveries_total{job="portal-app",channel="lark",result="accepted"}'
+        values: '5 6 7 8 9'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: NotificationFailures
+        exp_alerts:
+          - exp_labels: {severity: warning, category: business, channel: lark}
+            exp_annotations:
+              summary: 近 1 小时 lark 有 1 条通知失败或结果未知
+              action: Kibana 搜索 event:notification.failed 查看原因
+
+  - name: a worker silent for four minutes warns but is not yet critical
+    interval: 1m
+    input_series:
+      - series: 'uper_worker_heartbeat_timestamp{job="portal-app"}'
+        values: '60x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: WorkerStalled
+        exp_alerts:
+          - exp_labels: {severity: warning, category: business}
+            exp_annotations:
+              summary: 后台任务 4m 0s 没有运行
+              description: 通知、付款数据回传和 AI 提取都会停滞。
+      - eval_time: 5m
+        alertname: WorkerStalledCritical
+        exp_alerts: []
+
+  - name: AI failure rate needs at least five replies before it alerts
+    interval: 1m
+    input_series:
+      - series: 'uper_chat_replies_total{job="portal-app",outcome="failed"}'
+        values: '0 1 2 3'
+      - series: 'uper_chat_replies_total{job="portal-app",outcome="completed"}'
+        values: '0 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ChatFailureRateHigh
+        exp_alerts: []
+
+  - name: 10% enrollment API errors burns the 99.5% budget fast
+    interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_count{job="portal-app",http_request_method="POST",http_route="/api/enrollment/orders",http_response_status_code="503"}'
+        values: '0+1x70'
+      - series: 'http_server_request_duration_count{job="portal-app",http_request_method="POST",http_route="/api/enrollment/orders",http_response_status_code="200"}'
+        values: '0+9x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: EnrollmentApiErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels: {severity: critical, category: availability, slo: enrollment-api}
+            exp_annotations:
+              summary: 报名接口错误预算快速消耗（近 1 小时错误率 10%）
+              description: 目标可用性 99.5%；按这个速度，一小时会耗掉 30 天预算的 2%。
+              action: Grafana「应用性能」查看出错的报名接口；Kibana 搜索 path:/api/enrollment*

@@ -1,0 +1,27 @@
+# Expandable CBS storage for long-retention monitoring data. The cluster default class `cbs` cannot be
+# expanded, so Prometheus moves to a new 50Gi volume (13 months of samples at the current series count
+# is ~15GB). The old 20Gi `prometheus-data` claim is kept until the new one is verified, then released.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: cbs-expandable
+  labels:
+    app.kubernetes.io/part-of: uper-monitoring
+provisioner: com.tencent.cloud.csi.cbs
+parameters:
+  type: cbs
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data-v2
+  namespace: monitoring
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: cbs-expandable
+  resources:
+    requests:
+      storage: 50Gi
