@@ -34,7 +34,7 @@ data:
         uid: portal-mysql
         type: mysql
         access: proxy
-        url: 10.105.0.30:3306
+        url: 10.20.0.9:3306  # TencentDB private address in the TKE VPC (same as the portal), never the VPN path
         user: grafana_ro
         jsonData:
           database: prod_uper_trial_home
