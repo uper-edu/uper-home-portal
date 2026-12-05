@@ -2,6 +2,7 @@ import {notifications as notificationDefaults, sales} from '../../src/data/syste
 import {LARK_DEFAULT_LANGUAGE,LARK_DEFAULT_MAX_PER_HOUR} from '../../src/utils/larkNotificationDefaults.ts';
 import {allowsLarkGroup,allowsLarkPersonal,LARK_GROUP,LARK_PERSONAL,MAX_NOTIFICATION_GROUPS,policyDeliveryChannels} from '../../src/utils/notificationGroupTargets.ts';
 import {LEAD_ASSIGNED_EVENT} from '../../src/utils/leadAssignmentNotification.ts';
+import {enrollmentNotificationKinds,isEnrollmentNotification} from '../../src/utils/enrollmentNotification.ts';
 import {local,working,nextWork,sla} from '../../src/utils/workCalendar.ts';
 export {local,working,nextWork,sla} from '../../src/utils/workCalendar.ts';
 export type Channel = "inapp" | "lark" | "email" | "sms";
@@ -48,6 +49,7 @@ export const defaults: Rule = {
   language: LARK_DEFAULT_LANGUAGE,
 } as Rule;
 const events = [
+  ...enrollmentNotificationKinds,
   "commitment.due",
   "task.created",
   "task.rescheduled",
@@ -66,6 +68,8 @@ const events = [
   "daily.digest",
 ];
 export function validate(r: Rule) {
+  if(isEnrollmentNotification(r.event)&&(!Array.isArray(r.channels)||r.channels.some(c=>c!==LARK_GROUP)||r.dedupeMinutes!==0||[r.sources,r.tiers,r.states].some(v=>!Array.isArray(v)||v.length)))
+    throw Error('enrollment_notification_policy');
   if(r.calendarMode!==undefined && !["inherit","custom"].includes(r.calendarMode))throw Error("Invalid calendar mode");
   if (
     !events.includes(r.event) ||

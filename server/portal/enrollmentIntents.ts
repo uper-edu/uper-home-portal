@@ -11,6 +11,7 @@ import {lockIdentityRegistry,canonicalIdentity} from './identityConsolidation.ts
 import {invalid,normalizeContactPhone} from './trustWorkflow.ts';
 import {resolveEnrollmentIntentCustomer,type EnrollmentVisitorContext} from './enrollmentCrm.ts';
 import {enrollmentLearnerNameKey} from '../../src/utils/enrollmentOrderStatus.ts';
+import {queueEnrollmentNotification} from './enrollmentNotifications.ts';
 
 export type IntentClient={query:(sql:string,args?:unknown[])=>Promise<{rows:any[]}>};
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -102,6 +103,9 @@ export async function verifyEnrollmentIntent(c:IntentClient,id:unknown,visitorId
   WHERE environment=:p1 AND id=:p2`,[environment(),row.customer_id,lead.id]);
  await c.query(`UPDATE enrollment_application_intents SET state='verified',lead_id=:p4,verified_at=UTC_TIMESTAMP(6),identity_ready_at=IF(:p3,NULL,UTC_TIMESTAMP(6)),
   updated_at=UTC_TIMESTAMP(6) WHERE environment=:p1 AND id=:p2`,[environment(),row.id,Number(pending),lead.id]);
+ // A fresh valid customer already produces one enriched lead.created card. Reused sessions are not new OTP verifications.
+ if(challengeId&&!(lead.newCustomer===true&&!pending))
+  await queueEnrollmentNotification(c,'enrollment.email_verified',row.id,{intentId:row.id});
  await c.query("INSERT INTO portal_audit(actor,action,data) VALUES('visitor','enrollment.intent.verified',:p1)",[{intentId:row.id,customerId:row.customer_id,leadId:lead.id,identityPending:pending}]);
  return {intentId:row.id,verified:true};
 }

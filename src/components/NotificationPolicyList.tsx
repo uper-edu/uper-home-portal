@@ -31,6 +31,11 @@ import {
 import { larkNotificationSample } from "../utils/larkNotificationSamples";
 import { dailyDigestPreview } from "../utils/larkDailyDigest";
 import { larkNotificationColor } from "../utils/larkNotificationColors";
+import {
+  isEnrollmentNotification,
+  enrollmentNotificationHelp,
+} from "../utils/enrollmentNotification";
+import { larkDeliveryReason } from "../utils/larkDeliveryDiagnostics";
 import "./admin/admin-search-field.css";
 import "./admin/admin-record-actions.css";
 import "./notification-policy-list.css";
@@ -163,9 +168,9 @@ export function NotificationPolicyList<T extends PolicyListRow>({
             </span>
             <span>
               {t(
-                "接收对象与渠道模式",
-                "Recipients and channel modes",
-                "Penerima dan mode saluran",
+                "接收对象与实际发送",
+                "Recipients and effective delivery",
+                "Penerima dan pengiriman efektif",
               )}
             </span>
             <span>{t("发送安排", "Schedule", "Jadwal")}</span>
@@ -188,8 +193,14 @@ export function NotificationPolicyList<T extends PolicyListRow>({
             const title = eventLabel(r.event),
               id = prefix + "-detail-" + row.id,
               techId = prefix + "-technical-" + row.id;
-            const recipient =
-              r.event === "lead.assigned"
+            const enrollment = isEnrollmentNotification(r.event);
+            const recipient = enrollment
+              ? t(
+                  "仅所选 Lark 群；不发个人私信。查看记录仍需原有权限。",
+                  "Selected Lark groups only; no personal messages. Linked records retain existing permissions.",
+                  "Hanya grup Lark yang dipilih; tanpa pesan pribadi. Catatan terkait tetap memakai izin yang ada.",
+                )
+              : r.event === "lead.assigned"
                 ? t(
                     "仅新负责人；仍须满足账号绑定与权限条件。",
                     "New owner only; binding and permission checks still apply.",
@@ -270,6 +281,9 @@ export function NotificationPolicyList<T extends PolicyListRow>({
                           <span
                             className="notification-policy-mode"
                             data-mode={d.mode}
+                            title={
+                              larkDeliveryReason(d.reason, lang) || undefined
+                            }
                           >
                             {policyModeLabel(d.mode, lang)}
                           </span>
@@ -382,25 +396,43 @@ export function NotificationPolicyList<T extends PolicyListRow>({
                               "Peristiwa bisnis",
                             )}
                           </dt>
-                          <dd>{title}</dd>
+                          <dd>
+                            {title}
+                            {enrollment && (
+                              <p className="notification-policy-filter-summary">
+                                {enrollmentNotificationHelp(
+                                  r.event as Parameters<
+                                    typeof enrollmentNotificationHelp
+                                  >[0],
+                                  lang,
+                                )}
+                              </p>
+                            )}
+                          </dd>
                           <dt>
                             {t("适用范围", "Applies to", "Berlaku untuk")}
                           </dt>
                           <dd>
-                            {filters.length
-                              ? filters.map((f) => (
-                                  <div key={f.label}>
-                                    {f.label} ·{" "}
-                                    {f.values
-                                      .map((v) => crmValue(v, lang))
-                                      .join("、")}
-                                  </div>
-                                ))
-                              : t(
-                                  "沿用现有策略范围",
-                                  "Existing policy scope",
-                                  "Cakupan kebijakan yang ada",
-                                )}
+                            {enrollment
+                              ? t(
+                                  "对应的验证、订单或凭证记录",
+                                  "Matching verification, order or proof",
+                                  "Catatan verifikasi, pesanan atau bukti terkait",
+                                )
+                              : filters.length
+                                ? filters.map((f) => (
+                                    <div key={f.label}>
+                                      {f.label} ·{" "}
+                                      {f.values
+                                        .map((v) => crmValue(v, lang))
+                                        .join("、")}
+                                    </div>
+                                  ))
+                                : t(
+                                    "沿用现有策略范围",
+                                    "Existing policy scope",
+                                    "Cakupan kebijakan yang ada",
+                                  )}
                           </dd>
                           <dt>
                             {t(
@@ -431,23 +463,29 @@ export function NotificationPolicyList<T extends PolicyListRow>({
                             {t("重复抑制", "Deduplication", "Deduplikasi")}
                           </dt>
                           <dd>
-                            {!hasLark
+                            {enrollment
                               ? t(
-                                  "不适用（仅站内消息）",
-                                  "Not applicable (in-app only)",
-                                  "Tidak berlaku (hanya dalam aplikasi)",
+                                  "按业务记录去重，不合并不同订单或凭证",
+                                  "Per business record; distinct orders or proofs are not merged",
+                                  "Per catatan bisnis; pesanan atau bukti berbeda tidak digabung",
                                 )
-                              : r.dedupeMinutes
+                              : !hasLark
                                 ? t(
-                                    `${r.dedupeMinutes} 分钟；沿用原去重条件`,
-                                    `${r.dedupeMinutes} min; existing deduplication rules`,
-                                    `${r.dedupeMinutes} menit; aturan deduplikasi yang ada`,
+                                    "不适用（仅站内消息）",
+                                    "Not applicable (in-app only)",
+                                    "Tidak berlaku (hanya dalam aplikasi)",
                                   )
-                                : t(
-                                    "无时间窗口抑制；业务记录去重仍按原规则",
-                                    "No time-window suppression; existing record deduplication still applies",
-                                    "Tanpa penekanan berdasarkan waktu; deduplikasi catatan yang ada tetap berlaku",
-                                  )}
+                                : r.dedupeMinutes
+                                  ? t(
+                                      `${r.dedupeMinutes} 分钟；沿用原去重条件`,
+                                      `${r.dedupeMinutes} min; existing deduplication rules`,
+                                      `${r.dedupeMinutes} menit; aturan deduplikasi yang ada`,
+                                    )
+                                  : t(
+                                      "无时间窗口抑制；业务记录去重仍按原规则",
+                                      "No time-window suppression; existing record deduplication still applies",
+                                      "Tanpa penekanan berdasarkan waktu; deduplikasi catatan yang ada tetap berlaku",
+                                    )}
                           </dd>
                           <dt>
                             {t(

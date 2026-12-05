@@ -2,6 +2,60 @@
   color: var(--admin-text);
   min-width: 0;
 }
+.notification-delivery-summary {
+  padding: 12px 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+  color: var(--admin-text);
+  background: var(--admin-surface);
+  font-size: 13px;
+  line-height: 1.7;
+  margin-block: 12px;
+}
+.notification-delivery-effective {
+  font-weight: 600;
+  margin: 0 0 6px;
+  color: var(--admin-info);
+}
+.notification-delivery-summary .crm-disclosure-heading {
+  font-size: 13px;
+  min-height: 36px;
+}
+.notification-delivery-summary .crm-disclosure-body > p {
+  margin: 8px 0;
+}
+.notification-delivery-missing {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.notification-delivery-missing li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--admin-border);
+  padding-bottom: 6px;
+}
+.notification-delivery-missing code {
+  font-size: 12px;
+}
+.notification-channel-effective {
+  font-size: 13px;
+  color: var(--admin-info);
+  margin: 8px 0;
+}
+.notification-channel-effective[data-state="blocked"],
+.notification-channel-effective[data-state="paused"] {
+  color: var(--admin-warning);
+}
+.notification-policy-mode[data-mode="paused"] {
+  color: var(--admin-warning);
+  background: var(--admin-warning-bg);
+  border-color: transparent;
+}
 .notification-policy-toolbar {
   display: flex;
   gap: 10px;
@@ -31,10 +85,9 @@
 .notification-policy-columns,
 .notification-policy-compact-row {
   display: grid;
-  grid-template-columns: minmax(150px, 1.1fr) minmax(180px, 1.45fr) minmax(
-      130px,
-      0.95fr
-    ) minmax(84px, 0.55fr) 156px;
+  grid-template-columns:
+    minmax(150px, 1.1fr) minmax(180px, 1.45fr) minmax(130px, 0.95fr)
+    minmax(84px, 0.55fr) 156px;
   gap: 14px;
   align-items: center;
   padding: 14px 18px;
@@ -274,10 +327,9 @@
 @media (max-width: 1400px) {
   .notification-policy-columns,
   .notification-policy-compact-row {
-    grid-template-columns: minmax(135px, 1fr) minmax(165px, 1.2fr) minmax(
-        115px,
-        0.9fr
-      ) 82px 145px;
+    grid-template-columns:
+      minmax(135px, 1fr) minmax(165px, 1.2fr) minmax(115px, 0.9fr)
+      82px 145px;
     gap: 10px;
     padding-inline: 14px;
   }
@@ -288,10 +340,9 @@
 @media (max-width: 1150px) {
   .notification-policy-columns,
   .notification-policy-compact-row {
-    grid-template-columns: minmax(140px, 1fr) minmax(
-        170px,
-        1.3fr
-      ) 130px 84px 145px;
+    grid-template-columns:
+      minmax(140px, 1fr) minmax(170px, 1.3fr)
+      130px 84px 145px;
   }
   .notification-policy-detail-grid {
     grid-template-columns: 1fr 1fr;

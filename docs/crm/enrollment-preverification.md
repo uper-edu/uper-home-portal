@@ -48,3 +48,7 @@ CRM → 客户 → 邮箱待验证（数量）。名单和详情展示资料、�
 已有有效邮箱会话可直接继续，0次发送／Not requested可以正常出现。当前验证耗时中位数包含会话复用，未单列纯验证码等待。不要用Meta的SubmitApplication总量减Lead总量计算邮件流失。
 
 名单支持人工查看和联系；自动销售分配、跟进任务／结果／下次联系时间、5／15／30分钟分层、P90、阈值预警与销售挽回率均未实现。本轮只标记超时，不自动清理资料。
+
+### Internal Lark notification after verification
+
+Successful enrollment email verification uses the shared CRM notification system. A first eligible customer gets one enriched `lead.created` card containing its verified enrollment intent. An existing customer or an identity-review case gets `enrollment.email_verified`, once per truly OTP-verified intent. An existing verified session and login-only OTP do not create that notice. Identity-review wording does not imply the customer has become valid or that a Meta Lead was emitted. The intent remains accessible through the card's authenticated CRM link. New orders and new proofs use separate `enrollment.order_created` / `enrollment.proof_received` milestones; see [Lark notice definitions](lark-notifications.md#enrollment-operational-notices). No historical notifications are replayed.

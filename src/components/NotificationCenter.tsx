@@ -1,4 +1,6 @@
 import {NotificationPolicyList} from './NotificationPolicyList';
+import {NotificationDeliverySummary,type NotificationDeliveryDiagnostics} from './NotificationDeliverySummary';
+import {larkBusinessDeliveryLabel,larkDeliveryReason,type LarkBusinessDelivery} from '../utils/larkDeliveryDiagnostics';
 import {initialPolicyListView,type PolicyListChannel,type PolicyListView} from '../utils/notificationPolicyList';
 import {IntegrationCredentialControl} from './IntegrationCredentials';
 import {AdminDateField,completeAdminDateTime} from './admin/AdminDateField';
@@ -13,6 +15,7 @@ import {AdminRowAction} from './admin/AdminListControl';
 import {LARK_DEFAULT_LANGUAGE,LARK_DEFAULT_MAX_PER_HOUR} from '../utils/larkNotificationDefaults';
 import {allowsLarkGroup, allowsLarkPersonal, LARK_GROUP, LARK_PERSONAL, MAX_NOTIFICATION_GROUPS, notificationGroupIds, policyDeliveryChannels} from '../utils/notificationGroupTargets';
 import {LEAD_ASSIGNED_EVENT} from '../utils/leadAssignmentNotification';
+import {enrollmentNotificationKinds,enrollmentNotificationTitle,enrollmentNotificationHelp,isEnrollmentNotification} from '../utils/enrollmentNotification';
 import {larkNotificationColor} from '../utils/larkNotificationColors';
 import {dailyDigestPreview} from '../utils/larkDailyDigest';
 import {larkNotificationSample} from '../utils/larkNotificationSamples';
@@ -91,6 +94,7 @@ interface Rule {
   };
 }
 interface Channel {
+  businessDelivery?:LarkBusinessDelivery;
   revision?: number;
   appConfigured?: boolean;
   maxPerHour?: number;
@@ -142,6 +146,7 @@ const initialRule: Rule = {
 };
 const editorTriggerId = (kind: "rule" | "channel", id: string) => `notification-${kind}-edit-${id}`;
 const eventNames: Record<string, [string, string]> = {
+  ...Object.fromEntries(enrollmentNotificationKinds.map(kind=>[kind,[enrollmentNotificationTitle(kind,'zh'),enrollmentNotificationTitle(kind,'en')] as [string,string]])),
   "commitment.due": ["客户约定到期", "Customer agreement due"],
   "lead.created": ["客户登记", "New lead"],
   [LEAD_ASSIGNED_EVENT]: ["客户已分配", "Customer assigned"],
@@ -149,7 +154,7 @@ const eventNames: Record<string, [string, string]> = {
   "conversation.reactivated": ["客户重新咨询", "Consultation reopened"],
   "handoff.requested": ["请求人工", "Human follow-up requested"],
   "booking.requested": ["预约申请", "Booking requested"],
-  "enrollment.requested": ["报名申请", "Enrollment requested"],
+  "enrollment.requested": ["咨询报名请求 · 未建单", "Consultation enrollment request"],
   "assessment.completed": ["评测完成", "Assessment completed"],
   "task.created": ["任务新增", "Task created"],
   "task.rescheduled": ["任务改约", "Task rescheduled"],
@@ -231,8 +236,9 @@ export default function NotificationCenter({
     [tab, setTab] = useState<Tab>(embeddedTab || "notification-rules"),
     [rows, setRows] = useState<Row[]>([]),
     [channels, setChannels] = useState<Row[]>([]);
-  const [policyListView,setPolicyListView]=useState<PolicyListView>(()=>structuredClone(initialPolicyListView));
+  const [policyListView,setPolicyListView]=useState<PolicyListView>(()=>({...structuredClone(initialPolicyListView),query:typeof window==='undefined'?'':new URLSearchParams(window.location.search).get('notificationRule')||''}));
   const [policyPersonalChannel,setPolicyPersonalChannel]=useState<PolicyListChannel>();
+  const [deliveryDiagnostics,setDeliveryDiagnostics]=useState<NotificationDeliveryDiagnostics>();
   useEffect(() => {
     if (navigationRequest > 0) setOpen(true);
   }, [navigationRequest]);
@@ -417,10 +423,12 @@ export default function NotificationCenter({
         setAuditRead('ready');
       }
       if (tab === "notification-channels") {
+        setDeliveryDiagnostics({businessContext:data.businessContext,missingReferences:data.missingReferences||[]});
         setEnvironmentGroupWebhook(data.groupWebhookUsesEnvironment === true);
         setManagedCredentials(data.managedCredentials === true);
         setCanManageCredentials(data.canManageCredentials === true);
       }
+      if(tab==='integration-readiness')setDeliveryDiagnostics({businessContext:data.businessContext,missingReferences:data.missingReferences||[]});
       setRows(
         tab === "integration-readiness"
           ? [{ id: "status", ...data }]
@@ -433,7 +441,8 @@ export default function NotificationCenter({
       if (ruleData) {
         const [d, calendar, options, routingConfig] = ruleData;
         setChannels(d.channels || []);
-        setPolicyPersonalChannel(d.personalChannel?{id:PERSONAL_CHANNEL_ROW,config:d.personalChannel,testDelivery:d.personalChannel.testDelivery}:undefined);
+        setPolicyPersonalChannel(d.personalChannel?{id:PERSONAL_CHANNEL_ROW,config:d.personalChannel,testDelivery:d.personalChannel.testDelivery,businessDelivery:d.personalChannel.businessDelivery}:undefined);
+        setDeliveryDiagnostics({businessContext:d.businessContext,missingReferences:d.missingReferences||[]});
         setGlobalCalendar(calendar);
         setFilterOptions(options);
         setRouting(routingConfig);
@@ -530,7 +539,7 @@ export default function NotificationCenter({
   const format = (value: string | undefined) =>
     value ? new Date(value).toLocaleString(crmLocale(lang)) : "—";
   const label = (name: string) =>
-    (lang === "id"
+    isEnrollmentNotification(name)?enrollmentNotificationTitle(name,lang):(lang === "id"
       ? crmId(eventNames[name]?.[1])
       : eventNames[name]?.[zh ? 0 : 1]) || name;
   const connectionLabel = (row: Row) =>
@@ -581,7 +590,8 @@ export default function NotificationCenter({
   const usesGroup = rule.channels.includes(LARK_GROUP);
   const usesPersonal = rule.channels.includes(LARK_PERSONAL);
   const usesLark = usesGroup || usesPersonal;
-  const channelOptions = ["inapp", ...(allowsLarkGroup(rule.event) ? [LARK_GROUP] : []),
+  const enrollmentRule=isEnrollmentNotification(rule.event);
+  const channelOptions = [...(enrollmentRule?[]:["inapp"]), ...(allowsLarkGroup(rule.event) ? [LARK_GROUP] : []),
     ...(allowsLarkPersonal(rule.event) ? [LARK_PERSONAL] : [])];
   const timed = usesLark || rule.event === "daily.digest";
   const field = (title: string, child: React.ReactNode, hint?: string, required?:boolean) => (
@@ -1007,6 +1017,7 @@ export default function NotificationCenter({
           )}
           {(!denied||tab==="notification-jobs"||tab==="notification-audit") && (
             <>
+              {!editor&&['notification-rules','notification-channels','integration-readiness'].includes(tab)&&deliveryDiagnostics?.businessContext&&<NotificationDeliverySummary data={deliveryDiagnostics} lang={lang} eventLabel={label}/>}
               {tab !== "notification-channels" && !editor && <div className="notification-topic-toolbar">
                 <p className={`text-xs ${muted}`}>
                   {tab === "notification-rules"
@@ -1145,7 +1156,7 @@ export default function NotificationCenter({
                               ([value, n]) => ({
                                 value,
                                 label:
-                                  lang === "id" ? crmId(n[1]) : n[zh ? 0 : 1],
+                                  isEnrollmentNotification(value)?enrollmentNotificationTitle(value,lang):lang === "id" ? crmId(n[1]) : n[zh ? 0 : 1],
                               }),
                             )}
                             onChange={([event]) => {
@@ -1156,6 +1167,7 @@ export default function NotificationCenter({
                                   (channel !== LARK_GROUP || allowsLarkGroup(event)) &&
                                   (channel !== LARK_PERSONAL || allowsLarkPersonal(event))),
                                 ...(!allowsLarkGroup(event) ? { group: "", groupIds: [] } : {}),
+                                ...(isEnrollmentNotification(event)?{channels:[LARK_GROUP],sources:[],tiers:[],states:[],dedupeMinutes:0,recipient:'managers'}:{}),
                               });
                             }}
                             zh={zh}
@@ -1166,12 +1178,12 @@ export default function NotificationCenter({
                           <p
                             className={`text-xs sm:col-span-2 lg:col-span-3 ${muted}`}
                           >
-                            {t(
+                            {enrollmentRule?enrollmentNotificationHelp(rule.event as typeof enrollmentNotificationKinds[number],lang):t(
                               "各项筛选需同时满足，留空表示不限。",
                               "All selected filters must match. Leave blank for all.",
                             )}
                           </p>
-                          {(["sources", "tiers", "states"] as const).map(
+                          {!enrollmentRule&&(["sources", "tiers", "states"] as const).map(
                             (key) => {
                               const labels: Record<string, [string, string]> = {
                                 homepage_widget: [
@@ -1255,7 +1267,9 @@ export default function NotificationCenter({
                         t("收件人与渠道", "Recipients and channels"),
                         <>
                           <p className="sm:col-span-2 lg:col-span-3">
-                            {assignmentRule
+                            {enrollmentRule
+                              ?(lang==='zh'?'按所选 Lark 群分别通知；按钮仍按现有 CRM／财务权限查看记录。':lang==='id'?'Dikirim ke grup Lark yang dipilih; tombol tetap mengikuti hak akses CRM/Keuangan.':'Delivered to the selected Lark groups; linked records retain existing CRM/Finance permissions.')
+                              :assignmentRule
                               ? t("仅新负责人收到通知。Lark 私信需已绑定账号。", "Only the new owner is notified. Lark direct messages require a linked account.")
                               : rule.event.includes("failed") || rule.event === "daily.digest"
                               ? t(
@@ -1557,7 +1571,7 @@ export default function NotificationCenter({
                             {section(
                               undefined,
                               <>
-                                {number(
+                                {enrollmentRule?<p className={`text-xs sm:col-span-2 lg:col-span-3 ${muted}`}>{lang==='zh'?'按验证记录、订单或凭证去重；不同业务记录不会因同一分钟发生而合并。':lang==='id'?'Deduplikasi per verifikasi, pesanan, atau bukti; catatan berbeda pada menit yang sama tidak digabung.':'Deduplicated per verification, order or proof; distinct records in the same minute are not merged.'}</p>:number(
                                   t(
                                     "重复通知抑制窗口（分钟）",
                                     "Lark deduplication window (minutes)",
@@ -1581,7 +1595,7 @@ export default function NotificationCenter({
                                   t("每位负责人每小时发送上限", "Hourly limit per owner"),
                                   rule.maxPerHour,
                                   (v) => patch({ maxPerHour: v }),
-                                ) : <p className={`text-xs sm:col-span-2 lg:col-span-3 ${muted}`}>
+                                ) : !enrollmentRule&&<p className={`text-xs sm:col-span-2 lg:col-span-3 ${muted}`}>
                                   {t(
                                     "同一群、客户、事件与紧急级别的后续通知会被抑制，不合并内容，也不影响聊天保存。每群限流统一在渠道设置中配置。",
                                     "Subsequent notifications for the same group, lead, event and priority are suppressed. Content is not merged and chats remain saved. Configure hourly limits in channel settings.",
@@ -1664,7 +1678,7 @@ export default function NotificationCenter({
                           <div className="notification-channel-mode">
                             <AdminSingleSelect label={t("发送模式", "Delivery mode")} value={channel.mode}
                               options={[
-                                {value: "simulation", label: t("模拟发送", "Simulation")},
+                                {value: "simulation", label: t("已保存模式：模拟", "Saved mode: simulation")},
                                 {value: "live", label: t("真实发送", "Live delivery"),
                                   disabled: personalChannelEditor && !channel.appConfigured},
                               ]}
@@ -1811,7 +1825,7 @@ export default function NotificationCenter({
                                 <span className="notification-channel-card-icon"><img src="/images/lark-mark.png" alt="" width={24} height={24}/></span>
                                 <div>
                                   <h4>{t("Lark 个人通知", "Lark personal notifications")}</h4>
-                                  <p className="notification-channel-help">{t("系统渠道", "System channel")} · {config.mode === "live" ? t("真实发送", "Live") : t("模拟发送", "Simulation")}</p>
+                                  <p className="notification-channel-help">{t("系统渠道", "System channel")} · {config.mode === "live" ? t("已保存模式：实发", "Saved mode: live") : t("已保存模式：模拟", "Saved mode: simulation")}</p>
                                 </div>
                               </div>
                               <span className="notification-channel-card-status" data-tone={config.appConfigured ? "ready" : "warning"}>
@@ -1819,6 +1833,7 @@ export default function NotificationCenter({
                               </span>
                             </header>
                             <p className="notification-channel-help">{t("个人业务通知和绑定确认使用此模式。", "This mode applies to personal business notifications and binding confirmations.")}</p>
+                            <p className="notification-channel-effective" data-state={config.businessDelivery?.state}>{larkBusinessDeliveryLabel(config.businessDelivery,lang)} · {larkDeliveryReason(config.businessDelivery?.reason,lang)}<br/>{lang==='zh'?'个人收件人仍按每条通知的负责人、绑定、偏好及权限核对。':lang==='id'?'Penerima pribadi tetap diperiksa menurut penanggung jawab, akun tertaut, preferensi dan izin.':'Each personal recipient still requires owner, binding, preference and permission checks.'}</p>
                             {canEdit && <div className="notification-channel-card-actions">
                               <AdminRowAction id={editorTriggerId("channel", row.id)} disabled={busy} onClick={() => edit(row)}>
                                 {t("编辑渠道", "Edit channel")}
@@ -1851,7 +1866,7 @@ export default function NotificationCenter({
                                   <h4>{name}</h4>
                                   <p className="notification-channel-help">
                                     {row.systemManaged ? t("系统渠道", "System channel") : systemGroupLabel} · {config.mode === "live"
-                                      ? t("真实发送", "Live") : t("模拟发送", "Simulation")}
+                                      ? t("已保存模式：实发", "Saved mode: live") : t("已保存模式：模拟", "Saved mode: simulation")}
                                   </p>
                                 </div>
                               </div>
@@ -1860,6 +1875,7 @@ export default function NotificationCenter({
                                   : status === "simulation" ? "neutral" : "warning"
                               }>{connection}</span>
                             </header>
+                            <p className="notification-channel-effective" data-state={row.businessDelivery?.state}>{larkBusinessDeliveryLabel(row.businessDelivery,lang)}{row.businessDelivery?.reason?' · '+larkDeliveryReason(row.businessDelivery.reason,lang):''}</p>
                             <dl className="notification-channel-card-metrics">
                               <div>
                                 <dt>{t("每小时上限", "Hourly limit")}</dt>
@@ -2113,6 +2129,7 @@ export default function NotificationCenter({
                               className={`${box} p-4 text-xs space-y-2`}
                             >
                               <h4 className="font-bold">{c.systemManaged ? systemGroupLabel : c.groupName || c.id}</h4>
+                              <p className="notification-channel-effective" data-state={c.businessDelivery?.state}>{larkBusinessDeliveryLabel(c.businessDelivery,lang)}{c.businessDelivery?.reason?' · '+larkDeliveryReason(c.businessDelivery.reason,lang):''}</p>
                               <p>
                                 {t("机器人连接 配置", "Webhook configured")}：
                                 {c.webhookConfigured

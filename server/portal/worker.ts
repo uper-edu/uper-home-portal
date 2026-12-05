@@ -23,6 +23,8 @@ import {scheduleNotification,digestChannelAllowed,larkEventSource,larkFailureSou
 import {larkKindTitle,standardLarkKinds,type LarkCardInput} from '../../src/utils/larkNotificationPresentation.ts';
 import {notificationDeadlineStatus} from '../../src/utils/larkNotificationContent.ts';
 import {assessmentOccurrence} from './factMilestones.ts';
+import {isEnrollmentNotification} from '../../src/utils/enrollmentNotification.ts';
+import {readEnrollmentNotificationSource} from './enrollmentNotifications.ts';
 import {
   recipients,
   priority,
@@ -186,6 +188,8 @@ export async function tick(clock = new Date()) {
           : ev.type!=='daily.digest' && r.states.length && !r.states.includes(lead?.currentStage) ? 'stage_mismatch' : '';
         if(excluded){exclusions.push({ruleId:rule.id,reason:excluded});continue;}
         for (const option of r.channels) {
+          // Operational enrollment records are group notifications, not customer assignment or personal inbox tasks.
+          if(isEnrollmentNotification(ev.type)&&option!==LARK_GROUP)continue;
           const channel = option === LARK_GROUP || option === LARK_PERSONAL ? "lark" : option;
           if ((option === LARK_GROUP && assignmentNotice) || (option === LARK_PERSONAL && !allowsLarkPersonal(ev.type))) continue;
           if(channel==='lark'&&ev.type==='commitment.due'&&!agreementDueAfterActivation(ev.payload.agreedAt,rule.effective_at,(lead?.commitments||[]).find((v:any)=>v.id===ev.payload.commitmentId)?.timezone||r.timezone)){exclusions.push({ruleId:rule.id,reason:'agreement_before_activation'});continue;}
@@ -222,6 +226,9 @@ export async function tick(clock = new Date()) {
               });
           }
           for (const recipient of targets) {
+            if(isEnrollmentNotification(ev.type)&&(await c.query("SELECT id FROM notification_jobs WHERE event_id=:p1 AND channel='lark' AND recipient=:p2 LIMIT 1",[ev.id,recipient])).rows.length){
+              exclusions.push({ruleId:rule.id,reason:'business_record_already_planned'});continue;
+            }
             const key = id();
             await c.query(
               "INSERT INTO notification_jobs(id,event_id,rule_id,version,channel,recipient,due_at,snapshot) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8) ON DUPLICATE KEY UPDATE id=id",
@@ -395,7 +402,15 @@ export async function tick(clock = new Date()) {
       await pool.query("UPDATE notification_jobs SET state='cancelled',result=:p2,completed_at=:p3 WHERE id=:p1",[job.id,cancellation,clock]);
       return;
     }
-    const internalHandling=contactPaused(lead,clock.getTime())||(job.snapshot.leadId&&Boolean((await pendingIdentity(pool,job.snapshot.leadId)).length));
+    const enrollmentSource=isEnrollmentNotification(job.snapshot.event)
+      ?await readEnrollmentNotificationSource(pool,job.snapshot.event,job.snapshot.payload)
+      :job.snapshot.event==='lead.created'&&job.snapshot.payload.enrollmentIntentId
+        ?await readEnrollmentNotificationSource(pool,'enrollment.email_verified',{enrollmentNotice:{intentId:job.snapshot.payload.enrollmentIntentId}}):null;
+    if(isEnrollmentNotification(job.snapshot.event)&&!enrollmentSource){
+      await pool.query("UPDATE notification_jobs SET state='cancelled',result='Enrollment source missing or unverified',completed_at=:p2 WHERE id=:p1",[job.id,clock]);return;
+    }
+    const enrollment=enrollmentSource&&(job.snapshot.event!=='lead.created'||enrollmentSource.leadId===job.snapshot.leadId&&!enrollmentSource.identityPending)?enrollmentSource:null;
+    const internalHandling=!!enrollment?.identityPending||contactPaused(lead,clock.getTime())||(job.snapshot.leadId&&Boolean((await pendingIdentity(pool,job.snapshot.leadId)).length));
     const taskDue=task?requestDeadline(task,await taskRequests(pool,job.snapshot.leadId)):null;
     const deadlineValue=agreement ? agreement.at || undefined : sourceRequest?.data?.dueAt || taskDue;
     const deadlineAt=deadlineValue instanceof Date ? deadlineValue.toISOString() : typeof deadlineValue==='string' ? deadlineValue : undefined;
@@ -446,7 +461,7 @@ export async function tick(clock = new Date()) {
       );
       return;
     }
-    const recent = (
+    const recent = isEnrollmentNotification(job.snapshot.event)?[]:(
       await pool.query(
         "SELECT j.id FROM notification_jobs j WHERE j.channel='lark' AND j.recipient=:p1 AND j.state IN ('accepted','simulated') AND NULLIF(JSON_UNQUOTE(JSON_EXTRACT(j.snapshot,'$.leadId')),'null') <=> :p2 AND NULLIF(JSON_UNQUOTE(JSON_EXTRACT(j.snapshot,'$.event')),'null')=:p3 AND COALESCE(j.completed_at,j.due_at)>CAST(:p4 AS DATETIME(6))-INTERVAL (:p5 * 60) SECOND AND COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(j.snapshot,'$.priority')),'null'),'normal')=:p6 LIMIT 1",
         [
@@ -554,11 +569,16 @@ export async function tick(clock = new Date()) {
           log.warn("notification.cancelled",{jobId:job.id,event:job.snapshot.event,result:"Original source missing"});
           return;
         }
-        const occurrence=assignmentNotice ? job.snapshot.payload.changedAt : attempt ? assessmentOccurrence(attempt) : ['handoff.requested','booking.requested','enrollment.requested'].includes(job.snapshot.event) ? (source && 'occurredAt' in source ? source.occurredAt : null) || null : null;
+        const occurrence=enrollment?.occurredAt|| (assignmentNotice ? job.snapshot.payload.changedAt : attempt ? assessmentOccurrence(attempt) : ['handoff.requested','booking.requested','enrollment.requested'].includes(job.snapshot.event) ? (source && 'occurredAt' in source ? source.occurredAt : null) || null : null);
         const formatTime=(value:any)=>{const date=new Date(value);return value && Number.isFinite(date.getTime())?new Intl.DateTimeFormat(r.language==='zh'?'zh-CN':r.language==='id'?'id-ID':'en-GB',{timeZone:r.timezone,dateStyle:'medium',timeStyle:'short'}).format(date):undefined;};
         const payload=job.snapshot.payload;
         const target:LarkCardInput['target']=assignmentNotice&&payload.factId?{kind:'fact',id:payload.factId}:agreement?{kind:'agreement',id:agreement.id}:job.snapshot.event==='assessment.completed'?{kind:'assessment',id:payload.attemptId}:['handoff.requested','booking.requested','enrollment.requested'].includes(job.snapshot.event)?{kind:'request',id:payload.requestEvidenceId}:job.snapshot.event==='task.overdue'?{kind:'task',id:payload.taskId}:job.snapshot.event==='ai.failed'&&payload.messageId?{kind:'message',id:payload.messageId}:job.snapshot.event==='conversation.reactivated'&&payload.conversationId?{kind:'conversation',id:payload.conversationId}:job.snapshot.event==='lead.created'&&payload.questionnaireFactId?{kind:'fact',id:payload.questionnaireFactId}:job.snapshot.event==='lead.created'&&payload.submissionId?{kind:'submission',id:payload.submissionId}:undefined;
         const standardInput:LarkCardInput={target,agreementAction:agreement?.action,jobId:job.snapshot.event==='notification.failed'?payload.jobId:undefined,kind:job.snapshot.event,language:r.language,name:content.name,owner:(await platform.employees()).find(e=>e.id===lead.owner)?.displayName || (lead.owner ? (r.language==='zh'?'负责人待核对':r.language==='id'?'Periksa penanggung jawab':'Owner needs review') : (r.language==='zh'?'未分配':r.language==='id'?'Belum ditugaskan':'Unassigned')),excerpt:source && 'excerpt' in source ? source.excerpt:undefined,excerptRestricted:source && 'excerptRestricted' in source ? source.excerptRestricted:false,reportedLevel:source && 'reportedLevel' in source ? source.reportedLevel:undefined,mode:source && 'mode' in source ? source.mode:undefined,city:source && 'city' in source ? source.city:undefined,assessmentResult:attempt?.result,time:formatTime(occurrence),recordedAt:formatTime(attempt?.created_at||source?.recordedAt||failureSource?.recordedAt||job.snapshot.eventRecordedAt),goals:source && 'goals' in source ? source.goals as string[] : undefined,internalReview:!!internalHandling,source:attempt?'assessment':source?.source,score:attempt?.result?.score,maxScore:attempt?.result?.maxScore,due:agreement||job.snapshot.event==='task.overdue'||sourceRequest?.data?.dueAt?content.due:undefined,dueAt:deadlineAt,failedEvent:failureSource?.failedEvent,failedChannel:failureSource?.failedChannel,attempts:failureSource?.attempts,failure:failureSource?.failure};
+        if(enrollment){
+          standardInput.enrollment=enrollment;standardInput.name=enrollment.name;standardInput.source='enrollment';
+          const ownerId=enrollment.ownerId;
+          standardInput.owner=(await platform.employees()).find(e=>e.id===ownerId)?.displayName||(!ownerId?(r.language==='zh'?'未分配':r.language==='id'?'Belum ditugaskan':'Unassigned'):(r.language==='zh'?'负责人待核对':r.language==='id'?'Periksa penanggung jawab':'Owner needs review'));
+        }
         designedCard=standardLarkCard(standardInput,job.snapshot.leadId,(!personalEmployee && (config.signingEnabled ?? !!config.signingSecretRef))?signingKey:undefined,clock);
       }
       if (assignmentNotice) {

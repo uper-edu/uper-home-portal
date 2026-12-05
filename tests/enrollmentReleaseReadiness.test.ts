@@ -68,11 +68,11 @@ test('assistance OTP uses the bound recipient and existing resend, expiry and ve
     const app={get:()=>{},post:(path:string,handler:Handler)=>routes.set(path,handler)} as unknown as Express;
     mountEnrollmentApplication(app,{wrap:fn=>fn,staff:async()=>assert.fail('Public route'),visitor:async()=>({id:'b'.repeat(64)})});
     const email='learner@example.invalid',applicationId='530c315b-2933-4217-9e36-f2b5ad8d0f7e';
-    let offerActive=1,codeActive=1,blocked=0,challengeId='',digest='',attempts=0,used=false,sessionEmail='';
+    let offerActive=1,codeActive=1,blocked=0,challengeId='',digest='',attempts=0,used=false,sessionEmail='',verificationNotices=0;
     const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args:unknown[]=[])=>{
       if(sql.includes('FROM enrollment_assisted_applications')){
         assert.deepEqual(args,[null,applicationId]);
-        return {rows:[{email,active:offerActive}]};
+        return {rows:[{id:applicationId,email,active:offerActive}]};
       }
       if(sql.includes('enrollment_mail_configuration'))return {rows:[{revision:0,config:{delivery:{mode:'simulation',generation:'fixture'}}}]};
       if(sql.includes('GET_LOCK'))assert.deepEqual(args,['enrollment-email:'+email]);
@@ -82,6 +82,7 @@ test('assistance OTP uses the bound recipient and existing resend, expiry and ve
       else if(sql.includes('SET attempts=')){assert.equal(args[1],email);attempts=Number(args[0]);}
       else if(sql.includes('SET used=TRUE')){assert.deepEqual(args,[email]);used=true;}
       else if(sql.includes('INSERT INTO enrollment_email_sessions'))sessionEmail=String(args[1]);
+      else if(sql.includes('INSERT INTO outbox')){assert.equal(args[1],'enrollment.email_verified');assert.deepEqual((args[2] as any).enrollmentNotice,{assistanceId:applicationId});verificationNotices++;}
       else assert.ok(sql.includes('enrollment_rules')||sql.includes('INSERT INTO enrollment_email_challenges'),sql);
       return {rows:[]};
     }};
@@ -117,6 +118,7 @@ test('assistance OTP uses the bound recipient and existing resend, expiry and ve
     assert.equal(sessionEmail,email);
     assert.equal(cookieSet,true);
     await assert.rejects(post('verify',{challengeId,code:message.code}),{status:401});
+    assert.equal(verificationNotices,1);
   }finally{
     process.env=previous;
     await rm(mailbox,{recursive:true,force:true});

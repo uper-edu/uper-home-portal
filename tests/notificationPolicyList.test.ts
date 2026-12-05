@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
+import {ignoreServerRenderStyles} from './helpers/serverRenderStyles';
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import {larkBusinessDelivery} from '../src/utils/larkDeliveryDiagnostics';
 import {
   filterPolicyRows,
   initialPolicyListView,
@@ -12,13 +13,7 @@ import {
   type PolicyListRule,
   type PolicyListChannel,
 } from "../src/utils/notificationPolicyList";
-const styles = registerHooks({
-  load(url, context, next) {
-    return url.endsWith(".css")
-      ? { format: "module", source: "export {};", shortCircuit: true }
-      : next(url, context);
-  },
-});
+const styles = ignoreServerRenderStyles();
 const { NotificationPolicyList } =
   await import("../src/components/NotificationPolicyList");
 styles.deregister();
@@ -52,6 +47,12 @@ const live: PolicyListChannel = {
   };
 const group = (id: string) =>
   id === "a" ? "Admissions" : id === "b" ? "Finance" : id;
+test('effective policy badges respect the environment gate without rewriting saved live mode',()=>{
+ const channel={...live,businessDelivery:larkBusinessDelivery({enabled:false,isolated:false},live.config,{webhookConfigured:true})};
+ const result=policyDestinations(rule,[channel],personal,'en',group);
+ assert.equal(result[0].mode,'simulation');assert.equal(result[0].reason,'environment_disabled');assert.equal(channel.config?.mode,'live');
+ assert.equal(policyDestinations(rule,[],personal,'en',group)[0].reason,'missing_channel');
+});
 test("mixed destinations retain their independent saved modes; enabled policy never becomes delivery success", () => {
   const r = { ...rule, groupIds: ["a", "b"] },
     channels = [live, { id: "b", config: { mode: "simulation" } }];
@@ -65,7 +66,7 @@ test("mixed destinations retain their independent saved modes; enabled policy ne
       ["inapp", undefined],
     ],
   );
-  assert.equal(policyModeLabel(d[0].mode, "en"), "Live mode");
+  assert.equal(policyModeLabel(d[0].mode, "en"), "Live eligible");
   assert.doesNotMatch(
     policyModeLabel(d[0].mode, "en"),
     /sent|accepted|success/i,

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { notificationHealth } from "../../utils/crmNotificationHealth";
+import { notificationHealthDetails } from "../../utils/crmNotificationHealth";
 export function CrmOperationalIssues({ lang, isLight = true }: any) {
   const [issues, setIssues] = useState<{
+    configuration:number;
     failed: number;
     review: number;
-  } | null>({ failed: 0, review: 0 });
+  } | null>({ configuration:0,failed: 0, review: 0 });
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -15,7 +16,7 @@ export function CrmOperationalIssues({ lang, isLight = true }: any) {
         ]);
         if (responses.some((r) => !r.ok)) throw Error();
         const [ready, jobs] = await Promise.all(responses.map((r) => r.json()));
-        if (active) setIssues(notificationHealth(ready, jobs));
+        if (active) setIssues(notificationHealthDetails(ready, jobs));
       } catch {
         if (active) setIssues(null);
       }
@@ -29,7 +30,7 @@ export function CrmOperationalIssues({ lang, isLight = true }: any) {
   }, []);
   const t = (en: string, id: string, zh: string) =>
     lang === "zh" ? zh : lang === "id" ? id : en;
-  if (issues && issues.failed === 0 && issues.review === 0) return null;
+  if (issues && issues.configuration===0&&issues.failed === 0 && issues.review === 0) return null;
   const failed = Boolean(issues?.failed);
   return (
     <p
@@ -40,7 +41,8 @@ export function CrmOperationalIssues({ lang, isLight = true }: any) {
     >
       {issues ? (
         <>
-          {t("Notification failures", "Kegagalan notifikasi", "通知失败")}{" "}
+          {t('Configuration issues','Masalah konfigurasi','通知配置问题')} {issues.configuration} ·{' '}
+          {t("Failures in latest 200 records", "Gagal dalam 200 catatan terakhir", "最近200条记录失败")}{" "}
           {issues.failed} ·{" "}
           {t("Outcome unknown", "Hasil tidak diketahui", "结果待核实")}{" "}
           {issues.review}.{" "}

@@ -5,6 +5,10 @@ import {
   policyDeliveryChannels,
 } from "./notificationGroupTargets";
 import type { CrmLanguage } from "./crmLanguage";
+import type {
+  LarkBusinessDelivery,
+  LarkDeliveryReason,
+} from "./larkDeliveryDiagnostics";
 export type PolicyListRule = {
   event: string;
   channels: string[];
@@ -42,11 +46,14 @@ export type PolicyListChannel = {
   };
   connection?: { status?: string };
   testDelivery?: { blocked?: string | null; simulated?: boolean };
+  businessDelivery?: LarkBusinessDelivery;
 };
 export type PolicyDestination = {
   key: string;
   label: string;
-  mode?: "live" | "simulation" | "missing" | "unavailable" | "unknown";
+  mode?:
+    "live" | "simulation" | "missing" | "unavailable" | "unknown" | "paused";
+  reason?: LarkDeliveryReason;
 };
 export type PolicyListView = {
   query: string;
@@ -67,6 +74,14 @@ function mode(
   personal = false,
 ): PolicyDestination["mode"] {
   if (!channel || channel.config?.deleted) return "missing";
+  if (channel.businessDelivery)
+    return channel.businessDelivery.state === "ready"
+      ? "live"
+      : channel.businessDelivery.state === "simulation"
+        ? "simulation"
+        : channel.businessDelivery.state === "paused"
+          ? "paused"
+          : "missing";
   if (channel.config?.mode === "simulation") return "simulation";
   if (channel.config?.mode !== "live") return "unknown";
   if (channel.testDelivery?.blocked === "live_unavailable")
@@ -99,6 +114,9 @@ export function policyDestinations(
         key: "group:" + id,
         label: groupName(id),
         mode: mode(channels.find((c) => c.id === id)),
+        reason:
+          channels.find((c) => c.id === id)?.businessDelivery?.reason ||
+          (!channels.some((c) => c.id === id) ? "missing_channel" : undefined),
       });
     if (!groups.length)
       list.push({
@@ -114,6 +132,7 @@ export function policyDestinations(
   }
   if (options.includes(LARK_PERSONAL)) {
     let state = mode(personal, true);
+    let reason = personal?.businessDelivery?.reason;
     if (rule.channels.includes("lark")) {
       const groupMode = mode(channels.find((c) => c.id === groups[0]));
       // Untouched combined policies still depend on their original group configuration.
@@ -121,10 +140,20 @@ export function policyDestinations(
         groupMode === "missing" ||
         groupMode === "unknown" ||
         groupMode === "unavailable"
-      )
+      ) {
         state = groupMode;
-      else if (groupMode === "simulation" || state === "simulation")
+        reason =
+          channels.find((c) => c.id === groups[0])?.businessDelivery?.reason ||
+          "missing_channel";
+      } else if (groupMode === "paused") {
+        state = "paused";
+        reason = "hourly_paused";
+      } else if (groupMode === "simulation" || state === "simulation") {
         state = "simulation";
+        if (groupMode === "simulation")
+          reason = channels.find((c) => c.id === groups[0])?.businessDelivery
+            ?.reason;
+      }
     }
     list.push({
       key: "personal",
@@ -135,6 +164,7 @@ export function policyDestinations(
         "Penanggung jawab · Lark pribadi",
       ),
       mode: state,
+      reason,
     });
   }
   if (options.includes("inapp"))
@@ -169,7 +199,7 @@ export function policyModeLabel(
   lang: CrmLanguage,
 ) {
   return mode === "live"
-    ? tr(lang, "实发模式", "Live mode", "Mode langsung")
+    ? tr(lang, "具备实发条件", "Live eligible", "Siap mengirim")
     : mode === "simulation"
       ? tr(lang, "仅模拟", "Simulation only", "Hanya simulasi")
       : mode === "missing"
@@ -181,14 +211,16 @@ export function policyModeLabel(
               "Live unavailable",
               "Pengiriman langsung tidak tersedia",
             )
-          : mode === "unknown"
-            ? tr(
-                lang,
-                "模式未确认",
-                "Mode unverified",
-                "Mode belum diverifikasi",
-              )
-            : "";
+          : mode === "paused"
+            ? tr(lang, "限额暂停", "Limit paused", "Batas dihentikan")
+            : mode === "unknown"
+              ? tr(
+                  lang,
+                  "模式未确认",
+                  "Mode unverified",
+                  "Mode belum diverifikasi",
+                )
+              : "";
 }
 export function policySchedule(
   rule: PolicyListRule,

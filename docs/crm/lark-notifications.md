@@ -82,3 +82,38 @@ New notification policies default to English (`en`). New Lark channels and the n
 The blue card shows the customer, privacy-screened agreement text, exact agreed time (or original date only), deadline status at send time when an instant exists, and owner. Empty values stay hidden. “View agreement” opens the specific agreement in Follow-up. Paused contact or unresolved identity retains the internal-review warning. No new task, automatic contact or Tier change is created.
 
 New events use the shared localized card. Cancelled/changed-away agreements are not delivered. Activation does not replay processed events or create Lark reminders for agreement instants before activation; date-only agreements compare dates in the agreement timezone without inventing a time. The notification worker remains paused during local acceptance; no real sends are part of this verification.
+
+## Enrollment operational notices
+
+The policy editor and Delivery records now cover three enrollment milestones alongside existing CRM state notices. They use the same group channels, policy language, schedule, hourly limits, queue and failed/unknown handling. They do not use a second enrollment-only Lark sender.
+
+| Saved event | Trigger and repeat behavior | Card and destination |
+| --- | --- | --- |
+| `lead.created` with enrollment verification evidence | A newly eligible customer is first created by successful enrollment email verification. One enriched New lead card; no additional `enrollment.email_verified` for the same transition. Existing new-lead policy selection remains in force. | New lead · enrollment email verified, selected class, exact verification record. Existing source facts remain available. |
+| `enrollment.email_verified` | A real enrollment OTP verifies a previously unverified intent for an existing customer or identity-review case. One event per intent or assisted application. Assisted OTP verification records its committed fact in the same outbox and links the exact existing opportunity; a prepared but unverified offer is not evidence of verification. A reused valid session, login-only code, resend or repeated verification does not notify again. | Selected class and verification result. Identity review is explicitly internal, not a valid new Lead. Opens the exact enrollment intent in CRM. |
+| `enrollment.order_created` | A valid public, assisted or staff-created order is successfully committed. One event per order, including independent orders created in the same minute. | Current order total, verified receipts and current enrollment state. Exact financial order, plus linked opportunity when present. Does not promise payment. |
+| `enrollment.proof_received` | A new proof is committed. One event per order + file digest, regardless of repeat callbacks or identical reuploads. A different proof remains a separate event. | Reported amount is explicitly unverified; current order and receipts are read at send time. Opens the exact financial order. Upload does not establish verified payment. |
+
+Three new milestones are group-only operational records. Their policy editor hides customer source/Tier/stage filters and per-customer time-window deduplication; server validation enforces this. This prevents unrelated null-customer orders from suppressing one another and lets staff see an identity-review milestone without promoting that identity, assigning ownership or creating a follow-up task. One business event/group is delivered once even when multiple policies select that group. Normal group limits still apply. No personal preference, role or financial visibility is expanded.
+
+Every new event is enqueued in the same transaction as its business change, with a stable environment/event/source ID and database uniqueness. Failure rolls both back. The worker resolves the exact saved verified intent/order/proof; missing source cancels the job. Cards exclude OTPs, full email/phone, bank references and proof files. Buttons carry only opaque record IDs and the destination applies the current user's normal CRM/Finance permissions.
+
+**Management:** CRM → Sales operations → Notifications → Notification policies / Lark channels / Delivery records. New defaults are installed by the manually reviewed environment SQL in [v20261205032613](../../releases/v20261205032613/README.md), never at startup. Review the existing group's members and delivery mode before activation. Learner emails stay in the enrollment mail queue; these group notices use `notification_jobs`. No new historical `enrollment_notification_receipts` Lark simulation is created for payment proofs. Already saved receipts are retained. Class-opening and weekly legacy Lark simulations are unchanged and are not activated or replayed by this release.
+
+A job marked **simulated** made no external request. **Accepted** means Lark's interface accepted it, not proof that everyone read or received it. **Unknown** must be checked before another attempt; do not replay history. This local release has no authorization to send real group messages or change existing environment configuration.
+
+## Effective delivery and recipient diagnostics
+
+Notification policies, channels and integration checks share a read-only effective-delivery summary. A saved live channel can still be simulated because the environment business gate is closed or the runtime is isolated; a zero hourly limit means waiting, and a missing group reference is a configuration block. The interface shows those reasons without creating settings or changing destinations. Opening a diagnostic link filters the exact policy; editing and saving remain explicit, versioned and permission-checked. Missing `sales`/`ops` references are never silently mapped to the system group. Existing failures and unknown outcomes remain visible and are not replayed. The global operational alert separates configuration issues from failures among the latest 200 returned jobs.
+
+| Audience | Existing behavior retained |
+| --- | --- |
+| Three independent enrollment milestones | Selected groups only; no personal jobs or in-app follow-up tasks. |
+| New eligible customer after email verification | One enriched `lead.created`; keep that saved policy's group/personal selection and eligibility checks. |
+| Customer assignment | Eligible new owner only; no manager/group fallback when unbound or unavailable. |
+| Daily summary and notification delivery alerts | No personal direct messages. |
+| Other existing notices | Keep saved channels, preferences, owner routing and current record permissions. |
+
+中文：已保存的实发模式不等于当前会实发。页面分别说明环境业务暂停、隔离模拟、限额等待、群引用缺失及凭证问题，不自动改投、不重放历史。三类独立报名通知只发所选群；新有效客户的验证合并至原新客户策略，沿用该策略的群／个人选择。分配仅通知有资格的新负责人，未绑定不回退给群。配置问题与最近200条记录中的失败分开显示。
+
+Bahasa Indonesia: Mode langsung yang tersimpan tidak berarti pengiriman nyata sedang aktif. Antarmuka membedakan jeda lingkungan, simulasi terisolasi, batas kanal, referensi grup yang hilang dan masalah kredensial, tanpa pengalihan atau pengiriman ulang otomatis. Tiga notifikasi pendaftaran terpisah hanya ke grup terpilih. Verifikasi pelanggan baru mengikuti kebijakan Pelanggan baru yang tersimpan. Penugasan hanya ke penanggung jawab baru yang memenuhi syarat; akun belum tertaut tidak dialihkan ke grup. Masalah konfigurasi dipisahkan dari kegagalan dalam 200 catatan terakhir.

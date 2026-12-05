@@ -48,6 +48,27 @@ export default {
   // Event-specific overrides. Retired event types are intentionally absent.
   "rules": [
     {
+      "event": "enrollment.email_verified",
+      "channels": ["lark_group"],
+      "group": "lark-group-default",
+      "recipient": "managers",
+      "dedupeMinutes": 0
+    },
+    {
+      "event": "enrollment.order_created",
+      "channels": ["lark_group"],
+      "group": "lark-group-default",
+      "recipient": "managers",
+      "dedupeMinutes": 0
+    },
+    {
+      "event": "enrollment.proof_received",
+      "channels": ["lark_group"],
+      "group": "lark-group-default",
+      "recipient": "managers",
+      "dedupeMinutes": 0
+    },
+    {
       "event": "commitment.due",
       "channels": [
         "inapp",

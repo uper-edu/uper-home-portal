@@ -4,6 +4,7 @@ import {notificationDestination,type NotificationTargetKind} from '../../src/uti
 import {LEAD_ASSIGNED_EVENT} from '../../src/utils/leadAssignmentNotification.ts';
 import {dailyDigestPreview,type DailyDigestInput} from '../../src/utils/larkDailyDigest.ts';
 import {larkNotificationPreview,type LarkCardInput} from '../../src/utils/larkNotificationPresentation.ts';
+import {enrollmentNotificationPath} from '../../src/utils/enrollmentNotification.ts';
 import { permittedRecord } from "../../src/utils/accessControl.ts";
 import { allowed, type Employee } from "./identity.ts";
 import type { Rule } from "./policy.ts";
@@ -201,6 +202,16 @@ export function standardLarkCard(input:LarkCardInput,leadId:string|undefined,sec
     else {url.searchParams.set('tab','policy');url.searchParams.set('policyTopic','notification-jobs');if(input.jobId)url.searchParams.set('job',input.jobId);}
     body.card.elements[1].actions[0].url=url.toString();
     body.card.elements[1].actions[0].text.content=input.kind==='ai.failed'&&leadId?(input.target?(input.language==='zh'?'查看失败回复':input.language==='id'?'Lihat balasan gagal':'View failed reply'):(input.language==='zh'?'查看客户对话':input.language==='id'?'Lihat percakapan':'View conversation')):(input.language==='zh'?'查看发送记录':input.language==='id'?'Lihat catatan pengiriman':'View delivery record');
+  }
+  if(input.enrollment){
+    const action=body.card.elements[1].actions[0];
+    action.url=new URL(enrollmentNotificationPath(input.enrollment),process.env.APP_URL||'http://localhost:3000').toString();
+    const zh=input.language==='zh',id=input.language==='id';
+    action.text.content=input.enrollment.assistanceId?(zh?'查看关联商机':id?'Lihat peluang terkait':'View linked opportunity'):input.enrollment.kind==='enrollment.email_verified'?(zh?'查看报名验证记录':id?'Lihat verifikasi pendaftaran':'View enrollment verification'):(zh?'查看报名核款记录':id?'Lihat catatan pembayaran':'View enrollment payment');
+    if(input.enrollment.kind==='enrollment.order_created'&&input.enrollment.opportunityId){
+      const url=new URL('/crm',action.url);url.searchParams.set('tab','opportunities');url.searchParams.set('opportunity',input.enrollment.opportunityId);
+      body.card.elements[1].actions.push({tag:'button',type:'default',url:url.toString(),text:{tag:'plain_text',content:zh?'查看关联商机':id?'Lihat peluang terkait':'View linked opportunity'}});
+    }
   }
   return body;
 }

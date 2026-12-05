@@ -36,6 +36,7 @@ import {enrollmentFinanceEvidence,enrollmentLearnerPayment,enrollmentPaymentPaus
 import {readEnrollmentFinanceProgress,readEnrollmentFinanceWorklist} from './enrollmentFinanceWorklist.ts';
 import {createEnrollmentConsultation, findEnrollmentConsultation, issueEnrollmentSalesLink, readEnrollmentSalesAssistanceReport, recordEnrollmentAttribution} from './enrollmentAttribution.ts';
 import { latestAssistanceMail, orderNotice, proofNotices, retryAssistanceMail, sendAssistanceMail, startEnrollmentWeeklySimulation } from './enrollmentNotices.ts';
+import {queueEnrollmentNotification} from './enrollmentNotifications.ts';
 
 import { applyEnrollmentPaymentCredits, lockEnrollmentFunds, updateEnrollmentPayment } from './enrollmentPaymentCredits.ts';
 import { mountEnrollmentCardTargets } from './enrollmentCardTargets.ts';
@@ -436,6 +437,11 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       await revokeEnrollmentEmailSession(c,q.headers.cookie);
       await c.query('INSERT INTO enrollment_email_sessions(digest,email,expires_at) VALUES(:p1,:p2,TIMESTAMPADD(HOUR,:p3,UTC_TIMESTAMP(6)))',
         [enrollmentVisitorDigest(token,scope.id),email,rules.emailSessionHours]);
+      if(assisted){
+        const offer=(await c.query(offerProjection+' FOR UPDATE',offerLookup(q.body))).rows[0];
+        if(activeAssistanceEmail(offer)!==email)invalid('enrollment_assistance_unavailable',409);
+        await queueEnrollmentNotification(c,'enrollment.email_verified','assistance:'+offer.id,{assistanceId:offer.id});
+      }
       if(!assisted&&q.body.intentId!==undefined){
         // The new session is already proven in this transaction, but its cookie is not in the incoming request yet.
         const cookies=(q.headers.cookie??'').split(';').filter(x=>!/^\s*uper_(?:enrollment_session|visitor)=/.test(x)).concat('uper_visitor='+scope.id,enrollmentSessionCookie+'=v2.'+token).join('; ');
@@ -484,6 +490,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     if(!actor&&await applyEnrollmentPaymentCredits(c,{order:reserved,cohort},lockOrder))
       reserved=(await c.query(reservedOrderSql,[id])).rows[0];
     if(Number(reserved.received)<price)await orderNotice(c,'seat_reserved',id,undefined,{price:price-Number(reserved.received)});
+    await queueEnrollmentNotification(c,'enrollment.order_created',id,{orderId:id});
     return view(reserved,cohort.state,cohort.data.timeZone);
   }
 

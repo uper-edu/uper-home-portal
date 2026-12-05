@@ -9,6 +9,7 @@ import { cardMoney, enrollmentCard } from './enrollmentCards.ts';
 import { enrollmentWeekOf, enrollmentWeekTotals, latestDueEnrollmentWeek } from './enrollmentWeekly.ts';
 import { pendingEnrollmentProofTotals } from './enrollmentProofTotals.ts';
 import { canRetryEnrollmentAssistanceMail, enrollmentAssistancePath, type EnrollmentAssistanceMail } from '../../src/utils/enrollmentAssistance.ts';
+import {queueEnrollmentNotification} from './enrollmentNotifications.ts';
 
 type Client = { query:(sql:string,params?:unknown[])=>Promise<{rows:any[]}> };
 type Notice = Exclude<EnrollmentEmailKind,'otp_apply'|'otp_mine'|'assistance_confirmation'>;
@@ -92,13 +93,8 @@ export async function interestNotice(c:Client,kind:'waitlist_vacancy'|'demand_ma
   });
 }
 export async function proofNotices(c:Client,orderId:string,classId:string,digest:string,level:string) {
-  const classData=await orderNotice(c,'proof_received',orderId,digest);
-  await record(c,'lark:proof:'+orderId+':'+digest,'lark','proof_received',orderId,{
-    title:'学员已提交转账记录 · 待财务核实',level,orderId,classId,verified:false,
-    ...enrollmentCard('payment',orderId,'学员已提交转账记录 · 待财务核实',{
-      班次:classData?enrollmentClassTitle(classData,'zh'):level,...(classData?.teacherType?{授课教师:enrollmentTeacherLabel(classData.teacherType,'zh')}:{}),报名编号:orderId,提交时间:new Date().toISOString(),核款状态:'待财务核实',
-    }),
-  });
+  await orderNotice(c,'proof_received',orderId,digest);
+  await queueEnrollmentNotification(c,'enrollment.proof_received',orderId+':'+digest,{orderId,proofDigest:digest});
 }
 export async function classOpeningNotices(c:Client,cohort:any) {
   const {rows}=await c.query(`SELECT

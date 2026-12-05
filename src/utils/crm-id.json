@@ -1749,5 +1749,8 @@
   "New events: anytime": "Peristiwa baru: kapan saja",
   "Standard cards show linked needs, privacy-filtered original excerpts or assessment results. Complete evidence remains in CRM.": "Kartu standar menampilkan kebutuhan terkait, kutipan asli yang dilindungi privasi, atau hasil asesmen. Bukti lengkap tersedia di CRM.",
   "Lark summary runs daily at the set time; in-app summary follows working days": "Ringkasan Lark dibuat setiap hari pada waktu yang ditentukan; ringkasan dalam aplikasi mengikuti hari kerja",
-  "In-app template (Lark uses the standard card)": "Templat dalam aplikasi (Lark memakai kartu standar)"
+  "In-app template (Lark uses the standard card)": "Templat dalam aplikasi (Lark memakai kartu standar)",
+  "Consultation enrollment request": "Permintaan pendaftaran dari konsultasi",
+  "Saved mode: live": "Mode tersimpan: langsung",
+  "Saved mode: simulation": "Mode tersimpan: simulasi"
 }

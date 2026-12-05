@@ -1,5 +1,12 @@
 # 数据库增量 SQL 目录
 
+## v20261205032613 — enrollment group notices
+
+| Increment | Created (UTC) | Environment / target | Purpose / execution / verification |
+| --- | --- | --- | --- |
+| `releases/v20261205032613/{dev,test,prod}/sql/increments/v20261205050507_enrollment_notifications.sql` | 2026-12-05 05:05:07 | Three environment-specific files; ready v20 + enrollment intent schema | Manual only; add three missing group policies and version/audit rows, preserve existing data/configuration. Re-run yields zero changes. See [release instructions](../releases/v20261205032613/README.md) for guards, destination review and rollback. |
+
+
 本目录统一管理**可分发、需人工执行**的数据库增量 SQL。适用于同事本地库、测试环境和生产环境的增量发布；无论是人还是 AI，新增数据库增量时都必须遵守本规范。
 
 ## 命名规范

@@ -15,6 +15,7 @@ test('enrollment notices enqueue with one consistent mail configuration read',as
   const expiresAt='2027-01-02T09:00:00Z';
   let mode:'smtp'|'disabled'='smtp',revision=1,reads=0;
   const receipts:unknown[][]=[];
+  const events:unknown[][]=[];
   const client={query:async(sql:string,args:unknown[] = [])=>{
     if(sql.includes('enrollment_mail_configuration')){
       reads++;
@@ -22,6 +23,7 @@ test('enrollment notices enqueue with one consistent mail configuration read',as
     }
     if(sql.includes('FROM enrollment_orders'))return {rows:[{email:learner,data:{name:'Fixture'},class_data:quote,deadline:expiresAt}]};
     if(sql.includes('INSERT INTO enrollment_notification_receipts')){receipts.push(args);return {rows:[]};}
+    if(sql.includes('INSERT INTO outbox')){events.push(args);return {rows:[]};}
     if(sql.includes('FROM enrollment_notification_receipts'))return {rows:[{state:receipts.at(-1)?.[5]}]};
     assert.fail('Unexpected query: '+sql);
   }};
@@ -40,7 +42,10 @@ test('enrollment notices enqueue with one consistent mail configuration read',as
   mode='disabled';
   await proofNotices(client,'fixture-order','fixture-class','fixture-proof','HSK 1');
   assert.equal(reads,3);
-  assert.deepEqual(receipts.slice(-2).map(row=>[row[1],row[5]]),[['email','simulated'],['lark','simulated']]);
+  assert.deepEqual(receipts.at(-1)?.slice(1,3),['email','proof_received']);
+  assert.equal(events.length,1);
+  assert.equal(events[0][1],'enrollment.proof_received');
+  assert.ok(receipts.every(row=>row[1]!=='lark'),'proof notices use the common notification queue rather than a simulated Lark receipt');
   assert.equal(Object.hasOwn(receipts[2][4] as object,'delivery'),false);
 
   mode='smtp';

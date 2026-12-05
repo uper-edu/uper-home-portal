@@ -122,10 +122,10 @@ async function identityForSubmission(c: Client, { email, phone, name, emailVerif
     await assignNewLead(c,id,'registration');
     // A learner's own enrollment is a new registration for CRM, like the site questionnaire.
     // Pending identities are announced when released; staff-entered customers need no alert.
-    await event(c,'lead.created',id,{source:'enrollment'});
+    await event(c,'lead.created',id,{source:'enrollment',...(metaIntentId?{enrollmentIntentId:metaIntentId,enrollmentEmailVerified:true}:{})});
   }
   if(emailVerified)await recordMetaCustomer(c,id,{email,phone,verifiedEmailOnly:!selfEnrollment,isNew:true,pending:!!matched,course:metaCourse,intentId:metaIntentId});
-  return {id,profile:saved};
+  return {id,profile:saved,newCustomer:true};
 }
 
 /** Promotion from a saved intent creates/reuses a customer but never creates an opportunity. */

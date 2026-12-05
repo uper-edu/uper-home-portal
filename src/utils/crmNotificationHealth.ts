@@ -12,3 +12,10 @@ export function notificationHealth(ready: any, jobs: any[]) {
     review: current.filter((job) => job.state === "unknown").length,
   };
 }
+
+/** Keep configuration readiness separate from returned delivery-history failures. */
+export function notificationHealthDetails(ready:any,jobs:any[]){
+ const current=jobs.filter(job=>!job.historicalHold),combined=notificationHealth(ready,jobs);
+ const failed=current.filter(job=>job.state==='failed').length;
+ return {configuration:combined.failed-failed,failed,review:combined.review};
+}
