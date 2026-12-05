@@ -2,6 +2,8 @@ import type {CrmLanguage} from './crmLanguage';
 
 // Diagnostics describe delivery facts, never claim that Meta matched a person or attributed an ad.
 const labels:Record<string,[string,string,string]>={
+  test_event_session_mismatch:['Meta received the event, but its test code or event source does not match an active Test Events session; it will not appear there.','Meta menerima peristiwa, tetapi kode uji atau sumbernya tidak cocok dengan sesi Test Events aktif; peristiwa tidak akan tampil di sana.','Meta 已接收，但测试代码或事件来源未匹配有效的 Test Events 会话；事件不会显示在该测试页面。'],
+  provider_warning:['Meta returned a notice; check its processing result.','Meta mengembalikan pemberitahuan; periksa hasil pemrosesannya.','Meta 返回了提示，请继续核对处理结果。'],
   disabled:['Delivery is off','Pengiriman nonaktif','投递开关已关闭'],
   before_activation:['Occurred before activation','Terjadi sebelum diaktifkan','发生在本次开启前'],
   no_consent:['No valid permission','Tidak ada izin yang valid','没有有效授权'],

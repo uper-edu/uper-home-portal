@@ -38,6 +38,17 @@ test('readable metadata never substitutes for accepted upload; mismatched metada
     assert.deepEqual(result,{kind:match?'capi_token_rejected':'capi_target_mismatch'});assert.equal(uploads,match?1:0);
   }
 });
+
+test('accepted connection checks retain safe warning details and never claim Test Events processing',async()=>{
+ let uploads=0;
+ const result=await verifyMetaCapiCredential(target(),'synthetic-private-key',async(_url,init)=>{
+  if(init?.method==='GET')return denied();uploads++;
+  return new Response(JSON.stringify({events_received:1,fbtrace_id:'AcredentialTrace123',messages:[{code:100,message:'test_event_code TEST_PRIVATE does not match an active Test Events session; private@example.invalid synthetic-private-key'}]}));
+ });
+ assert.equal(uploads,1);assert.ok('metaCapi' in result);
+ if('metaCapi' in result){assert.equal(result.metaCapi.providerReceipt?.warning,'test_event_session_mismatch');assert.equal(result.metaCapi.providerReceipt?.traceId,'AcredentialTrace123');}
+ assert.doesNotMatch(JSON.stringify(result),/TEST_PRIVATE|private@example|synthetic-private-key/);
+});
 test('CAPI verification distinguishes rejection, limits and unknown receipt; never retries a POST',async()=>{
   const variants=[
     {status:403,body:{error:{code:10}},kind:'capi_permission_denied'},

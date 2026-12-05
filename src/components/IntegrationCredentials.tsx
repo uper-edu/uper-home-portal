@@ -25,6 +25,7 @@ import {MetaAdsSyncPanel} from './MetaAdsSyncPanel';
 import type {MetaAdsAccount} from '../utils/metaAdsIntegration';
 import {mailSmtpProvider} from '../utils/enrollmentMailConfig';
 import {canReplaceCurrentCredential,usesDirectCredentialSetup} from '../utils/integrationCredentialPolicy';
+import {metaReceiptFields,type MetaReceiptDiagnostic} from '../utils/metaReceipt';
 
 const endpoint='/api/admin/integration-credentials';
 const translate=(lang:CrmLanguage)=>(en:string,id:string,zh:string)=>lang==='zh'?zh:lang==='id'?id:en;
@@ -38,7 +39,7 @@ async function request(path:string,body?:object) {
 type CredentialDiagnostic={kind:string;replyCode?:number};
 export type IntegrationCredentialStatus = {revision:number;updatedAt?:string;activeVersion?:string;source:string;keyringReady:boolean;
   metaAds?:MetaAdsAccount;
-  metaCapi?:{datasetId:string;eventId:string;acceptedAt:string;metadataRead:string};
+  metaCapi?:{datasetId:string;eventId:string;acceptedAt:string;metadataRead:string;providerReceipt?:MetaReceiptDiagnostic};
   context:string[];fields:string[];validation:'manual'|'provider';
   candidate?:{version:string;outcome?:'verified'|'failed';createdAt:string;validating?:boolean;diagnostic?:CredentialDiagnostic}};
 type Action='set'|'stage'|'import'|'verify'|'activate'|'revoke';
@@ -287,6 +288,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       [t('Last accepted connection test','Uji koneksi terakhir diterima','最近一次连接测试被接受'),formatCrmEventTime(data.metaCapi.acceptedAt)] as const,
       [t('Data-source metadata','Metadata sumber data','数据源资料读取'),data.metaCapi.metadataRead==='available'?t('Readable','Dapat dibaca','可读取'):t('Data-source details could not be read; Meta accepted the connection test event','Detail sumber data tidak dapat dibaca; Meta menerima peristiwa uji koneksi','数据源资料未能读取；连接测试事件已被 Meta 接受')] as const,
       [t('Connection test event ID','ID peristiwa uji koneksi','连接测试事件 ID'),data.metaCapi.eventId,'wide'] as const,
+      ...(data.metaCapi.providerReceipt?metaReceiptFields(data.metaCapi.providerReceipt,lang):[]),
     ]:[]),
   ]}/>{meta&&<MetaAdsAccountSummary account={data.metaAds} lang={lang}/>}</>:savedReadFailed&&failure!=='denied'?<AdminSavedReadError lang={lang} busy={busy} onRetry={()=>void retrySavedRead()}/>:
     <AdminListState lang={lang} state={failure??'loading'} onRetry={savedReadFailed?retrySavedRead:load}/>;

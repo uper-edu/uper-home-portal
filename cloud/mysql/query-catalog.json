@@ -738,6 +738,7 @@
       "server/portal/larkGroupChannelTest.ts",
       "server/portal/larkSelfService.ts",
       "server/portal/legacyCredentialMigration.ts",
+      "server/portal/metaConversionDispatch.ts",
       "server/portal/notificationGroupChannels.ts",
       "server/portal/notificationPolicyDeletion.ts",
       "server/portal/operationsDashboardKpi.ts",
