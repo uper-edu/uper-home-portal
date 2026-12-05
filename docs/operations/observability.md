@@ -11,6 +11,8 @@
 | 访客行为、漏斗过程 | GA4 埋点 | 日同步写入业务库 → 报表视图 → Grafana |
 | 某次请求或错误的细节 | 日志 | 应用每行输出一条 JSON 到 stdout → Filebeat → ES（保留 90 天）→ Kibana |
 
+Grafana 地址：连上 VPN 后打开 https://grafana.vpn.uperedu.com （`*.vpn.uperedu.com` 通配解析到跳板机，再经 TKE 内网 ingress 转发）。
+
 Grafana 看板：「UPER 运营大屏」（电视用 kiosk 模式）、「UPER 应用性能」、「UPER 业务分析」、「UPER 集群与站点概览」。
 
 ## 规范

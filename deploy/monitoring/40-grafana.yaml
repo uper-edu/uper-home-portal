@@ -89,6 +89,7 @@ spec:
           image: grafana/grafana:13.3.2
           env:
             - {name: GF_SECURITY_ADMIN_USER, value: admin}
+            - {name: GF_SERVER_ROOT_URL, value: https://grafana.vpn.uperedu.com/}
             - {name: GF_SECURITY_ADMIN_PASSWORD__FILE, value: /etc/grafana-admin/password}
             - name: GF_PORTAL_MYSQL_PASSWORD
               valueFrom:
