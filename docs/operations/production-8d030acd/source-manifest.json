@@ -1,0 +1,33 @@
+{
+  "businessBaseline": "8d030acdffd8877008784706b3bcb11694639aeb",
+  "acceptedTest": "9c7a3c1dd13fa47bc4d9ed6491a163bec7be8c33",
+  "businessSourceDigest": "818415884261708038a7007c643105e9097b6044a92abca25cec5f3a8b4a4f86",
+  "manualIncrements": [
+    {
+      "path": "releases/v20261205032613/prod/sql/increments/v20261205050507_enrollment_notifications.sql",
+      "sha256": "14eead39a2fab1f69009b2feccc727a07dc4fe855e6489e0188ff65084da8212",
+      "bytes": 4930
+    },
+    {
+      "path": "releases/v20261205032613/prod/sql/increments/v20261205053208_notification_routes.sql",
+      "sha256": "07ce7bd9af24f27dc4c74dc7a235eca2096a28b562e3588dff21770479fa66ae",
+      "bytes": 7883
+    },
+    {
+      "path": "releases/v20261205072931/prod/sql/increments/v20261205091107_guest_enrollment.sql",
+      "sha256": "eb5778b4ee00fd477e7f50179b2a3c09dfc72fe2c7b33c99c8c6a16abe8e066a",
+      "bytes": 10537
+    },
+    {
+      "path": "releases/v20261205162902/prod/sql/increments/v20261205162903_reporting_views.sql",
+      "sha256": "61a6101d55f2bd270a66eff876bc70667f236d003c19a8b3ab0f67d7a58e216c",
+      "bytes": 7620
+    },
+    {
+      "path": "releases/v20261205212827/prod/sql/increments/v20261205212828_reporting_views_delivery.sql",
+      "sha256": "476941606d434eb3b8c5b28b19cff89ff138dcf028f4a08882e6abd5faecf019",
+      "bytes": 3266
+    }
+  ],
+  "productionExecutionStatus": "not executed by this handoff preparation"
+}
