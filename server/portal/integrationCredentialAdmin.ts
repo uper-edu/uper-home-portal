@@ -47,6 +47,15 @@ type Target = {
 async function targetFor(db: CredentialClient, slot: Slot, lock=false,metaRequest:typeof fetch=fetch): Promise<Target> {
   const id = slot.resource;
   switch (slot.type) {
+    case 'whatsapp': {
+      if(id!=='default')return fail(404,'credential_not_found');
+      const {readWhatsAppSettings,waCredentialTarget}=await import('./whatsappSettings.ts');
+      const settings=await readWhatsAppSettings(db);
+      return {id:waCredentialTarget(settings),legacy:()=>undefined,fields:['accessToken','appSecret','verifyToken'],
+        context:[settings.businessId,settings.appId,settings.wabaId,settings.phoneNumberId],validation:'manual',
+        validate:async values=>Boolean(settings.appId&&settings.wabaId&&settings.phoneNumberId&&
+          values.accessToken?.length>=20&&values.appSecret?.length>=16&&values.verifyToken?.length>=20)};
+    }
     case 'meta-capi': {
       if(id!=='default')return fail(404,'credential_not_found');
       const settings=await readMetaSettings(db,slot.environment as 'dev'|'test'|'prod');

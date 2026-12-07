@@ -119,6 +119,10 @@ function withCourse(contact:Record<string,string>,course:unknown){
   return {...matching,...(Object.keys(selected).length?{courseContext:JSON.stringify(selected)}:{})};
 }
 export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string}={}){
+  if(event==='Lead'&&key.startsWith('lead:')){
+    await db.query('SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE',[key.slice(5)]);
+    if((await db.query("SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id) WHERE e.environment=:p1 AND e.event_name='LeadSubmitted' AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1",[metaEnvironment(),key.slice(5)])).rows.length)return;
+  }
   const config=await installed(db);if(!config)return;
   const {env,settings}=config,at=options.occurredAt??new Date(),id=metaEventId(env,event,key);
   let reason=!settings.datasetId?'target_missing':!touch?.payload?'no_contact':null;
@@ -180,7 +184,7 @@ export async function releaseMetaCustomer(db:MetaDb,id:string){
   const touch=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,id])).rows[0];
   if(!touch)return;
   const previous=(await db.query(`SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)
-    WHERE e.environment=:p1 AND e.event_name='Lead' AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1`,[config.env,id])).rows;
+    WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1`,[config.env,id])).rows;
   let course:MetaCourseContext={};if(touch.payload)try{course=capturedCourse(openMetaData(config.env,touch.id,touch.payload));}catch{/* keep the existing matching failure classification */}
   if(!previous.length)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
 }

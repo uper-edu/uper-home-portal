@@ -1,3 +1,6 @@
+import {publishReceptionChange} from './receptionEvents.ts';
+import {receptionThread,raiseReceptionHelp} from './reception.ts';
+import {receptionInstruction,receptionHelpProposal} from '../../src/utils/reception.ts';
 import {readEnrollmentRules} from './enrollmentRules.ts';
 import {closedEnrollmentChatInstruction,publicEnrollmentHistory} from './chatEnrollmentOfferings.ts';
 import {mysqlConnectionLimit} from '../../cloud/mysql/database.mjs';
@@ -134,6 +137,7 @@ export function mountChat(app: Express) {
         try {
           const result = await fn(db);
           await db.query("COMMIT");
+          publishReceptionChange('web',conv.id);
           return result;
         } catch (e) {
           await db.query("ROLLBACK").catch(() => {});
@@ -204,6 +208,12 @@ export function mountChat(app: Express) {
           });
         }
         saved = true;
+        const receptionStart=await receptionThread(db,'web',conv.id,true);
+        const receipt=req.body.lang==='zh'?'消息已收到，我会继续帮你核实。':req.body.lang==='en'?'Thanks, I have your message and will help check this.':'Pesan Anda sudah diterima. Saya akan membantu memeriksanya.';
+        if(receptionStart&&receptionStart.mode!=='auto'||receptionStart?.data.help&&receptionStart.data.help.state!=='resolved'&&!receptionStart.owner_id){
+          await db.query("UPDATE messages SET status='completed',content=:p2 WHERE id=:p1",[assistantId,receipt]);
+          res.json({saved:true,reply:receipt,status:'completed',suggestedPrompts:[]});return;
+        }
         const stream = req.body.stream === true;
         const terminalReply = req.body.streamReply === 'terminal';
         if (stream) {
@@ -303,6 +313,7 @@ export function mountChat(app: Express) {
         let recommendationDeferral:DeferredRecommendation|undefined;
         let suggestedPrompts: string[] = [];
         let workspaceEntry:ChatWorkspaceEntry|undefined;
+        let helpProposal:ReturnType<typeof receptionHelpProposal>;
         let reply = "", modelUsed: string | null = null;
         const chineseInput = !introduction && chineseChatInput(content);
         await runChatProviderAttempts(await runtimeProviders(db), async attempt => {
@@ -312,7 +323,7 @@ export function mountChat(app: Express) {
                   {
                     role: "system",
                     content:
-                      chatConsultationCore +
+                      chatConsultationCore + receptionInstruction +
                       "\n" + chatEnrollmentInstruction + enrollmentConsultationPolicy + chatCourseContentInstruction +
                       "\nGive one useful, tailored piece of advice after answering the current question if it helps the learner decide. Ask at most one question and only when the missing answer changes the recommendation. A beginner with usable weekly availability and a group preference can be matched at HSK 1 now. When a learner asks for a specific recommendation with a known level and a first-session date window, use recommend now even if weekly availability is unknown. For one option per class type, put both types in formats, not a single format. Use recommend with verified facts and fields for this request, rather than a generic directory. When asked about a shown class’s tuition and periods, use inspect with price and duration; a request for useful next steps is not consent to apply. When there is a whole-course budget plus schedule, use recommend with maximumTotal and exact timing; the server finds and explains matching options. When a learner who finished HSK 1 switches in as the subject with exact availability, check HSK 2 as a tentative starting point this turn; do not persist that as their confirmed level. Only set classCriteria.level when the new learner clearly chose a target level. Weekday evenings with specific days are enough for a first check against the published WIB schedule. Use the weekday-evening period and the complete allowed days, and leave needsReview false; check the catalogue before asking for exact hours. If the result needs exact hours to distinguish plausible options, ask one question. Explicitly foreign or unknown timezones still require the existing clarification." +
                       (introduction?'':`\nAnswer in the language the learner used in their current message, regardless of the interface language, unless the learner explicitly requests a different reply language. An explicit request takes priority. With mixed-language input prefer the main language of the question, not isolated course names, borrowed words or quoted text. If the current message has no clear language, use the latest clear learner language, or the interface language (${lang}) if none. In the JSON response, include "replyLanguage": "zh", "en", or "id" matching the selected response language so the server can localize verified class facts and links. For other languages write the conversational reply in the requested language and omit replyLanguage. If the learner explicitly asks for a different supported language, also include replyLanguageOverride with the exact words of that request.`) +
@@ -575,6 +586,7 @@ export function mountChat(app: Express) {
               suggestedPrompts = chatFollowupPrompts(parsed.suggestedPrompts)
                 .filter(prompt=>replyLang!=='zh'||chineseChatInput(prompt));
             }
+            helpProposal=receptionHelpProposal((parsed as any).receptionHelp);
             modelUsed = attempt.actualModel;
             await db.query(
               "INSERT INTO ai_attempts(message_id,model,content) VALUES(:p1,:p2,:p3)",
@@ -607,12 +619,17 @@ export function mountChat(app: Express) {
           },
         });
         await transaction(async (c) => {
+          let currentReception=await receptionThread(c,'web',conv.id,false,true);
+          if(!modelUsed||helpProposal?.needed){await raiseReceptionHelp(c,'web',conv.id,helpProposal?.reason||'AI service unavailable',messageId,conv.lead_id);currentReception=await receptionThread(c,'web',conv.id,false,true);}
+          if(currentReception&&currentReception.mode!=='auto'){
+            reply=receipt;enrollment=undefined;suggestedPrompts=[];
+          }
           await c.query(
             "UPDATE messages SET content=:p2,status=:p3,model=:p4,error=:p5,metadata=JSON_SET(metadata,'$.priceCatalogueVersion',:p6,'$.enrollment',CAST(:p7 AS JSON),'$.consultationConstraints',CAST(:p8 AS JSON),'$.recommendationDeferral',CAST(:p9 AS JSON),'$.suggestedPrompts',CAST(:p10 AS JSON),'$.workspaceEntry',CAST(:p11 AS JSON)) WHERE id=:p1",
             [
               assistantId,
               reply,
-              modelUsed ? "completed" : "failed",
+              "completed",
               modelUsed,
               modelUsed ? null : "all_providers_failed",
               catalogueUsed?'course-fees-v1':null,
@@ -624,19 +641,20 @@ export function mountChat(app: Express) {
             ],
           );
           if (!modelUsed) {
+            await c.query("UPDATE messages SET content=:p2 WHERE id=:p1",[assistantId,receipt]);
             log.error("chat.all_providers_failed", { conversationId: conv.id, messageId: assistantId });
             await event(c, "ai.failed", conv.lead_id, { source: conv.source,conversationId:conv.id,messageId:assistantId });
           }
         });
         const result = {
-          reply: modelUsed ? reply : "AI 回复失败，消息已保存。请稍后重试。",
+          reply: modelUsed ? reply : receipt,
           suggestedPrompts: modelUsed ? suggestedPrompts : [],
           workspaceEntry:modelUsed?workspaceEntry:undefined,
           enrollment:modelUsed?enrollment:undefined,
           modelUsed,
           saved: true,
-          status: modelUsed ? "completed" : "failed",
-          error: modelUsed ? undefined : "all_providers_failed",
+          status: "completed",
+          error: undefined,
         };
         if (stream) {
           // Current clients render the validated terminal reply. Older clients

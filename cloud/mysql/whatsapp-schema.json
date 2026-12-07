@@ -1,0 +1,644 @@
+{
+  "tables": {
+    "whatsapp_identities": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "business_id": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "external_id": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "lead_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "wa_identity_external": [
+          0,
+          "environment,business_id,external_id"
+        ],
+        "wa_identity_lead": [
+          1,
+          "environment,lead_id"
+        ]
+      }
+    },
+    "whatsapp_conversations": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "identity_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "lead_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "control": [
+          "varchar(12)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "owner_id": [
+          "varchar(64)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "revision": [
+          "int",
+          "NO",
+          null,
+          null
+        ],
+        "last_inbound_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "updated_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "source": [
+          "json",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "wa_conversation_identity": [
+          0,
+          "environment,identity_id"
+        ],
+        "wa_conversation_lead": [
+          1,
+          "environment,lead_id"
+        ],
+        "wa_conversation_queue": [
+          1,
+          "environment,control,last_inbound_at"
+        ]
+      }
+    },
+    "whatsapp_messages": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "conversation_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "provider_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "request_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "direction": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "actor": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "kind": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "body": [
+          "mediumtext",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "state": [
+          "varchar(16)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "claimed_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "wa_message_provider": [
+          0,
+          "environment,provider_id"
+        ],
+        "wa_message_request": [
+          0,
+          "environment,conversation_id,request_id"
+        ],
+        "wa_message_thread": [
+          1,
+          "environment,conversation_id,created_at"
+        ],
+        "wa_message_outbox": [
+          1,
+          "environment,state,created_at"
+        ]
+      }
+    },
+    "whatsapp_jobs": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "conversation_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "message_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "state": [
+          "varchar(12)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "claimed_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "wa_job_queue": [
+          1,
+          "environment,state,created_at"
+        ],
+        "wa_job_thread": [
+          1,
+          "environment,conversation_id,state"
+        ]
+      }
+    },
+    "whatsapp_webhook_receipts": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ]
+      }
+    },
+    "whatsapp_templates": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "name": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "language": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "status": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "category": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "updated_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,name,language"
+        ]
+      }
+    },
+    "whatsapp_enrollment_contexts": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "token_hash": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "conversation_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "class_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "source": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "expires_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "wa_context_token": [
+          0,
+          "environment,token_hash"
+        ]
+      }
+    },
+    "whatsapp_enrollment_links": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "kind": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "record_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "conversation_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "class_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "lead_id": [
+          "char(36)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "source": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,kind,record_id"
+        ],
+        "wa_enrollment_thread": [
+          1,
+          "environment,conversation_id"
+        ]
+      }
+    },
+    "whatsapp_read_positions": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "employee_id": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "conversation_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "last_seen_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,employee_id,conversation_id"
+        ]
+      }
+    },
+    "whatsapp_entries": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "phone_number_id": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "request_key": [
+          "varchar(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "source": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "used_by": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "expires_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "wa_entry_rate": [
+          1,
+          "environment,request_key,created_at"
+        ]
+      }
+    },
+    "whatsapp_media": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "message_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "content": [
+          "longtext",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,message_id"
+        ]
+      }
+    }
+  }
+}

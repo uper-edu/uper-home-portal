@@ -35,7 +35,7 @@ export async function dispatchMetaConversions({transaction,request=fetch,clock=n
       if(row.attempt_id)await db.query("UPDATE meta_conversion_attempts SET outcome='unknown',reason='interrupted_delivery',finished_at=:p3 WHERE environment=:p1 AND id=:p2 AND outcome='sending'",[environment,row.attempt_id,clock]);
     }
     if(!settings.datasetId)return;
-    const row=(await db.query(`SELECT * FROM meta_conversion_events WHERE environment=:p1 AND state='pending' AND next_at<=:p2
+    const row=(await db.query(`SELECT * FROM meta_conversion_events WHERE environment=:p1 AND event_name<>'LeadSubmitted' AND state='pending' AND next_at<=:p2
       ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`,[environment,clock])).rows[0];
     if(!row)return;
     const attemptId=randomUUID();

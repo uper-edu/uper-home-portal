@@ -1,3 +1,5 @@
+import receptionSpec from '../cloud/mysql/reception-schema.json' with {type:'json'};
+import whatsappSpec from '../cloud/mysql/whatsapp-schema.json' with {type:'json'};
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
@@ -15,7 +17,7 @@ import {SYSTEM_LARK_GROUP_NAME} from '../server/portal/larkSystemChannels.ts';
 import {canonicalCampaignPromotionId} from '../src/utils/threadsPromotion.ts';
 
 function fixture(){
-  const readyTables={...spec.tables,...metaSpec.tables,...intentSpec.tables};
+  const readyTables={...spec.tables,...metaSpec.tables,...intentSpec.tables,...whatsappSpec.tables,...receptionSpec.tables};
   for(const [name,extension] of Object.entries(guestSpec.tables)){const previous=readyTables[name]??{columns:{},indexes:{}};readyTables[name]={columns:{...previous.columns,...extension.columns},indexes:{...previous.indexes,...extension.indexes}};}
   const tables=[...spec.baseline,...Object.keys(readyTables)].map(name=>({name,engine:'InnoDB'}));
   const columns=[],indexes=[];

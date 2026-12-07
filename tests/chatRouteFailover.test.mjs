@@ -71,9 +71,13 @@ function sse(content, done = true) {
 function mountFixture(t, bothFail = false, providers) {
   const priorHistory=[],messages=[],attempts=[],events=[],logs=[],calls=[],sqlTrace=[];
   const fixture = {
-    events,logs,providers,released:0,checkouts:0,sequence:0,referenceReads:[],poolReads:[],enrollmentEnabled:true,
+    reception:new Map(),events,logs,providers,released:0,checkouts:0,sequence:0,referenceReads:[],poolReads:[],enrollmentEnabled:true,
     async query(sql,args = []) {
       if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:fixture.enrollmentEnabled}}]};
+      if(sql.startsWith('INSERT INTO reception_threads')){if(!fixture.reception.has(args[2]))fixture.reception.set(args[2],{environment:args[0],channel:args[1],conversation_id:args[2],mode:'auto',owner_id:null,revision:0,data:{}});return {rows:[]};}
+      if(sql.startsWith('SELECT * FROM reception_threads'))return {rows:fixture.reception.has(args[2])?[fixture.reception.get(args[2])]:[]};
+      if(sql.startsWith('UPDATE reception_threads')||sql.startsWith('INSERT INTO reception_activities'))return {rows:[]};
+      if(sql.startsWith('SELECT value FROM portal_settings WHERE id=:p1')&&String(args[0]).startsWith('reception_v1:'))return {rows:[]};
       if (sql.startsWith('SELECT GET_LOCK')) return {rows:[{acquired:fixture.busy?0:1}]};
       if (sql.startsWith('SELECT * FROM messages')) return {rows:messages.filter(row=>row.requestId===args[1])};
       if (sql.startsWith('SELECT role,content,metadata')) {
@@ -107,6 +111,8 @@ function mountFixture(t, bothFail = false, providers) {
         const [id,model,content,error] = args;
         assert.ok(messages.some(row=>row.id===id&&row.role==='assistant'));
         attempts.push({model,content,error});
+      } else if (sql.startsWith('UPDATE messages SET content=:p2 WHERE id=')) {
+        const assistant=messages.find(row=>row.id===args[0]);assistant.content=args[1];
       } else if (sql.startsWith('UPDATE messages SET content=')) {
         const [id,content,status,model,error,,enrollment,,,prompts,entry] = args;
         const assistant=messages.find(row=>row.id===id&&row.role==='assistant');
@@ -283,10 +289,11 @@ test('Chat retains the learner turn and a queryable failure when both providers 
   const {send,messages,attempts,events,fixture} = mountFixture(t,true);
   const {reply} = await send({stream:false});
   assert.equal(reply.saved,true);
-  assert.equal(reply.status,'failed');
-  assert.equal(reply.error,'all_providers_failed');
+  assert.equal(reply.status,'completed');
+  assert.equal(reply.error,undefined);
+  assert.ok(fixture.reception.get('chat-fixture').data.help);
   assert.equal(reply.enrollment,undefined);
-  assert.deepEqual(messages.map(row=>[row.role,row.status]),[['user','saved'],['assistant','failed']]);
+  assert.deepEqual(messages.map(row=>[row.role,row.status]),[['user','saved'],['assistant','completed']]);
   assert.deepEqual(attempts.map(row=>row.error),['Missing provider stream end marker','Provider HTTP 503']);
   assert.deepEqual(events.map(event=>event.type),['ai.failed']);
   assert.equal(fixture.released,1);

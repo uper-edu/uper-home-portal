@@ -399,6 +399,10 @@ export function mountTrustRoutes(
               await activateIdentityLead(c,released,e.id);
             }
             if(!remaining.length)await reconcileEnrollmentAfterIdentityReview(c,resolution.canonicalLeadId,e.id);
+            if(!remaining.length&&subject.whatsappQualification==='pending_identity'){
+              const {releaseWhatsAppLead}=await import('./whatsappConversions.ts');
+              await releaseWhatsAppLead(c,resolution.canonicalLeadId);
+            }
             return { saved: true, leadId: l.id,remainingCandidates:remaining.length,nextCandidateId:remaining[0]?.candidate_id,...resolution };
           });
         }),

@@ -444,6 +444,21 @@ async function opportunityRecordsById(c:Client,rows:{id:string}[],includePayment
   return records;
 }
 
+/** Read-only reception projection. Caller must first authorise the canonical customer. */
+export async function readReceptionCustomerProgress(c:Client,profile:{id:string;currentStage?:string;[key:string]:any}) {
+  const rows=(await c.query(`SELECT o.*,customer.id AS customer_id
+    FROM enrollment_opportunities o JOIN portal_leads original ON original.id=o.lead_id
+    JOIN portal_leads customer ON customer.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)
+    WHERE JSON_CONTAINS(:p1,JSON_QUOTE(customer.id))`,[JSON.stringify([profile.id])])).rows;
+  const raw=(await c.query(courseRecords()+` WHERE COALESCE(NULLIF(record_source.profile->>'$.identityMergedInto','null'),r.lead_id) IN (:p1) ORDER BY r.created_at,r.record_id`,[profile.id])).rows;
+  const records=(await withRecordPaymentProgress(c,raw)).map(displayRecord);
+  const opportunities=rows.map(row=>{
+    const projected=projectOpportunity(row,records.filter(record=>record.opportunityId===row.id),profile);
+    return {id:projected.id,level:projected.level,learnerName:projected.learnerName,state:projected.state,salesStage:projected.salesStage,open:isOpenOpportunity(projected)};
+  });
+  return {records,opportunities,summary:customerEnrollmentProgress(records,opportunities.map(row=>({id:row.id,level:row.level,stage:row.salesStage,open:row.open})),profile.currentStage)};
+}
+
 /** Only called with profiles from the employee's authorized customer list. */
 export async function attachEnrollmentOpportunitySummaries(c:Client,profiles:OpportunityProfile[]) {
   if(!profiles.length)return;

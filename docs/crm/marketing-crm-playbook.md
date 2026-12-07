@@ -34,3 +34,8 @@
 本次已补齐六个业务事件（Pixel两项、CAPI四项）及独立连接诊断。2026-12-03的事件数量与生产无活动描述保留为历史快照，不作为当前环境状态。DEV/TEST已有一笔真实报名SubmitApplication显示Processed，只证明对应事件处理，不代表生产归因。当前本地main的文档修订不自动更新3000、4000、公司test或生产页面。
 
 相关入口与操作说明：[报名待验证客户与提交意向](enrollment-preverification.md)、[Meta网站转化](../operations/meta-conversions.md)。名单用于有权限人员人工查看和跟进；自动销售分配、跟进结果／下次联系时间、短时等待预警与挽回率尚未实现。
+
+
+## WhatsApp Cloud API需求补充（2026-12-06，开发中）
+
+[完整需求与接口规范](whatsapp-cloud-api.md)区分网站Lead与消息LeadSubmitted。WhatsApp首条来信先留线索，有效课程咨询且身份无冲突后首次计有效线索；网站报名继续使用原SubmitApplication/InitiateCheckout/Purchase条件。同一有效联系人跨渠道不重复计获客，成交按真实发生渠道，不为归因伪装为聊天内购买。该补充是本分支规划与实现参考，不表示已在生产启用。

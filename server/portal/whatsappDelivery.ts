@@ -1,0 +1,81 @@
+import {publishReceptionChange} from './receptionEvents.ts';
+import {markReceptionDelivery,raiseReceptionHelp} from './reception.ts';
+import {customerWindow,waRecipient,whatsAppTemplateText} from '../../src/utils/whatsapp.ts';
+import {readWhatsAppSettings,whatsAppCredential,waEnvironment} from './whatsappSettings.ts';
+import {canonicalIdentity} from './identityConsolidation.ts';
+type Transaction=<T>(work:(db:any)=>Promise<T>)=>Promise<T>;
+export type WaDeliveryOutcome={state:'accepted'|'failed'|'unknown';providerId?:string;reason?:string;retryable?:boolean};
+export async function sendWhatsApp(settings:any,credential:any,identity:any,message:any,request:typeof fetch=fetch):Promise<WaDeliveryOutcome>{
+  // Meta's test-recipient list is registered by phone. Prefer an observed,
+  // explicitly allowlisted phone only in test mode; preserve BSUID elsewhere.
+  const allowedTestPhone=settings.mode==='test'&&/^\d{6,20}$/.test(identity.waId??'')&&
+    Array.isArray(settings.testRecipients)&&settings.testRecipients.includes(identity.waId);
+  const recipient=allowedTestPhone?{to:identity.waId}:waRecipient(identity),template=message.data?.template;
+  const payload={messaging_product:'whatsapp',recipient_type:'individual',...recipient,
+    biz_opaque_callback_data:message.id,...(template?{type:'template',template:{name:template.name,language:{code:template.language},
+      ...(template.parameters.length?{components:[{type:'body',parameters:template.parameters.map((text:string)=>({type:'text',text}))}]}:{})}}:
+    {type:'text',text:{body:message.body,preview_url:false}})};
+  let response:Response;
+  try{response=await request('https://graph.facebook.com/'+settings.apiVersion+'/'+settings.phoneNumberId+'/messages',{
+    method:'POST',headers:{Authorization:'Bearer '+credential.accessToken,'Content-Type':'application/json'},
+    body:JSON.stringify(payload),signal:AbortSignal.timeout(15000),
+  });}catch{return {state:'unknown',reason:'transport_result_unknown'};}
+  let data:any;try{data=await response.json();}catch{return {state:'unknown',reason:'response_unreadable'};}
+  if(response.ok&&typeof data.messages?.[0]?.id==='string')return {state:'accepted',providerId:data.messages[0].id};
+  if(response.status>=400&&response.status<500&&data.error)return {state:'failed',reason:'provider_'+String(data.error.code??response.status),retryable:response.status===429};
+  return {state:'unknown',reason:'provider_result_unknown'};
+}
+/** Conversation lock serializes final dispatch with human takeover. Never hold it during AI generation. */
+export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date(),conversationId}:{transaction:Transaction;request?:typeof fetch;clock?:Date;conversationId?:string}){
+  const env=waEnvironment();
+  const claim=await transaction(async db=>{
+    const stale=(await db.query("SELECT id,conversation_id FROM whatsapp_messages WHERE environment=:p1 AND state='sending' AND claimed_at<:p2",[env,new Date(clock.getTime()-60000)])).rows;
+    for(const item of stale){
+      await db.query('SELECT id FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,item.conversation_id]);
+      await db.query("UPDATE whatsapp_messages SET state='unknown',data=JSON_SET(data,'$.reason','interrupted_delivery') WHERE environment=:p1 AND id=:p2 AND state='sending' AND claimed_at<:p3",[env,item.id,new Date(clock.getTime()-60000)]);
+    }
+    const candidate=(await db.query("SELECT id,conversation_id FROM whatsapp_messages WHERE environment=:p1 AND direction='out' AND state='pending' AND (data->>'$.retryAt' IS NULL OR data->>'$.retryAt'<=:p2) AND (:p3 IS NULL OR conversation_id=:p3) ORDER BY created_at,id LIMIT 1",[env,clock.toISOString(),conversationId??null])).rows[0];
+    if(!candidate)return;
+    await db.query('SELECT id FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,candidate.conversation_id]);
+    const current=(await db.query('SELECT state FROM whatsapp_messages WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,candidate.id])).rows[0];
+    if(current?.state!=='pending')return;
+    await db.query("UPDATE whatsapp_messages SET state='sending',claimed_at=:p3,data=JSON_SET(data,'$.attempts',COALESCE(data->'$.attempts',0)+1) WHERE environment=:p1 AND id=:p2",[env,candidate.id,clock]);
+    return candidate;
+  });
+  if(!claim)return;
+  const outcome=await transaction(async db=>{
+    // Same order as settings changes and signed webhook processing: configuration before conversation.
+    const settings=await readWhatsAppSettings(db,true);
+    const conversation=(await db.query('SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,claim.conversation_id])).rows[0];
+    const message=(await db.query('SELECT * FROM whatsapp_messages WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,claim.id])).rows[0];
+    if(message?.state!=='sending'||!conversation)return;
+    const identity=(await db.query('SELECT data FROM whatsapp_identities WHERE environment=:p1 AND id=:p2',[env,conversation.identity_id])).rows[0]?.data;
+    const contact=message.data?.template?await canonicalIdentity(db,conversation.lead_id):null;
+    const template=message.data?.template?(await db.query("SELECT name,data FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category='UTILITY'",[env,message.data.template.name,message.data.template.language])).rows[0]:null;
+    let state:string='cancelled',reason:string|undefined,providerId:string|undefined,retryAt:string|null=null;
+    if(message.data?.settingsRevision!==settings.revision||message.data?.mode!==settings.mode)reason='settings_changed';
+    else if(message.data?.template&&(!template||whatsAppTemplateText(template.data,message.data.template.parameters)?.trim()!==message.body||contact?.profile.whatsappFollowupAllowed!==true))reason='template_or_contact_permission_changed';
+    else if(message.actor==='ai'&&(conversation.control!=='ai'||conversation.revision!==message.data.revision))reason='control_changed';
+    else if(message.actor==='service'&&(conversation.control!=='waiting'||conversation.revision!==message.data.revision))reason='control_changed';
+    else if(!['ai','service'].includes(message.actor)&&(conversation.control!=='human'||conversation.owner_id!==message.actor))reason='control_changed';
+    else if(!message.data?.template&&!customerWindow(conversation.last_inbound_at,clock.getTime())){state='failed';reason='customer_window_closed';}
+    else if(settings.mode==='simulation')state='simulated';
+    else if(settings.mode==='test'&&!settings.testRecipients.includes(identity?.bsuid)&&!settings.testRecipients.includes(identity?.waId)){state='failed';reason='test_recipient_not_allowed';}
+    else if(env!=='prod'&&settings.mode==='live'){state='failed';reason='live_requires_production';}
+    else{
+      const credential=await whatsAppCredential(db,settings);
+      if(!credential?.accessToken){state='failed';reason='credential_unavailable';}
+      else{
+        const outcome=await sendWhatsApp(settings,credential,identity,message,request);
+        ({state,reason,providerId}=outcome);
+        if(outcome.retryable&&Number(message.data?.attempts)<3){state='pending';retryAt=new Date(clock.getTime()+60000*2**Number(message.data.attempts)).toISOString();}
+      }
+    }
+    await db.query('UPDATE whatsapp_messages SET state=:p3,provider_id=:p4,data=JSON_SET(data,\'$.reason\',:p5,\'$.retryAt\',:p6) WHERE environment=:p1 AND id=:p2',[env,message.id,state,providerId??null,reason??null,retryAt]);
+    if(['failed','unknown'].includes(state)&&['ai','service'].includes(message.actor))await db.query("UPDATE whatsapp_conversations SET control='waiting',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND control='ai'",[env,conversation.id]);
+    await markReceptionDelivery(db,'whatsapp',conversation.id,message.id,message.actor,state,clock);
+    if(['failed','unknown'].includes(state))await raiseReceptionHelp(db,'whatsapp',conversation.id,'Message delivery needs verification',message.id,conversation.lead_id,clock);
+    return {messageId:message.id,state,reason};
+  });
+  publishReceptionChange('whatsapp',claim.conversation_id);return outcome;
+}

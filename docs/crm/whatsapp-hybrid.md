@@ -1,8 +1,14 @@
 # WhatsApp接入、广告获客与Hybrid方案
 
+> 历史方案。2026-12-06用户已确认改用Cloud API专用号码、CRM内AI/人工双向收发及网页报名。当前需求以[WhatsApp Cloud API完整规范](whatsapp-cloud-api.md)为准；下文的“第一期只接收”仅作历史比较，不代表本轮范围。
+
 <!-- 与 src/components/crm/whatsappGuide.json 的 zh 内容保持同步 -->
 
 线上第三个一级目录采用完整连续正文，目录中的10个小标题跳转到对应页内位置。首节附[Hybrid系统方案信息图](../../public/docs-assets/whatsapp-hybrid-v1.png)，英文技术标签配三语图注及替代说明。
+
+当前方案：2026-12-06已确认Cloud API专用号码，CRM共享收件箱、AI/人工双向回复、课程链接进入/enrollment。开发分支whatsapp；尚未完成真实平台接通或生产验收。以下Hybrid只接收归档内容保留为历史方案，不是当前一期范围。
+
+当前规范：docs/crm/whatsapp-cloud-api.md；接入操作：docs/operations/whatsapp-cloud-api.md。
 
 面向销售、CRM经理和开发人员的方案说明。核对日期：2026-10-30。本文记录讨论结论与实施边界，不代表WhatsApp已接入、已开户或已通过验收。
 

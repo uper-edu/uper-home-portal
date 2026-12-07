@@ -26,7 +26,9 @@ function fixture(){
   const credential={managed:true,revision:1,active:makeCredentialVersion(credentialSlot('meta-capi','default'),metaCredentialTarget(settings.datasetId),{key:'synthetic-token'})};
   const db={query:async(sql:string,p:any[]=[])=>{
     queries.push(sql);let rows:any[]=[];
-    if(sql.startsWith('SELECT id FROM meta_conversion_consents'))rows=[];
+    if(sql==='SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE')rows=[{id:p[0]}];
+    else if(sql.includes("event_name='LeadSubmitted'"))rows=[...events.values()].filter(e=>e.event_name==='LeadSubmitted'&&e.business_key==='lead:'+p[1]);
+    else if(sql.startsWith('SELECT id FROM meta_conversion_consents'))rows=[];
     else if(sql.startsWith('INSERT INTO portal_settings')){Object.assign(settings,p[1]);}
     else if(sql.startsWith('SELECT value FROM portal_settings'))rows=p[0]==='meta_conversions_v1:dev'?[{value:settings}]:[];
     else if(sql.startsWith('SELECT MIN(started_at)'))rows=[{started_at:attempts[0]?.started_at??at}];

@@ -1,3 +1,4 @@
+import {scheduleWhatsApp} from './whatsappWorker.ts';
 import {readSalesDaily} from './salesDailyReport.ts';
 import {pageSalesDaily} from '../../src/utils/salesDailyReport.ts';
 import {readDashboardFilters} from '../../src/utils/crmOperationsDashboard.ts';
@@ -51,6 +52,7 @@ import {
 } from "./policy.ts";
 export async function tick(clock = new Date()) {
   if((await restoreState())?.required)return;
+  scheduleWhatsApp(work=>tx(work),error=>log.error('worker.whatsapp_error',{error}));
   await processLarkBindingConfirmations();
   void processExtractionBatch(undefined,(e)=>log.error("ai.extraction_error",{error:e})).catch((e)=>log.error("worker.extraction_batch_error",{error:e}));
   await tx(async (c) => {

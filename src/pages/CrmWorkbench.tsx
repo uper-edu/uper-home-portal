@@ -1,3 +1,5 @@
+import {CrmReception} from '../components/crm/CrmReception';
+import {CrmWhatsAppInbox} from '../components/crm/CrmWhatsAppInbox';
 import {CrmCustomerAreas,CrmEnrollmentIntents} from '../components/crm/CrmEnrollmentIntents';
 import {lazyWithRetry} from '../utils/lazyWithRetry';
 import '../components/crm/crm-detail-workspace.css';
@@ -243,7 +245,7 @@ function CrmWorkspace({
   const canManageCampaigns = employee.active !== false && employee.permissions.includes("campaigns.manage");
   const promotionQueue = useCrmQueueSummary("promotion", canManageCampaigns ? employee.id : undefined);
   const [crmModule, setCrmModule] = useState<
-    "leads" | "opportunities" | "campaigns" | "policy" | "docs" | "enrollment-management" | "enrollment-aftercare" | "dashboard"
+    "leads" | "opportunities" | "campaigns" | "policy" | "docs" | "enrollment-management" | "enrollment-aftercare" | "dashboard" | "whatsapp"
   >(() => {
     try {
       if (/^#(?:crm-guide-|chapter-)/.test(window.location.hash)) return "docs";
@@ -251,7 +253,7 @@ function CrmWorkspace({
       const tab = params.get("tab");
       if(!tab&&(params.has('lead')||params.has('digestJob')))return 'leads';
       if (
-        tab === "docs" || tab === "opportunities" || tab==="dashboard" ||
+        tab === "whatsapp" || tab === "docs" || tab === "opportunities" || tab==="dashboard" ||
         (tab === "policy" && canManage) ||
         tab === "enrollment-management" || (tab === "enrollment-aftercare" && canEnrollmentSupport) ||
         tab === "leads" ||
@@ -615,6 +617,7 @@ function CrmWorkspace({
         const version=++leadRouteVersion.current;
         if(!module&&/^#(?:crm-guide-|chapter-)/.test(new URL(target).hash)){setCrmModule('docs');return;}
         if(module==="campaigns"){setCrmModule("campaigns");return;}
+        if(module==="whatsapp"){setCrmModule("whatsapp");return;}
         if(module==="opportunities"){setCrmModule("opportunities");return;}
         if(module==="dashboard"){setCrmModule("dashboard");return;}
         if(module==="enrollment-management"){setCrmModule(module);return;}
@@ -1427,7 +1430,7 @@ function CrmWorkspace({
   </>);
   return (
     <CrmEnrollmentCorrectionAccess.Provider value={{open:selectedLead&&canEditLead(selectedLead)?(id:string)=>{setHistoryAmendNotice('');setEnrollmentTarget(id)}:undefined}}><CrmHistoryAccess.Provider value={openCustomerHistory}><div
-      data-fluid={crmModule==="dashboard"||crmModule==="policy"||undefined} data-admin-workspace="crm" data-theme={isLight ? "light" : "dark"}
+      data-fluid={crmModule==="dashboard"||crmModule==="policy"||crmModule==="whatsapp"||undefined} data-admin-workspace="crm" data-theme={isLight ? "light" : "dark"}
       className={`min-h-screen flex flex-col font-sans transition-colors duration-200 select-text ${isLight ? "bg-[#f5f5f7] text-[#1d1d1f]" : "bg-slate-950 text-slate-100"}`}
     >
       <PageMetadata lang={lang} options={{module:crmModule === "leads" && leadAnalysis ? "analysis" : crmModule}}/>
@@ -1440,6 +1443,7 @@ function CrmWorkspace({
           {canDashboard&&<button type="button" aria-current={crmModule==="dashboard"?"page":undefined} onClick={()=>changeModule("dashboard")}><BarChart3 size={16}/>{adminText(lang,"Operations dashboard","Dasbor operasional","经营看板")}</button>}
           <button type="button" aria-current={crmModule === "campaigns" ? "page" : undefined} onClick={() => changeModule("campaigns")}><Megaphone size={16} aria-hidden="true"/>{t("Marketing Campaigns", "营销活动中心")}<CrmQueueCount queue="promotion" count={promotionQueue.data?.pendingCount} lang={lang}/></button>
           <button type="button" aria-current={crmModule === "leads" ? "page" : undefined} onClick={() => changeModule("leads")}><Users size={16}/>{adminText(lang,"Customers","Pelanggan","客户")}<CrmQueueCount queue="identity" count={identityQueue?.pendingCount} lang={lang}/></button>
+          <button type="button" aria-current={crmModule==="whatsapp"?"page":undefined} onClick={()=>changeModule("whatsapp")}>{adminText(lang,"Customer reception","Layanan pelanggan","客户接待")}</button>
           <button type="button" aria-current={crmModule === "opportunities" ? "page" : undefined} onClick={()=>changeModule("opportunities")}><Target size={16}/>{adminText(lang,"Opportunities","Peluang","商机")}</button>
           {canEnrollmentManagement&&<button type="button" aria-current={crmModule==="enrollment-management"||crmModule==="enrollment-aftercare"?"page":undefined} onClick={()=>changeModule("enrollment-management")}><ListChecks size={16}/>{adminText(lang,"Enrollment management","Pengelolaan pendaftaran","报名管理")}</button>}
           {canManage && <button type="button" aria-current={crmModule === "policy" ? "page" : undefined} onClick={() => changeModule("policy")}><Settings size={16}/>{t("Sales Operations", "销售运营")}</button>}
@@ -1472,7 +1476,7 @@ function CrmWorkspace({
                   onClick={() => void fetchLeads()}
                 />
               </>}/>}
-        {crmModule === "dashboard" ? <Suspense fallback={<p role="status">{adminText(lang,'Loading dashboard','Memuat dasbor','正在读取经营看板')}</p>}>
+        {crmModule === "whatsapp" ? (new URLSearchParams(location.search).get("legacy")==="1"?<CrmWhatsAppInbox lang={lang} isLight={isLight} actorId={employee.id} onDraftChange={setInsertionDirty}/>:<CrmReception lang={lang} isLight={isLight} actorId={employee.id} onDraftChange={setInsertionDirty}/>) : crmModule === "dashboard" ? <Suspense fallback={<p role="status">{adminText(lang,'Loading dashboard','Memuat dasbor','正在读取经营看板')}</p>}>
           <CrmOperationsDashboard key={employee.id} lang={lang} isLight={isLight} actor={employee}
             onNavigate={changeContentPage} onLocation={url=>{lastWorkspaceUrl.current=url;}}/>
           </Suspense> :

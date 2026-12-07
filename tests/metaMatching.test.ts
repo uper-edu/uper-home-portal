@@ -12,6 +12,8 @@ function fixture(){const touches=new Map<string,any>(),events=new Map<string,any
 const profile:any={};
 const db={async query(sql:string,p:any[]=[]){let rows:any[]=[];
 if(sql.startsWith('SELECT value FROM portal_settings'))rows=p[0]==='meta_conversions_v1:dev'?[{value:{...emptyMetaSettings(),revision:1,datasetId:'1234567890',generation:'fixture'}}]:[];
+else if(sql==='SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE')rows=[{id:p[0]}];
+else if(sql.includes("event_name='LeadSubmitted'"))rows=[...events.values()].filter(e=>e.event==='LeadSubmitted'&&e.key==='lead:'+p[1]);
 else if(sql==='SELECT profile FROM portal_leads WHERE id=:p1')rows=[{profile}];
 else if(sql.startsWith('SELECT o.*,r.lead_id'))rows=[order];
 else if(sql.startsWith('SELECT e.id FROM meta_conversion_events'))rows=[...events.values()].filter(e=>e.event==='Lead');

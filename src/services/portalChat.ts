@@ -26,6 +26,9 @@ import {
 } from "./chatDelivery";
 export type ChatSource = "homepage_widget" | "standalone_chat";
 export const sharedChatDrafts = "shared_chat";
+export async function receptionHeartbeat(conversationId:string,receivedRequests:string[]=[]){
+  return checked(await scopedFetch('/api/portal/conversations/'+encodeURIComponent(conversationId)+'/reception',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({receivedRequests}),signal:AbortSignal.timeout(10000)}));
+}
 export type ChatOrigin = {page?: string; source: ChatSource};
 export function chatPromotionParams(origin?: ChatOrigin, search = location.search) {
   const page = origin?.page;

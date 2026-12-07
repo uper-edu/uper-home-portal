@@ -45,6 +45,7 @@ function chatLanding(owner: string) {
 
 export function useSharedChat(source: ChatSource, paused: boolean, legacyThreadId?: string) {
   const [thread, setThread] = useState<RestoredChat>();
+  const liveThread=useRef(thread);liveThread.current=thread;
   const [failure,setFailure] = useState<'blocking'|'readback'>();
   const [starting, setStarting] = useState(false);
   const [checkingReply,setCheckingReply] = useState(false);
@@ -228,6 +229,17 @@ export function useSharedChat(source: ChatSource, paused: boolean, legacyThreadI
       if (owner === visitorScope()) setStarting(false);
     }
   }
+
+  // Keep an open website conversation reachable for staff, without moving it to WhatsApp.
+  useEffect(()=>{
+    if(paused||!thread?.conversationId)return;
+    let stopped=false,inFlight=false;
+    const heartbeat=async()=>{
+      if(stopped||inFlight||document.hidden||navigator.onLine===false)return;inFlight=true;
+      try{const {receptionHeartbeat}=await import('../services/portalChat');await receptionHeartbeat(thread.conversationId,liveThread.current?.messages.filter(m=>m.role==='assistant'&&m.metadata?.humanService).slice(-100).map(m=>m.request_id)??[]);if(!stopped)refreshInBackground();}catch{/* Existing readback UI retains history and draft. */}finally{inFlight=false;}
+    };
+    void heartbeat();const timer=setInterval(()=>void heartbeat(),4000);return()=>{stopped=true;clearInterval(timer);};
+  },[paused,thread?.conversationId,source,refreshInBackground]);
 
   const pendingReply=pendingReplyId(thread);
   const replyStalled=!!pendingReply&&exhaustedReply===`${thread?.conversationId}:${pendingReply}`;

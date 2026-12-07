@@ -1,3 +1,4 @@
+import {attachWhatsAppEnrollment} from './whatsappEnrollment.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {promotionAttribution,resolvePromotion} from './attribution.ts';
 import type {EnrollmentOrderSalesAssistance,EnrollmentSalesAssistanceRow} from '../../src/utils/crmEnrollmentManagement.ts';
@@ -132,6 +133,18 @@ function assistedAttribution(assisted:{reference:string;source:ConsultationSourc
 }
 
 export async function recordEnrollmentAttribution(c:Client, kind:string, id:string, query:unknown) {
+  const waTokens=promotionQuery(query).getAll('wa_context');
+  const waToken=waTokens.length===1?waTokens[0]:null;
+  if(waToken){
+    await c.query('SAVEPOINT whatsapp_attribution');
+    try{await attachWhatsAppEnrollment(c,waToken,kind,id);}
+    catch(error){
+      // A deadlock or lost connection must still retry/roll back the entire business transaction.
+      if(['ER_LOCK_DEADLOCK','PROTOCOL_CONNECTION_LOST','ECONNRESET'].includes((error as any).code))throw error;
+      await c.query('ROLLBACK TO SAVEPOINT whatsapp_attribution');
+      await c.query("INSERT INTO portal_audit(actor,action,data) VALUES('system','whatsapp.enrollment_attribution.failed',:p1)",[{kind,id}]);
+    }
+  }
   const params=promotionQuery(query);
   const assisted=await readConsultationReference(c,params,Date.now(),true);
   const attribution=assisted

@@ -1,3 +1,5 @@
+import {mountReceptionRoutes} from './receptionRoutes.ts';
+import {mountWhatsAppRoutes} from './whatsappRoutes.ts';
 import {attachEnrollmentApplicationSummaries} from './enrollmentIntentReporting.ts';
 import {metaEnvironment} from './metaConversionSettings.ts';
 import {readNotificationIssues} from './notificationIssues.ts';
@@ -360,6 +362,8 @@ export async function mountPortal(app: Express) {
   mountLarkSelfService(app);
   mountAiServiceConfig(app);
   mountIntegrationCredentials(app,{pool,tx: work => tx((db: any)=>operationContext.run(db,()=>work(db)))});
+  mountWhatsAppRoutes(app);
+  mountReceptionRoutes(app);
   mountMetaPublic(app,{pool,tx:work=>tx(work),wrap});
   mountGoalReviewRoute(app,{wrap,leadAccess});
   app.use("/api", (req, res, next) => {

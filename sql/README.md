@@ -111,3 +111,14 @@ mysql --host=<主机> --port=<端口> --user=<账号> -p --batch --default-chara
 ## v20261205072931 · Guest enrollment V2
 
 Manual increments: `releases/v20261205072931/{dev,test,prod}/sql/increments/v20261205091107_guest_enrollment.sql`, created 2026-12-05 09:11:07 UTC. Prerequisite: ready v20 and enrollment intents. Adds order-scoped guest authorization and code-free email diagnostics tables, plus nullable intent opportunity / opportunity learner columns; no customers, accounts, configuration, money or historical events are changed. Re-running is a no-op including audit. Execute after environment/database confirmation and backup. Keep the additive schema on rollback; guest data requires compatible application rollback.
+
+
+## v20261206101950 — WhatsApp Cloud API
+
+Created 20261206101950. dev/test/prod: eleven additive WhatsApp tables plus three schema audits. Baseline ready v20 and existing Meta schema. Manually execute releases/v20261206101950/{dev,test,prod}/sql/full.sql after backup and target approval. Verify by repeat execution and read-only startup checks; rollback application without dropping tables.
+
+v20261206101950 additional source-entry increment v20261206103631_whatsapp_entry.sql: encrypted Google/TikTok click evidence and scoped prefilled reference; no CRM identity/permission grant.
+
+v20261206101950 additional encrypted attachment archive v20261206104632_whatsapp_media.sql; existing keyring, no credential/config seed, manual execution only.
+
+| `releases/v20261207042502/{dev,test,prod}/sql/increments/v20261207042502_reception.sql` | 20261207042502 UTC | 2 reception tables | shared help, modes, factual activities; no backfill | Manual after environment/schema gates | Rerun zero-change; retain tables on application rollback |

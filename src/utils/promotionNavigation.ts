@@ -51,7 +51,7 @@ export function promotionIdentity(params: URLSearchParams) {
 
 export function promotionJourneyUrl(target: string, input: URLSearchParams, entry?: PromotionEntryPoint) {
   const url = new URL(target, 'https://uperedu.com');
-  for (const key of [...promotionParameters,enrollmentSalesReferenceParameter]) {
+  for (const key of [...promotionParameters,'wa_context',enrollmentSalesReferenceParameter]) {
     if (url.searchParams.has(key)) continue;
     for (const value of input.getAll(key)) url.searchParams.append(key, value);
   }

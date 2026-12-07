@@ -1,10 +1,11 @@
+import {WhatsAppIntegrationPanel} from './WhatsAppIntegrationPanel';
 import {MetaConversionsPanel} from './MetaConversionsPanel';
 import {LarkBusinessDeliveryPanel} from './LarkBusinessDeliveryPanel';
 import {AdminTopicHeader} from './admin/AdminTopicHeader';
 import {AdminSecondaryActions} from './admin/AdminRecordActions';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {Activity, Bot, Cloud, Database, MessagesSquare, Save, ChartNoAxesCombined} from 'lucide-react';
+import {Activity, Bot, Cloud, Database, KeyRound, MessagesSquare, Save, ChartNoAxesCombined} from 'lucide-react';
 import type {CrmLanguage} from '../utils/crmLanguage';
 import {AdminField,AdminForm,AdminRequiredNote} from './AdminForm';
 import {AdminFormActions,AdminFormFeedback,AdminSavedReadError,AdminFormGrid,AdminFormSection,AdminFormSummary,AdminStaticField} from './AdminFormLayout';
@@ -60,7 +61,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const capi=kind==='meta-capi';
   const canReplace=canReplaceCurrentCredential(kind);
   const directSetup=usesDirectCredentialSetup(kind);
-  const manualSetup=directSetup&&(kind==='lark-group'||kind==='ga');
+  const manualSetup=directSetup&&(kind==='lark-group'||kind==='ga'||kind==='whatsapp');
   const path=endpoint+'/'+encodeURIComponent(kind)+'/'+encodeURIComponent(resource);
   const pendingKey='uper-credential-op:'+kind+':'+resource;
   const [data,setData]=useState<IntegrationCredentialStatus|null>(null),[failure,setFailure]=useState<'denied'|'error'>(),[notice,setNotice]=useState('');
@@ -176,6 +177,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const smtpPasswordLabel=smtpProvider==='gmail'?t('App Password','Sandi Aplikasi (App Password)','应用专用密码（App Password）'):
     smtpProvider==='lark'?t('Dedicated password','Kata sandi khusus','专用密码'):t('SMTP password','Kata sandi SMTP','SMTP 密码');
   const labels={
+    accessToken:'WhatsApp Access Token',appSecret:'Meta App Secret',verifyToken:'Webhook Verify Token',
     key:ai?t('API key','Kunci API','API 密钥'):larkApp?t('App secret','Rahasia aplikasi','应用密钥'):
       kind==='meta-capi'?'CAPI Access Token':kind==='ga'?'API Secret':t('Service secret','Rahasia layanan','服务密钥'),password:smtpPasswordLabel,
     webhook:t('Webhook URL','URL webhook','Webhook 地址'),signingKey:t('Signing secret','Rahasia tanda tangan','签名密钥'),
@@ -256,10 +258,13 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       t('Read access verified','Akses baca terverifikasi','读取权限已核验'):capi&&data.source==='managed'&&data.metaCapi?
       t('Test event API accepted','Peristiwa uji diterima API','测试事件 API 已接受'):credentialStatuses[data.source]}</AdminStatus>;
   const openDialog=()=>{setManaging(true);if(!savedReadFailed)void load();};
-  const manageAction=failure!=='denied'&&<button type="button" className="crm-work-button" aria-haspopup="dialog" disabled={disabled} onClick={event=>{
+  const openManagement=(event:React.MouseEvent<HTMLButtonElement>)=>{
     event.currentTarget.focus({preventScroll:true});
     openDialog();
-  }}>{manage}</button>;
+  };
+  const manageAction=failure!=='denied'&&(kind==='whatsapp'
+    ?<AdminPageAction label={manage} icon={KeyRound} aria-haspopup="dialog" disabled={disabled} onClick={openManagement}/>
+    :<button type="button" className="crm-work-button" aria-haspopup="dialog" disabled={disabled} onClick={openManagement}>{manage}</button>);
   const candidateStatus=!candidate?t('No candidate','Belum ada kredensial calon','暂无候选'):
     candidate.validating?t('Verifying','Memverifikasi','核验中'):
     candidate.outcome==='verified'?data?.validation==='manual'?t('Target confirmed','Tujuan dikonfirmasi','目标已核对'):
@@ -695,6 +700,7 @@ function GaIntegration({lang,isLight}:IntegrationDisplayProps){
 
 const integrationTopics={
   llm:{icon:Bot,labels:['AI model services','Layanan model AI','AI 模型服务']},
+  whatsapp:{icon:MessagesSquare,labels:['WhatsApp','WhatsApp','WhatsApp']},
   lark:{icon:MessagesSquare,labels:['Lark','Lark','Lark']},
   ga:{icon:Activity,labels:['Google Analytics','Google Analytics','Google Analytics']},
   meta:{icon:ChartNoAxesCombined,labels:['Meta ads','Iklan Meta','Meta 广告']},
@@ -748,6 +754,7 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
   const llm=t(...integrationTopics.llm.labels),cos=t(...integrationTopics.cos.labels);
   const credentialStatus=t('Credential status','Status kredensial','凭证状态');
   const [visited,setVisited]=useState<IntegrationTopic[]>([topic]);
+  const [waDraft,setWaDraft]=useState(false),[waBusy,setWaBusy]=useState(false),[waCredentialDraft,setWaCredentialDraft]=useState(false),[waCredentialBusy,setWaCredentialBusy]=useState(false);
   const [larkDraft,setLarkDraft]=useState(false);
   const [aiDraft,setAiDraft]=useState(false);
   const [larkBusy,setLarkBusy]=useState(false);
@@ -755,7 +762,7 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
   const [metaDraft,setMetaDraft]=useState(false),[metaBusy,setMetaBusy]=useState(false);
   const [metaSyncBusy,setMetaSyncBusy]=useState(false);
   const [conversionDirty,setConversionDirty]=useState(false),[conversionBusy,setConversionBusy]=useState(false);
-  const dirty=larkDraft||aiDraft||metaDraft||conversionDirty,busy=larkBusy||aiBusy||metaBusy||metaSyncBusy||conversionBusy;
+  const dirty=waCredentialDraft||waDraft||larkDraft||aiDraft||metaDraft||conversionDirty,busy=waCredentialBusy||waBusy||larkBusy||aiBusy||metaBusy||metaSyncBusy||conversionBusy;
   useEffect(()=>{
     setVisited(previous=>previous.includes(topic)?previous:[...previous,topic]);
   },[topic]);
@@ -775,7 +782,7 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
         {(Object.entries(integrationTopics) as [IntegrationTopic,(typeof integrationTopics)[IntegrationTopic]][]).map(([id,{icon:Icon,labels}])=>
           <button key={id} type="button" aria-current={id===topic?'page':undefined} onClick={()=>onTopicChange(id)}>
             <Icon size={16} aria-hidden="true"/>{labels[languageIndex]}
-            {(id==='lark'&&larkDraft||id==='llm'&&aiDraft||id==='meta'&&metaDraft)&&<span aria-label={t('Unsaved changes','Perubahan belum disimpan','有未保存修改')}> ●</span>}
+            {(id==='whatsapp'&&(waDraft||waCredentialDraft)||id==='lark'&&larkDraft||id==='llm'&&aiDraft||id==='meta'&&metaDraft)&&<span aria-label={t('Unsaved changes','Perubahan belum disimpan','有未保存修改')}> ●</span>}
           </button>)}
       </nav>
     }>
@@ -790,6 +797,12 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
               onChange={()=>void refresh()}/>}/>}
         </AiServicePanel>
       </div>}
+      {show('whatsapp')&&<div hidden={topic!=='whatsapp'} className="integration-settings-body"><WhatsAppIntegrationPanel lang={lang} isLight={isLight} onDraftChange={setWaDraft} onBusyChange={setWaBusy}
+        credential={(revision,refresh)=><IntegrationCredentialControl refreshKey={revision} onChange={refresh} onDraftChange={setWaCredentialDraft} onBusyChange={setWaCredentialBusy} kind="whatsapp" resource="default" subject="WhatsApp" lang={lang} isLight={isLight}
+          renderSummary={({status,manage})=><AdminFormSection title={t('Credentials','Kredensial','凭证')} variant="card" actions={manage}
+            description={t('Encrypted storage. Saving does not send a probe message.','Penyimpanan terenkripsi. Penyimpanan tidak mengirim pesan uji.','凭证加密托管，保存时不发送探测消息。')}>
+            <AdminFormSummary fields={[[t('Current credential','Kredensial saat ini','当前凭证'),status]]}/>
+          </AdminFormSection>}/>}/></div>}
       {show('lark')&&<div hidden={topic!=='lark'} className="integration-settings-body">
         <LarkIntegration lang={lang} isLight={isLight} onDraftChange={setLarkDraft} onBusyChange={setLarkBusy}/>
       </div>}
