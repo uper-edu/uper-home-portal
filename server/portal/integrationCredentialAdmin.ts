@@ -154,6 +154,26 @@ function parseValues(fields: readonly string[], input: unknown) {
   return values;
 }
 
+function setupValues(slot:Slot,state:Awaited<ReturnType<typeof credentialState>>,destination:Target,input:unknown){
+  if(slot.type!=='whatsapp')return parseValues(destination.fields,input);
+  if(!input||typeof input!=='object'||Array.isArray(input))return fail(400,'credential_invalid');
+  const supplied=input as Record<string,unknown>;
+  if(Object.keys(supplied).some(field=>!destination.fields.includes(field)))return fail(400,'credential_invalid');
+  // Retain secrets only from a decryptable version bound to this exact account.
+  // The revision and target are checked under the existing locks in both phases.
+  const current=credentialSource(state,slot,destination.id,destination.legacy);
+  const values:CredentialValues=Object.assign(Object.create(null),current.source==='managed'?current.value:{});
+  let entered=false;
+  for(const field of destination.fields){
+    const value=supplied[field];
+    if(value===undefined||typeof value==='string'&&!value.trim())continue;
+    if(typeof value!=='string')return fail(400,'credential_invalid');
+    values[field]=value;entered=true;
+  }
+  if(!entered)return fail(400,'credential_no_changes');
+  return parseValues(destination.fields,values);
+}
+
 function keyringReady() { try { readCredentialKeyring();return true; } catch { return false; } }
 
 export function mountIntegrationCredentials(app: Express, {
@@ -410,7 +430,7 @@ export function mountIntegrationCredentials(app: Express, {
           return fail(409,'credential_conflict');
         if(verification===true){
           next.managed=true;
-          next.active=makeCredentialVersion(slot,destination.id,parseValues(destination.fields,q.body.values));
+          next.active=makeCredentialVersion(slot,destination.id,setupValues(slot,state,destination,q.body.values));
           if(slot.type==='meta-ads'&&metaAds)next.active.metaAds=metaAds;
           if(slot.type==='meta-capi'&&metaCapi)next.active.metaCapi=metaCapi;
         }else if(canReplace)next.updatedAt=state.updatedAt;
@@ -487,7 +507,7 @@ export function mountIntegrationCredentials(app: Express, {
           const setupTarget=credentialTarget([destination.id,...destination.context]);
           const previousSetup=state.setup??state.smtpSetup;
           if(previousSetup?.target===setupTarget&&previousSetup.until>Date.now())return fail(409,'credential_verification_running');
-          const values=parseValues(destination.fields,q.body.values);
+          const values=setupValues(slot,state,destination,q.body.values);
           await storeCredentialState(db,slot,{...state,candidate:undefined,smtpSetup:undefined,setup:{id:setupId,target:setupTarget,until:Date.now()+180_000}});
           if(slot.type==='meta-capi'){
             // A durable claim precedes the external request. Interruption never authorizes replay.

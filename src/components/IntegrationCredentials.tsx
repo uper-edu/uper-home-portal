@@ -1,4 +1,5 @@
 import {WhatsAppIntegrationPanel} from './WhatsAppIntegrationPanel';
+import {WhatsAppCredentialFields} from './WhatsAppCredentialFields';
 import {MetaConversionsPanel} from './MetaConversionsPanel';
 import {LarkBusinessDeliveryPanel} from './LarkBusinessDeliveryPanel';
 import {AdminTopicHeader} from './admin/AdminTopicHeader';
@@ -59,6 +60,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const larkApp=kind==='lark-app';
   const meta=kind==='meta-ads';
   const capi=kind==='meta-capi';
+  const whatsapp=kind==='whatsapp';
   const canReplace=canReplaceCurrentCredential(kind);
   const directSetup=usesDirectCredentialSetup(kind);
   const manualSetup=directSetup&&(kind==='lark-group'||kind==='ga'||kind==='whatsapp');
@@ -163,6 +165,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     return ()=>window.removeEventListener('beforeunload',protect);
   },[unsaved]);
   const hasCurrent=!!data&&directSetup&&!['revoked','missing'].includes(data.source);
+  const retainWhatsApp=whatsapp&&data?.source==='managed';
   const editCredential=()=>{
     setNotice('');setDiagnostic(undefined);
     if(meta){
@@ -232,6 +235,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       t('Verification failed. Review the candidate credential.','Verifikasi gagal. Periksa kredensial calon.','验证失败，请核对候选凭证。'),
     credential_verification_running:t('Verification is in progress. Refresh to check the result.','Verifikasi sedang berjalan. Segarkan untuk melihat hasil.','正在核验，请刷新查看结果。'),
     credential_invalid:t('Check the credential fields.','Periksa kolom kredensial.','请核对凭证字段。'),
+    credential_no_changes:t('Enter at least one credential to update.','Isi setidaknya satu kredensial yang ingin diperbarui.','请至少填写一项需要更新的凭证。'),
     credential_conflict:t('Settings changed elsewhere. Refresh to review the latest version.','Pengaturan berubah. Segarkan untuk meninjau versi terbaru.','配置已在别处更新，请刷新核对。'),
     credential_validation_required:t('Verify this credential version again before activation.','Verifikasi ulang versi ini sebelum aktivasi.','请重新验证该版本再启用。'),
     credential_revoke_current_required:t('Revoke the current credential before setting a new one.','Cabut kredensial saat ini sebelum mengatur yang baru.','请先撤销当前凭证，再设置新凭证。'),
@@ -247,7 +251,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     meta?t('Set access token','Atur access token','设置 Access Token'):
     larkApp?t('Set app key','Atur kunci aplikasi','设置密钥'):manualSetup?t('Set credential','Atur kredensial','设置凭证'):
     capi?t('Enter and verify token','Masukkan dan verifikasi token','录入并核验 Token'):t('Enter candidate','Masukkan kredensial calon','录入候选凭证');
-  const replaceKey=capi?t('Replace and verify token','Ganti dan verifikasi token','更换并核验 Token'):t('Replace key','Ganti kunci','更换密钥');
+  const replaceKey=whatsapp?t('Update credentials','Perbarui kredensial','更新凭证'):capi?t('Replace and verify token','Ganti dan verifikasi token','更换并核验 Token'):t('Replace key','Ganti kunci','更换密钥');
   const manage=meta?t('Manage ad reporting token','Kelola token laporan iklan','管理广告报表 Token'):
     capi?t('Manage conversion token','Kelola token konversi','管理转化回传 Token'):
     t('Manage credentials','Kelola kredensial','管理凭证');
@@ -316,7 +320,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       onChange={event=>setValues({...values,[field]:event.target.value})}/>
   </AdminField>);
   const confirmAndSave=t('Confirm and save','Konfirmasi dan simpan','核对并保存');
-  const saveCredential=<button type="submit" data-primary disabled={busy||!!pending||disabled||!!setupBlockedReason||capi&&(!data?.context[0]||!data.context[1])}>{capi?t('Send test and save','Kirim uji dan simpan','发送测试并保存'):manualSetup?confirmAndSave:directSetup?
+  const saveCredential=<button type="submit" data-primary disabled={busy||!!pending||disabled||!!setupBlockedReason||whatsapp&&!Object.values(values).some(value=>value.trim())||capi&&(!data?.context[0]||!data.context[1])}>{capi?t('Send test and save','Kirim uji dan simpan','发送测试并保存'):manualSetup?confirmAndSave:directSetup?
     t('Verify and save','Verifikasi dan simpan','核验并保存'):t('Save candidate','Simpan kredensial calon','保存候选凭证')}</button>;
   const submitCredential=(event:React.FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
@@ -351,7 +355,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   </>;
 
   const dialogs=<>
-    {(managing||onDismiss)&&<AdminEditor variant={meta?'drawer':'modal'} responsiveForm lang={lang} light={isLight} required={editing} busy={busy}
+    {(managing||onDismiss)&&<AdminEditor variant={meta?'drawer':'modal'} responsiveForm lang={lang} light={isLight} required={editing&&!retainWhatsApp} busy={busy}
       title={manage} description={dialogSubject} headerActions={extraActions} dialogRef={dialogRef}
       onClose={closeDialog} onSubmit={editing?submitCredential:undefined}
       footer={<>
@@ -364,7 +368,8 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       </>}>
       {editing?<>{(manualSetup||larkApp||capi)&&showTarget&&<AdminFormSummary fields={[
         [kind==='ga'?t('Measurement ID','ID Pengukuran','衡量 ID'):targetLabel,target,'wide'],
-      ]}/>}<div data-admin-stack>{meta?<AdminFormSection title={t('Connection settings','Pengaturan koneksi','连接设置')} variant="subgroup"
+      ]}/>}<div data-admin-stack>{whatsapp?<WhatsAppCredentialFields lang={lang} values={values} retaining={retainWhatsApp} busy={busy}
+        onChange={(field,value)=>setValues(previous=>({...previous,[field]:value}))}/>:meta?<AdminFormSection title={t('Connection settings','Pengaturan koneksi','连接设置')} variant="subgroup"
         description={t('Use an ads_read token with View performance access to this account. Verification only reads Meta data.',
           'Gunakan token ads_read dengan akses View performance ke akun ini. Verifikasi hanya membaca data Meta.',
           '使用具备 ads_read 和该账户 View performance 权限的 Token。核验仅读取 Meta 数据。')}>{fields}</AdminFormSection>:fields}</div>
@@ -383,7 +388,10 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       cancelLabel={t('Keep editing','Lanjutkan pengeditan','继续编辑')} confirmLabel={t('Discard','Buang','放弃')}
       onCancel={()=>setDiscard(false)} onConfirm={clearEditor}/>}
     {confirm&&<AdminConfirmation light={isLight} danger={confirm==='revoke'} title={t('Confirm credential operation','Konfirmasi operasi kredensial','确认凭证操作')}
-      description={confirm==='set'&&capi?t(`Send one synthetic UPERConnectionCheck to ${target}. It uses a fictional hashed contact and no customer data. Meta acceptance verifies upload only, not matching or attribution. The saved credential changes only on acceptance.`,
+      description={confirm==='set'&&whatsapp?t(
+        `Update: ${data?.fields.filter(field=>values[field]?.trim()).map(field=>labels[field as keyof typeof labels]).join(', ')}. Blank fields keep their saved values. This does not send messages.`,
+        `Perbarui: ${data?.fields.filter(field=>values[field]?.trim()).map(field=>labels[field as keyof typeof labels]).join(', ')}. Kolom kosong mempertahankan nilai tersimpan. Tidak ada pesan yang dikirim.`,
+        `本次更新：${data?.fields.filter(field=>values[field]?.trim()).map(field=>labels[field as keyof typeof labels]).join('、')}。未填写项保留已保存值，不发送消息。`):confirm==='set'&&capi?t(`Send one synthetic UPERConnectionCheck to ${target}. It uses a fictional hashed contact and no customer data. Meta acceptance verifies upload only, not matching or attribution. The saved credential changes only on acceptance.`,
         `Kirim satu UPERConnectionCheck sintetis ke ${target}. Kontak fiktif di-hash, tanpa data pelanggan. Penerimaan Meta hanya memverifikasi pengiriman, bukan pencocokan atau atribusi. Kredensial tersimpan berubah hanya jika diterima.`,
         `将向 ${target} 发送 1 个虚构的 UPERConnectionCheck 诊断事件，仅使用虚构联系信息的哈希，不含客户数据。Meta 接受仅证明可上传，不证明匹配或广告归因；仅接受成功后才更换所存凭证。`):confirm==='set'&&kind==='ga'?t('Confirm the Measurement ID and API Secret belong to the same GA data stream. Saving does not send an event.',
         'Pastikan ID Pengukuran dan API Secret berasal dari aliran data GA yang sama. Penyimpanan tidak mengirim peristiwa.',

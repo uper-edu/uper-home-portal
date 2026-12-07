@@ -1,6 +1,6 @@
 # WhatsApp Cloud API：接入、排查与回退
 
-适用：已获目标环境操作授权的管理员。产品口径见[完整需求](../crm/whatsapp-cloud-api.md)。本地5001已完成专用号码的一次真实AI收发，并收到已读回执；3000、公司test和生产尚未因此接通。
+适用：已获目标环境操作授权的管理员。产品口径见[完整需求](../crm/whatsapp-cloud-api.md)。本地测试统一使用3000，专用号码已完成真实AI收发并取得已读回执；5001已退役，不迁移其业务数据。公司test和生产仍需分别授权接入。
 
 ## 准备
 
@@ -18,7 +18,7 @@
 ## 页面配置
 
 1. 系统设置 → 集成配置 → WhatsApp，先保存Business/App/WABA/号码ID，发送模式保持仅模拟。
-2. 管理凭证：填写Access Token、App Secret、Verify Token，加密保存。保存只验证本地格式，不发送消息，也不证明平台权限可用。
+2. 管理凭证：首次填写Access Token、App Secret、Verify Token并加密保存。已有配置使用“更新凭证”，只填写需要更换的项，留空保留已保存值，无须先撤销。凭证按“消息收发”和“回调验证”分组；更换Verify Token时须核对Meta回调设置中的值。目标账号发生变化、原凭证无法解密或已撤销时必须重新填齐，不能沿用旧值。保存只验证本地格式，不发送消息，也不证明平台权限可用。
 3. 将当前环境公开HTTPS地址加上/api/integrations/whatsapp/webhook，填入Meta回调设置并完成GET验证。不要让生产订阅测试入口。
 4. POST使用原始字节验签；检查签名、WABA和号码ID。反向代理不能先重新序列化JSON。
 5. 单独获批后配置限定测试模式和测试收件人。先验证来信、回复及送达回执，再验证人工接管。
@@ -27,7 +27,7 @@
 
 配置页沿用系统管理的主题配置样板：顶部只有一组刷新、放弃修改和保存操作；长页滚动时保持可见。账号字段分组排列，消息转化参数按需展开，凭证通过唯一的“管理凭证”入口进入共享弹窗。必填未完成不提交，失败保留输入，结果未知先查询原请求。未配置对应凭证时，模板刷新禁用并说明原因；刷新模板是外部读取操作，不能把隔离环境的模拟响应当成真实平台验证。
 
-已有会话的连接不能直接替换Business/App/WABA/号码ID，以免将历史挂到另一个账号。需要由获授权人员保留原库和配置，再准备独立配置库；不得删除历史或取消保护来绕过限制。本地5001本轮已获此授权，原模拟库仍保留。Token和App Secret从Meta取得；Verify Token由管理员自行设置并在两端保持一致。显示或保存凭证均不代表已接通公开Webhook或可以真实发送。
+已有会话的连接不能直接替换Business/App/WABA/号码ID，以免将历史挂到另一个账号。需要由获授权人员保留原库和配置，再准备独立配置库；不得删除历史或取消保护来绕过限制。历史5001换号按独立授权执行；退役后不再作为本地入口。Token和App Secret从Meta取得；Verify Token由管理员自行设置并在两端保持一致。显示或保存凭证均不代表已接通公开Webhook或可以真实发送。
 
 ## 故障排查
 
@@ -54,21 +54,17 @@ Meta CTWA直接保存来信referral。Google/TikTok等可使用本环境`/go/wha
 
 ## 当前本地交付状态
 
-本版在用户批准的localhost:5001及独立Unix socket MySQL完成隔离模拟。用户要求保留环境自行测试；不删除测试库，不停止或替换3000/4000。5000仍由系统Control Center使用。
+本版最初在获批的localhost:5001及独立Unix socket MySQL完成隔离模拟。该应用和临时MySQL现已停止；按用户要求不迁移其客户、对话或订单。本地继续使用3000现有数据库、员工及权限，不恢复5001，也不影响4000。
 
-经单独授权，5001已接入公司API专用号码。新WABA已订阅现有App，受限HTTPS回调已接收真实来信。共享AI引擎生成的首条回复获得Meta消息编号，后续回调确认已读。仅向获批手机回复其主动发起的测试消息；邮件、Lark、网站与消息CAPI仍不实发。一次真实收发不代表模型质量、全部消息类型、模板或销售协作均已验收。
+经单独授权，同一公司API专用号码、App及加密凭证已配置到3000；现有受限HTTPS回调保持原公开地址，仅将Webhook转发到3000。共享AI引擎已处理3000的新会话，回复获得Meta消息编号及已读回执。WhatsApp保持限定测试模式，只回复获批手机的主动消息，消息转化回传未配置。其他集成沿用3000原配置，不能据此扩大实发范围。一次真实收发不代表模型质量、全部消息类型、模板或销售协作均已验收。
 
 仅模拟、限定测试收件人和正式发送是三个独立模式。名单只限制测试模式的外发，不限制接收来信。正式发送不使用测试名单，但当前版本仅允许生产环境选择。销售在公司test试用之前，先确认试用人员和发送范围，不通过修改环境标识绕过限制。切换模式会取消旧待发任务，不补发历史。
 
-5001换号使用独立配置库，原测试号码的对话、消息及配置库完整保留。不要把本地Token、私有测试数据库、回调隧道或聊天记录放入Git或发布包。其他环境须单独执行SQL和配置账号；合并代码不复制任何运行配置。
+旧5001数据库文件留在私有验收目录，不导入3000。不要把本地Token、私有测试数据库、回调隧道或聊天记录放入Git或发布包。其他环境须单独执行SQL和配置账号；合并代码不复制任何运行配置。
 
-本地入口：`/crm?tab=whatsapp`（共享会话）、`/system?tab=credentials&credentialTopic=whatsapp`（连接与加密凭证）、`/enrollment`（虚构班次）。本地模拟工具和虚构账号保存在私有验收目录，不随源码发布。真实联调前另行核对测试WABA、Phone number ID、App ID、收件人及凭证权限；不要在聊天或Git中提供Token/App Secret。
+本地入口：`/crm?tab=whatsapp`（共享会话）、`/system?tab=credentials&credentialTopic=whatsapp`（连接与加密凭证）、`/enrollment`（课程报名）。本地模拟工具和虚构账号保存在私有验收目录，不随源码发布。真实联调前另行核对测试WABA、Phone number ID、App ID、收件人及凭证权限；不要在聊天或Git中提供Token/App Secret。
 
-## Local5001 reception V4 candidate
-
-The approved isolated application uses `build/reception-v4/web`, the existing5001 configuration database and a private all-external-traffic interceptor. No additional business application or public route is exposed. Original conversation data, credentials and prior application build are retained. New SQL is in `releases/v20261207042502/{dev,test,prod}/sql/increments/`; only the explicitly approved5001 fixture has applied it. Startup validates the two tables without writing schema.
-
-Entry: `/crm?tab=whatsapp`; separate tab: `/crm?tab=whatsapp&reception=standalone`. Existing WhatsApp template/contact-permission tools remain under `legacy=1`. No production integration, external escalation, performance scoring or real send is enabled by this delivery. Native Windows/Linux and physical mobile devices require separate validation; browser viewport checks do not establish device compatibility.
+共享接待入口：`/crm?tab=whatsapp`；独立页：`/crm?tab=whatsapp&reception=standalone`。原模板及联系许可工具保留在`legacy=1`。3000已按独立授权手动执行对应WhatsApp及接待增量SQL，启动仍只读检查，不自动建表。Windows、Linux原生及实体手机适配仍需分别验证，不能以浏览器尺寸检查代替。
 
 ## 接待模式与响应事实
 
