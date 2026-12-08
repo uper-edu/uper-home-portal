@@ -19,6 +19,8 @@ import {readEnrollmentFunnel} from './operationsDashboardEnrollmentFunnel.ts';
 import {readDashboardKpiEditorPlan,readDashboardKpiList,readDashboardKpiPlan,saveDashboardKpiEditorPlan} from './operationsDashboardKpi.ts';
 import {readDashboardAdSpend} from './operationsDashboardAdSpend.ts';
 import {readMetaSpendDashboard} from './metaAdsSpend.ts';
+import {readMetaPerformance,readMetaPerformanceToday} from './metaAdsPerformance.ts';
+import {presentMetaPerformance} from '../../src/utils/metaAdsPerformance.ts';
 import {readDashboardTeaching} from './operationsDashboardTeaching.ts';
 import {quoteTeacherSettlement,readTeacherSettlements,saveTeacherSettlement,TeacherSettlementOverlap,teacherSettlementTargets} from './operationsDashboardTeacherSettlements.ts';
 import {validMutationOrigin} from './accessTransport.ts';
@@ -466,6 +468,14 @@ export async function readOperationsDashboardSnapshot(c:Client,actor:Employee,fi
   const adSpend=scope.marketing&&(reportTopic==='acquisition'||television)?
     await readDashboardAdSpend(c,environment,television?monthFrom:from,television?completeMonthEnd:to,now):undefined;
   const metaAds=scope.marketing&&reportTopic==='acquisition'?await readMetaSpendDashboard(c,environment,from,to):undefined;
+  const metaPerformance=scope.marketing&&reportTopic==='acquisition'?await (async()=>{
+    const loaded=await readMetaPerformance(c,environment,from,to);
+    return {...presentMetaPerformance(loaded.snapshot,loaded.reported),from,to};
+  })():undefined;
+  const metaPerformanceToday=scope.marketing&&reportTopic==='acquisition'?await (async()=>{
+    const loaded=await readMetaPerformanceToday(c,environment,now);
+    return {...presentMetaPerformance(loaded.snapshot,loaded.reported,{partial:true}),from:loaded.day,to:loaded.day};
+  })():undefined;
   const {channels,...reservationOutcomes}=includeProofs?dashboardReservationOutcomes(orders,windows.current,now):{entries:[],languages:[],channels:[]};
   let wallboard:DashboardSnapshot['wallboard'];
   if(television){
@@ -482,7 +492,7 @@ export async function readOperationsDashboardSnapshot(c:Client,actor:Employee,fi
   const economicsView=reportTopic==='economics'&&scope.operations&&scope.finance;
   const teachingView=reportTopic==='teaching'&&scope.operations;
   const lessonReport=teachingView||economicsView?await readDashboardTeaching(c,environment,{from,to,level:filters.level,format:filters.format,now},economicsView):null;
-  return {asOf:new Date(now).toISOString(),period:periods(windows),trafficPeriod:shortWindow(windows.latest),traffic,enrollmentFunnel,intentJourney,adSpend,metaAds,wallboard,
+  return {asOf:new Date(now).toISOString(),period:periods(windows),trafficPeriod:shortWindow(windows.latest),traffic,enrollmentFunnel,intentJourney,adSpend,metaAds,metaPerformance,metaPerformanceToday,wallboard,
     teaching:teachingView?lessonReport?.teaching:undefined,economics:economicsView?lessonReport?.economics:undefined,
     current:current.metrics,compare:compare.metrics,today:today.metrics,
     sources:current.sources,compareSources:compare.sources,latestSources:latest.sources,entries:current.entries,latestEntries:latest.entries,

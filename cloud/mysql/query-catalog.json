@@ -1160,6 +1160,7 @@
       "server/portal/larkBusinessSettings.ts",
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",
+      "server/portal/metaAdsPerformance.ts",
       "server/portal/metaAdsSpend.ts",
       "server/portal/metaConversionSettings.ts",
       "server/portal/operationsDashboardTeacherSettlements.ts"
@@ -2493,6 +2494,12 @@
     "sql": "SELECT e.id,e.data,r.opportunity_id FROM enrollment_orders e\n     JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=e.id\n     JOIN portal_leads l ON l.id=r.lead_id JOIN enrollment_classes b ON b.id=e.class_id\n     WHERE (l.id=:p1 OR l.profile->>'$.identityMergedInto'=:p1) AND e.class_id=:p2\n       AND (e.id=:p3 OR (e.state NOT IN ('expired','ended','refunding','refunded')\n         AND (e.state<>'awaiting_payment' OR e.received>0 OR e.payment_due_at>=COALESCE(CAST(b.data->>'$.recruitmentPausedAt' AS DATETIME(6)),UTC_TIMESTAMP(6)) OR e.upload_expires_at>=UTC_TIMESTAMP(6)))) ORDER BY e.created_at,e.id",
     "sources": [
       "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT e.id,e.event_name,e.mode,e.state,e.occurred_at,t.first_source\n    FROM meta_conversion_events e LEFT JOIN meta_conversion_touches t ON t.environment=e.environment AND t.id=e.touch_id\n    WHERE e.environment=:p1 AND e.mode='live' AND e.state='accepted' AND e.event_name IN ('Lead','InitiateCheckout','Purchase')\n      AND e.occurred_at>=:p2 AND e.occurred_at<:p3": {
+    "sql": "SELECT e.id,e.event_name,e.mode,e.state,e.occurred_at,t.first_source\n    FROM meta_conversion_events e LEFT JOIN meta_conversion_touches t ON t.environment=e.environment AND t.id=e.touch_id\n    WHERE e.environment=:p1 AND e.mode='live' AND e.state='accepted' AND e.event_name IN ('Lead','InitiateCheckout','Purchase')\n      AND e.occurred_at>=:p2 AND e.occurred_at<:p3",
+    "sources": [
+      "server/portal/metaAdsPerformance.ts"
     ]
   },
   "SELECT e.kind,e.interest_id,\n        DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_waitlist w JOIN enrollment_interest_events e ON e.kind='vacancy' AND e.interest_id=w.id\n        WHERE w.email=:p1 GROUP BY e.kind,e.interest_id\n        UNION ALL\n        SELECT e.kind,e.interest_id,DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_demands d JOIN enrollment_interest_events e ON e.kind='match' AND e.interest_id=d.id\n        WHERE d.email=:p1 GROUP BY e.kind,e.interest_id": {
@@ -4683,6 +4690,7 @@
       "server/portal/larkChannelModes.ts",
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",
+      "server/portal/metaAdsPerformance.ts",
       "server/portal/metaAdsSpend.ts",
       "server/portal/metaConversionSettings.ts",
       "server/portal/operationsDashboardKpi.ts",

@@ -254,6 +254,8 @@ export type DashboardSnapshot={
   enrollmentFunnel?:DashboardEnrollmentFunnel|null;
   adSpend?:DashboardAdSpend|null;
   metaAds?:MetaSpendDashboard;
+  metaPerformance?:import('./metaAdsPerformance').MetaPerformanceView;
+  metaPerformanceToday?:import('./metaAdsPerformance').MetaPerformanceView;
   wallboard?:DashboardWallboard;
   teaching?:DashboardTeaching|null;
   economics?:DashboardTeaching<DashboardEconomicsRow>|null;
