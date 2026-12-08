@@ -72,6 +72,13 @@ export function metaPerformanceSelection(from:string,to:string,now=Date.now()){
   return {from,to,open:to===today};
 }
 
+/** Built-in comparison range: the last seven Jakarta dates, including today. */
+export function metaPerformanceDefaultRange(now=Date.now()){
+  const today=dashboardDate(now);
+  const from=dashboardDate(Date.parse(today+'T00:00:00+07:00')-6*86_400_000);
+  return metaPerformanceSelection(from,today,now);
+}
+
 export function conversionMetric(actions:MetaPerformanceActions|null,key:MetaPerformanceActionKey,confirmed:boolean,expected?:number){
   if(!confirmed)return null;
   if(!actions)return null;

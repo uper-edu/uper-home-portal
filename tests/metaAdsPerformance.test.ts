@@ -8,7 +8,7 @@ import {createPrivateFile} from '../server/privateFile.mjs';
 import {assignReportedEvents,fetchMetaPerformance,metaPerformanceTodayFreshMs,missingMetaPerformanceSync,performanceSyncRange,performanceTodayDue,readMetaPerformance,readMetaPerformanceSelection,readMetaPerformanceToday,syncMetaPerformance,syncMetaPerformanceOpen,syncMetaPerformanceToday} from '../server/portal/metaAdsPerformance.ts';
 import {credentialSlot,makeCredentialVersion,type CredentialClient} from '../server/portal/integrationCredentials.ts';
 import {metaAdsCredentialTarget} from '../server/portal/metaAdsCredential.ts';
-import {jakartaInstant,metaConversionColumnsConfirmed,metaPerformanceSelection,presentMetaPerformance} from '../src/utils/metaAdsPerformance.ts';
+import {jakartaInstant,metaConversionColumnsConfirmed,metaPerformanceDefaultRange,metaPerformanceSelection,presentMetaPerformance} from '../src/utils/metaAdsPerformance.ts';
 
 const accountId='123456789012345',campaignId='223456789012345',adsetId='323456789012345',adId='423456789012345',otherAd='523456789012345';
 const token='synthetic-meta-access-token';
@@ -204,6 +204,10 @@ test('the first acquisition view syncs only a missing range or today snapshot',(
 test('a selected range can include today without replacing the saved completed range',async t=>{
   const openFrom='2026-11-23',openTo='2026-11-29';
   assert.equal(metaPerformanceSelection(openFrom,openTo,now).open,true);
+  const builtIn=metaPerformanceDefaultRange(now);
+  assert.equal(builtIn.from,'2026-11-23');
+  assert.equal(builtIn.to,'2026-11-29');
+  assert.equal(builtIn.open,true);
   assert.equal(metaPerformanceSelection(from,to,now).open,false);
   assert.throws(()=>metaPerformanceSelection(openTo,'2026-11-30',now),/report_invalid/);
   await assert.rejects(fetchMetaPerformance(accountId,token,openFrom,openTo,now,graphFixture({since:openFrom,until:openTo}).request),/complete Jakarta dates/);

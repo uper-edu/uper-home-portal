@@ -31,7 +31,10 @@ test('the comparison table shows Ads Manager totals beside our assigned counts',
   assert.match(html,/3 \/ 1/);
   assert.equal(html.includes('9 / 1'),false);
   assert.equal(html.includes('ViewContent'),false);
-  assert.match(html,/本月已结束/);
+  assert.match(html,/自定义/);
+  assert.match(html,/最近 7 天/);
+  assert.match(html,/ops-dash-query/);
+  assert.match(html,/>查询</);
   const custom=renderToStaticMarkup(createElement(MetaAdsPerformanceDashboard,{data:{...shown,from:'2026-11-03',to:'2026-11-20'},lang:'zh',isLight:true,today:'2026-11-29',onRange:()=>{}}));
   assert.match(custom,/开始日期/);
   assert.match(custom,/2026-11-03/);
