@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {createPrivateFile} from '../server/privateFile.mjs';
-import {assignReportedEvents,fetchMetaPerformance,metaPerformanceTodayFreshMs,performanceSyncRange,performanceTodayDue,readMetaPerformance,readMetaPerformanceToday,syncMetaPerformance,syncMetaPerformanceToday} from '../server/portal/metaAdsPerformance.ts';
+import {assignReportedEvents,fetchMetaPerformance,metaPerformanceTodayFreshMs,missingMetaPerformanceSync,performanceSyncRange,performanceTodayDue,readMetaPerformance,readMetaPerformanceToday,syncMetaPerformance,syncMetaPerformanceToday} from '../server/portal/metaAdsPerformance.ts';
 import {credentialSlot,makeCredentialVersion,type CredentialClient} from '../server/portal/integrationCredentials.ts';
 import {metaAdsCredentialTarget} from '../server/portal/metaAdsCredential.ts';
 import {jakartaInstant,metaConversionColumnsConfirmed,presentMetaPerformance} from '../src/utils/metaAdsPerformance.ts';
@@ -185,4 +185,10 @@ test('today snapshot stays separate, refreshes after fifteen minutes, and keeps 
   const view=presentMetaPerformance(read.snapshot,read.reported,{partial:true});
   assert.equal(view.partial,true);
   assert.equal(view.totals.spend,120000);
+});
+
+test('the first acquisition view syncs only a missing range or today snapshot',()=>{
+  assert.deepEqual(missingMetaPerformanceSync({rangeReady:false,todayReady:false,from:'2026-12-01',to:'2026-12-07'}),{range:true,today:true});
+  assert.deepEqual(missingMetaPerformanceSync({rangeReady:true,todayReady:true,from:'2026-12-01',to:'2026-12-07'}),{range:false,today:false});
+  assert.deepEqual(missingMetaPerformanceSync({rangeReady:false,todayReady:false,from:'2026-12-08',to:'2026-12-07'}),{range:false,today:true});
 });

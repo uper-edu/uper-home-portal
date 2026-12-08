@@ -14,6 +14,9 @@ export function performanceTodayDue(extractedAt:string|undefined,now:number){
   const at=Date.parse(extractedAt??'');
   return !Number.isFinite(at)||now-at>=metaPerformanceTodayFreshMs;
 }
+export function missingMetaPerformanceSync(input:{rangeReady:boolean;todayReady:boolean;from:string;to:string}){
+  return {range:!input.rangeReady&&input.from<=input.to,today:!input.todayReady};
+}
 const currencyOffsets:Record<string,number>={IDR:1,USD:100,EUR:100};
 const reportedEvents=['Lead','InitiateCheckout','Purchase'] as const;
 const fail=(code:string):never=>{throw Error(code);};

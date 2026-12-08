@@ -19,7 +19,9 @@ import {readEnrollmentFunnel} from './operationsDashboardEnrollmentFunnel.ts';
 import {readDashboardKpiEditorPlan,readDashboardKpiList,readDashboardKpiPlan,saveDashboardKpiEditorPlan} from './operationsDashboardKpi.ts';
 import {readDashboardAdSpend} from './operationsDashboardAdSpend.ts';
 import {readMetaSpendDashboard} from './metaAdsSpend.ts';
-import {readMetaPerformance,readMetaPerformanceToday} from './metaAdsPerformance.ts';
+import {readMetaPerformance,readMetaPerformanceToday,syncMetaPerformance,syncMetaPerformanceToday} from './metaAdsPerformance.ts';
+import {metaSpendRuntimeTarget} from './metaAdsSpendRuntime.ts';
+import {log} from '../logger.ts';
 import {presentMetaPerformance} from '../../src/utils/metaAdsPerformance.ts';
 import {readDashboardTeaching} from './operationsDashboardTeaching.ts';
 import {quoteTeacherSettlement,readTeacherSettlements,saveTeacherSettlement,TeacherSettlementOverlap,teacherSettlementTargets} from './operationsDashboardTeacherSettlements.ts';
@@ -32,6 +34,32 @@ import {salesWallboardAccess,shareWallboardSnapshot} from './publicSalesWallboar
 type Client={query:(sql:string,params?:unknown[])=>Promise<{rows:any[]}>};
 const day=86_400_000, wib=7*3_600_000;
 const date=(at:number)=>new Date(at+wib).toISOString().slice(0,10);
+export function acquisitionPerformanceWindow(filters:DashboardFilters,now:number){
+  const windows=dashboardWindows(filters,now);
+  return {from:date(windows.current.start),to:date(Math.min(windows.current.end,windows.today.start)-1)};
+}
+export async function ensureMetaPerformanceSnapshots(filters:DashboardFilters,now=Date.now()){
+  const target=metaSpendRuntimeTarget();
+  if(!target)return;
+  const {from,to}=acquisitionPerformanceWindow(filters,now);
+  const {pool,tx:writeTx}=await import('./store.ts');
+  const {nativePool}=await import('../../cloud/mysql/runtime.mjs');
+  const {withLock}=await import('../../cloud/mysql/database.mjs');
+  const environment=target.environment;
+  const present=await writeTx(async c=>{
+    const range=from<=to?await readMetaPerformance(c,environment,from,to):{snapshot:null};
+    const today=await readMetaPerformanceToday(c,environment,now);
+    return {range:Boolean(range.snapshot),today:Boolean(today.snapshot)};
+  });
+  if(!present.range&&from<=to){
+    const performance=await syncMetaPerformance({db:pool,transaction:writeTx,lock:work=>withLock(nativePool,'meta-ad-performance:'+environment+':'+target.database,work,0)},environment,{from,to}).catch(()=>null);
+    if(performance&&'error' in performance&&performance.error)log.info('meta.performance_sync',{environment,scheduled:false,error:performance.error});
+  }
+  if(!present.today){
+    const today=await syncMetaPerformanceToday({db:pool,transaction:writeTx,lock:work=>withLock(nativePool,'meta-ad-performance-today:'+environment+':'+target.database,work,0)},environment).catch(()=>null);
+    if(today&&'error' in today&&today.error)log.info('meta.performance_today',{environment,scheduled:false,error:today.error});
+  }
+}
 const marks=(at:number)=>new Date(at).toISOString().replace('T',' ').slice(0,-1);
 const iso=(column:string)=>"DATE_FORMAT("+column+",'%Y-%m-%dT%H:%i:%s.%fZ')";
 const instant=(value?:string|null)=>value?Date.parse(value):NaN;
@@ -598,6 +626,7 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
     const topic=params.get('dashboardTopic');
     const now=Date.now();
     dashboardWindows(filters,now);
+    if(topic==='acquisition'&&dashboardScopes(actor).marketing)await ensureMetaPerformanceSnapshots(filters,now);
     r.set('Cache-Control','private, no-store').json(await tx(c=>readOperationsDashboardSnapshot(c,actor,filters,now,
       topic==='acquisition'||topic==='wallboard'||topic==='teaching'||topic==='economics'?topic:null)));
   }));
