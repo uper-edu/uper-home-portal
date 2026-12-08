@@ -1,6 +1,7 @@
+import {currentPublicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import {lazyWithRetry} from '../utils/lazyWithRetry';
 import {UperLogo} from './UperLogo';
-import {promotionEntryPoint, promotionJourneyUrl, promotionLandingPaths, websitePromotionUrl} from '../utils/promotionNavigation';
+import {promotionEntryPoint, promotionJourneyUrl, publicPromotionJourneyUrl, websitePromotionUrl} from '../utils/promotionNavigation';
 import VisitorBoundary from './VisitorBoundary';
 import React, { useState, useEffect, useId, useRef, Suspense } from 'react';
 import { m, AnimatePresence, LazyMotion, domAnimation } from 'motion/react';
@@ -160,8 +161,7 @@ const Navbar = ({ onOpenAppearance, onOpenCourseAdvice, learnerPreview, navbarRe
   const languageSwitcher = <PublicHeaderLanguage language={language} onChange={switchLanguage}/>;
 
   const promotionQuery = new URLSearchParams(location.search);
-  const journeyLink = (path: string) => promotionLandingPaths.some(item => item === path)
-    ? promotionJourneyUrl(path, promotionQuery) : path;
+  const journeyLink = (path: string) => publicPromotionJourneyUrl(path,promotionQuery);
 
   const navLinks = [
     { nameKey: 'nav.home', path: '/' },
@@ -390,7 +390,7 @@ const Navbar = ({ onOpenAppearance, onOpenCourseAdvice, learnerPreview, navbarRe
                 }}>
                 {t('nav.startJourney')} <ArrowRight className="w-4 h-4" aria-hidden="true"/>
               </button>
-              <a href="https://wa.me/6281116612062" target="_blank" rel="noopener noreferrer" className="w-full bg-[#25D366] text-white p-3 rounded-xl font-medium flex items-center justify-center gap-2">
+              <a href={currentPublicWhatsAppEntryUrl('','/',i18n.language)} target="_blank" rel="noopener noreferrer" className="w-full bg-[#25D366] text-white p-3 rounded-xl font-medium flex items-center justify-center gap-2">
                 <MessageCircle className="w-5 h-5" /> {t('fab.chat')}
               </a>
             </div>
@@ -620,7 +620,7 @@ const Footer = ({ onOpenAppearance }: { onOpenAppearance: () => void }) => {
                 {socialProfileOrder.map((platform) => (
                   <li key={platform}>
                     <a
-                      href={socialProfiles[platform].url}
+                      href={platform==='whatsapp'?currentPublicWhatsAppEntryUrl('','/',i18n.language):socialProfiles[platform].url}
                       target="_blank"
                       rel="noopener noreferrer"
                       title={socialProfiles[platform].name}
@@ -717,11 +717,11 @@ const Footer = ({ onOpenAppearance }: { onOpenAppearance: () => void }) => {
 
                 {/* WhatsApp Hotline */}
                 <div className="pt-3 mt-3.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center">
-                  <a href="https://wa.me/6281116612062" target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-2 text-xs transition-colors ${
+                  <a href={currentPublicWhatsAppEntryUrl('','/',i18n.language)} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-2 text-xs transition-colors ${
                     isApple ? 'text-slate-600 hover:text-[#25D366]' : 'text-slate-300 hover:text-[#25D366]'
                   }`}>
                     <MessageCircle className="w-3.5 h-3.5 text-[#25D366]" />
-                    <span>+62 811-1661-2062</span>
+                    <span>WhatsApp</span>
                   </a>
                 </div>
               </div>

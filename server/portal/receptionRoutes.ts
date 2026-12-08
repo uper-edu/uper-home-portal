@@ -1,3 +1,4 @@
+import {whatsAppPublicSource,whatsAppMessageProjection} from './whatsappAttribution.ts';
 import {readReceptionCustomerProgress} from './enrollmentCrm.ts';
 import {publishReceptionChange,subscribeReceptionChanges,trackReceptionStream} from './receptionEvents.ts';
 import type {Express,Request,Response} from 'express';
@@ -32,7 +33,7 @@ export async function listReception(db:any,e:Employee,query:any={}){
     if(search&&![p.fullName,p.email,p.whatsapp,item.preview].some(v=>String(v??'').toLowerCase().includes(search)))continue;
     if(query.channel&&query.channel!==item.channel)continue;
     if(query.filter==='urgent'&&!receptionNeedsAttention(help)||query.filter==='mine'&&state?.owner_id!==e.id)continue;
-    visible.push({channel:item.channel,id:item.id,leadId:item.lead_id,customerKey:item.lead_id??'visitor:'+item.id,name:p.fullName??'Anonymous visitor',preview:String(item.preview??'').slice(0,240),source:item.source,updatedAt:item.updated_at,lastInboundAt:item.last_inbound_at,mode:state?.mode??'auto',ownerId:state?.owner_id??null,help,revision:state?.revision??0,canReply:canWhatsAppReply(e,p)||canClaimRecord(e,p),lastSeenAt:state?.data?.lastSeenAt,lastAutoReplyId:item.auto_reply_id??null,lastAutoReplyAt:item.auto_reply_at??null,unread:!!item.last_inbound_at&&(!state?.data?.reads?.[e.id]||(crmInstant(item.last_inbound_at)?.getTime()??0)>(crmInstant(state.data.reads[e.id])?.getTime()??0))});
+    visible.push({channel:item.channel,id:item.id,leadId:item.lead_id,customerKey:item.lead_id??'visitor:'+item.id,name:p.fullName??'Anonymous visitor',preview:String(item.preview??'').slice(0,240),source:item.channel==='whatsapp'?whatsAppPublicSource(item.source):item.source,updatedAt:item.updated_at,lastInboundAt:item.last_inbound_at,mode:state?.mode??'auto',ownerId:state?.owner_id??null,help,revision:state?.revision??0,canReply:canWhatsAppReply(e,p)||canClaimRecord(e,p),lastSeenAt:state?.data?.lastSeenAt,lastAutoReplyId:item.auto_reply_id??null,lastAutoReplyAt:item.auto_reply_at??null,unread:!!item.last_inbound_at&&(!state?.data?.reads?.[e.id]||(crmInstant(item.last_inbound_at)?.getTime()??0)>(crmInstant(state.data.reads[e.id])?.getTime()??0))});
   }
   visible.sort((a,b)=>Number(!a.help||a.help.state==='resolved')-Number(!b.help||b.help.state==='resolved')||String(a.help?.createdAt??b.updatedAt).localeCompare(String(b.help?.createdAt??a.updatedAt)));
   return {items:visible,total:visible.length,serverTime:new Date().toISOString()};
@@ -54,7 +55,7 @@ export async function receptionDetail(db:any,e:Employee,ch:ReceptionChannel,id:s
     messages.sort((a:any,b:any)=>(crmInstant(a.created_at)?.getTime()??0)-(crmInstant(b.created_at)?.getTime()??0));
     if(messages.length>100)messages.splice(0,messages.length-100);
   }
-  return {thread:{channel:ch,id,leadId:a.source.lead_id,name:a.profile.fullName??'Anonymous visitor',profile:a.profile,source:ch==='web'?a.source.attribution:a.source.source,mode:row?.mode??'auto',ownerId:row?.owner_id??null,revision:row?.revision??0,help:row?.data.help,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at},messages,peers,orders,customerProgress,customerId,activities,draft:row?.data.draft??'',draftFor:row?.data.draftFor,canReply:a.canReply,actorId:e.id};
+  return {thread:{channel:ch,id,leadId:a.source.lead_id,name:a.profile.fullName??'Anonymous visitor',profile:a.profile,source:ch==='web'?a.source.attribution:whatsAppPublicSource(a.source.source),mode:row?.mode??'auto',ownerId:row?.owner_id??null,revision:row?.revision??0,help:row?.data.help,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at},messages:ch==='whatsapp'?messages.map(whatsAppMessageProjection):messages,peers,orders,customerProgress,customerId,activities,draft:row?.data.draft??'',draftFor:row?.data.draftFor,canReply:a.canReply,actorId:e.id};
 }
 export function mountReceptionRoutes(app:Express){
   const base='/api/crm/reception';

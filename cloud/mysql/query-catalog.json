@@ -704,8 +704,8 @@
       "server/portal/metaConversions.ts"
     ]
   },
-  "INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)\n    VALUES(:p1,:p2,'LeadSubmitted',:p3,NULL,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p7,:p7)": {
-    "sql": "INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)\n    VALUES(:p1,:p2,'LeadSubmitted',:p3,NULL,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p7,:p7)",
+  "INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)\n    VALUES(:p1,:p2,'LeadSubmitted',:p3,NULL,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p7,:p7) ON DUPLICATE KEY UPDATE id=id": {
+    "sql": "INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)\n    VALUES(:p1,:p2,'LeadSubmitted',:p3,NULL,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p7,:p7) ON DUPLICATE KEY UPDATE id=id",
     "sources": [
       "server/portal/whatsappConversions.ts"
     ]
@@ -714,6 +714,12 @@
     "sql": "INSERT INTO meta_conversion_touches(environment,id,business_kind,business_id,lead_id,first_source,last_source,consent_id,payload,created_at,updated_at)\n    VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))\n    ON DUPLICATE KEY UPDATE last_source=:p7,consent_id=:p8,payload=:p9,updated_at=UTC_TIMESTAMP(6)",
     "sources": [
       "server/portal/metaConversions.ts"
+    ]
+  },
+  "INSERT INTO meta_conversion_touches(environment,id,business_kind,business_id,lead_id,first_source,last_source,consent_id,payload,created_at,updated_at)\n  VALUES(:p1,:p2,'visitor_source',:p3,NULL,:p4,:p4,NULL,:p5,:p6,:p7)\n  ON DUPLICATE KEY UPDATE id=id": {
+    "sql": "INSERT INTO meta_conversion_touches(environment,id,business_kind,business_id,lead_id,first_source,last_source,consent_id,payload,created_at,updated_at)\n  VALUES(:p1,:p2,'visitor_source',:p3,NULL,:p4,:p4,NULL,:p5,:p6,:p7)\n  ON DUPLICATE KEY UPDATE id=id",
+    "sources": [
+      "server/portal/conversionJourney.ts"
     ]
   },
   "INSERT INTO notification_channels VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE config=:p2": {
@@ -797,6 +803,7 @@
       "server/portal/larkSelfService.ts",
       "server/portal/legacyCredentialMigration.ts",
       "server/portal/metaConversionDispatch.ts",
+      "server/portal/metaConversions.ts",
       "server/portal/notificationGroupChannels.ts",
       "server/portal/notificationPolicyDeletion.ts",
       "server/portal/operationsDashboardKpi.ts",
@@ -1349,7 +1356,8 @@
   "INSERT INTO whatsapp_entries(environment,id,phone_number_id,request_key,source,used_by,expires_at,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,NULL,:p6,:p7)": {
     "sql": "INSERT INTO whatsapp_entries(environment,id,phone_number_id,request_key,source,used_by,expires_at,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,NULL,:p6,:p7)",
     "sources": [
-      "server/portal/whatsappEntry.ts"
+      "server/portal/whatsappEntry.ts",
+      "server/portal/whatsappPrefill.ts"
     ]
   },
   "INSERT INTO whatsapp_identities(environment,id,business_id,external_id,lead_id,data,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7)": {
@@ -1374,6 +1382,12 @@
     "sql": "INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",
     "sources": [
       "server/portal/whatsappWebhook.ts"
+    ]
+  },
+  "INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer','text',:p5,'received',:p6,:p7)": {
+    "sql": "INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer','text',:p5,'received',:p6,:p7)",
+    "sources": [
+      "server/portal/whatsappPrefill.ts"
     ]
   },
   "INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11)": {
@@ -1899,6 +1913,30 @@
       "server/portal/metaConversions.ts"
     ]
   },
+  "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='visitor_source'\n  AND business_id LIKE :p2 AND created_at>:p3 ORDER BY created_at,id LIMIT 64 FOR UPDATE": {
+    "sql": "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='visitor_source'\n  AND business_id LIKE :p2 AND created_at>:p3 ORDER BY created_at,id LIMIT 64 FOR UPDATE",
+    "sources": [
+      "server/portal/conversionJourney.ts"
+    ]
+  },
+  "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='visitor_source'\n  AND business_id LIKE :p2 AND updated_at>:p3 ORDER BY updated_at DESC,id LIMIT 64": {
+    "sql": "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='visitor_source'\n  AND business_id LIKE :p2 AND updated_at>:p3 ORDER BY updated_at DESC,id LIMIT 64",
+    "sources": [
+      "server/portal/conversionJourney.ts"
+    ]
+  },
+  "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='visitor_source' AND business_id=:p2": {
+    "sql": "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='visitor_source' AND business_id=:p2",
+    "sources": [
+      "server/portal/conversionJourney.ts"
+    ]
+  },
+  "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='visitor_source' AND business_id=:p2 FOR UPDATE": {
+    "sql": "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='visitor_source' AND business_id=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/conversionJourney.ts"
+    ]
+  },
   "SELECT * FROM notification_channels": {
     "sql": "SELECT * FROM notification_channels",
     "sources": [
@@ -2053,6 +2091,18 @@
     "sql": "SELECT * FROM whatsapp_entries WHERE environment=:p1 AND id=:p2 AND phone_number_id=:p3 AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE",
     "sources": [
       "server/portal/whatsappEntry.ts"
+    ]
+  },
+  "SELECT * FROM whatsapp_entries WHERE environment=:p1 AND id=:p2 FOR UPDATE": {
+    "sql": "SELECT * FROM whatsapp_entries WHERE environment=:p1 AND id=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/whatsappPrefill.ts"
+    ]
+  },
+  "SELECT * FROM whatsapp_entries WHERE environment=:p1 AND request_key=:p2 AND source->>'$.kind'='enrollment_contact_prefill' AND source->>'$.contextHash'=:p3 AND used_by IS NOT NULL AND expires_at>:p4 ORDER BY expires_at DESC,id DESC LIMIT 5 FOR UPDATE": {
+    "sql": "SELECT * FROM whatsapp_entries WHERE environment=:p1 AND request_key=:p2 AND source->>'$.kind'='enrollment_contact_prefill' AND source->>'$.contextHash'=:p3 AND used_by IS NOT NULL AND expires_at>:p4 ORDER BY expires_at DESC,id DESC LIMIT 5 FOR UPDATE",
+    "sources": [
+      "server/portal/whatsappPrefill.ts"
     ]
   },
   "SELECT * FROM whatsapp_identities WHERE environment=:p1 AND business_id=:p2 AND (external_id=:p3 OR external_id=:p4 OR data->>'$.waId'=:p4) FOR UPDATE": {
@@ -2249,12 +2299,6 @@
       "server/portal/enrollmentCardTargets.ts"
     ]
   },
-  "SELECT business_kind,business_id,lead_id,first_source,last_source FROM meta_conversion_touches\n      WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30": {
-    "sql": "SELECT business_kind,business_id,lead_id,first_source,last_source FROM meta_conversion_touches\n      WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30",
-    "sources": [
-      "server/portal/integrationCredentialAdmin.ts"
-    ]
-  },
   "SELECT business_number FROM portal_leads WHERE id=:p1": {
     "sql": "SELECT business_number FROM portal_leads WHERE id=:p1",
     "sources": [
@@ -2289,6 +2333,30 @@
     "sql": "SELECT c.config, a.data, s.short_code FROM portal_audit a\n    JOIN trial_campaigns c ON c.id=JSON_UNQUOTE(JSON_EXTRACT(a.data,'$.campaignId'))\n    LEFT JOIN campaign_promotion_short_links s ON s.p=JSON_UNQUOTE(JSON_EXTRACT(a.data,'$.link.id'))\n    WHERE a.actor=:p1 AND a.action='campaign.promotion.create'\n      AND JSON_UNQUOTE(JSON_EXTRACT(a.data,'$.requestId'))=:p2 AND c.id=:p3\n    ORDER BY a.id DESC LIMIT 1",
     "sources": [
       "server/portal/campaignPromotion.ts"
+    ]
+  },
+  "SELECT c.id AS conversation_id,i.external_id,i.data FROM whatsapp_conversations c JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id WHERE c.environment=:p1 AND c.id=:p2 FOR SHARE": {
+    "sql": "SELECT c.id AS conversation_id,i.external_id,i.data FROM whatsapp_conversations c JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id WHERE c.environment=:p1 AND c.id=:p2 FOR SHARE",
+    "sources": [
+      "server/portal/whatsappPrefill.ts"
+    ]
+  },
+  "SELECT c.id,c.lead_id,c.source,i.data FROM whatsapp_conversations c\n  JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id\n  JOIN portal_leads l ON l.id=c.lead_id\n  WHERE c.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n   AND SHA2(i.data->>'$.waId',256)=:p3 ORDER BY c.updated_at DESC,c.id LIMIT 1": {
+    "sql": "SELECT c.id,c.lead_id,c.source,i.data FROM whatsapp_conversations c\n  JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id\n  JOIN portal_leads l ON l.id=c.lead_id\n  WHERE c.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n   AND SHA2(i.data->>'$.waId',256)=:p3 ORDER BY c.updated_at DESC,c.id LIMIT 1",
+    "sources": [
+      "server/portal/whatsappConversionAttribution.ts"
+    ]
+  },
+  "SELECT c.lead_id,i.data FROM whatsapp_conversations c JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id WHERE c.environment=:p1 AND c.id=:p2": {
+    "sql": "SELECT c.lead_id,i.data FROM whatsapp_conversations c JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id WHERE c.environment=:p1 AND c.id=:p2",
+    "sources": [
+      "server/portal/whatsappConversionAttribution.ts"
+    ]
+  },
+  "SELECT c.lead_id,i.external_id,i.data FROM whatsapp_conversations c JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id WHERE c.environment=:p1 AND c.id=:p2 FOR SHARE": {
+    "sql": "SELECT c.lead_id,i.external_id,i.data FROM whatsapp_conversations c JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id WHERE c.environment=:p1 AND c.id=:p2 FOR SHARE",
+    "sources": [
+      "server/portal/whatsappPrefill.ts"
     ]
   },
   "SELECT c.lead_id,m.id AS message_id,m.content AS original_text,m.created_at AS message_at,m.metadata,c.id AS conversation_id,EXISTS(SELECT 1 FROM site_submissions prev WHERE prev.lead_id=s.lead_id AND prev.kind='inquiry' AND prev.created_at<s.created_at) AS prior_inquiry,EXISTS(SELECT 1 FROM crm_facts f WHERE f.lead_id=s.lead_id AND f.kind='questionnaire.submitted' AND f.created_at<=s.created_at) AS prior_questionnaire FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN site_submissions s ON s.id=JSON_UNQUOTE(JSON_EXTRACT(m.metadata,'$.submissionId')) AND s.lead_id=c.lead_id AND s.kind='inquiry' WHERE c.source='contact_form' AND m.role='user' AND m.status='saved' AND JSON_CONTAINS(:p1,JSON_QUOTE(c.lead_id))": {
@@ -2462,6 +2530,18 @@
       "server/portal/runtime.ts"
     ]
   },
+  "SELECT conversation_id,source FROM whatsapp_enrollment_links WHERE environment=:p1 AND kind=:p2 AND record_id=:p3": {
+    "sql": "SELECT conversation_id,source FROM whatsapp_enrollment_links WHERE environment=:p1 AND kind=:p2 AND record_id=:p3",
+    "sources": [
+      "server/portal/whatsappConversionAttribution.ts"
+    ]
+  },
+  "SELECT conversation_id,state,data FROM whatsapp_messages WHERE environment=:p1 AND id=:p2 AND direction='out' AND kind='interactive'": {
+    "sql": "SELECT conversation_id,state,data FROM whatsapp_messages WHERE environment=:p1 AND id=:p2 AND direction='out' AND kind='interactive'",
+    "sources": [
+      "server/portal/whatsappEnrollment.ts"
+    ]
+  },
   "SELECT COUNT(*) AS count FROM enrollment_application_intents\n  WHERE environment=:p1 AND visitor_id=:p2 AND created_at>=TIMESTAMPADD(HOUR,-1,UTC_TIMESTAMP(6))": {
     "sql": "SELECT COUNT(*) AS count FROM enrollment_application_intents\n  WHERE environment=:p1 AND visitor_id=:p2 AND created_at>=TIMESTAMPADD(HOUR,-1,UTC_TIMESTAMP(6))",
     "sources": [
@@ -2502,7 +2582,8 @@
   "SELECT COUNT(*) AS n FROM whatsapp_entries WHERE environment=:p1 AND request_key=:p2 AND created_at>:p3": {
     "sql": "SELECT COUNT(*) AS n FROM whatsapp_entries WHERE environment=:p1 AND request_key=:p2 AND created_at>:p3",
     "sources": [
-      "server/portal/whatsappEntry.ts"
+      "server/portal/whatsappEntry.ts",
+      "server/portal/whatsappPrefill.ts"
     ]
   },
   "SELECT COUNT(*) AS open,\n    COALESCE(SUM(t.due_at<UTC_TIMESTAMP(6)),0) AS overdue\n    FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id\n    WHERE t.kind='consultation' AND t.status='open' AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending'\n      AND l.profile->>'$.identityMergedInto' IS NULL": {
@@ -2539,6 +2620,12 @@
     "sql": "SELECT COUNT(*) AS total,COUNT(DISTINCT LOWER(TRIM(recipient))) AS recipients,\n        MAX(LOWER(TRIM(recipient))=LOWER(TRIM(:p4))) AS seen\n        FROM enrollment_mail_attempts WHERE environment=:p1 AND day_key=:p2 AND pool_id=:p3 AND state<>'rejected'",
     "sources": [
       "server/portal/enrollmentMail.ts"
+    ]
+  },
+  "SELECT COUNT(*) n FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='visitor_source' AND business_id LIKE :p2 AND created_at>:p3": {
+    "sql": "SELECT COUNT(*) n FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='visitor_source' AND business_id LIKE :p2 AND created_at>:p3",
+    "sources": [
+      "server/portal/conversionJourney.ts"
     ]
   },
   "SELECT COUNT(DISTINCT subject_id) AS total FROM enrollment_notification_receipts\n      WHERE channel='email' AND kind IN ('payment_confirmed','payment_and_opening')": {
@@ -2668,6 +2755,12 @@
       "server/portal/whatsappDelivery.ts"
     ]
   },
+  "SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND state NOT IN ('failed','cancelled','unknown') AND data->'$.contactObservation' IS NOT NULL ORDER BY created_at DESC,id DESC LIMIT 30": {
+    "sql": "SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND state NOT IN ('failed','cancelled','unknown') AND data->'$.contactObservation' IS NOT NULL ORDER BY created_at DESC,id DESC LIMIT 30",
+    "sources": [
+      "server/portal/whatsappPrefill.ts"
+    ]
+  },
   "SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3": {
     "sql": "SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",
     "sources": [
@@ -2686,8 +2779,8 @@
       "server/portal/operationsDashboardTeaching.ts"
     ]
   },
-  "SELECT data->>'$.referral.ctwa_clid' AS click FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_TYPE(data->'$.referral.ctwa_clid')='STRING' AND created_at>:p3 ORDER BY created_at DESC,id DESC LIMIT 1": {
-    "sql": "SELECT data->>'$.referral.ctwa_clid' AS click FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_TYPE(data->'$.referral.ctwa_clid')='STRING' AND created_at>:p3 ORDER BY created_at DESC,id DESC LIMIT 1",
+  "SELECT data->>'$.referral.ctwa_clid' AS click,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_TYPE(data->'$.referral.ctwa_clid')='STRING' AND data->>'$.referral.source_type'='ad' AND created_at>:p3 ORDER BY created_at DESC,id DESC LIMIT 1": {
+    "sql": "SELECT data->>'$.referral.ctwa_clid' AS click,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_TYPE(data->'$.referral.ctwa_clid')='STRING' AND data->>'$.referral.source_type'='ad' AND created_at>:p3 ORDER BY created_at DESC,id DESC LIMIT 1",
     "sources": [
       "server/portal/whatsappConversions.ts"
     ]
@@ -2779,22 +2872,10 @@
       "server/portal/enrollmentInterests.ts"
     ]
   },
-  "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)\n    WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1": {
-    "sql": "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)\n    WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1",
+  "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)\n  WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n  AND (:p3='either' OR (:p3='website' AND e.event_name='LeadSubmitted') OR (:p3='whatsapp' AND e.event_name='Lead'))\n  AND e.state IN ('pending','sending','accepted','unknown') LIMIT 1 FOR SHARE": {
+    "sql": "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)\n  WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n  AND (:p3='either' OR (:p3='website' AND e.event_name='LeadSubmitted') OR (:p3='whatsapp' AND e.event_name='Lead'))\n  AND e.state IN ('pending','sending','accepted','unknown') LIMIT 1 FOR SHARE",
     "sources": [
-      "server/portal/metaConversions.ts"
-    ]
-  },
-  "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id) WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1": {
-    "sql": "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id) WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1",
-    "sources": [
-      "server/portal/whatsappConversions.ts"
-    ]
-  },
-  "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id) WHERE e.environment=:p1 AND e.event_name='LeadSubmitted' AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1": {
-    "sql": "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id) WHERE e.environment=:p1 AND e.event_name='LeadSubmitted' AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1",
-    "sources": [
-      "server/portal/metaConversions.ts"
+      "server/portal/metaLeadDelivery.ts"
     ]
   },
   "SELECT e.id,e.course_id,e.data FROM enrollment_classes e JOIN crm_courses course ON course.id=e.course_id\n  WHERE e.id=:p1 AND e.state IN ('published','cancelled','completed')": {
@@ -2873,12 +2954,6 @@
     "sql": "SELECT email,revision,state,criteria FROM enrollment_demands WHERE id=:p1 FOR UPDATE",
     "sources": [
       "server/portal/enrollmentInterests.ts"
-    ]
-  },
-  "SELECT employee_id AS employeeId,MAX(CASE WHEN name_rank=1 THEN employee_name END) AS displayName,\n    COUNT(*) AS applications,SUM(fully_paid) AS fullyPaid\n    FROM (\n      SELECT a.attribution->>'$.salesAssistance.employeeId' AS employee_id,\n        a.attribution->>'$.salesAssistance.displayName' AS employee_name,\n        ROW_NUMBER() OVER(PARTITION BY a.attribution->>'$.salesAssistance.employeeId' ORDER BY o.created_at DESC,o.id DESC) AS name_rank,\n        EXISTS(SELECT 1 FROM enrollment_notification_receipts n\n          WHERE n.subject_id=o.id AND n.channel='email'\n            AND n.kind IN ('payment_confirmed','payment_and_opening')) AS fully_paid\n      FROM enrollment_record_attribution a JOIN enrollment_orders o ON o.id=a.record_id\n      WHERE a.kind='order' AND JSON_TYPE(JSON_EXTRACT(a.attribution,'$.salesAssistance.employeeId'))='STRING'\n    ) ranked\n    GROUP BY employee_id ORDER BY fullyPaid DESC,applications DESC,employee_id": {
-    "sql": "SELECT employee_id AS employeeId,MAX(CASE WHEN name_rank=1 THEN employee_name END) AS displayName,\n    COUNT(*) AS applications,SUM(fully_paid) AS fullyPaid\n    FROM (\n      SELECT a.attribution->>'$.salesAssistance.employeeId' AS employee_id,\n        a.attribution->>'$.salesAssistance.displayName' AS employee_name,\n        ROW_NUMBER() OVER(PARTITION BY a.attribution->>'$.salesAssistance.employeeId' ORDER BY o.created_at DESC,o.id DESC) AS name_rank,\n        EXISTS(SELECT 1 FROM enrollment_notification_receipts n\n          WHERE n.subject_id=o.id AND n.channel='email'\n            AND n.kind IN ('payment_confirmed','payment_and_opening')) AS fully_paid\n      FROM enrollment_record_attribution a JOIN enrollment_orders o ON o.id=a.record_id\n      WHERE a.kind='order' AND JSON_TYPE(JSON_EXTRACT(a.attribution,'$.salesAssistance.employeeId'))='STRING'\n    ) ranked\n    GROUP BY employee_id ORDER BY fullyPaid DESC,applications DESC,employee_id",
-    "sources": [
-      "server/portal/enrollmentAttribution.ts"
     ]
   },
   "SELECT event_key AS id,state,DATE_FORMAT(recorded_at,'%Y-%m-%dT%H:%i:%sZ') AS recordedAt\n    FROM enrollment_notification_receipts WHERE subject_id=:p1 AND channel='email' AND kind='assistance_confirmation'\n    ORDER BY recorded_at DESC,event_key DESC LIMIT 1": {
@@ -3482,6 +3557,12 @@
       "server/portal/metaConversionDispatch.ts"
     ]
   },
+  "SELECT id,business_kind,business_id,lead_id,first_source,last_source,payload,created_at,updated_at FROM meta_conversion_touches\n      WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30": {
+    "sql": "SELECT id,business_kind,business_id,lead_id,first_source,last_source,payload,created_at,updated_at FROM meta_conversion_touches\n      WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30",
+    "sources": [
+      "server/portal/integrationCredentialAdmin.ts"
+    ]
+  },
   "SELECT id,business_number,profile FROM portal_leads WHERE NULLIF(profile->>'$.identityMergedInto','null') IS NULL ORDER BY created_at DESC": {
     "sql": "SELECT id,business_number,profile FROM portal_leads WHERE NULLIF(profile->>'$.identityMergedInto','null') IS NULL ORDER BY created_at DESC",
     "sources": [
@@ -3681,16 +3762,16 @@
       "server/portal/receptionRoutes.ts"
     ]
   },
-  "SELECT id,direction,body,kind FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30": {
-    "sql": "SELECT id,direction,body,kind FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",
-    "sources": [
-      "server/portal/whatsappWorker.ts"
-    ]
-  },
   "SELECT id,direction,body,kind FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') ORDER BY created_at DESC,id DESC LIMIT 30": {
     "sql": "SELECT id,direction,body,kind FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') ORDER BY created_at DESC,id DESC LIMIT 30",
     "sources": [
       "server/portal/receptionRoutes.ts"
+    ]
+  },
+  "SELECT id,direction,body,kind,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30": {
+    "sql": "SELECT id,direction,body,kind,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",
+    "sources": [
+      "server/portal/whatsappWorker.ts"
     ]
   },
   "SELECT id,email FROM enrollment_orders WHERE id=:p1 FOR UPDATE": {
@@ -3705,8 +3786,8 @@
       "server/portal/enrollmentInterests.ts"
     ]
   },
-  "SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50": {
-    "sql": "SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50",
+  "SELECT id,event_name,business_key,occurred_at,state,reason,attempts,dataset_id,generation,touch_id FROM meta_conversion_events\n      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50": {
+    "sql": "SELECT id,event_name,business_key,occurred_at,state,reason,attempts,dataset_id,generation,touch_id FROM meta_conversion_events\n      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50",
     "sources": [
       "server/portal/integrationCredentialAdmin.ts"
     ]
@@ -3825,6 +3906,12 @@
       "server/portal/larkNotificationV2.ts"
     ]
   },
+  "SELECT id,payload,last_source FROM meta_conversion_touches WHERE environment=:p1 AND last_source->>'$.whatsappMatchingExpiresAt'<=:p2 AND payload IS NOT NULL ORDER BY updated_at,id LIMIT 50 FOR UPDATE SKIP LOCKED": {
+    "sql": "SELECT id,payload,last_source FROM meta_conversion_touches WHERE environment=:p1 AND last_source->>'$.whatsappMatchingExpiresAt'<=:p2 AND payload IS NOT NULL ORDER BY updated_at,id LIMIT 50 FOR UPDATE SKIP LOCKED",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
   "SELECT id,profile FROM portal_leads": {
     "sql": "SELECT id,profile FROM portal_leads",
     "sources": [
@@ -3855,7 +3942,8 @@
   "SELECT id,profile FROM portal_leads WHERE id IN (:p1)": {
     "sql": "SELECT id,profile FROM portal_leads WHERE id IN (:p1)",
     "sources": [
-      "server/portal/inappInbox.ts"
+      "server/portal/inappInbox.ts",
+      "server/portal/integrationCredentialAdmin.ts"
     ]
   },
   "SELECT id,profile FROM portal_leads WHERE id IN (:p1) ORDER BY id FOR UPDATE": {
@@ -3903,6 +3991,18 @@
   },
   "SELECT id,profile FROM portal_leads WHERE LOWER(profile->>'$.email')=:p1\n    OR REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','')\n      IN (SELECT phone FROM JSON_TABLE(:p2,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)": {
     "sql": "SELECT id,profile FROM portal_leads WHERE LOWER(profile->>'$.email')=:p1\n    OR REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','')\n      IN (SELECT phone FROM JSON_TABLE(:p2,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT id,profile FROM portal_leads WHERE LOWER(TRIM(profile->>'$.email'))=:p1\n  AND REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p2,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)": {
+    "sql": "SELECT id,profile FROM portal_leads WHERE LOWER(TRIM(profile->>'$.email'))=:p1\n  AND REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p2,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)",
+    "sources": [
+      "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT id,profile FROM portal_leads WHERE LOWER(TRIM(profile->>'$.email'))=:p1 OR REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p2,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)": {
+    "sql": "SELECT id,profile FROM portal_leads WHERE LOWER(TRIM(profile->>'$.email'))=:p1 OR REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p2,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)",
     "sources": [
       "server/portal/enrollmentCrm.ts"
     ]
@@ -4126,10 +4226,22 @@
       "server/portal/enrollmentAttribution.ts"
     ]
   },
+  "SELECT kind,record_id,opportunity_id FROM enrollment_customer_records\n      WHERE record_id IN (:p1)": {
+    "sql": "SELECT kind,record_id,opportunity_id FROM enrollment_customer_records\n      WHERE record_id IN (:p1)",
+    "sources": [
+      "server/portal/integrationCredentialAdmin.ts"
+    ]
+  },
   "SELECT kind,subject_id,payload FROM enrollment_notification_receipts\n      WHERE event_key=:p1 AND state='queued'": {
     "sql": "SELECT kind,subject_id,payload FROM enrollment_notification_receipts\n      WHERE event_key=:p1 AND state='queued'",
     "sources": [
       "server/portal/enrollmentMail.ts"
+    ]
+  },
+  "SELECT l.id lead_id,l.profile,c.profile canonical_profile,\n   EXISTS(SELECT 1 FROM identity_candidates i WHERE (i.lead_id=c.id OR i.candidate_id=c.id) AND i.decision IN ('pending','shared')) conflict\n   FROM portal_leads l LEFT JOIN portal_leads c ON c.id=COALESCE(NULLIF(l.profile->>'$.identityMergedInto','null'),l.id) WHERE l.id=:p1": {
+    "sql": "SELECT l.id lead_id,l.profile,c.profile canonical_profile,\n   EXISTS(SELECT 1 FROM identity_candidates i WHERE (i.lead_id=c.id OR i.candidate_id=c.id) AND i.decision IN ('pending','shared')) conflict\n   FROM portal_leads l LEFT JOIN portal_leads c ON c.id=COALESCE(NULLIF(l.profile->>'$.identityMergedInto','null'),l.id) WHERE l.id=:p1",
+    "sources": [
+      "server/portal/conversionDeliveryIdentity.ts"
     ]
   },
   "SELECT l.profile,c.attribution FROM portal_leads l LEFT JOIN conversations c ON c.id=:p2 WHERE l.id=:p1": {
@@ -4148,6 +4260,7 @@
     "sql": "SELECT lead_id FROM enrollment_customer_records WHERE kind=:p1 AND record_id=:p2",
     "sources": [
       "server/portal/enrollmentCrm.ts",
+      "server/portal/metaConversions.ts",
       "server/portal/whatsappEnrollment.ts"
     ]
   },
@@ -4155,6 +4268,13 @@
     "sql": "SELECT lead_id FROM enrollment_customer_records WHERE kind='order' AND record_id=:p1",
     "sources": [
       "server/portal/enrollmentIntents.ts"
+    ]
+  },
+  "SELECT lead_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared')": {
+    "sql": "SELECT lead_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared')",
+    "sources": [
+      "server/portal/enrollmentCrm.ts",
+      "server/portal/metaConversions.ts"
     ]
   },
   "SELECT lead_id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6)": {
@@ -4173,6 +4293,20 @@
     "sql": "SELECT lead_id,candidate_id FROM identity_candidates\n    WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared') FOR UPDATE",
     "sources": [
       "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT lead_id,candidate_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared')": {
+    "sql": "SELECT lead_id,candidate_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared')",
+    "sources": [
+      "server/portal/conversionJourney.ts",
+      "server/portal/metaConversions.ts",
+      "server/portal/whatsappConversionAttribution.ts"
+    ]
+  },
+  "SELECT lead_id,candidate_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared') FOR UPDATE": {
+    "sql": "SELECT lead_id,candidate_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared') FOR UPDATE",
+    "sources": [
+      "server/portal/whatsappPrefill.ts"
     ]
   },
   "SELECT lead_id,candidate_id,decision,reason,decided_by FROM identity_candidates WHERE ((lead_id=:p1 AND candidate_id=:p2) OR (lead_id=:p2 AND candidate_id=:p1)) AND decision IN ('shared','different')": {
@@ -4998,6 +5132,12 @@
       "server/observability/businessMetrics.ts"
     ]
   },
+  "SELECT t.* FROM meta_conversion_touches t JOIN portal_leads l ON l.id=t.lead_id\n  WHERE t.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n   AND t.business_kind IN ('lead','visitor_source','demand','waitlist','source') AND t.updated_at>:p3\n  ORDER BY t.updated_at DESC,t.id LIMIT 128": {
+    "sql": "SELECT t.* FROM meta_conversion_touches t JOIN portal_leads l ON l.id=t.lead_id\n  WHERE t.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n   AND t.business_kind IN ('lead','visitor_source','demand','waitlist','source') AND t.updated_at>:p3\n  ORDER BY t.updated_at DESC,t.id LIMIT 128",
+    "sources": [
+      "server/portal/conversionJourney.ts"
+    ]
+  },
   "SELECT t.*,l.profile FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id": {
     "sql": "SELECT t.*,l.profile FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id",
     "sources": [
@@ -5020,6 +5160,12 @@
     "sql": "SELECT t.id,t.lead_id,t.created_at,t.due_at,l.profile FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id\n  WHERE t.kind='consultation' AND t.status IN ('open','overdue') AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending' AND l.profile->>'$.identityMergedInto' IS NULL",
     "sources": [
       "server/portal/salesDailyReport.ts"
+    ]
+  },
+  "SELECT t.lead_id,l.profile,c.profile canonical_profile,\n   EXISTS(SELECT 1 FROM identity_candidates i WHERE (i.lead_id=c.id OR i.candidate_id=c.id) AND i.decision IN ('pending','shared')) conflict\n   FROM meta_conversion_touches t LEFT JOIN portal_leads l ON l.id=t.lead_id\n    LEFT JOIN portal_leads c ON c.id=COALESCE(NULLIF(l.profile->>'$.identityMergedInto','null'),l.id)\n   WHERE t.environment=:p1 AND t.id=:p2": {
+    "sql": "SELECT t.lead_id,l.profile,c.profile canonical_profile,\n   EXISTS(SELECT 1 FROM identity_candidates i WHERE (i.lead_id=c.id OR i.candidate_id=c.id) AND i.decision IN ('pending','shared')) conflict\n   FROM meta_conversion_touches t LEFT JOIN portal_leads l ON l.id=t.lead_id\n    LEFT JOIN portal_leads c ON c.id=COALESCE(NULLIF(l.profile->>'$.identityMergedInto','null'),l.id)\n   WHERE t.environment=:p1 AND t.id=:p2",
+    "sources": [
+      "server/portal/conversionDeliveryIdentity.ts"
     ]
   },
   "SELECT t.value AS template, c.value AS course\n    FROM portal_settings t JOIN crm_courses c ON c.id=t.value->>'$.courseId'\n      AND CAST(c.id AS BINARY)=CAST(t.value->>'$.courseId' AS BINARY)\n    WHERE COALESCE((SELECT\n  JSON_TYPE(JSON_EXTRACT(value,'$.enrollmentEnabled'))='BOOLEAN'\n  AND JSON_EXTRACT(value,'$.enrollmentEnabled')=true\n  FROM portal_settings WHERE id='enrollment_rules'),0)=1 AND t.id LIKE :p1 AND JSON_TYPE(t.value->'$.courseId')='STRING'\n      AND CAST(t.value->>'$.format' AS BINARY)='one-on-one'\n      AND (:p2 IS NULL OR t.id=:p2)\n    ORDER BY t.id": {
@@ -6144,6 +6290,13 @@
       "server/portal/metaConversionDispatch.ts"
     ]
   },
+  "UPDATE meta_conversion_events SET reason=:p3,next_at=:p4 WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE meta_conversion_events SET reason=:p3,next_at=:p4 WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts",
+      "server/portal/whatsappConversions.ts"
+    ]
+  },
   "UPDATE meta_conversion_events SET state=:p3,reason=:p4,next_at=:p5,payload=:p6 WHERE environment=:p1 AND id=:p2 AND attempt_id=:p7": {
     "sql": "UPDATE meta_conversion_events SET state=:p3,reason=:p4,next_at=:p5,payload=:p6 WHERE environment=:p1 AND id=:p2 AND attempt_id=:p7",
     "sources": [
@@ -6183,6 +6336,18 @@
   },
   "UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL WHERE environment=:p1 AND id=:p2": {
     "sql": "UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/metaConversionDispatch.ts"
+    ]
+  },
+  "UPDATE meta_conversion_touches SET lead_id=:p3,payload=:p4 WHERE environment=:p1 AND id=:p2 AND lead_id IS NULL": {
+    "sql": "UPDATE meta_conversion_touches SET lead_id=:p3,payload=:p4 WHERE environment=:p1 AND id=:p2 AND lead_id IS NULL",
+    "sources": [
+      "server/portal/conversionJourney.ts"
+    ]
+  },
+  "UPDATE meta_conversion_touches SET payload=:p3,last_source=:p4 WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE meta_conversion_touches SET payload=:p3,last_source=:p4 WHERE environment=:p1 AND id=:p2",
     "sources": [
       "server/portal/metaConversionDispatch.ts"
     ]
@@ -6612,6 +6777,12 @@
       "server/portal/whatsappWorker.ts"
     ]
   },
+  "UPDATE whatsapp_conversations SET last_inbound_at=GREATEST(last_inbound_at,:p3) WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE whatsapp_conversations SET last_inbound_at=GREATEST(last_inbound_at,:p3) WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/whatsappPrefill.ts"
+    ]
+  },
   "UPDATE whatsapp_conversations SET last_inbound_at=GREATEST(last_inbound_at,:p3),updated_at=:p4,revision=revision+1,owner_id=IF(control='closed',NULL,owner_id),control=IF(control='closed','ai',control),source=:p5 WHERE environment=:p1 AND id=:p2": {
     "sql": "UPDATE whatsapp_conversations SET last_inbound_at=GREATEST(last_inbound_at,:p3),updated_at=:p4,revision=revision+1,owner_id=IF(control='closed',NULL,owner_id),control=IF(control='closed','ai',control),source=:p5 WHERE environment=:p1 AND id=:p2",
     "sources": [
@@ -6630,20 +6801,14 @@
       "server/portal/whatsappConversations.ts"
     ]
   },
-  "UPDATE whatsapp_enrollment_contexts SET source=JSON_REMOVE(source,'$.first.ctwa_clid','$.first.clicks','$.last.ctwa_clid','$.last.clicks') WHERE environment=:p1 AND created_at<:p2": {
-    "sql": "UPDATE whatsapp_enrollment_contexts SET source=JSON_REMOVE(source,'$.first.ctwa_clid','$.first.clicks','$.last.ctwa_clid','$.last.clicks') WHERE environment=:p1 AND created_at<:p2",
-    "sources": [
-      "server/portal/whatsappPrivacy.ts"
-    ]
-  },
-  "UPDATE whatsapp_enrollment_links SET source=JSON_REMOVE(source,'$.first.ctwa_clid','$.first.clicks','$.last.ctwa_clid','$.last.clicks') WHERE environment=:p1 AND created_at<:p2": {
-    "sql": "UPDATE whatsapp_enrollment_links SET source=JSON_REMOVE(source,'$.first.ctwa_clid','$.first.clicks','$.last.ctwa_clid','$.last.clicks') WHERE environment=:p1 AND created_at<:p2",
-    "sources": [
-      "server/portal/whatsappPrivacy.ts"
-    ]
-  },
   "UPDATE whatsapp_entries SET source=JSON_REMOVE(source,'$.clicks') WHERE environment=:p1 AND created_at<:p2 AND source->'$.clicks' IS NOT NULL": {
     "sql": "UPDATE whatsapp_entries SET source=JSON_REMOVE(source,'$.clicks') WHERE environment=:p1 AND created_at<:p2 AND source->'$.clicks' IS NOT NULL",
+    "sources": [
+      "server/portal/whatsappPrivacy.ts"
+    ]
+  },
+  "UPDATE whatsapp_entries SET source=JSON_REMOVE(source,'$.encryptedContact') WHERE environment=:p1 AND expires_at<:p2 AND source->>'$.kind'='enrollment_contact_prefill' AND source->'$.encryptedContact' IS NOT NULL": {
+    "sql": "UPDATE whatsapp_entries SET source=JSON_REMOVE(source,'$.encryptedContact') WHERE environment=:p1 AND expires_at<:p2 AND source->>'$.kind'='enrollment_contact_prefill' AND source->'$.encryptedContact' IS NOT NULL",
     "sources": [
       "server/portal/whatsappPrivacy.ts"
     ]
@@ -6652,6 +6817,12 @@
     "sql": "UPDATE whatsapp_entries SET used_by=:p3 WHERE environment=:p1 AND id=:p2",
     "sources": [
       "server/portal/whatsappEntry.ts"
+    ]
+  },
+  "UPDATE whatsapp_entries SET used_by=:p3,source=:p4 WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE whatsapp_entries SET used_by=:p3,source=:p4 WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/whatsappPrefill.ts"
     ]
   },
   "UPDATE whatsapp_identities SET external_id=:p3,data=JSON_SET(data,'$.bsuid',:p4) WHERE environment=:p1 AND id=:p2": {
@@ -6742,6 +6913,18 @@
     "sql": "UPDATE whatsapp_templates SET status='UNAVAILABLE' WHERE environment=:p1",
     "sources": [
       "server/portal/whatsappTemplates.ts"
+    ]
+  },
+  "WITH picked AS (SELECT id FROM JSON_TABLE(:p1,'$[*]' COLUMNS (id VARCHAR(64) PATH '$')) selected)\n      SELECT p.order_id AS orderId,p.id,p.digest,\n        DATE_FORMAT(p.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS submittedAt,CAST(p.transfer_details AS CHAR) AS details,\n        NULL AS reference,NULL AS amount\n      FROM picked JOIN enrollment_proofs p ON p.order_id=picked.id\n      UNION ALL\n      SELECT r.order_id,NULL,NULL,NULL,NULL,r.reference,r.amount\n      FROM picked JOIN enrollment_receipts r ON r.order_id=picked.id\n      ORDER BY submittedAt,id": {
+    "sql": "WITH picked AS (SELECT id FROM JSON_TABLE(:p1,'$[*]' COLUMNS (id VARCHAR(64) PATH '$')) selected)\n      SELECT p.order_id AS orderId,p.id,p.digest,\n        DATE_FORMAT(p.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS submittedAt,CAST(p.transfer_details AS CHAR) AS details,\n        NULL AS reference,NULL AS amount\n      FROM picked JOIN enrollment_proofs p ON p.order_id=picked.id\n      UNION ALL\n      SELECT r.order_id,NULL,NULL,NULL,NULL,r.reference,r.amount\n      FROM picked JOIN enrollment_receipts r ON r.order_id=picked.id\n      ORDER BY submittedAt,id",
+    "sources": [
+      "server/portal/enrollmentLearnerPayments.ts"
+    ]
+  },
+  "WITH returned AS (\n   SELECT refund_reference,SUM(amount) amount FROM enrollment_refund_returns GROUP BY refund_reference\n  ), refunds AS (\n   SELECT p.order_id,SUM(p.amount-COALESCE(r.amount,0)) amount FROM enrollment_refund_payments p\n    LEFT JOIN returned r ON r.refund_reference=p.reference GROUP BY p.order_id\n  ), inserted AS (\n   SELECT DISTINCT data->>'$.orderId' order_id FROM portal_audit WHERE action='enrollment.order.insert'\n  ), orders AS (\n   SELECT CASE WHEN a.attribution->'$.crmAssistance' IS NOT NULL THEN 'crm_confirmation'\n     WHEN i.order_id IS NOT NULL THEN 'staff_order'\n     WHEN a.attribution->'$.salesAssistance' IS NOT NULL THEN 'sales_link'\n     WHEN a.attribution->>'$.via'='ai_chat' THEN 'ai_chat'\n     WHEN a.attribution->>'$.via'='whatsapp' THEN 'whatsapp_return'\n     WHEN a.attribution->>'$.consultationReference' IS NOT NULL THEN 'consultation_reference'\n     WHEN a.record_id IS NOT NULL OR o.data->>'$.guestSubmission'='true' THEN 'website_self'\n     ELSE 'unknown' END path,\n    o.price,o.received-COALESCE(r.amount,0) net,\n    EXISTS(SELECT 1 FROM crm_payment_analytics f WHERE f.environment=:p1\n      AND f.project_id=CONCAT('enrollment:',o.id) AND f.kind='purchase') first_full,\n    COALESCE(JSON_LENGTH(m.first_source->'$.parameters'),0)>0 OR COALESCE(JSON_LENGTH(m.last_source->'$.parameters'),0)>0 has_source\n   FROM enrollment_orders o LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id\n    LEFT JOIN inserted i ON i.order_id=o.id LEFT JOIN refunds r ON r.order_id=o.id\n    LEFT JOIN meta_conversion_touches m ON m.environment=:p1 AND m.business_kind='order' AND m.business_id=o.id\n  ), projects AS (\n   SELECT p.id,MAX(p.expected_amount) price,\n    SUM(CASE WHEN e.state='verified' THEN CASE WHEN e.kind='receipt' THEN COALESCE(e.amount,0) ELSE -COALESCE(e.amount,0) END ELSE 0 END) net\n   FROM crm_payment_ledgers l\n    JOIN JSON_TABLE(l.value,'$.projects[*]' COLUMNS(id VARCHAR(191) PATH '$.id',expected_amount DECIMAL(18,0) PATH '$.expected' NULL ON EMPTY)) p\n    LEFT JOIN JSON_TABLE(l.value,'$.entries[*]' COLUMNS(project_id VARCHAR(191) PATH '$.projectId',\n      state VARCHAR(20) PATH '$.state',kind VARCHAR(20) PATH '$.kind',amount DECIMAL(18,0) PATH '$.verifiedAmount' NULL ON EMPTY)) e ON e.project_id=p.id\n   WHERE COALESCE(NULLIF(l.value->>'$.transferredTo','null'),'')='' GROUP BY p.id\n  ), facts AS (\n   SELECT path,price,net,first_full,has_source FROM orders\n   UNION ALL SELECT 'independent_project',p.price,p.net,\n    EXISTS(SELECT 1 FROM meta_conversion_events e WHERE e.environment=:p1 AND e.event_name='Purchase' AND e.business_key=CONCAT('project:',p.id)),\n    COALESCE(JSON_LENGTH(m.first_source->'$.parameters'),0)>0 OR COALESCE(JSON_LENGTH(m.last_source->'$.parameters'),0)>0\n   FROM projects p LEFT JOIN meta_conversion_touches m ON m.environment=:p1 AND m.business_kind='project' AND m.business_id=p.id\n  ) SELECT path,COUNT(*) records,SUM(first_full) firstFull,\n    SUM(CASE WHEN price>0 AND net>=price THEN 1 ELSE 0 END) currentlyFull,\n    SUM(net) net,SUM(CASE WHEN first_full THEN price ELSE 0 END) firstFullValue,SUM(has_source) withSource\n   FROM facts GROUP BY path ORDER BY path": {
+    "sql": "WITH returned AS (\n   SELECT refund_reference,SUM(amount) amount FROM enrollment_refund_returns GROUP BY refund_reference\n  ), refunds AS (\n   SELECT p.order_id,SUM(p.amount-COALESCE(r.amount,0)) amount FROM enrollment_refund_payments p\n    LEFT JOIN returned r ON r.refund_reference=p.reference GROUP BY p.order_id\n  ), inserted AS (\n   SELECT DISTINCT data->>'$.orderId' order_id FROM portal_audit WHERE action='enrollment.order.insert'\n  ), orders AS (\n   SELECT CASE WHEN a.attribution->'$.crmAssistance' IS NOT NULL THEN 'crm_confirmation'\n     WHEN i.order_id IS NOT NULL THEN 'staff_order'\n     WHEN a.attribution->'$.salesAssistance' IS NOT NULL THEN 'sales_link'\n     WHEN a.attribution->>'$.via'='ai_chat' THEN 'ai_chat'\n     WHEN a.attribution->>'$.via'='whatsapp' THEN 'whatsapp_return'\n     WHEN a.attribution->>'$.consultationReference' IS NOT NULL THEN 'consultation_reference'\n     WHEN a.record_id IS NOT NULL OR o.data->>'$.guestSubmission'='true' THEN 'website_self'\n     ELSE 'unknown' END path,\n    o.price,o.received-COALESCE(r.amount,0) net,\n    EXISTS(SELECT 1 FROM crm_payment_analytics f WHERE f.environment=:p1\n      AND f.project_id=CONCAT('enrollment:',o.id) AND f.kind='purchase') first_full,\n    COALESCE(JSON_LENGTH(m.first_source->'$.parameters'),0)>0 OR COALESCE(JSON_LENGTH(m.last_source->'$.parameters'),0)>0 has_source\n   FROM enrollment_orders o LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id\n    LEFT JOIN inserted i ON i.order_id=o.id LEFT JOIN refunds r ON r.order_id=o.id\n    LEFT JOIN meta_conversion_touches m ON m.environment=:p1 AND m.business_kind='order' AND m.business_id=o.id\n  ), projects AS (\n   SELECT p.id,MAX(p.expected_amount) price,\n    SUM(CASE WHEN e.state='verified' THEN CASE WHEN e.kind='receipt' THEN COALESCE(e.amount,0) ELSE -COALESCE(e.amount,0) END ELSE 0 END) net\n   FROM crm_payment_ledgers l\n    JOIN JSON_TABLE(l.value,'$.projects[*]' COLUMNS(id VARCHAR(191) PATH '$.id',expected_amount DECIMAL(18,0) PATH '$.expected' NULL ON EMPTY)) p\n    LEFT JOIN JSON_TABLE(l.value,'$.entries[*]' COLUMNS(project_id VARCHAR(191) PATH '$.projectId',\n      state VARCHAR(20) PATH '$.state',kind VARCHAR(20) PATH '$.kind',amount DECIMAL(18,0) PATH '$.verifiedAmount' NULL ON EMPTY)) e ON e.project_id=p.id\n   WHERE COALESCE(NULLIF(l.value->>'$.transferredTo','null'),'')='' GROUP BY p.id\n  ), facts AS (\n   SELECT path,price,net,first_full,has_source FROM orders\n   UNION ALL SELECT 'independent_project',p.price,p.net,\n    EXISTS(SELECT 1 FROM meta_conversion_events e WHERE e.environment=:p1 AND e.event_name='Purchase' AND e.business_key=CONCAT('project:',p.id)),\n    COALESCE(JSON_LENGTH(m.first_source->'$.parameters'),0)>0 OR COALESCE(JSON_LENGTH(m.last_source->'$.parameters'),0)>0\n   FROM projects p LEFT JOIN meta_conversion_touches m ON m.environment=:p1 AND m.business_kind='project' AND m.business_id=p.id\n  ) SELECT path,COUNT(*) records,SUM(first_full) firstFull,\n    SUM(CASE WHEN price>0 AND net>=price THEN 1 ELSE 0 END) currentlyFull,\n    SUM(net) net,SUM(CASE WHEN first_full THEN price ELSE 0 END) firstFullValue,SUM(has_source) withSource\n   FROM facts GROUP BY path ORDER BY path",
+    "sources": [
+      "server/portal/enrollmentAttributionReport.ts"
     ]
   }
 }

@@ -1,10 +1,10 @@
 # WhatsApp Cloud API：AI咨询、CRM协作与报名闭环
 
-版本：1.0。需求确认日期：2026-12-06。分支：whatsapp。开发基线：06258ea6。接入状态更新：2026-12-07。
+版本：1.1。需求确认日期：2026-12-06。当前在本地main按用户授权继续开发；历史whatsapp分支与5001记录保留为验收依据。接入状态更新：2026-12-07。
 
 本文是产品、开发、测试和销售负责人的统一需求与接口参考。当前处于开发阶段；代码存在不代表已接通、已验收或已在生产启用。实际状态见[交付与验收](#delivery)。
 
-本地5001已完成专用号码的真实来信、共享AI回复和已读回执核对。报名、核款、并发接手及CAPI去重使用隔离模拟验收；真实收发通过不代表这些业务事件已在Meta接收。main合并、3000更新、公司test和生产分别交付。
+历史5001及迁入后的3000已完成专用号码的真实来信、共享AI回复和已读回执核对。报名、核款、并发接手及CAPI去重使用隔离模拟验收；真实收发通过不代表这些业务事件已在Meta接收。基础接入已合入本地main；本批将CTWA与多成交路径归因扩展提交到本地main，公司test和生产未更新。
 
 ## 目录
 
@@ -174,6 +174,42 @@ CRM Campaign/Link可选。分别保留首次来源、最近有效触达、人工
 
 网页建单和成交不能伪装成WhatsApp内事件。内部关联、API接受、Processed和广告归因分别验证。不自动补发旧事件，不自动新增Google/TikTok转化上传或启用Meta自动推断成交。
 
+### CTWA到网页报名的匹配合同
+
+来源链：真实广告来信 → 消息referral及原会话 → 班次／目录按钮wa_context → 报名意向与订单关联 → 加密匹配资料和订单归因记录 → 实际业务事件。CRM Campaign/Link不是前置条件。广告ID可通过所选广告账户已导入报表补齐Campaign／AdSet，未匹配保持来源声明，不能猜造层级。
+
+来源证据与个人匹配分开。课程链接可转发，不能凭wa_context认定买家就是原联系人。只有报名记录和原会话归属同一无身份冲突的CRM主体、提交联系人电话与WhatsApp实际观察到的电话一致时，才携带其ctwa_clid。代报名比较联系人，不拿学员资料匹配。只有BSUID、电话不同、身份待核对、共享联系方式、过期或已知儿童时不借用个人点击资料；合法报名仍可继续。
+
+| 位置／字段 | 保存或发送规则 |
+| --- | --- |
+| whatsapp_messages.data.referral | 保留收到的原始来源证据；新会话触达observedAt采用原消息时刻，receivedAt表示接收时间 |
+| whatsapp_conversations.source.first／last | 首次和最近实际来源；普通继续聊天不刷新广告点击时间 |
+| whatsapp_enrollment_contexts／出站目录消息 | 保存当次发出入口的来源记录；URL只携带随机关联码 |
+| whatsapp_enrollment_links | 订单／候补与原会话的业务来源关联，不授予历史订单访问权 |
+| meta_conversion_touches.payload | 加密保存可用ctwa_clid、WABA及原观察时间，联系人哈希、有效浏览器字段保持原口径 |
+| 网站CAPI user_data | 通过联系人与有效期检查、且消息和网站配置指向同一Dataset／WABA后，加入ctwa_clid及whatsapp_business_account_id；不构造fbc冒充WhatsApp点击 |
+| 内部匹配字段 | ctwa_observed_at、ctwa_phone_hash、ctwa_ad_id仅用于校验，不作为user_data额外字段发出 |
+| portal_audit：meta.ctwa.matching | 仅记录事件编号和included／expired／dataset_mismatch／omitted_before_delivery等状态，不记录完整点击、邮箱或电话 |
+
+SubmitApplication保留其原匿名浏览器口径，不因CTWA来源随意扩大联系方式字段。有效Lead与订单可继承已确认且属于本联系人的点击。付款事件读取订单归因记录，财务员工的浏览器资料不替代客户资料。网站事件保留website，独立人工收款沿用真实other渠道；不能同时再造一笔WhatsApp Purchase。
+
+原点击的180天保留期不会因新链接、刷新或补填资料延长，也不延长Meta广告归因窗口。读取、入队和发送前分别检查；到期清理原会话、链接／目录来源记录及匹配密文中的点击字段。其他有效匹配资料与业务／财务记录保留各自规则。消息目标变化或点击过期时，仍可发送符合条件的网站事件，但移除已不适用的CTWA字段并记录原因。
+
+WhatsApp 的 LeadSubmitted 同样在实际发送前重新检查原点击观察时间。排队和临时错误重试不延长180天保留期；过期或缺少可核实时刻时移除点击，仅在已有有效联系人哈希及已配置 Page ID 时使用联系方式匹配，否则停止并清除待回传记录。重试记录不得重新带回已移除的标识。损坏或无法解密的回传记录记为发送前失败，不误记为 Meta 接收结果未知。
+
+### 跨渠道Lead去重
+
+共用客户锁和稳定事件键。另一渠道已有pending、sending、accepted或unknown时阻止重复：unknown可能已被平台接受，不能重放。suppressed、failed、rejected、cancelled、expired、simulated不会仅因“存在记录”就误占另一渠道的有效发送资格。
+
+这不代表补报历史。原事件行和原发生时间不改写、不复活；新事件仍必须由本次真实业务资格触发。普通老客户再次浏览、查看订单、恢复授权或重复核款都不成为新Lead。相同渠道的唯一约束继续阻止同一业务事件重复入队。
+
+### 当前外部接入门禁
+
+2026-12-07只读核对：WABA 2236003067329804已订阅App 1431699682285840，消息权限可用；WABA Dataset查询为空，现有Token未包含whatsapp_business_manage_events。3000网站目标是DEV/TEST Dataset 1636263164937261，WhatsApp消息转化目标尚未配置。本次代码存在不代表以上外部项已完成。
+
+补权限、关联Dataset、保存配置和真实发送分别核对明确对象。只在批准的开发测试数据源验接收；广告级Purchase归因还需要真实广告点击及报表结果，模拟ctwa_clid或HTTP接受不能替代。没有真实CTWA广告时保留该项待验，不擅自创建广告或增加投放支出。
+
+
 ### 指标
 
 分别计算来信联系人、会话、有效线索、购买意向、订单、付款和发送消息。看板按权限下钻，按同一批来信用户追踪转化，不能以当天消息数除以当天成交数。
@@ -183,7 +219,7 @@ CRM Campaign/Link可选。分别保留首次来源、最近有效触达、人工
 <a id="delivery"></a>
 ## 交付与验收
 
-开发在whatsapp分支，保护main及BCA未提交改动。新表/配置按三环境手动SQL交付，禁止外键和启动迁移。
+基础版本原在whatsapp分支开发，已合入本地main；当前按用户明确要求直接在main继续修改，保护现有未提交改动及BCA工作区。新表/配置按三环境手动SQL交付，禁止外键和启动迁移。
 
 2026-12-06用户先指定5000，随后批准改用localhost:5001及独立MySQL隔离模拟验收，并要求验收后保留5001供自行测试。只用虚构资料，WhatsApp/Meta/邮件/Lark/GA全拦截，不复制真实发送凭证。3000/4000/test/生产不变。未经后续授权，不删除5001的测试库或运行目录。
 
@@ -301,3 +337,7 @@ Opening/reconnecting the stream or returning to the foreground reconciles the li
 The current application publishes within one Node process. Multiple browsers connected to that process receive immediate updates; changes from a separate application process are found by the safety reconciliation. A shared cross-process event relay is still required before claiming immediate updates across multiple production instances. No Redis service, schema migration or credential is introduced in this local implementation. Reconnection retrieves current state and never replays sends. Reception streams are closed during shutdown.
 
 The response countdown shows a progress bar only before its deadline. Once overdue, the bar disappears; the red accumulated wait continues in minutes and seconds until a qualifying response or an explicit end of handling. Removing the saturated bar does not resolve help, reset its clock or change its owner.
+
+### 订单归因记录：统一用语
+
+每笔订单或历史独立收款项目各自保存订单归因记录，包含来源证据引用、联系人核对结果、匹配资料的有效性、课程与实际成交渠道、业务键和事件关联。六条成交路径共用校验和记录规则，不共享不同客户的资料。下单前的咨询、意向和广告触达称“来源记录”；已入队尚未发送的事件称“待回传记录”。数据库表名及 `snapshotMetaAssistedOrder` 等既有技术标识保持兼容。

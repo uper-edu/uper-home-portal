@@ -253,6 +253,7 @@ const choices: Record<string, string[]> = {
     "handbook",
     "community",
     "whatsapp",
+    "enrollment_whatsapp_consultation",
     "tiktok",
     "youtube",
     "home",

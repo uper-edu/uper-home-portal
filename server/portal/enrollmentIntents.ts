@@ -49,7 +49,7 @@ export async function createEnrollmentIntent(c:IntentClient,visitorId:string,bod
   WHERE e.id=:p1 AND e.state IN ('published','cancelled','completed')`,[input.classId])).rows[0];
  if(!cohort)invalid('enrollment_class_unavailable',409);
  const course=enrollmentMetaCourse({...cohort.data,id:cohort.id,courseId:cohort.course_id});
- const {customerId,lead:provisional}=await saveGuestContact(c,visitorId,input),id=randomUUID();
+ const {customerId,lead:provisional}=await saveGuestContact(c,visitorId,input,(body as any)?.source),id=randomUUID();
  const declared=metaSource(typeof (body as any)?.source==='string'?(body as any).source:'','/enrollment'),captured=metaSourceFromHeader(request.get('X-Marketing-Source'));
  const source=Object.keys(declared.parameters).length||declared.conflicts.length?declared:captured;
  const quote=enrollmentQuote(cohort);
@@ -62,7 +62,7 @@ export async function createEnrollmentIntent(c:IntentClient,visitorId:string,bod
  if(typeof previous==='string'&&uuid.test(previous)&&previous!==id)await c.query(`UPDATE enrollment_application_intents SET state='superseded',updated_at=UTC_TIMESTAMP(6)
   WHERE environment=:p1 AND id=:p2 AND visitor_id=:p3 AND verified_at IS NULL AND order_id IS NULL`,[env,previous,visitorId]);
  if((!input.forAnother||input.contactName)&&provisional.profile.enrollmentGuestSubmission===true)await c.query('UPDATE visitor_sessions SET lead_id=:p2 WHERE id=:p1 AND lead_id IS NULL AND expires_at>UTC_TIMESTAMP(6)',[visitorId,provisional.id]);
- await recordMetaApplicationIntent(c,id,source,course);
+ await recordMetaApplicationIntent(c,id,source,course,{leadId:provisional.id,phone:input.phone,source:(body as any)?.source});
  const opportunityId=await ensureEnrollmentIntentOpportunity(c,provisional,course.level??'',input.name,{classId:input.classId});
  await c.query("UPDATE enrollment_application_intents SET lead_id=:p3,opportunity_id=:p4,identity_ready_at=IF(:p5,NULL,UTC_TIMESTAMP(6)),data=:p6 WHERE environment=:p1 AND id=:p2",[env,id,provisional.id,opportunityId,Number(provisional.profile.identityLifecycle==='pending'),{...data,guestSubmission:true}]);
  await recordMetaCustomer(c,provisional.id,{email:input.email,phone:input.phone,isNew:provisional.profile.enrollmentGuestSubmission===true,pending:provisional.profile.identityLifecycle==='pending',course,intentId:id});

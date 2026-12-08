@@ -1,9 +1,9 @@
+import {publicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import type { LeadProfile } from "../types/leadSystem";
 import { chooseText, type HskLanguage } from "../data/hskAssessment";
 import { safeHskResult } from "../data/hskReportHistory";
 import { learnerAssessmentGuidance } from "../data/hskLearnerGuidance";
 
-const recipient = "6281116612062";
 const clean = (value: unknown, limit = 100) =>
   typeof value === "string"
     ? value
@@ -178,7 +178,7 @@ export function hskWhatsAppDraft(
   const message = lines.join("\n");
   return {
     message,
-    url: `https://wa.me/${recipient}?text=${encodeURIComponent(message)}`,
+    url: new URL(publicWhatsAppEntryUrl(message,typeof window==='undefined'?'':window.location.search,'/chat',lang),typeof window==='undefined'?'https://uperedu.com':window.location.origin).href,
     includesResult: !!result,
   };
 }

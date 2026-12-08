@@ -6,7 +6,7 @@ import {promoteProvisionalCustomer} from './enrollmentProvisionalCustomers.ts';
 import {emailVerificationPending,customerAwaitingEmailQualification} from '../../src/utils/crmEmailVerification.ts';
 import {createHash} from 'node:crypto';
 import {portalVisitorToken,readEnrollmentEmailSession} from './enrollmentVisitorSession.ts';
-import {recordMetaCustomer} from './metaConversions.ts';
+import {recordMetaCustomer,snapshotMetaEnrollmentInterest} from './metaConversions.ts';
 import type {MetaCourseContext} from '../../src/utils/metaCourseContext.ts';
 import {classPaymentClock} from './enrollmentClassTimeSql.ts';
 import type { Express, Request, Response } from 'express';
@@ -177,14 +177,35 @@ export async function resolveEnrollmentIntentCustomer(c:Client,record:Omit<Ident
 }
 
 /** Keep the learner-facing ownership unchanged. This association follows CRM identity consolidation only on staff reads. */
-export async function recordEnrollmentCustomer(c: Client, record: Submission, visitor?:EnrollmentVisitorContext) {
+/** A staff-confirmed booking may reuse one exact, accessible CRM contact. This
+ * does not verify email, match a delegated learner by name, or resolve conflicts. */
+async function staffEnrollmentIdentity(c:Client,record:Submission,actor:Employee){
+ if(record.kind!=='order'||!record.name?.trim())return null;
+ const phone=normalizeContactPhone(record.phone);if(!phone)return null;
+ const rows=(await c.query(`SELECT id,profile FROM portal_leads WHERE LOWER(TRIM(profile->>'$.email'))=:p1
+  AND REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p2,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)`,[record.email,JSON.stringify(contactPhoneLookupDigits(record.phone))])).rows;
+ const roots=new Map<string,any>();
+ for(const row of rows){const root=await canonicalIdentity(c,row.id);if(root)roots.set(root.id,root);}
+ if(roots.size!==1)return null;
+ const root=[...roots.values()][0],p=root.profile;
+ if(p.identityLifecycle==='pending'||enrollmentLearnerNameKey(p.fullName)!==enrollmentLearnerNameKey(record.name)||normalizeContactPhone(p.whatsapp)!==phone||String(p.email??'').trim().toLowerCase()!==record.email)return null;
+ if(!permittedRecord(actor,p,'crm.operations.manage')||!allowed(actor,p))invalid('enrollment_support_forbidden',403);
+ const collisions=(await c.query(`SELECT id,profile FROM portal_leads WHERE LOWER(TRIM(profile->>'$.email'))=:p1 OR REGEXP_REPLACE(profile->>'$.whatsapp','[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p2,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)`,[record.email,JSON.stringify(contactPhoneLookupDigits(record.phone))])).rows;
+ for(const row of collisions){const owner=await canonicalIdentity(c,row.id);if(owner?.id!==root.id)return null;}
+ if((await c.query("SELECT lead_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared')",[root.id])).rows.length)return null;
+ return root;
+}
+export async function recordEnrollmentCustomer(c: Client, record: Submission, visitor?:EnrollmentVisitorContext,staffActor?:Employee) {
   await lockIdentityRegistry(c);
   const existing = (await c.query(`SELECT r.lead_id,r.opportunity_id,o.level FROM enrollment_customer_records r
     LEFT JOIN enrollment_opportunities o ON o.id=r.opportunity_id WHERE r.kind=:p1 AND r.record_id=:p2`,
   [record.kind,record.id])).rows[0];
-  if (existing && record.level === (existing.level ?? undefined)) return;
+  if (existing && record.level === (existing.level ?? undefined)) {
+    if(record.kind==='demand'||record.kind==='waitlist')await snapshotMetaEnrollmentInterest(c,record.kind,record.id,record.metaCourse);
+    return;
+  }
   const lead = existing ? await canonicalIdentity(c,existing.lead_id) :
-    await consultationIdentity(c,record,visitor) ?? await identityForSubmission(c,record);
+    (staffActor?await staffEnrollmentIdentity(c,record,staffActor):null) ?? await consultationIdentity(c,record,visitor) ?? await identityForSubmission(c,record);
   if (!lead) invalid('enrollment_customer_unavailable',409);
   const leadId = existing?.lead_id ?? lead.id;
   let opportunityId: string | null = null;
@@ -199,6 +220,7 @@ export async function recordEnrollmentCustomer(c: Client, record: Submission, vi
   await c.query(`INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at)
     VALUES(:p1,:p2,:p3,:p4,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE opportunity_id=:p4`,
   [record.kind,record.id,leadId,opportunityId]);
+  if(record.kind==='demand'||record.kind==='waitlist')await snapshotMetaEnrollmentInterest(c,record.kind,record.id,record.metaCourse);
 }
 
 const courseRecords = () => `SELECT r.kind,r.record_id,r.opportunity_id,r.lead_id AS record_lead_id,

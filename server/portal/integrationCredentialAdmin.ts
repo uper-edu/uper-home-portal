@@ -1,3 +1,4 @@
+import {conversionSourceDiagnostic} from './conversionDiagnostics.ts';
 import {readMetaSettings,saveMetaSettings,metaCredentialTarget,metaEnvironment} from './metaConversionSettings.ts';
 import {verifyMetaCapiCredential,type MetaCapiVerification,type MetaCapiReceipt} from './metaCapiCredential.ts';
 import {allowedGaMeasurementId,gaSettings,saveGaSettings} from './gaSettings.ts';
@@ -17,7 +18,7 @@ import {
   legacyLarkAppCredential, smtpCredentialTarget, validGroupCredential, verifySmtpCredential,
 } from './integrationCredentialTargets.ts';
 import {readCredentialKeyring} from './integrationCredentialCrypto.ts';
-import {platform, type Employee} from './identity.ts';
+import {platform,allowed, type Employee} from './identity.ts';
 import {aiState, aiModels, probeModel, providerFor} from './aiServiceConfig.ts';
 import {aiSupplierTemplates,isAiSupplierId} from '../../src/utils/aiSupplier.ts';
 import {saveAiSettings, supplierInUse} from './aiSupplierSettings.ts';
@@ -219,11 +220,19 @@ export function mountIntegrationCredentials(app: Express, {
     const actor=await requireAdministrator(q);
     const environment=metaEnvironment(),settings=await readMetaSettings(pool,environment);
     const counts=(await pool.query('SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state',[environment])).rows;
-    const events=(await pool.query(`SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events
+    const events=(await pool.query(`SELECT id,event_name,business_key,occurred_at,state,reason,attempts,dataset_id,generation,touch_id FROM meta_conversion_events
       WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50`,[environment])).rows;
-    const sources=(await pool.query(`SELECT business_kind,business_id,lead_id,first_source,last_source FROM meta_conversion_touches
+    const sources=(await pool.query(`SELECT id,business_kind,business_id,lead_id,first_source,last_source,payload,created_at,updated_at FROM meta_conversion_touches
       WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30`,[environment])).rows;
-    r.json({actorId:actor.id,environment,settings,counts,events,sources});
+    const ids=[...new Set(sources.map(row=>row.lead_id).filter(Boolean))];
+    const profiles=ids.length?(await pool.query('SELECT id,profile FROM portal_leads WHERE id IN (:p1)',[ids])).rows:[];
+    const readable=new Set(profiles.filter(row=>allowed(actor,row.profile)).map(row=>row.id));
+    const records=sources.length?(await pool.query(`SELECT kind,record_id,opportunity_id FROM enrollment_customer_records
+      WHERE record_id IN (:p1)`,[sources.map(row=>row.business_id)])).rows:[];
+    r.json({actorId:actor.id,environment,settings,counts,events,sources:sources.map(row=>{
+      const record=records.find(item=>item.kind===row.business_kind&&item.record_id===row.business_id);
+      return {...conversionSourceDiagnostic(environment,row),canOpenCustomer:readable.has(row.lead_id),...(readable.has(row.lead_id)&&record?.opportunity_id?{opportunityId:record.opportunity_id}:{})};
+    })});
   }));
   app.get(metaPath+'/result',route(async(q,r)=>{
     const actor=await requireAdministrator(q),id=String(q.query.id||'');

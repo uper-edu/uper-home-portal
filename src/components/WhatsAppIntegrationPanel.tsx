@@ -79,6 +79,13 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
             {field('enrollmentOrigin',t('Enrollment website origin','Asal situs pendaftaran','报名网站地址'),true,true)}
           </AdminFormGrid>
         </AdminFormSection>
+        <AdminFormSection title={t('Website WhatsApp entry','Tautan WhatsApp situs','官网 WhatsApp 入口')} variant="card"
+          description={t('Controls public website links only. Does not change API delivery, existing conversations or the number in sent emails.','Hanya mengatur tautan situs publik. Tidak mengubah pengiriman API, percakapan lama, atau nomor dalam email terkirim.','只决定官网入口去向，不改变 API 发送方式、已有会话或已发送邮件中的号码。')}>
+          <AdminSingleSelect label={t('Destination number','Nomor tujuan','目标号码')} value={draft.websiteDestination??'legacy'} options={[
+            {value:'legacy',label:t('Existing hotline · +62 811-1661-2062','Hotline lama · +62 811-1661-2062','现有热线 · +62 811-1661-2062')},
+            {value:'cloud_api',label:t('Configured Cloud API number','Nomor Cloud API yang dikonfigurasi','当前配置的 Cloud API 号码'),disabled:!draft.phoneNumberId||!draft.displayNumber,description:draft.displayNumber||t('Configure the API number first','Konfigurasikan nomor API dahulu','请先配置 API 号码')},
+          ]} onChange={value=>edit('websiteDestination',value)} lang={lang} isLight={isLight} disabled={blocked}/>
+        </AdminFormSection>
         <AdminFormSection title={t('Delivery and webhook','Pengiriman dan webhook','发送与回调')} variant="card"
           description={t('Simulation does not send messages. Saving credentials does not enable delivery.','Simulasi tidak mengirim pesan. Menyimpan kredensial tidak mengaktifkan pengiriman.','仅模拟不发送消息；保存凭证不会启用发送。')}>
           <AdminSingleSelect label={t('Delivery mode','Mode pengiriman','发送模式')} value={draft.mode} options={[

@@ -162,6 +162,10 @@ test("enrollment click and landing-page visit stay distinct and exclude order id
   assert.equal(events[1][2].page_path,"/enrollment");
   assert.ok(!JSON.stringify(f.events).includes("PRIVATE-ORDER"));
 });
+test('WhatsApp consultation click keeps its specific target without including customer or click identifiers',()=>{
+  const f=fixture();assert(f.client.track('link_click',{target:'enrollment_whatsapp_consultation',email:'private@example.invalid',fbclid:'PRIVATE_CLICK'}));
+  const event=f.events.find(([kind,name])=>kind==='event'&&name==='link_click');assert.equal(event?.[2].target,'enrollment_whatsapp_consultation');assert.ok(!JSON.stringify(event).includes('PRIVATE_CLICK'));assert.ok(!JSON.stringify(event).includes('private@example.invalid'));
+});
 test("class acquisition routes emit a shared path without class or order identifiers", () => {
   const f=fixture();
   f.navigate("http://localhost:3000/enrollment/PRIVATE-CLASS/?apply=1&email=private@example.test");

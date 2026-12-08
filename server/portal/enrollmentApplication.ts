@@ -1,3 +1,6 @@
+import {readEnrollmentAttributionOutcomes} from './enrollmentAttributionReport.ts';
+import {publicWhatsAppDestination} from './publicWhatsAppEntry.ts';
+import {prepareWhatsAppPrefill,readWhatsAppPrefill} from './whatsappPrefill.ts';
 import {enrollmentCancellationCapability} from './enrollmentCancellation.ts';
 import {observeEnrollmentOrderRecovery,recoverEnrollmentOrder} from './enrollmentOrderRecovery.ts';
 import {orderConfirmationMail,resendOrderConfirmation} from './enrollmentOrderMail.ts';
@@ -7,7 +10,7 @@ import {mountGuestEnrollmentInterests} from './enrollmentGuestInterests.ts';
 import {beginEmailAttempt,emailAttemptDelivery,emailAttemptVerification} from './enrollmentEmailAttempts.ts';
 import {grantGuestOrder,guestOrderEmail,revokeGuestOrders,revokeOtherGuestOrders,guestVisitorDigest,requireExistingOrderAccess} from './enrollmentGuestAccess.ts';
 import {mountEnrollmentIntentReporting} from './enrollmentIntentReporting.ts';
-import {recordMetaOrder,snapshotMetaAssistedOrder} from './metaConversions.ts';
+import {recordMetaOrder,snapshotMetaAssistedOrder,consultationObservationKey,recordMetaConsultationSource} from './metaConversions.ts';
 import {enrollmentMetaCourse} from '../../src/utils/metaCourseContext.ts';
 import {captureEnrollmentAssistedAttribution,recordEnrollmentAssistedAttribution} from './enrollmentAssistedAttribution.ts';
 import type {EnrollmentAssistedAttribution} from '../../src/utils/enrollmentAssistedAttribution.ts';
@@ -268,6 +271,11 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const rows=await enrollTx(readEnrollmentSalesAssistanceReport);
     r.set('Cache-Control','no-store').json({rows});
   }));
+  app.get('/api/crm/enrollment/attribution-outcomes',wrap(async(q,r)=>{
+    const actor=await staff(q,'crm.operations.manage');
+    if(!enrollmentManagementScopes(actor).operations)invalid('enrollment_support_forbidden',403);
+    r.set('Cache-Control','no-store').json({rows:await enrollTx(readEnrollmentAttributionOutcomes)});
+  }));
   const post = (path: string, handler: Route, contentTypes?: string[]) => app.post(path, wrap(async (q, r) => {
     if (!validMutationOrigin(q, contentTypes)) invalid('enrollment_origin_rejected', 403);
     r.set('Cache-Control', 'no-store');
@@ -275,6 +283,9 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   }));
   mountEnrollmentClassActions({post,staff,transact:moneyTx,lockClass,servicing:policy.servicing});
   if (!policy.servicing) return;
+
+  post(base+'/whatsapp-prefill/prepare',async(q,r)=>{const scope=await visitor(q,r);r.json(await enrollTx(c=>prepareWhatsAppPrefill(c,scope.id,q.body)));});
+  post(base+'/whatsapp-prefill/read',async(q,r)=>{const scope=await visitor(q,r);r.json(await enrollTx(c=>readWhatsAppPrefill(c,scope.id,q.body)));});
 
   post(base+'/order-access/observe',async(q,r)=>{const scope=await visitor(q,r);r.json(await enrollTx(c=>observeEnrollmentOrderRecovery(c,scope.id,q.body)));});
   post(base+'/order-access/recover',async(q,r)=>{const scope=await visitor(q,r);r.json(await enrollTx(c=>recoverEnrollmentOrder(c,scope.id,q.body)));});
@@ -369,8 +380,8 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   });
   post(base+'/consultation',async(q,r)=>{
     const owner=await visitor(q,r);
-    const result=await enrollTx(c=>createEnrollmentConsultation(c,q.body?.source,owner.id,Date.now(),q.body?.surface));
-    r.json({consultation:result});
+    const result=await enrollTx(c=>publicWhatsAppDestination(c,owner.id,q.body));
+    r.json(result);
   });
   mountGuestEnrollmentInterests(app,{wrap,post,transact:enrollTx,visitor,lockClass,expireSeats,requireNewEnrollment});
   mountEnrollmentInterests(app,{wrap,post,transact:enrollTx,session,lockClass,expireSeats,requireNewEnrollment});
@@ -545,10 +556,10 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   post(base + '/assistance/email/verify',verifyEmailCode(true));
 
   async function reserveSeat(c:Client,cohort:Awaited<ReturnType<typeof lockClass>>,seats:number,input:{
-    email:string;name:string;phone:string;requestId:string;fingerprint:string;price:number;priority:boolean;source?:unknown;actor?:string;visitorContext?:EnrollmentVisitorContext;guest?:{visitorId:string;leadId:string;opportunityId:string|null;intentId:string;contactName:string};assistance?:{id:string;customerId:string;opportunityId:string;attribution?:EnrollmentAssistedAttribution};
+    email:string;name:string;phone:string;requestId:string;fingerprint:string;price:number;priority:boolean;source?:unknown;actor?:string;staffActor?:Employee;visitorContext?:EnrollmentVisitorContext;guest?:{visitorId:string;leadId:string;opportunityId:string|null;intentId:string;contactName:string};assistance?:{id:string;customerId:string;opportunityId:string;attribution?:EnrollmentAssistedAttribution};
   }) {
     const id=randomUUID();
-    const {email,name,phone,requestId,fingerprint,price,priority,source,actor,assistance,visitorContext,guest}=input;
+    const {email,name,phone,requestId,fingerprint,price,priority,source,actor,staffActor,assistance,visitorContext,guest}=input;
     const {paymentHours}=await readEnrollmentRules(c);
     const {readiness,bank}=await readEnrollmentIntake(c,undefined,true);
     if(!readiness.accepting)invalid('enrollment_intake_'+readiness.reasons[0],503);
@@ -564,7 +575,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         VALUES('order',:p1,:p2,:p3,UTC_TIMESTAMP(6))`,[id,assistance.customerId,assistance.opportunityId]);
       await c.query(`UPDATE enrollment_assisted_applications SET order_id=:p2,confirmed_at=UTC_TIMESTAMP(6) WHERE id=:p1`,[assistance.id,id]);
     }else await recordEnrollmentCustomer(c,{kind:'order',id,email,phone,name,level:cohort.data.level,emailVerified:!actor,selfEnrollment:!!visitorContext,
-      metaCourse:enrollmentMetaCourse({...cohort.data,id:cohort.id,courseId:cohort.course_id})},!actor?visitorContext:undefined);
+      metaCourse:enrollmentMetaCourse({...cohort.data,id:cohort.id,courseId:cohort.course_id})},!actor?visitorContext:undefined,staffActor);
     if(actor){
       await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.order.insert',:p2)",
         [actor,{orderId:id,classId:cohort.id,price}]);
@@ -572,7 +583,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       if(!assistance||!await recordEnrollmentAssistedAttribution(c,id,assistance.attribution))
         await recordEnrollmentAttribution(c,'order',id,source);
     }
-    if(!actor)await recordMetaOrder(c,id,source,{selfEnrollment:!!visitorContext,contactSubmission:!!guest});
+    if(!actor)await recordMetaOrder(c,id,source,{selfEnrollment:!!visitorContext,contactSubmission:!!guest,assistedConfirmation:!!assistance});
     else await snapshotMetaAssistedOrder(c,id);
     await convertLearnerWaitlist(c,cohort.id,email,name,id);
     await reconcileWaitlist(c,cohort,seats+1);
@@ -794,7 +805,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       const seats=await takenSeats(c,classId);
       if(seats>=cohort.data.capacity) invalid('enrollment_class_full',409);
       return reserveSeat(c,cohort,seats,{email,name:name.trim(),phone,requestId,fingerprint:sha(JSON.stringify(['insertion',classId,email,name.trim(),phone,price])),
-        price,priority:false,actor:actor.id});
+        price,priority:false,actor:actor.id,staffActor:actor});
     }));
     r.json(result);
   });

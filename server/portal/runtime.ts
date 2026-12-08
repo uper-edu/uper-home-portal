@@ -362,9 +362,9 @@ export async function mountPortal(app: Express) {
   mountLarkSelfService(app);
   mountAiServiceConfig(app);
   mountIntegrationCredentials(app,{pool,tx: work => tx((db: any)=>operationContext.run(db,()=>work(db)))});
-  mountWhatsAppRoutes(app);
+  mountWhatsAppRoutes(app,visitor);
   mountReceptionRoutes(app);
-  mountMetaPublic(app,{pool,tx:work=>tx(work),wrap});
+  mountMetaPublic(app,{pool,tx:work=>tx(work),wrap,visitor});
   mountGoalReviewRoute(app,{wrap,leadAccess});
   app.use("/api", (req, res, next) => {
     if (

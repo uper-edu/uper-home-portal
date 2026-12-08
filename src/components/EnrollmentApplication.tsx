@@ -1,3 +1,6 @@
+import {publicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
+import {EnrollmentWhatsAppPrefill} from './EnrollmentWhatsAppPrefill';
+import {mergeWhatsAppContactPrefill,type WhatsAppContactPrefill} from '../utils/whatsappPrefill';
 import {EnrollmentOrderMail} from './EnrollmentOrderMail';
 import {enrollmentQuoteVersion,type EnrollmentQuote} from '../utils/enrollmentQuote';
 import {submitGuestInterest,pendingGuestInterest} from '../services/enrollmentGuestInterest';
@@ -99,9 +102,9 @@ function focusPreferencesEditor(node:HTMLElement|null) {
 export function EnrollmentForm({ classId, language, full = false, demandOnly = false, payment = false, applicationClass, waitlistClass, mine = false, record, returnAction, intakeTools,privateLesson,privateLessonNavigation,listHeading }: EnrollmentFormProps) {
   const t = (text: Copy) => enrollmentCopy(language,text);
   function privateLessonWhatsApp(level:string,period='any') {
-    const url=new URL(socialProfiles.whatsapp.url);
+    const url=new URL(publicWhatsAppEntryUrl('',window.location.search,'/enrollment',language),window.location.origin);
     const time=interestOption(language,period);
-    url.searchParams.set('text',t([
+    url.searchParams.set('message',t([
       `你好，我已登记 ${level} 一对一，想确认上课时间。${period==='any'?'':'我偏好的时段是'+time+'。'}`,
       `Hello, I’ve requested ${level} one-to-one lessons and would like to confirm the schedule.${period==='any'?'':' Preferred time: '+time+'.'}`,
       `Halo, saya sudah mengajukan kelas privat ${level} dan ingin mengonfirmasi jadwal.${period==='any'?'':' Waktu pilihan: '+time+'.'}`,
@@ -242,6 +245,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   }
   const [forAnother,setForAnother]=useState(!!savedDraft.forAnother);
   const [editingContact,setEditingContact]=useState(false);
+  const prefillTouched=useRef<Partial<Record<keyof WhatsAppContactPrefill,boolean>>>({});
   const [email,updateEmail] = useState(savedDraft.email ?? (savedDraft.forAnother||payment?'':contact.email??''));
   const [contactName,setContactName]=useState(savedDraft.contactName??'');
   const [quoteToConfirm,setQuoteToConfirm]=useState<EnrollmentQuote>();
@@ -249,9 +253,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const guestOrderAccess=useRef(false);
   const [name,updateName] = useState(savedDraft.name ?? (savedDraft.forAnother||!classId&&!demandOnly?'':contact.fullName??''));
   const [phone,updatePhone] = useState(savedDraft.phone ?? (savedDraft.forAnother||!classId&&!demandOnly?'':contact.whatsapp??''));
-  const setEmail=(value:string)=>{updateEmail(value);saveDraft({email:value});};
+  const setEmail=(value:string)=>{prefillTouched.current.email=true;updateEmail(value);saveDraft({email:value});};
   const setName=(value:string)=>{updateName(value);saveDraft({name:value});};
-  const setPhone=(value:string)=>{updatePhone(value);saveDraft({phone:value});};
+  const setPhone=(value:string)=>{prefillTouched.current.phone=true;updatePhone(value);saveDraft({phone:value});};
   const {ContactPhoneInput, EnrollmentDemandForm, rememberVisitorContact} = intakeTools ?? {};
   const phoneField = useEnrollmentPhoneField(language,phone,intakeTools?.phoneValidation);
 
@@ -1496,6 +1500,19 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     <input ref={enteredEmailField} type="email" required autoComplete="email" disabled={busy} readOnly={pendingApplication} value={email} onChange={event=>editEmail(event.target.value)}
       placeholder={t(['输入你的电子邮箱','Enter your email address','Masukkan alamat email'])}/>
   </label>;
+  const waContexts=params.getAll('wa_context');
+  const whatsappPrefill=waContexts.length===1&&!payment&&!mine&&!emailConfirmed&&(applicationClass||waitlistClass||demandOnly||privateLesson)&&<EnrollmentWhatsAppPrefill
+    key={owner+':'+waContexts[0]} context={waContexts[0]} language={language} disabled={applicationDraftLocked} onApply={incoming=>{
+      if(!formActive()||applicationDraftLocked||emailConfirmed)return 'unchanged';
+      const merged=mergeWhatsAppContactPrefill({email,phone,contactName},incoming,prefillTouched.current);
+      if(merged.state==='applied'){
+        const patch=merged.patch;
+        if(patch.email)updateEmail(patch.email);if(patch.phone)updatePhone(patch.phone);
+        if(forAnother&&patch.contactName)setContactName(patch.contactName);
+        saveDraft({...patch,...(!forAnother?{contactName:draftRef.current.contactName}:{})});
+      }
+      return merged.state;
+    }}/>;
   const learnerFields = <div className="enrollment-learner">
     {canSummarize&&<div className="enrollment-identity enrollment-learner-identity">
       <div className="enrollment-identity-info">
@@ -1515,6 +1532,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       </div>}
     </div>}
     {personOption}
+    {whatsappPrefill}
     {(!canSummarize||editingContact)&&<>
       <EnrollmentContactFields nameLabel={learnerLabel} nameLabelClassName="enrollment-field"
         nameInput={{autoComplete:'name',readOnly:applicationDraftLocked,value:name,onChange:event=>setName(event.target.value),
@@ -1527,7 +1545,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         </button>}
         {emailField}
       </EnrollmentContactFields>
-      {forAnother&&(applicationClass||waitlistClass||demandOnly)&&<label className="enrollment-field">{t(['联系人姓名','Contact name','Nama kontak'])} *<input required maxLength={120} value={contactName} readOnly={applicationDraftLocked} onChange={e=>{setContactName(e.target.value);saveDraft({contactName:e.target.value});}}/></label>}
+      {forAnother&&(applicationClass||waitlistClass||demandOnly)&&<label className="enrollment-field">{t(['联系人姓名','Contact name','Nama kontak'])} *<input required maxLength={120} value={contactName} readOnly={applicationDraftLocked} onChange={e=>{prefillTouched.current.contactName=true;setContactName(e.target.value);saveDraft({contactName:e.target.value});}}/></label>}
       {!privateLesson&&!applicationClass&&!waitlistClass&&!demandOnly&&codeField}
     </>}
   </div>;

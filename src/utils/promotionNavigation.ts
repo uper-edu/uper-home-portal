@@ -1,12 +1,13 @@
 import evergreenLinks from '../data/evergreenPromotionLinks.json';
 
 export const metaAdParameters = ['meta_campaign_id', 'meta_adset_id', 'meta_ad_id'] as const;
+export const otherAdParameters = ['google_campaign_id','google_adgroup_id','google_ad_id','tiktok_campaign_id','tiktok_adgroup_id','tiktok_ad_id'] as const;
 export const enrollmentConsultationParameter = 'consult_ref';
 export const enrollmentSalesReferenceParameter = 'sales_ref';
-export const enrollmentConsultationSurfaces = ['/link', '/enrollment', '/chat'] as const;
+export const enrollmentConsultationSurfaces = ['/link', '/enrollment', '/chat', '/', '/hsk', '/faq', '/about', '/csca', '/consultancy', '/tours'] as const;
 export type EnrollmentConsultationSurface = typeof enrollmentConsultationSurfaces[number];
-export const promotionParameters = ['p', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', ...metaAdParameters, enrollmentConsultationParameter] as const;
-export const promotionEvidenceKeys = ['p', 'lang', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'entry_point', ...metaAdParameters] as const;
+export const promotionParameters = ['p', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', ...metaAdParameters, ...otherAdParameters, enrollmentConsultationParameter] as const;
+export const promotionEvidenceKeys = ['p', 'lang', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'entry_point', ...metaAdParameters, ...otherAdParameters] as const;
 
 export function metaAdAttribution(params: URLSearchParams) {
   return Object.fromEntries(metaAdParameters.flatMap(key => {
@@ -51,7 +52,11 @@ export function promotionIdentity(params: URLSearchParams) {
 
 export function promotionJourneyUrl(target: string, input: URLSearchParams, entry?: PromotionEntryPoint) {
   const url = new URL(target, 'https://uperedu.com');
-  for (const key of [...promotionParameters,'wa_context',enrollmentSalesReferenceParameter]) {
+  const hasNewSource=['p','utm_source','utm_campaign',...metaAdParameters,...otherAdParameters].some(key=>url.searchParams.has(key));
+  // A new explicit entry must not be combined with IDs/codes from the previous
+  // ad. The source journal independently preserves that earlier touch.
+  const inherited=hasNewSource?['lang','entry_point']:[...promotionParameters,'wa_context',enrollmentSalesReferenceParameter];
+  for (const key of inherited) {
     if (url.searchParams.has(key)) continue;
     for (const value of input.getAll(key)) url.searchParams.append(key, value);
   }
@@ -61,6 +66,14 @@ export function promotionJourneyUrl(target: string, input: URLSearchParams, entr
     if (previous) url.searchParams.set('entry_point', previous);
   }
   return url.pathname + url.search + url.hash;
+}
+
+/** Public content navigation is part of the same journey; the landing-page
+ * whitelist describes campaign destinations, not all pages a visitor may read.
+ */
+export function publicPromotionJourneyUrl(target:string,input:URLSearchParams){
+  if(!target.startsWith('/')||target.startsWith('//')||/^\/(?:api|crm|cms|system|admin|finance|academics|login)(?:\/|\?|#|$)/.test(target))return target;
+  return promotionJourneyUrl(target,input);
 }
 
 export function promotionEntryUrl(target: '/enrollment' | '/chat' | '/link', input: URLSearchParams, language: PublicPromotion['language'], entry?: PromotionEntryPoint) {

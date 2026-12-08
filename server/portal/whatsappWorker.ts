@@ -1,3 +1,4 @@
+import {statedWhatsAppContact} from '../../src/utils/whatsappPrefill.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {receptionThread,raiseReceptionHelp,maintainReceptionHelp} from './reception.ts';
 import {maintainWhatsAppEvidence} from './whatsappPrivacy.ts';
@@ -29,7 +30,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
       return;
     }
     for(const j of jobs)await db.query("UPDATE whatsapp_jobs SET state='processing',claimed_at=:p3 WHERE environment=:p1 AND id=:p2",[env,j.id,clock]);
-    const messages=(await db.query("SELECT id,direction,body,kind FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",[env,row.id])).rows.reverse();
+    const messages=(await db.query("SELECT id,direction,body,kind,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",[env,row.id])).rows.reverse().filter((m:any)=>m.data?.purpose!=='enrollment_prefill');
     return {conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:jobs.map((j:any)=>j.message_id),messages,settingsRevision:(await readWhatsAppSettings(db)).revision};
   });
   if(!job)return;
@@ -98,9 +99,10 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
       const link=await createWhatsAppEnrollmentContext(db,row,classId,clock);
       reply+='\n'+link;
     }
+    const contactObservation=statedWhatsAppContact(result.contact,result.evidenceMessageIds,job.messages.filter((m:any)=>job.pendingMessageIds.includes(m.id)));
     const settings=await readWhatsAppSettings(db);
     await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,NULL,:p4,'out','ai','text',:p5,'pending',:p6,:p7)",
-      [env,randomUUID(),row.id,'ai:'+job.jobs[0],reply,{revision:row.revision,mode:settings.mode,settingsRevision:settings.revision,evidenceMessageIds:result.evidenceMessageIds,usage:result.usage??[]},clock]);
+      [env,randomUUID(),row.id,'ai:'+job.jobs[0],reply,{...(contactObservation?{contactObservation}:{}),revision:row.revision,mode:settings.mode,settingsRevision:settings.revision,evidenceMessageIds:result.evidenceMessageIds,usage:result.usage??[]},clock]);
     return {state:'queued'};
   });
   publishReceptionChange('whatsapp',job.conversation.id);return outcome;

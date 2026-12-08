@@ -3,6 +3,9 @@ import {createHash,randomUUID} from 'node:crypto';
 import {promotionAttribution,resolvePromotion} from './attribution.ts';
 import type {EnrollmentOrderSalesAssistance,EnrollmentSalesAssistanceRow} from '../../src/utils/crmEnrollmentManagement.ts';
 import {normalizeEnrollmentLevels} from '../../src/utils/enrollmentLevelFilter.ts';
+import {enrollmentFirstPaidSql} from './enrollmentFinancialFacts.ts';
+import {metaEnvironment} from './metaConversionSettings.ts';
+import {metaSource,type MetaSource} from '../../src/utils/metaConversions.ts';
 import { enrollmentConsultationParameter, enrollmentConsultationSurfaces, enrollmentSalesReferenceParameter, metaAdAttribution, promotionEntryPoint, promotionEvidenceKeys, promotionIdentity, promotionKindForMedium, type EnrollmentConsultationSurface } from '../../src/utils/promotionNavigation.ts';
 
 type Client = { query:(sql:string,params?:unknown[])=>Promise<{rows:any[]}> };
@@ -50,6 +53,7 @@ type SalesLink=SalesAssistance&{reference:string};
 type ConsultationSource=Partial<OrderAttribution>&{
   verified:boolean; expiresAt:number; consultationSurface?:EnrollmentConsultationSurface;
   salesLinks?:SalesLink[];
+  reportedSource?:MetaSource;observationKey?:string;firstReportedSource?:MetaSource;priorConsultationReference?:string;
 };
 
 async function activeConsultation(c:Client,source:ConsultationSource|undefined,now:number,lock=false) {
@@ -69,10 +73,12 @@ async function readConsultationReference(c:Client, params:URLSearchParams, now:n
   return source?{reference:refs[0],source}:undefined;
 }
 
-export async function createEnrollmentConsultation(c:Client, query:unknown, visitor:string, now=Date.now(), surfaceInput?:unknown) {
+export async function createEnrollmentConsultation(c:Client, query:unknown, visitor:string, now=Date.now(), surfaceInput?:unknown, observation?:string) {
   const params=promotionQuery(query);
+  const reportedSource=metaSource(params,typeof surfaceInput==='string'?surfaceInput:'/enrollment');
+  const observationKey=createHash('sha256').update(JSON.stringify([reportedSource.parameters,reportedSource.conflicts,observation??''])).digest('hex');
   const inherited=await readConsultationReference(c,params,now);
-  if(inherited)return {code:inherited.reference.slice(0,13).toUpperCase()};
+  if(inherited&&(!Object.keys(reportedSource.parameters).length&&!reportedSource.conflicts.length||inherited.source.observationKey===observationKey||!inherited.source.observationKey&&!observation))return {code:inherited.reference.slice(0,13).toUpperCase(),reference:inherited.reference};
   const surface=enrollmentConsultationSurfaces.find(value=>value===surfaceInput);
   const attribution=await enrollmentAttribution(c,params);
   const verified=attribution.verified&&!!attribution.promotionId;
@@ -80,15 +86,17 @@ export async function createEnrollmentConsultation(c:Client, query:unknown, visi
   const source:ConsultationSource={
     ...(verified?attribution:{entry:attribution.entry,lang:attribution.lang,verified:false}),
     expiresAt:now+consultationLifetime,consultationSurface:surface,
+    reportedSource,observationKey,
+    ...(inherited?{firstReportedSource:inherited.source.firstReportedSource??inherited.source.reportedSource,priorConsultationReference:inherited.reference}:{}),
   };
-  // A retry in the same UTC day keeps the original source and does not create a second row.
+  // Same observation retries share a code; another ad or click on the same day does not.
   const digest=createHash('sha256').update(JSON.stringify(['enrollment-consultation',visitor,verified?attribution.promotionId:surface,
-    Math.floor(now/86_400_000)])).digest('hex');
+    Math.floor(now/86_400_000),observationKey])).digest('hex');
   const reference=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20,32)].join('-');
   await c.query(`INSERT INTO enrollment_record_attribution(kind,record_id,attribution)
     VALUES('consultation',:p1,:p2) ON DUPLICATE KEY UPDATE record_id=record_id`,
   [reference,source]);
-  return {code:reference.slice(0,13).toUpperCase()};
+  return {code:reference.slice(0,13).toUpperCase(),reference};
 }
 
 export async function findEnrollmentConsultation(c:Client, input:unknown, now=Date.now()) {
@@ -147,9 +155,11 @@ export async function recordEnrollmentAttribution(c:Client, kind:string, id:stri
   }
   const params=promotionQuery(query);
   const assisted=await readConsultationReference(c,params,Date.now(),true);
-  const attribution=assisted
-    ? assistedAttribution(assisted,params,kind)
-    : await enrollmentAttribution(c,params);
+  const reportedSource=metaSource(params,'/enrollment');
+  const attribution={...(assisted?assistedAttribution(assisted,params,kind):await enrollmentAttribution(c,params)),
+    reportedSource,...(assisted?{sourceRelationship:'consultation_reference',
+      firstReportedSource:assisted.source.firstReportedSource??assisted.source.reportedSource}:{}),
+  };
   await c.query(`INSERT INTO enrollment_record_attribution(kind,record_id,attribution)
     VALUES(:p1,:p2,:p3) ON DUPLICATE KEY UPDATE record_id=record_id`, [kind,id,attribution]);
   await recordEnrollmentFirstTouch(c,kind,id);
@@ -193,19 +203,17 @@ export async function readEnrollmentOrderSalesAssistance(c:Client,id:string):Pro
 }
 
 export async function readEnrollmentSalesAssistanceReport(c:Client):Promise<EnrollmentSalesAssistanceRow[]> {
-  // Use the same recorded payment confirmation as the operations dashboard, including simulated mail.
+  // Financial facts are independent of notification delivery, retries and simulation.
   const {rows}=await c.query(`SELECT employee_id AS employeeId,MAX(CASE WHEN name_rank=1 THEN employee_name END) AS displayName,
     COUNT(*) AS applications,SUM(fully_paid) AS fullyPaid
     FROM (
       SELECT a.attribution->>'$.salesAssistance.employeeId' AS employee_id,
         a.attribution->>'$.salesAssistance.displayName' AS employee_name,
         ROW_NUMBER() OVER(PARTITION BY a.attribution->>'$.salesAssistance.employeeId' ORDER BY o.created_at DESC,o.id DESC) AS name_rank,
-        EXISTS(SELECT 1 FROM enrollment_notification_receipts n
-          WHERE n.subject_id=o.id AND n.channel='email'
-            AND n.kind IN ('payment_confirmed','payment_and_opening')) AS fully_paid
+        ${enrollmentFirstPaidSql('o',':p1')} IS NOT NULL AS fully_paid
       FROM enrollment_record_attribution a JOIN enrollment_orders o ON o.id=a.record_id
       WHERE a.kind='order' AND JSON_TYPE(JSON_EXTRACT(a.attribution,'$.salesAssistance.employeeId'))='STRING'
     ) ranked
-    GROUP BY employee_id ORDER BY fullyPaid DESC,applications DESC,employee_id`);
+    GROUP BY employee_id ORDER BY fullyPaid DESC,applications DESC,employee_id`,[metaEnvironment()]);
   return rows.map(row=>({...row,applications:Number(row.applications),fullyPaid:Number(row.fullyPaid)}));
 }

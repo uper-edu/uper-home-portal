@@ -1,4 +1,4 @@
-import {marketingHeaders} from './metaMarketing';
+import {marketingHeaders,settleMarketingCapture} from './metaMarketing';
 import {chatLandingPage} from '../utils/chatLanding';
 import {createBrowserUuid} from '../utils/browserUuid';
 import {sameHskSubmission} from '../utils/hskSubmissionIdentity';
@@ -56,6 +56,7 @@ const responseScopes = new WeakMap<Response,string>();
 async function scopedFetch(url: string, init?: RequestInit) {
   const expected = visitorScope();
   assertVisitorScope(expected);
+  if(init?.method==='POST'&&/\/(?:register|registration|standalone-chat-lead|chatbot-inquiry)(?:\/|$)/.test(url)){const capture=settleMarketingCapture();if(capture)await capture;assertVisitorScope(expected);}
   const response = await fetch(url, {...init, headers: {...marketingHeaders(),...Object.fromEntries(new Headers(init?.headers)), 'X-Visitor-Scope': expected}});
   assertVisitorScope(expected);
   if (response.status === 409 && (await response.clone().json().catch(()=>({}))).error === 'Visitor identity changed') {

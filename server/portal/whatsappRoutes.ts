@@ -1,9 +1,10 @@
+import {publicWhatsAppDestination} from './publicWhatsAppEntry.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {whatsAppTemplateText} from '../../src/utils/whatsapp.ts';
 import {whatsAppEnrollmentLinks,whatsAppProgress} from './whatsappMetrics.ts';
 import {syncWhatsAppTemplates} from './whatsappTemplates.ts';
 import {readWhatsAppMedia} from './whatsappMedia.ts';
-import {whatsAppAdIndex,whatsAppSourceProjection,whatsAppSourcePlatform} from './whatsappAttribution.ts';
+import {whatsAppAdIndex,whatsAppSourceProjection,whatsAppSourcePlatform,whatsAppMessageProjection} from './whatsappAttribution.ts';
 import {createHash} from 'node:crypto';
 import {createWhatsAppEntry} from './whatsappEntry.ts';
 import type {Express,Request,Response} from 'express';
@@ -47,7 +48,13 @@ export async function listWhatsAppConversations(db:any,e:Employee,query:Record<s
   const progress=await whatsAppProgress(db,e,visible.map((r:any)=>r.id));
   return {items:visible.slice(page*50,(page+1)*50).map((r:any)=>({...r,source:whatsAppSourceProjection(r.source,adIndex),contact_name:r.profile.fullName,canReply:canWhatsAppReply(e,r.profile)||canClaimRecord(e,r.profile)})),total:visible.length,page,metrics:{...metrics,...progress}};
 }
-export function mountWhatsAppRoutes(app:Express){
+export function mountWhatsAppRoutes(app:Express,visitor?:(q:Request,r:Response)=>Promise<{id:string}>){
+  app.get('/go/whatsapp/website',wrap(async(q,r)=>{
+    if(!visitor)invalid('whatsapp_entry_unavailable',503);
+    const owner=await visitor!(q,r),input=Object.fromEntries(new URL(q.originalUrl,'https://entry.invalid').searchParams);
+    const result=await tx(db=>publicWhatsAppDestination(db,owner.id,input));
+    r.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'}).redirect(302,result.href);
+  }));
   app.get('/go/whatsapp',wrap(async(q,r)=>{
     const query=new URL(q.originalUrl,'https://entry.invalid').searchParams;
     const hash=createHash('sha256').update(waEnvironment()+':'+q.ip).digest('hex');
@@ -89,7 +96,7 @@ export function mountWhatsAppRoutes(app:Express){
     const canAssign=permittedRecord(e,row.profile,'crm.assign');
     const {assignmentDirectory}=await import('./autoAssignment.ts');
     const owners=canAssign?(await assignmentDirectory(pool)).filter((person:any)=>allowed(person,row.profile)&&(canWhatsAppReply(person,row.profile)||canClaimRecord(person,row.profile))).map((person:any)=>({id:person.id,name:person.displayName??person.id})):[];
-    r.set('Cache-Control','no-store').json({conversation:{...row,contact_name:row.profile.fullName},messages,hasOlder,links,templates,canReply:canWhatsAppReply(e,row.profile)||canClaimRecord(e,row.profile),canAssign,owners,actorId:e.id});
+    r.set('Cache-Control','no-store').json({conversation:{...row,contact_name:row.profile.fullName},messages:messages.map(whatsAppMessageProjection),hasOlder,links,templates,canReply:canWhatsAppReply(e,row.profile)||canClaimRecord(e,row.profile),canAssign,owners,actorId:e.id});
   }));
   app.post(base+'/:id/read',wrap(async(q,r)=>{
     const e=await actor(q);

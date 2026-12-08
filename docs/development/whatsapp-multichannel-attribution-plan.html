@@ -1,0 +1,1093 @@
+<!doctype html>
+<html lang="zh-CN" data-register="paper">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UPER 多渠道归因与多路径成交实施方案 · v1.1</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M18 40V24l14-8 14 8v16l-14 8-14-8Z' fill='none' stroke='%23fbbf24' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2338bdf8'/%3E%3C/svg%3E">
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400..600&amp;family=Atkinson+Hyperlegible+Next:wght@400;600&amp;family=Atkinson+Hyperlegible+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style data-ve-kit>
+/* visual-explainer kit. The renderer inlines this file at <link rel="stylesheet" data-ve-kit>.
+   Tokens sit in :where(), so a page's own :root rules (topic motif, a named palette) always win.
+   A page picks its register with <html data-register="instrument|blueprint|paper|editorial">; Instrument is the default. */
+
+/* scale, shared by every register */
+:where(:root) {
+  color-scheme: light dark;
+  --t-label: .75rem; --t-small: .875rem; --t-body: 1rem; --t-lead: 1.25rem; --t-h2: 1.625rem; --t-h1: clamp(2.25rem, 5.5vw, 4rem);
+  --s-1: .25rem; --s-2: .5rem; --s-3: .75rem; --s-4: 1rem; --s-5: 1.5rem; --s-6: 2rem; --s-7: 3rem; --s-8: 4.5rem;
+  --r-1: 4px; --r-2: 10px;
+  --ease: cubic-bezier(.16,1,.3,1); --fast: 150ms; --med: 300ms; --slow: 500ms;
+}
+
+/* Instrument (default): Geist, near-black and amber; dark first */
+:where(:root) {
+  --bg: #0b0d0c; --surface: #121614; --border: #1f2522; --border-bright: #5e6662;
+  --text: #e6ebe8; --text-dim: #919d97; --accent: #f2a93b; --accent-dim: rgba(242,169,59,.14);
+  --ok: #6fcf97; --warn: #e8c547; --risk: #ef6f5c; --info: #6cb6e0;
+  --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
+  --font-body: 'Geist', 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --font-display: var(--font-body); --display-weight: 600;
+  --stage: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text) 13%, transparent) 1px, transparent 1.5px) 0 0 / 20px 20px;
+}
+@media (prefers-color-scheme: light) {
+  :where(:root) {
+    --bg: #f4f5f3; --surface: #ffffff; --border: #dfe3e0; --border-bright: #888e8b;
+    --text: #121614; --text-dim: #545e59; --accent: #955700; --accent-dim: rgba(149,87,0,.12);
+    --ok: #1c7443; --warn: #7a5e00; --risk: #b0341e; --info: #1a6890;
+    --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  }
+}
+
+/* Blueprint: IBM Plex, blue-black, a 24px line grid on the stage, r-1 everywhere; dark first */
+:where(:root[data-register="blueprint"]) {
+  --bg: #0d1520; --surface: #132031; --border: #22324a; --border-bright: #596b87;
+  --text: #e3ecf5; --text-dim: #92a6bb; --accent: #ffb547; --accent-dim: rgba(255,181,71,.14);
+  --ok: #6fd3a0; --warn: #e8d36a; --risk: #ff7b6b; --info: #7cc0f0;
+  --font-body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --r-2: 4px;
+  --stage: linear-gradient(color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+@media (prefers-color-scheme: light) {
+  :where(:root[data-register="blueprint"]) {
+    --bg: #f2f6fa; --surface: #ffffff; --border: #d6e0ea; --border-bright: #818f9e;
+    --text: #0f1a26; --text-dim: #4d6074; --accent: #a34700; --accent-dim: rgba(163,71,0,.12);
+    --ok: #1c7443; --warn: #776300; --risk: #b0341e; --info: #145f99;
+  }
+}
+
+/* Paper: Newsreader headings over Atkinson Hyperlegible, ink blue; light first */
+:where(:root[data-register="paper"]) {
+  --bg: #f7f7f4; --surface: #ffffff; --border: #e3e3dc; --border-bright: #8e8e8a;
+  --text: #17191c; --text-dim: #575c63; --accent: #2c4cd0; --accent-dim: rgba(44,76,208,.12);
+  --ok: #1d7443; --warn: #836000; --risk: #b3301d; --info: #1b6a94;
+  --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI', sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+  --font-display: 'Newsreader', Georgia, serif; --display-weight: 500;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root[data-register="paper"]) {
+    --bg: #111316; --surface: #181b1f; --border: #262a30; --border-bright: #62676c;
+    --text: #e8e8e3; --text-dim: #9ba1a9; --accent: #93a6ff; --accent-dim: rgba(147,166,255,.14);
+    --ok: #6cc492; --warn: #e3b94d; --risk: #f0806b; --info: #6fb8dc;
+    --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
+  }
+}
+
+/* Editorial: Instrument Serif display over Instrument Sans; light first */
+:where(:root[data-register="editorial"]) {
+  --bg: #fbfbf9; --surface: #f1f0ec; --border: #e2e0da; --border-bright: #8c8a85;
+  --text: #111111; --text-dim: #5a5853; --accent: #cc3418; --accent-dim: rgba(204,52,24,.12);
+  --ok: #1d7443; --warn: #836000; --risk: #a01d48; --info: #1b6a94;
+  --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  --font-body: 'Instrument Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: 'Instrument Serif', Georgia, serif; --display-weight: 400;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root[data-register="editorial"]) {
+    --bg: #0f0f0f; --surface: #1a1a19; --border: #2b2a28; --border-bright: #696763;
+    --text: #f2f0eb; --text-dim: #a4a19b; --accent: #ff6e50; --accent-dim: rgba(255,110,80,.14);
+    --ok: #6cc492; --warn: #e3b94d; --risk: #f57fa2; --info: #7cb8e8;
+    --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
+  }
+}
+
+/* base */
+html { font-size: 17px; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.6 var(--font-body); text-wrap: pretty; font-kerning: normal; font-synthesis: none; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--accent-dim); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 64rem; margin: 0 auto; padding: var(--s-8) var(--s-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-8); }
+section, figure, header { min-width: 0; }
+header { display: grid; gap: var(--s-4); }
+header + figure { margin-top: calc(var(--s-6) - var(--s-8)); }
+/* text-box trims to cap height and baseline, so gaps are measured from the letters, not the line box */
+h1, h2, .kpi .val { text-box: trim-both cap alphabetic; }
+h1 { font-size: var(--t-h1); line-height: 1.05; font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: -.035em; text-wrap: balance; max-width: 16ch; margin-bottom: var(--s-2); }
+h1 .num { color: var(--accent); font-variant-numeric: tabular-nums; }
+h2 { font-size: var(--t-h2); line-height: 1.2; font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: -.015em; text-wrap: balance; }
+/* section opener: hairline, mono label in columns 1–3, h2 in 4–12, on one baseline */
+.sec-head { display: grid; gap: var(--s-3) var(--s-5); align-items: baseline; border-top: 1px solid var(--border); padding-top: var(--s-5); margin-bottom: var(--s-6); }
+@media (min-width: 52rem) { .sec-head { grid-template-columns: 3fr 9fr; } }
+/* the other opener, a bare label above the h2, gets the same gaps, so the h2 never sits on the figure below */
+section > .ve-label:has(+ h2) { margin-bottom: var(--s-3); }
+section > h2 { margin-bottom: var(--s-6); }
+h3 { font-size: var(--t-body); line-height: 1.3; font-weight: 600; }
+.eyebrow { display: flex; align-items: center; gap: var(--s-2); font: 600 var(--t-label) var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.eyebrow::before { content: ''; width: 1.25rem; height: 2px; background: currentColor; }
+.ve-label { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.caps { text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--text); }
+.lead { font-size: var(--t-lead); line-height: 1.5; color: var(--text-dim); max-width: 44ch; }
+.lead b { color: var(--text); font-weight: 600; }
+.meta { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.unit { font-size: .5em; font-weight: 500; color: var(--text-dim); letter-spacing: 0; }
+code { font: .875em var(--font-mono); font-variant-ligatures: none; }
+
+/* figure: the stage is a faint dot grid, so nodes read as objects placed on it */
+.frame { background: var(--stage), var(--bg); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-5); overflow-x: auto; }
+figcaption { font-size: var(--t-body); color: var(--text-dim); margin-top: var(--s-3); max-width: 65ch; }
+.fig-n { font: 600 var(--t-label) var(--font-mono); color: var(--text); margin-right: var(--s-2); }
+
+/* diagram kit (references/diagrams.md) */
+/* min-width keeps 14-unit labels >= 12px as rendered; narrow screens scroll the frame instead. kit/render.mjs sets --ve-min for a viewBox wider than 816. */
+.ve-svg { width: 100%; min-width: var(--ve-min, 700px); height: auto; display: block; font: 500 17px var(--font-body); }
+.ve-n .sh { fill: url(#ve-node); stroke: var(--border-bright); stroke-width: 1.5; filter: drop-shadow(0 6px 14px var(--lift)); transition: stroke var(--fast) var(--ease), opacity var(--med) var(--ease); }
+.ve-n .lid { fill: var(--node-top); }
+.ve-n.is-key .sh { fill: color-mix(in srgb, var(--accent) 11%, var(--surface)); stroke: var(--accent); stroke-width: 2; filter: drop-shadow(0 0 16px color-mix(in srgb, var(--accent) var(--halo), transparent)); }
+.ve-n text { fill: var(--text); text-anchor: middle; dominant-baseline: central; font-weight: 600; }
+.ve-n .sub { fill: var(--text-dim); font: 500 14px var(--font-mono); }
+.ve-n .gl { fill: none; stroke: var(--text-dim); stroke-width: 1.5; stroke-linejoin: round; }
+.ve-n .ve-kind { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.ve-n.is-key .gl { stroke: var(--accent); }
+.ve-e { fill: none; stroke: var(--text-dim); stroke-width: 1.75; marker-end: url(#ve-ah); }
+.ve-e.is-hot { stroke: var(--accent); stroke-width: 2.75; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.ve-e.is-async { stroke-dasharray: 6 5; }
+.ve-el { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+.ve-el.l { text-anchor: end; } .ve-el.r { text-anchor: start; }
+/* a dashed boundary around a group, with a mono tag in its corner */
+.ve-bnd { fill: none; stroke: var(--border-bright); stroke-width: 1; stroke-dasharray: 6 5; }
+.ve-bnd-t { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+/* a slot in a queue or worker pool; .is-on fills it (.on is the stepper's) */
+.ve-slot { fill: var(--surface); stroke: var(--border-bright); stroke-width: 1.25; }
+.ve-slot.is-on { fill: var(--accent-dim); stroke: var(--accent); stroke-width: 1.75; }
+/* chart axes and ticks, and their labels */
+.ve-axis { fill: none; stroke: var(--border-bright); stroke-width: 1; }
+.ve-axis-t { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; font-variant-numeric: tabular-nums; }
+/* <ve-flow> on a page: its labels stay at 12 px or more, and a small drawing grows no more than 1.3× (kit/flow.mjs sets both) */
+.ve-svg.ve-flow { min-width: var(--min); max-width: var(--max); }
+/* flags on <ve-flow> parts: new, gone (an arrow also gets ✕) */
+.ve-n.is-new .sh { stroke: var(--ok); stroke-dasharray: 6 4; }
+.ve-n.is-gone .sh { stroke: var(--risk); stroke-dasharray: 3 4; opacity: .7; }
+.ve-n.is-gone text { text-decoration: line-through; }
+.ve-e.is-new { stroke: var(--ok); }
+.ve-e.is-gone { stroke: var(--risk); stroke-dasharray: 3 4; }
+.ve-x { fill: var(--risk); font: 600 16px var(--font-mono); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+/* <ve-stack>: one bar split in proportion; labels under their segments */
+.ve-stack rect { fill: color-mix(in srgb, var(--text) 9%, var(--surface)); stroke: var(--border-bright); stroke-width: 1.5; }
+.ve-stack rect.hot { fill: var(--accent-dim); stroke: var(--accent); }
+.ve-stack text { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; dominant-baseline: central; }
+
+/* numbered callouts and edge numbers (references/diagrams.md): .now fills the current one; .q keeps an edge number quiet until its step */
+.ve-co circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.75; }
+.ve-co text { fill: var(--accent); font: 600 14px var(--font-mono); text-anchor: middle; dominant-baseline: central; }
+.ve-co.now circle { fill: var(--accent); } .ve-co.now text { fill: var(--surface); }
+.ve-co.q circle { stroke: var(--border-bright); } .ve-co.q text { fill: var(--text-dim); }
+.ve-co.q.now circle { fill: var(--accent); stroke: var(--accent); } .ve-co.q.now text { fill: var(--surface); }
+
+/* dimension lines (references/diagrams.md) */
+.ve-dim path { fill: none; stroke-width: 1; } .ve-dim .ext { stroke: var(--border-bright); } .ve-dim .ln { stroke: var(--text-dim); }
+.ve-dim text { fill: var(--text); font: 500 14px var(--font-mono); text-anchor: middle; }
+.ve-dim.is-key .ln { stroke: var(--accent); } .ve-dim.is-key text { fill: var(--accent); }
+
+/* flow dots: they travel under the nodes, so a dot enters a box and leaves from the far side */
+[data-flow] { fill: none; stroke: none; }
+.ve-dots circle { fill: var(--text); }
+.ve-dots .hit { fill: var(--accent); filter: drop-shadow(0 0 4px var(--accent)); }
+.ve-steps:not(.is-full) .ve-dots { display: none; }
+
+/* linked highlighting: same data-ref lights up together */
+/* Dim shapes, never text below 4.5:1: unlit labels drop to --text-dim instead of fading. */
+.ve-ref { text-decoration: underline dotted var(--text-dim) 1px; text-underline-offset: .22em; border-radius: var(--r-1); transition: background var(--fast) var(--ease); }
+.ve-ref.is-lit { background: var(--accent-dim); text-decoration-color: var(--accent); }
+svg [data-ref] { transition: opacity var(--med) var(--ease); }
+svg.has-lit path[data-ref]:not(.is-lit), svg.has-lit g[data-ref]:not(.is-lit) .sh { opacity: .25; }
+svg.has-lit g[data-ref]:not(.is-lit) text, svg.has-lit text[data-ref]:not(.is-lit) { fill: var(--text-dim); }
+.ve-n.is-lit .sh { stroke: var(--accent); }
+.ve-e.is-lit { stroke: var(--accent); }
+.ve-el.is-lit { fill: var(--text); }
+.case.is-lit { border-color: var(--accent); }
+
+/* stepper / scene player */
+/* Future steps: shapes stay as a faint outline; their labels are hidden, not faded to an unreadable gray. */
+.ve-steps [data-s] { transition: opacity var(--slow) var(--ease), stroke-dashoffset var(--slow) var(--ease); }
+.ve-steps [data-s]:not(.on) { opacity: .15; }
+.ve-steps g[data-s]:not(.on) text, .ve-steps text[data-s]:not(.on) { opacity: 0; }
+.ve-steps path[pathLength][data-s] { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.ve-steps path[pathLength][data-s].on { stroke-dashoffset: 0; }
+.ve-steps .ve-n.now > .sh { stroke: var(--accent); }
+/* replay: the edges that fired light until the full picture, and each token runs its path once, after --d; edges and nodes still show the step without tokens */
+.ve-steps:not(.is-full) .ve-e.now { stroke: var(--accent); stroke-width: 2.75; }
+.ve-tok { fill: var(--accent); visibility: hidden; }
+.ve-steps:not(.is-still) .ve-tok.now { visibility: visible; animation: ve-run var(--dur, 900ms) ease-in-out var(--d, 0ms) both; }
+@keyframes ve-run { from { offset-distance: 0%; opacity: 0; } 10%, 75% { opacity: 1; } to { offset-distance: 100%; opacity: 0; } }
+/* a part that comes and goes (a queued job, a busy slot): shown only on the steps its data-s lists, arriving after --d */
+.ve-steps .ve-at { transition: opacity var(--med) var(--ease); }
+.ve-steps .ve-at:not(.now) { opacity: 0; }
+.ve-steps .ve-at.now { transition-delay: var(--d, 0ms); }
+/* a changing value: one text per step at one spot; the latest step's shows, swapped without a crossfade */
+.ve-steps .ve-vals text { transition: none; }
+.ve-vals text.on:has(~ text.on) { opacity: 0; }
+.ve-player { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-4); }
+.ve-cap { grid-column: 1 / -1; list-style: none; padding: 0; min-height: 3.2em; }
+.ve-cap li::before { content: attr(data-n); font: 600 var(--t-label) var(--font-mono); color: var(--accent); margin-right: var(--s-3); font-variant-numeric: tabular-nums; }
+.ve-player input { accent-color: var(--accent); min-width: 0; }
+button { font: 500 var(--t-small) var(--font-mono); color: var(--text); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); padding: var(--s-2) var(--s-3); cursor: pointer; transition: border-color var(--fast) var(--ease); }
+button:hover, button:focus-visible { border-color: var(--accent); }
+
+/* KPI strip: one frame, cells split by hairlines, each number with its picture. Flex, so a wrapped last row stretches instead of leaving an empty gray cell. */
+.kpis { display: flex; flex-wrap: wrap; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r-2); overflow: hidden; }
+.kpi { flex: 1 1 14rem; background: var(--surface); padding: var(--s-5); display: grid; grid-template-rows: auto auto 1fr; gap: var(--s-3); min-width: 0; }
+.kpi .val { font: 600 2.75rem/1 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.ve-waffle { align-self: end; width: 11rem; height: auto; font: 500 13px var(--font-mono); overflow: visible; }
+.ve-waffle text { fill: var(--text-dim); dominant-baseline: central; }
+.ann { fill: none; stroke: var(--text-dim); stroke-width: 1; }
+.ve-bars { align-self: end; width: 100%; max-width: 16rem; height: auto; font: 500 13px var(--font-mono); overflow: visible; }
+.ve-bars text { fill: var(--text-dim); dominant-baseline: central; }
+.ve-bars rect { fill: var(--border-bright); transform-box: fill-box; transform-origin: left; transition: transform 900ms var(--ease) 150ms; }
+.ve-bars .hot { fill: var(--accent); }
+.ve-bars .hot + text { fill: var(--text); }
+
+/* small multiples: one mini diagram per case; the changed part takes the case's status color */
+.cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(14.5rem, 1fr)); gap: var(--s-4); }
+.case { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-4); display: grid; gap: var(--s-3); align-content: start; transition: border-color var(--fast) var(--ease); }
+.case[data-st=ok] { --st: var(--ok); } .case[data-st=warn] { --st: var(--warn); } .case[data-st=risk] { --st: var(--risk); }
+.ve-mini { width: 100%; height: auto; font: 600 15px var(--font-body); }
+.ve-mini .ve-n .sh { filter: none; }
+/* a .cases column is never under 14.5rem, so a mini is ≥ 211 px and 14 units render ≥ 12.3 px */
+.ve-mini .ve-n .sub { font-size: 14px; }
+.ve-mini .is-st.ve-e { stroke: var(--st); stroke-width: 2.75; }
+.ve-mini .is-st .sh { stroke: var(--st); stroke-width: 2; }
+.ve-mini .is-st .sub { fill: var(--st); }
+.ve-mini .is-off { stroke-dasharray: 5 4; }
+.ve-mini .ve-e.is-off { opacity: .35; }
+
+/* chips */
+.chip { display: inline-flex; align-items: center; gap: var(--s-2); font: 600 var(--t-label) var(--font-mono); padding: 2px var(--s-2); border: 1px solid currentColor; border-radius: var(--r-1); white-space: nowrap; justify-self: start; }
+.chip::before { content: ''; width: .5rem; height: .5rem; background: currentColor; }
+.chip.ok { color: var(--ok); } .chip.ok::before { border-radius: 50%; }
+.chip.warn { color: var(--warn); } .chip.warn::before { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.chip.risk { color: var(--risk); }
+
+/* a table: a scroll frame, the header in the label style, row rules only; .num cells are right-aligned numbers */
+.ve-table { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-2); }
+.ve-table table { border-collapse: collapse; width: 100%; font-size: var(--t-body); font-variant-numeric: tabular-nums; }
+.ve-table th, .ve-table td { padding: var(--s-3) var(--s-4); text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+.ve-table thead th { background: var(--surface); font: 600 var(--t-label)/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+.ve-table tbody th { font-weight: 600; }
+.ve-table tbody tr:last-child > * { border-bottom: 0; }
+.ve-table .num { text-align: right; font-family: var(--font-mono); }
+.ve-table td small { display: block; color: var(--text-dim); font-size: var(--t-small); }
+
+details { border-top: 1px solid var(--border); padding-top: var(--s-4); color: var(--text-dim); font-size: var(--t-body); }
+summary { cursor: pointer; font: 500 var(--t-label) var(--font-mono); margin-bottom: var(--s-2); }
+/* sources stay visible: readers check them without hunting for a toggle */
+.sources { border-top: 1px solid var(--border); padding-top: var(--s-4); display: grid; gap: var(--s-2); }
+
+/* entrance: blocks rise in once; bars grow as their block arrives (JS adds .js-motion only when motion is allowed) */
+.js-motion main > * { transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease); }
+.js-motion main > :not(.in) { opacity: 0; transform: translateY(1rem); }
+.js-motion main > :not(.in) .ve-bars rect { transform: scaleX(0); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .ve-tok { display: none; } }
+
+@media print {
+  /* Print uses the register's light foregrounds on white, every step fully drawn, and no effects. */
+  :where(:root) { --bg: #fff; --surface: #fff; --border: #dfe3e0; --border-bright: #888e8b; --text: #121614; --text-dim: #545e59; --accent: #955700; --ok: #1c7443; --warn: #7a5e00; --risk: #b0341e; --info: #1a6890; --node-top: #fff; }
+  :where(:root[data-register="blueprint"]) { --border: #d6e0ea; --border-bright: #818f9e; --text: #0f1a26; --text-dim: #4d6074; --accent: #a34700; --warn: #776300; --info: #145f99; }
+  :where(:root[data-register="paper"]) { --border: #e3e3dc; --border-bright: #8e8e8a; --text: #17191c; --text-dim: #575c63; --accent: #2c4cd0; --ok: #1d7443; --warn: #836000; --risk: #b3301d; --info: #1b6a94; }
+  :where(:root[data-register="editorial"]) { --border: #e2e0da; --border-bright: #8c8a85; --text: #111111; --text-dim: #5a5853; --accent: #cc3418; --ok: #1d7443; --warn: #836000; --risk: #a01d48; --info: #1b6a94; }
+  .ve-player button, .ve-player input, .ve-dots { display: none; }
+  .frame { overflow: visible; background: #fff; } .ve-svg, .ve-svg.ve-flow { min-width: 0; }
+  .frame, .case, .kpi { break-inside: avoid; } h2 { break-after: avoid; }
+  svg * { filter: none !important; }
+  .js-motion main > * { opacity: 1 !important; transform: none !important; }
+  .js-motion .ve-bars rect { transform: none !important; }
+  .ve-steps [data-s]:not(.on), .ve-steps g[data-s]:not(.on) text, .ve-steps text[data-s]:not(.on) { opacity: 1; }
+  .ve-steps .ve-at:not(.now) { opacity: 0; }
+  .ve-steps path[pathLength][data-s] { stroke-dashoffset: 0; }
+  .ve-tok, .ve-vals text:not(:last-child) { display: none; }
+}
+</style>
+<style>
+:root { --accent:#006e62; --accent-dim:#e6f3ef; --bg:#fcfcf9; --surface:#f1f3ef; --text:#182b36; --text-dim:#50626a; --border:#d5dfda; --border-bright:#687e76; }
+body { font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif; line-height:1.75; }
+main { max-width:1180px; margin:auto; padding:var(--s-6); }
+h1,h2,h3 { font-family:"Noto Serif SC","Songti SC","Microsoft YaHei",serif; line-height:1.4; }
+h1 { max-width:25ch; }
+h2 { scroll-margin-top:var(--s-7); }
+p,li { max-width:90ch; }
+.eyebrow,.meta,code,th { font-variant-numeric:tabular-nums; }
+code { font-family:"SFMono-Regular",Consolas,monospace; font-size:.88em; overflow-wrap:anywhere; }
+section { margin-block:var(--s-8); }
+.sec-head { display:block; margin-bottom:var(--s-4); }
+.sec-head p { margin-bottom:var(--s-2); }
+.lead { max-width:64ch; }
+.meta { font-size:var(--t-small); color:var(--text-dim); }
+.scope { background:var(--accent-dim); border:1px solid var(--border-bright); padding:var(--s-4); border-radius:var(--r-2); }
+.scope p:last-child { margin-bottom:0; }
+.toc { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s-2) var(--s-5); margin-block:var(--s-5); padding:var(--s-4) 0; border-block:1px solid var(--border); }
+.toc a { font-size:var(--t-small); text-decoration:none; }
+.ve-table { margin:var(--s-4) 0; }
+table { width:100%; border-collapse:collapse; font-size:var(--t-small); }
+th,td { text-align:left; vertical-align:top; padding:var(--s-3); border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+th { background:var(--surface); font-weight:650; }
+td ul { margin:0; padding-left:var(--s-4); }
+td:first-child { min-width:7em; }
+.wide-first td:first-child { min-width:12em; }
+.note { font-size:var(--t-small); color:var(--text-dim); }
+.callout { background:var(--surface); padding:var(--s-4); border-radius:var(--r-2); margin-block:var(--s-4); }
+.callout p:last-child { margin-bottom:0; }
+.status { display:inline-block; font-size:var(--t-label); font-weight:650; white-space:nowrap; padding:0 var(--s-2); border:1px solid currentColor; border-radius:var(--r-1); }
+.current { color:#215b49; } .gap { color:#8b390d; } .proposed { color:#1d526c; } .pending { color:#754223; }
+.flow { background:var(--surface); padding:var(--s-3); border-radius:var(--r-2); overflow-x:auto; }
+.flow svg { display:block; width:100%; min-width:1100px; height:auto; }
+.flow text { font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif; fill:var(--text); font-size:17px; }
+.flow .sub { font-size:13px; fill:var(--text-dim); }
+.flow rect { fill:var(--bg); stroke:var(--border-bright); stroke-width:1.2; }
+.flow .key { fill:var(--accent-dim); stroke:var(--accent); stroke-width:2; }
+.flow path { fill:none; stroke:var(--border-bright); stroke-width:1.5; }
+.flow .hot { stroke:var(--accent); stroke-width:2; }
+.flow .edge-label { font-size:13px; fill:var(--text-dim); }
+.packages { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s-5); }
+.package { border-top:1px solid var(--border-bright); padding-top:var(--s-3); }
+.package h3 { margin-top:var(--s-2); }
+.phase { font-family:"SFMono-Regular",Consolas,monospace; font-size:var(--t-label); color:var(--accent); }
+.sequence { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--s-3); }
+.sequence > div { border-top:2px solid var(--border-bright); padding:var(--s-3) 0; }
+.sequence h3 { font-size:var(--t-body); }
+.sequence p { font-size:var(--t-small); }
+.baseline { display:grid; grid-template-columns:1fr 2fr; gap:var(--s-2) var(--s-4); font-size:var(--t-small); }
+.baseline dt { color:var(--text-dim); } .baseline dd { margin:0; overflow-wrap:anywhere; }
+.decision { padding:var(--s-3) 0; border-bottom:1px solid var(--border); }
+.decision b { display:block; }
+details { padding:var(--s-3) 0; border-block-end:1px solid var(--border); }
+summary { cursor:pointer; font-weight:650; }
+.source-list li { margin-bottom:var(--s-3); font-size:var(--t-small); }
+footer { margin-top:var(--s-8); padding-top:var(--s-4); border-top:1px solid var(--border); color:var(--text-dim); font-size:var(--t-small); }
+@media(max-width:760px) { main { padding:var(--s-4); } .toc,.packages,.sequence { grid-template-columns:1fr; } h1 { font-size:var(--t-h2); } .baseline { grid-template-columns:1fr; } .ve-table { overflow-x:auto; } table { min-width:700px; } }
+@media print { :root { --bg:#fff; --text:#000; --text-dim:#444; --surface:#f3f3f3; } main { max-width:none; padding:0; } .toc { position:static; } section { margin-block:20pt; } table { min-width:0; font-size:8pt; } th,td { padding:5pt; } tr,figure,.package { break-inside:avoid; } thead { display:table-header-group; } a { color:inherit; } h2,h3 { break-after:avoid; } .flow svg { min-width:0; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ve-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+    <linearGradient id="ve-node" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--node-top)"/><stop offset="1" style="stop-color:var(--surface)"/></linearGradient>
+    <pattern id="ve-w-on" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="8" height="8" rx="1.5" style="fill:var(--accent)"/></pattern>
+    <pattern id="ve-w-off" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" style="fill:none;stroke:var(--text-dim)"/></pattern>
+  </defs>
+</svg>
+<main>
+<header id="top">
+<p class="eyebrow">UPER · 本地方案 · v1.1 · 2026-12-07</p>
+<h1><span>多种成交路径，</span><br><span>共用一套归因能力</span></h1>
+<p class="lead">先让已有广告来源、联系人和成交事实沿各条成交路径接续，再完善销售发链接体验与跨平台回传。</p>
+<div class="scope">
+<p><span class="status proposed">方案待实施</span> 本版基于本地 <code>main</code> 及 3000 的未提交预览代码。首批目标是 Meta 归因共用能力，不重建 WhatsApp，不要求客户必须从官网入口进入。</p>
+<p>本次只更新文档。未修改业务代码、数据库、配置、连接或广告组，未发送事件；未提交、推送或部署。</p>
+</div>
+</header>
+
+<figure aria-labelledby="flow-caption">
+<div class="flow">
+<svg viewBox="0 0 1100 390" role="img" aria-label="六种成交路径，将各自证据交给共用归因能力，生成订单归因记录，在财务足额核验后通过事务事件队列异步回传Meta；内部成交只计一次。">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" style="fill:var(--border-bright);stroke:none"/></marker></defs>
+<path d="M290 58H340V187H395M290 113H340M290 168H340M290 223H340M290 278H340M290 333H340V187" marker-end="url(#a)"/>
+<path class="hot" d="M640 187H700" marker-end="url(#a)"/>
+<path d="M840 187H870V94H910M870 187V280H910" marker-end="url(#a)"/>
+<text x="345" y="34" class="edge-label">读取各路径证据</text><text x="651" y="163" class="edge-label">固化</text>
+<text x="935" y="48" class="edge-label">异步回传</text><text x="935" y="234" class="edge-label">唯一计账</text>
+<rect x="20" y="35" width="270" height="46" rx="4"/><text x="36" y="64">官网自助报名</text>
+<rect x="20" y="90" width="270" height="46" rx="4"/><text x="36" y="119">WhatsApp → 官网报名</text>
+<rect x="20" y="145" width="270" height="46" rx="4"/><text x="36" y="174">销售协助 → 客户确认</text>
+<rect x="20" y="200" width="270" height="46" rx="4"/><text x="36" y="229">CRM 后台直接建单</text>
+<rect x="20" y="255" width="270" height="46" rx="4"/><text x="36" y="284">候补／课程需求 → 订单</text>
+<rect x="20" y="310" width="270" height="46" rx="4"/><text x="36" y="339">历史 CRM 独立收款项目</text>
+<rect class="key" x="395" y="125" width="245" height="125" rx="4"/>
+<text x="414" y="157">共用归因能力</text><text x="414" y="187" class="sub">来源接续 · 联系人校验</text><text x="414" y="214" class="sub">订单归因记录 · 事件去重</text>
+<rect x="700" y="143" width="140" height="88" rx="4"/><text x="716" y="176">订单／项目</text><text x="716" y="204" class="sub">足额财务核验</text>
+<rect x="910" y="64" width="168" height="68" rx="4"/><text x="926" y="93">Meta CAPI</text><text x="926" y="117" class="sub">按真实成交渠道发送</text>
+<rect x="910" y="248" width="168" height="68" rx="4"/><text x="926" y="277">CRM 成交与报表</text><text x="926" y="301" class="sub">不依赖通知发送结果</text>
+<text x="395" y="307" class="sub">缺少可靠匹配资料 → 保留业务事实并说明原因</text>
+<text x="395" y="334" class="sub">客户身份冲突 → 保留线索和订单，限制个人匹配继承</text>
+</svg>
+</div>
+<figcaption id="flow-caption"><span class="fig-n">Fig. 1</span>图示 Purchase 路线：成交入口可以不同，来源和财务事实共用规则。Lead／Checkout 在各自业务时点产生。</figcaption>
+</figure>
+
+<nav class="toc" aria-label="方案目录">
+<a href="#baseline">本地基线与完成定义</a><a href="#changes">v1.0 的调整</a><a href="#gaps">现有能力与真实缺口</a>
+<a href="#core">共用归因契约</a><a href="#paths">六条成交路径</a><a href="#events">事件与去重口径</a>
+<a href="#data">资料、触点与期限</a><a href="#entry">网页与 WhatsApp 接续</a><a href="#sales">销售协助与链接保护</a>
+<a href="#reporting">诊断与经营报表</a><a href="#delivery">实施包与交付顺序</a><a href="#acceptance">验收清单</a>
+<a href="#gates">配置与外部验证</a><a href="#decisions">产品决策与边界</a><a href="#sources">代码与官方依据</a>
+</nav>
+
+<section id="baseline">
+<div class="sec-head"><p class="ve-label">设计基线</p><h2>以本地已实现能力为起点，补齐路径缺口</h2></div>
+<dl class="baseline">
+<dt>核对日期</dt><dd>2026-12-07，按使用者所在地日期登记。</dd>
+<dt>本地工作目录</dt><dd><code>/Users/commando/projects/Uper/uper-home-portal-main</code>，分支 <code>main</code>。</dd>
+<dt>HEAD</dt><dd><code>47c4d884635393a0cb965a3a6f9d17889e7defb6</code>。HEAD 不包含当前全部未提交功能。</dd>
+<dt>3000 运行版本</dt><dd><code>47c4d8846353-e596d6edf6804a56</code>，前后端一致，<code>dirty=true</code>。</dd>
+<dt>运行源码摘要</dt><dd><code>5b420786ed78ca7af99a1303874ef59e5a6219741f3be594edbc62e62bb06912</code>。</dd>
+<dt>当前方案状态</dt><dd>本文描述待实施增量。已有源码与既往模拟验收，不能替代本版完整验收或真实广告归因证明。</dd>
+</dl>
+<p>本地已接入原生 WhatsApp、接待工作台、报名链接、CTWA 来源及跨通道 Lead 去重。生产版本与本地不同，本方案不把这些本地能力写成“生产已部署”。</p>
+<h3>这次怎样才算做完</h3>
+<ul>
+<li>每笔新业务都能追溯到客户、商机、订单／项目、原始来源和事件；同一成交事实只计一次。</li>
+<li>各成交路径有可靠来源时不丢失；资料不够时，业务继续并显示具体缺项，不能静默漏掉。</li>
+<li>Meta 回传使用属于实际联系人的有效资料，不能使用员工浏览器、共享号码的他人资料或转发链接原主人的个人标识。</li>
+<li>分别证明“内部关联正确”“接口接受”“逐笔 Processed”“广告归因”。前三项通过，也不能承诺每笔都会归因到广告。</li>
+</ul>
+<p class="note">客户只点广告并打开 WhatsApp、没有发送消息时，Cloud API 不能据此建立这个人的来信记录。该部分只能与广告平台汇总点击／会话指标对照，不能伪造个人流痕。</p>
+</section>
+
+<section id="changes">
+<div class="sec-head"><p class="ve-label">版本调整</p><h2>保留原方案的方向，取消会误导实施的假设</h2></div>
+<div class="ve-table"><table>
+<thead><tr><th>v1.0 的表述／顺序</th><th>v1.1 的处理</th><th>原因</th></tr></thead>
+<tbody>
+<tr><td>原生 WhatsApp／CTWA 放到远期</td><td>作为已有本地适配器，首批补全其成交路径。</td><td>本地已实现，重做会形成第二套逻辑。</td></tr>
+<tr><td>咨询码 → CRM → 浏览器 → 未知，单一路径优先</td><td>多份证据并存；按用途验证，计算首次、最近有效触达及订单归因记录。</td><td>早期咨询码不能覆盖后来的 Google 触达，也不能证明点击者身份。</td></tr>
+<tr><td>先做销售代下单页面</td><td>先共用归因核心、各路径适配与诊断，再做页面便利功能。</td><td>页面变好不能修复后台插单、候补转单和独立项目的匹配缺口。</td></tr>
+<tr><td>按平台分四个存储槽即可</td><td>保留有界触点历史，平台槽只作快速读取投影。</td><td>同平台多次广告点击不能被压成一个混合记录。</td></tr>
+<tr><td>咨询码／CRM 关联可保证全部精准归因</td><td>区分内部来源恢复、联系人匹配和平台广告归因。</td><td>后两者仍受身份、参数、资产、期限和平台处理限制。</td></tr>
+<tr><td>财务实收同步分发到所有平台</td><td>业务与事件入队同事务，网络投递异步；各平台独立判定。</td><td>平台断网不能卡住核款，也不能把到账超额记成课程销售额。</td></tr>
+<tr><td>Google 无点击 ID 就不回传</td><td>后续评估 Data Manager API 与 Enhanced conversions for leads。</td><td>哈希第一方资料也可能参与匹配；新接入须按当前官方接口设计。</td></tr>
+</tbody></table></div>
+</section>
+
+<div class="callout"><p><b>本地 P0 状态（2026-12-08）：</b>P0-A 至 P0-D 已完成本地实现、隔离模拟验收和3000页面验收，本批按授权提交到本地 main，尚未推送或部署test／生产。以下缺口表保留 v1.1 制定时的实施前基线。Meta真实接收、Processed及真实广告归因仍待新Token与真实广告的单独联调。三环境配置说明见 <a href="../../releases/v20261208003436/README.md">本批交付说明</a>。</p></div>
+<section id="gaps">
+<div class="sec-head"><p class="ve-label">实施前代码现状</p><h2>最需补齐的是“有 WhatsApp 客户，缺网站来源记录”的成交</h2></div>
+<div class="ve-table wide-first"><table>
+<thead><tr><th>模块</th><th>本地已实现</th><th>本版需补齐／限制</th></tr></thead>
+<tbody>
+<tr><td><span class="status current">已有</span> 官网 CAPI</td><td><code>meta_conversion_touches</code> 保存加密匹配资料；事件表和投递记录分开。已覆盖 SubmitApplication、Lead、InitiateCheckout、Purchase。</td><td>不同业务入口各自整理匹配资料，字段覆盖和继承条件不一致。</td></tr>
+<tr><td><span class="status current">已有</span> 原生 WhatsApp 来源</td><td>实际来信保存消息、号码身份、referral 和 CTWA 点击证据；链接上下文可关联订单／候补。</td><td>消息记录存在，不代表每条后续建单路径都能继承；课程需求／一对一尚未完整接入。</td></tr>
+<tr><td><span class="status gap">缺口</span> 后台直接建单</td><td><code>snapshotMetaAssistedOrder</code> 不采集员工浏览器，方向正确。</td><td>依赖既有网站 Lead 来源记录。仅在 WhatsApp 留资的客户，可能没有可复制的网站来源记录。</td></tr>
+<tr><td><span class="status gap">缺口</span> 客户确认协助报名</td><td>已有商机、报价、24 小时确认申请及身份保护。</td><td>该分支使用仅邮箱匹配，未带联系人电话；CTWA 继承依赖号码一致，因此也可能受阻。</td></tr>
+<tr><td><span class="status gap">缺口</span> 独立 CRM 收款</td><td>已存在足额核验 Purchase；项目与订单明确关联时可共用成交键。</td><td>匹配资料也依赖网站 Lead，须支持原生 WhatsApp 和经确认的 CRM 联系人。</td></tr>
+<tr><td><span class="status gap">缺口</span> 老咨询码入口</td><td><code>consult_ref</code>／<code>sales_ref</code> 可保存来源与销售协助关系。</td><td>不保存 fbc/fbp；无已登记推广链接时会丢来源细节；按访客＋推广＋日期复用可能混淆不同触达。</td></tr>
+<tr><td><span class="status gap">缺口</span> 页面导航与号码</td><td>部分入口使用带上下文组件；部分参数可沿报名流程传递。</td><td>部分导航会丢上下文；来源首末值只在模块内存；静态入口仍指向旧号码，与 Cloud API 新号码不同。</td></tr>
+<tr><td><span class="status gap">缺口</span> 销售协助报表</td><td>能统计带销售协助标识的固定班订单。</td><td>“付清”以邮件通知记录为代理，且不覆盖全部协助路径。</td></tr>
+<tr><td><span class="status pending">待外部验证</span> CTWA 回传</td><td>已有 Messaging LeadSubmitted、跨通道资格去重、点击期限及目标校验代码。</td><td>新 Token 等待手机验证；Messaging Dataset 尚未配置完成；尚无新号码的真实 CTWA 广告完整归因证据。</td></tr>
+</tbody></table></div>
+<p>因此首批不从“客户必须先来官网”入手。先让共用服务能读取官网、WhatsApp 和 CRM 中已经可靠留存的资料。</p>
+</section>
+
+<section id="core">
+<div class="sec-head"><p class="ve-label">首批共用能力</p><h2>把来源、联系人、成交事实和销售参与分开保存</h2></div>
+<div class="ve-table"><table>
+<thead><tr><th>对象</th><th>回答什么问题</th><th>约束</th></tr></thead>
+<tbody>
+<tr><td>来源触点</td><td>客户经哪个平台、哪次点击或链接来到这里？</td><td>Campaign／AdSet／Ad ID、点击标识和原始时间属于同一触点；不跨触点拼接。</td></tr>
+<tr><td>联系人绑定</td><td>这份邮箱、电话和点击标识是否属于当前提交／沟通的人？</td><td>按现有身份登记、冲突与合并规则确认。来源码本身不授予客户或订单权限。</td></tr>
+<tr><td>业务事实</td><td>客户何时成为有效线索、何时建单、哪笔成交首次足额核验？</td><td>使用客户、商机、订单／项目的稳定关联；发生时间不因重试刷新。</td></tr>
+<tr><td>销售参与</td><td>谁查看、接手、回复、发链接、协助建单及跟进？</td><td>与客户负责人、来源归因分别记录；本版不自动计算绩效或佣金。</td></tr>
+</tbody></table></div>
+<div class="callout"><p><b>统一术语：订单归因记录。</b>记录某笔订单／独立收款项目使用的来源证据、联系人校验结果、课程、实际成交渠道和事件关联。每笔业务独立保存；共用的是规则，不是客户资料。下单前的咨询、意向与广告触达仍称“来源记录”，待发送的事件称“待回传记录”。</p></div>
+<h3>服务端统一执行以下步骤</h3>
+<ol>
+<li>验证业务操作权限及幂等键，解析客户、商机、订单／项目和真实交易渠道。</li>
+<li>收集当前客户请求、WhatsApp 上下文、咨询码、CRM 已确认关联和历史有效触点；每项保留证据来源。</li>
+<li>校验联系人主体、身份冲突、来源可信度、原始观察时间和标识有效期。无权或存疑资料不参与个人匹配。</li>
+<li>计算本次业务的来源投影：首次获客、最近有效触达、各平台最近有效触达、成交路径及销售参与。</li>
+<li>为该业务事实保存订单归因记录，包含匹配资料、课程上下文和排除原因；不改写已经发送事件的记录。</li>
+<li>与业务变更在同一事务写入唯一事件和待投递记录。事务失败一并回滚，避免“有回传、无订单”。</li>
+<li>工作进程发送前重查凭证、目标、模式、期限及冲突；记录接受、拒绝、失败或结果未知。</li>
+</ol>
+<div class="callout"><p><b>共用服务返回的应是可解释的结果。</b>至少包含来源证据引用、联系人校验结果、可用匹配字段、实际渠道、业务事实键、订单归因记录版本和缺项原因。不能只返回“成功／失败”。名称和数据库结构在实施时确定，本文中的字段是逻辑契约。</p></div>
+<h3>来源冲突如何处理</h3>
+<p>Meta 广告 A 后又点击 Google 广告 B，再从旧 WhatsApp 链接下单：CRM 可保留首次 Meta、最近 Google、经 WhatsApp 回流。Meta 的 A 点击标识留在 A 触点，Google 的 B 留在 B 触点。两个平台各自判断归因，公司成交只记一次。</p>
+<p>URL 上声明的广告编号先标记为“未核实”。与已有广告报表匹配后，再标记“已核实”；单有 fbclid 不足以判断付费广告。CRM Campaign／Link 关联仍是可选项。人工判断单独保留，不被自动投影覆盖。</p>
+<p>转发链接可证明“这条链接源于某次推广”，不能证明新访问者本人点过原广告。应单列间接／转发来源，不把原收件人的广告点击记成新客户的已核实首次获客。</p>
+</section>
+
+<section id="paths">
+<div class="sec-head"><p class="ve-label">路径覆盖</p><h2>各条成交路径只提供证据，统一服务负责校验与入队</h2></div>
+<div class="ve-table"><table>
+<thead><tr><th>路径</th><th>来源及联系人从哪里来</th><th>接入点与目标行为</th></tr></thead>
+<tbody>
+<tr><td><b>R1 官网自助</b><br>广告 → /chat、首页或 /enrollment → 下单</td><td>客户真实浏览器的来源、fbc/fbp、可信代理解析的客户 IP／UA；本次提交联系人的邮箱和电话。</td><td>咨询、意向、游客下单共用捕获。离开落地页、刷新、浏览其他公开页后，不丢已有效留存的来源。</td></tr>
+<tr><td><b>R2 WhatsApp → 官网</b><br>广告或官网 → 来信 → AI／人工 → 链接 → 下单</td><td>原生 referral 或老咨询码；经主体校验的 WhatsApp 号码、ctwa_clid；客户网页请求及补充联系方式。</td><td>保留 <code>wa_context</code>、<code>consult_ref</code> 的兼容；链接有来源不等于访问者就是原联系人。换浏览器可通过服务端已确认绑定接续。</td></tr>
+<tr><td><b>R3 销售协助确认</b><br>CRM 商机 → 发确认链接 → 客户确认 → 下单</td><td>CRM 既有联系人及可靠渠道证据；客户确认时的真实浏览器资料。</td><td>消除仅邮箱分支；邮箱和电话确属同一联系人时可同时使用。不能直接信任员工补填的电话。</td></tr>
+<tr><td><b>R4 后台直接建单</b><br>WhatsApp／电话等沟通 → 员工建单 → 收款</td><td>已确认的客户及渠道身份，原始广告触点／来信证据。没有网站 Lead 来源记录也可生成合法的订单归因记录。</td><td>替换“必须复制网站 Lead 来源记录”的前提。只收集客户已有证据，不读取员工 IP、UA、Cookie。真实非网页交易使用 <code>other</code>。</td></tr>
+<tr><td><b>R5 意向转订单</b><br>候补／课程偏好／一对一 → 销售跟进 → 成交</td><td>需求首次提交时的来源和联系人；转单时新增的有效触达；明确的意向／商机／订单关联。</td><td>将原生 WhatsApp 关联扩展到课程需求与一对一，覆盖新旧游客／验证后入口。意向本身不是订单或 Purchase。</td></tr>
+<tr><td><b>R6 历史独立项目</b><br>已有 CRM 收款项目 → 财务核验</td><td>项目对应客户的可靠来源及联系资料，连同项目实际发生渠道。</td><td>保留现有历史项目核验能力，不恢复已退役的新建入口。有明确订单关联则共用成交键；没有则按独立项目键。</td></tr>
+</tbody></table></div>
+<p>R1–R6 均覆盖部分付款、足额核验及重复核验。业务入口不同不能产生第二套 Purchase。新建一笔不同班次订单可以有独立商机；只限制同一学员同一班次重复报名，保留当前业务规则。</p>
+<h3>没有完成下单的用户也应留痕</h3>
+<p>真实 WhatsApp 来信、对话、有效需求、推荐动作、链接发出、客户落地、申请和建单分别记录。发送按钮不代表点击；点击不代表提交。已确认的有效咨询可先形成线索，无须等到进入 enrollment。建单失败要保留已经独立成功的申请／咨询记录及失败原因。</p>
+<p>身份冲突时，保留待核对客户和业务申请。按现有规则限制商机动作和个人资料继承；不能为了回传而强行合并客户。解除冲突后，仅释放原本符合条件且仍在有效期限内的事件，不自动补发旧成交。</p>
+</section>
+
+<section id="events">
+<div class="sec-head"><p class="ve-label">业务与平台契约</p><h2>一份资格事实、一笔有效订单、一笔足额成交，各自去重</h2></div>
+<div class="ve-table"><table>
+<thead><tr><th>事件／方式</th><th>触发事实</th><th>渠道、主要资料与边界</th></tr></thead>
+<tbody>
+<tr><td><code>PageView</code><br>Pixel</td><td>客户真实访问公开网页。</td><td>网站事件；保留当前公开页面范围。不为发链接、后台预览、打开 WhatsApp 补造浏览事件。</td></tr>
+<tr><td><code>ViewContent</code><br>Pixel</td><td>客户真实查看班次详情。</td><td>统一使用课程 ID 及独立班次 ID；不把列表发送算查看。</td></tr>
+<tr><td><code>SubmitApplication</code><br>Website CAPI</td><td>实际提交报名申请／意向，并成功保存可对应的申请记录。</td><td>按申请事实去重。普通问候、每条来信、发链接、预览、重发验证码都不产生该事件。游客模式下可与 Lead／Checkout 接近发生，不强造等待间隔。</td></tr>
+<tr><td><code>Lead</code>／<code>LeadSubmitted</code><br>CAPI</td><td>同一联系人首次成为可正常处理的有效咨询线索，且身份达到相应通道条件。</td><td>官网用 <code>Lead / website</code>；WhatsApp 有效咨询用 <code>LeadSubmitted / business_messaging / whatsapp</code>。共用资格事实和投递领取约束；不能因为改了事件名称而算两次获客。</td></tr>
+<tr><td><code>InitiateCheckout</code><br>CAPI</td><td>成功建立有效报名订单。</td><td>官网客户确认用 website。人工直接建单不得冒充网页行为，按真实交易渠道映射。同一订单重复提交不新发；报价、候补、单独收款项目不硬造 Checkout。</td></tr>
+<tr><td><code>Purchase</code><br>CAPI</td><td>订单／独立项目第一次足额财务核验成功。</td><td>真实渠道；IDR；确认的课程总价／项目应收课程金额。超额到账不扩大 value。部分付款、上传凭证和待核验不产生 Purchase。</td></tr>
+<tr><td><code>UPERConnectionCheck</code><br>诊断</td><td>管理员经授权的连接核验。</td><td>独立于业务漏斗；不作为广告优化目标，不伪装成成交或线索。</td></tr>
+</tbody></table></div>
+<p>游客有效提交的 Lead 不再以邮箱验证码通过为统一前提。邮箱验证、CRM 身份冲突解除和有效咨询资格是不同状态。WhatsApp 仅收到号码／问候也不等于已符合有效咨询定义；自然语言由现有 AI 引擎理解，程序校验身份、业务条件及幂等。</p>
+<h3>共用去重规则</h3>
+<ul>
+<li>业务事实键绑定环境、资格／申请／订单／独立项目事实。平台事件使用稳定 event_id；切换 Dataset、发送模式或名称，不能重新制造同一业务事实。</li>
+<li>Lead／LeadSubmitted 按规范化后的同一客户资格共用领取记录；待发送、发送中、已接受、结果未知均防重复。资格解除、合并或跨渠道回流也要遵守。</li>
+<li>Purchase 按订单或独立项目去重。仅明确关联到同一成交时共用键；姓名、手机号和课程相同不足以认定同一笔成交。</li>
+<li>退款、转班、重复核验、退款后补款保留财务历史，不再产生同一成交的第二个 Purchase；不发送负值 Purchase。</li>
+<li>Pixel 与 Website CAPI 若发送同名同事实事件，需相同 event_name／event_id；当前 Pixel 两事件与 CAPI 业务事件分工不变。托管 CAPI 的 PageView 去重单独核查，不凭汇总数量推断。</li>
+</ul>
+<h3>共同字段与按渠道允许的字段</h3>
+<div class="ve-table"><table>
+<thead><tr><th>字段组</th><th>系统内保存</th><th>发往 Meta</th></tr></thead>
+<tbody>
+<tr><td>事件事实</td><td>事实键、客户／申请／商机／订单／项目关联、原始发生时间、实际渠道、版本。</td><td><code>event_name</code>、<code>event_id</code>、<code>event_time</code>、<code>action_source</code>；网站用安全的 <code>event_source_url</code>。</td></tr>
+<tr><td>联系人</td><td>联系方式按现有客户权限维护；匹配资料加密托管，记录主体和来历。</td><td>同一联系人的 <code>em</code>、<code>ph</code> 规范化后 SHA-256；沿用主体正确且跨事件一致的 <code>external_id</code>。哈希仍是匹配资料，不能当匿名数据。</td></tr>
+<tr><td>网页匹配</td><td>原始捕获时间、fbc/fbp、可信代理得到的真实客户 IP 和 UA。</td><td><code>fbc</code>、<code>fbp</code> 不哈希。网站事件按适用性带 <code>client_ip_address</code>、<code>client_user_agent</code>；不把员工或代理节点冒充客户。</td></tr>
+<tr><td>CTWA 匹配</td><td><code>ctwa_clid</code> 与 WABA、来信、原始观察时间及联系人绑定；原始 referral 另留证据。</td><td>符合通道契约时带 <code>ctwa_clid</code>／<code>whatsapp_business_account_id</code>；Messaging 事件带 <code>messaging_channel=whatsapp</code>。逐通道核对官方字段、目标资产和凭证。</td></tr>
+<tr><td>广告来源</td><td>Meta Campaign／AdSet／Ad ID、UTM、CRM Campaign／Link 可选关联、核实状态及证据。</td><td>这些广告层级 ID 主要用于 CRM 对账，不能替代点击和个人匹配字段；不伪造 ID。Meta 用有效匹配资料自行判定归因。</td></tr>
+<tr><td>课程与金额</td><td>沿用 UUID 课程 ID、班次 ID，保存成交时课程上下文。</td><td>沿用已统一的 <code>content_ids</code>／<code>contents</code> 课程口径，以及班次、HSK 级别、班型、老师来源扩展字段；有真实金额的事件带 <code>currency=IDR</code>、<code>value</code>。</td></tr>
+</tbody></table></div>
+<p class="note">网站成交继续用 Website CAPI；不能为了 CTWA 优化，把同一网站 Purchase 再伪装成 WhatsApp 成交发一次。没有 ctwa_clid 时的 Messaging 匹配有额外 Page ID、客户资料及适用范围要求；不把 external_id 当作万能替代。参考 <a href="#ref-meta-messaging">Meta 官方通道说明</a>。</p>
+</section>
+
+<section id="data">
+<div class="sec-head"><p class="ve-label">资料与期限</p><h2>保存原始触达时间，按业务事实保存订单归因记录</h2></div>
+<p>复用现有来源、WhatsApp、客户关联、转化事件和审计表。优先提取共用服务；确需新增触点历史或索引时，才增加最小结构，不新建另一套 CRM。</p>
+<div class="ve-table"><table>
+<thead><tr><th>逻辑记录</th><th>必要内容</th><th>更新约束</th></tr></thead>
+<tbody>
+<tr><td>来源证据</td><td>平台、渠道、入口、广告／UTM、官方消息／点击引用、来源类型、observedAt、receivedAt、核实状态。</td><td>原始内容不可被最近触达覆盖。未经核实的 URL 声明与 webhook 证据分列。</td></tr>
+<tr><td>联系人证据</td><td>canonical customer、实际联系人、号码／邮箱证据、绑定方式、冲突／共享／代报名状态。</td><td>不使用学生号、员工号或显示姓名代替联系人；合并保留来历和历史事件键。</td></tr>
+<tr><td>触点投影</td><td>首次来源、最近有效来源、各平台最近有效触点、业务路径、证据引用。</td><td>仅为查询加速；每项必须能回到原触点。常规回访不续期广告点击。</td></tr>
+<tr><td>订单归因记录</td><td>触点、匹配字段、联系人证据、课程、渠道、事件发生时的有效性与缺项原因。</td><td>后续更新客户或身份，不改写已发送记录，不把今天的新点击补到昨天成交。</td></tr>
+<tr><td>投递结果</td><td>事实键、目标 Dataset、配置版本、允许字段、次数、时间、接口结果及平台核查证据。</td><td>锁定领取，多进程互斥。脱敏诊断不导出 Token、完整手机号、邮箱或全部客户资料。</td></tr>
+</tbody></table></div>
+<h3>几种期限分别计算</h3>
+<div class="ve-table"><table>
+<thead><tr><th>现有期限／边界</th><th>本版处理</th></tr></thead>
+<tbody>
+<tr><td>老 consult_ref 30 天；WhatsApp 上下文约 7 天</td><td>继续作为当前对应链接／证据的访问期限。过期时保留业务事实；不能据此续期点击标识或获得订单权限。</td></tr>
+<tr><td>fbc/fbp 当前校验约 90 天</td><td>沿用当前有效性检查；刷新不重置原始点击时间。fbp 是浏览器标识，不是某次广告点击 ID。</td></tr>
+<tr><td>广告匹配资料当前保留 180 天</td><td>沿用原始捕获时间，不因复制归因记录、发新链接、回访或重试而续期。覆盖可识别点击标识的原始消息副本和链接上下文，避免只清归因记录却在 referral 中永久保留。</td></tr>
+<tr><td>平台事件时限与广告归因窗口</td><td>发送适配器按官方当期要求独立检查；180 天存储不等于 180 天广告归因。事件过期停止发送，不能篡改发生时间。</td></tr>
+<tr><td>拟议免验证码单笔确认 24 小时</td><td>属于待实施的访问能力设计，与上述来源及匹配期限无关。过期后需重新取得适当授权。</td></tr>
+</tbody></table></div>
+<p>浏览器缓存最小化，限同一来源域，明确版本和到期时间。敏感点击标识加密保存到服务端，不放进可分享链接的明文查询参数。个人资料不得进入日志、页面分析参数或 Referer；姓名、电话和邮箱不直接拼入 URL。</p>
+<p>已知儿童、共享联系方式、代报名和冲突身份继续执行现有保护。资料不足时允许保留非个人来源证据；个人匹配的允许范围另行判定，不能把所有来源证据当成个人授权。</p>
+<p>CAPI 仅发送匹配和必要业务字段，不发送聊天正文、学习测评、银行资料或付款凭证。原始聊天与财务记录按各自权限和保存规则维护，不能为清理广告标识而整段删除业务历史。</p>
+</section>
+
+<section id="entry">
+<div class="sec-head"><p class="ve-label">入口接续</p><h2>网页与 WhatsApp 各保留自己的证据，在服务端接续</h2></div>
+<ul>
+<li>把官网 WhatsApp 入口统一为可维护路由，号码从数据库配置读取。先列出旧号码仍承担的业务，再确认切换；本次不悄悄改全部站点入口。</li>
+<li>合并老咨询码与原生上下文的解析规则，兼容已发出的合法链接。来源传递与报名／历史订单权限仍分开。</li>
+<li>覆盖首页、/chat、/enrollment、内容页、页脚、社交图标及测评出口。检查 Ctrl／中键、复制链接、接口超时、用户删除码等路径。</li>
+<li>咨询码记录补足可恢复的来源细节；无需先创建 CRM Campaign／Link。不同广告触达即使发生在同日，也不能只按同一推广码合并。</li>
+<li>在客户真实提交、明确关联或转单时冻结业务来源。链接预览和员工预览只能读取安全摘要，不能建客户、商机、订单、领取资格或发转化事件。</li>
+<li>更换浏览器且没有可靠服务端绑定时，显示来源缺项；不采用指纹推断，不保证不同 App 的 Cookie 能共享。</li>
+</ul>
+<h3>WhatsApp 对话本身的价值也要记录</h3>
+<p>在来信已实际到达后，保存广告 referral、有效需求、AI／人工模式、求助、接手、回复、推荐、发送链接及相关客户／商机。连续对话不重复报 Lead，不要求每次回复都推荐课程。有效线索即使未点击 enrollment，也可供销售跟进和渠道分析。</p>
+<p>GA4 的网站会话漏斗保持真实会话边界。补齐 <code>enrollment_whatsapp_consultation</code> 的 target 白名单；当前是 link_click 仍发出但 target 被过滤，并非整个事件都被拦截。跨 WhatsApp 的客户成交旅程由 CRM 对账，不伪装为同一 GA4 会话。</p>
+</section>
+
+<section id="sales">
+<div class="sec-head"><p class="ve-label">后续页面能力</p><h2>沿用接待页与商机，提供一种发链接入口</h2></div>
+<p>归因核心可先通过现有页面验证，不等待新工作台。之后在客户接待／商机详情复用同一操作抽屉，按客户当前需要生成浏览入口、班次链接或确认付款链接。</p>
+<div class="ve-table"><table>
+<thead><tr><th>客户所处阶段</th><th>销售动作</th><th>客户体验与保护</th></tr></thead>
+<tbody>
+<tr><td>还在了解课程</td><td>发课程列表／HSK 级别／班型／周末或工作日筛选入口。</td><td>保持推荐灵活；无须先锁定班次，不创建订单。</td></tr>
+<tr><td>已选具体班次</td><td>发班次详情，或基于已有客户和商机建立协助确认申请。</td><td>显示课程、班次、学员、联系人、价格及到期时间。确认时重查席位、报价版本及同班次重复。</td></tr>
+<tr><td>客户确认并已建单</td><td>发送单笔报名／付款入口。</td><td>待付款进入付款与提交凭证；已交凭证进入报名详情／核验进展；已付款进入详情。不新建同一订单。</td></tr>
+<tr><td>无咨询码／客户未完整留资</td><td>沿现有 CRM 最小建档或来信客户流程补齐必要资料。</td><td>已观察到的 WhatsApp 号码可作为渠道证据；不伪造邮箱、学生身份或已核实广告。</td></tr>
+</tbody></table></div>
+<h3>拟议单笔确认权限，独立于归因码</h3>
+<p>建议使用高熵、短效、可撤销的单笔能力链接，默认 24 小时。预览只显示脱敏摘要；客户显式确认后才校验、建单并进入付款。它不能查看同邮箱历史订单、改成其他联系人或扩大订单权限。</p>
+<p>跨设备恢复历史订单仍执行现有身份验证。同一浏览器已有的单笔授权继续有效；取消仅本人已授权且符合未付款条件的订单。链接转发不能继承原主人的 fbc／ctwa_clid；预填资料须来自被允许的受限上下文，不能凭来源码展示完整联系方式。</p>
+<p class="note">该免验证码确认能力属于后续产品改动；不是本次方案更新已实施的行为。首批归因修复可沿用现有邮箱确认流程完成验收。</p>
+</section>
+
+<section id="reporting">
+<div class="sec-head"><p class="ve-label">可观察性</p><h2>先看到来源缺在哪里，再看平台是否完成归因</h2></div>
+<p>扩展现有“近期来源证据”“回传记录与排查”和相关经营报表，复用权限、详情侧栏与共享控件。共用能力的首批交付应包含最小可排查信息，不另建一套后台。</p>
+<div class="ve-table"><table>
+<thead><tr><th>板块</th><th>显示内容</th><th>可回答的问题</th></tr></thead>
+<tbody>
+<tr><td>业务关联</td><td>脱敏客户、商机、申请、订单／项目、成交路径及稳定事实键。</td><td>这条事件具体对应哪笔业务？有没有重复或孤立记录？</td></tr>
+<tr><td>来源证据</td><td>首次、最近有效、平台触点、原始时间、核实状态、真实来信／链接引用。</td><td>来自广告、自然来信还是未知？为何沿用／不沿用这份来源？</td></tr>
+<tr><td>匹配覆盖</td><td>em、ph、external_id、fbc、fbp、ctwa_clid、IP／UA 只显示“有／缺／过期／排除原因”。</td><td>缺的是客户资料、身份绑定、过期点击还是后台路径没接入？</td></tr>
+<tr><td>投递状态</td><td>条件未满足、模拟、待投递、已接受、拒绝、失败、结果未知；目标与配置版本。</td><td>事件没产生、没发送，还是接口拒绝？不能把模拟写成已上报。</td></tr>
+<tr><td>平台核对</td><td>逐笔 Processed 的人工／可用接口证据，与 Ads Manager 广告归因结果分别记录。</td><td>接口接受后 Meta 是否处理？是否真正归因到具体广告？</td></tr>
+</tbody></table></div>
+<h3>销售与成交报表改用真实财务事实</h3>
+<ul>
+<li>拆分“首次足额成交”“当前已付／退款后净额”和“邮件／群通知成功”。邮件失败不抹掉已成交事实。</li>
+<li>分列带码自助、无码协助、CRM 客户确认、后台建单、AI 自助和独立项目；同一订单跨多触点不重复累计收入。</li>
+<li>保存销售参与动作和时间。客户负责人、实际参与人及广告来源各有口径，暂不自动分配业绩权重。</li>
+<li>来源覆盖率以相应业务集合为分母；可发送率、接口接受率、Processed 核对率各用明确分母。平台匹配／归因数据不可用时显示“无法确认”，不能用 API 接受率替代。</li>
+</ul>
+<p>建议最小诊断原因包括：<code>source_unknown</code>、<code>identity_unconfirmed</code>、<code>contact_mismatch</code>、<code>matching_expired</code>、<code>browser_context_missing</code>、<code>target_missing</code>、<code>dataset_mismatch</code>、<code>credential_permission_missing</code>、<code>duplicate_business_fact</code>、<code>outcome_unknown</code>。实施时映射现有码表，避免增加意义相同的重复状态。</p>
+</section>
+
+<section id="delivery">
+<div class="sec-head"><p class="ve-label">交付顺序</p><h2>第一批先打通 Meta 共用能力，页面便利功能随后交付</h2></div>
+<div class="packages">
+<article class="package"><p class="phase">P0-A · 订单归因记录</p><h3>建立共同规则，保留已有入口</h3><p>整理现有捕获、绑定及订单归因记录函数，增加共用服务和各通道适配器。首先证明 WhatsApp-only 客户能给后台订单和独立项目提供合法的订单归因记录。</p><p class="note">预计涉及 metaConversions、whatsappConversionAttribution、enrollmentAttribution、身份关联；不更换 AI 引擎。</p></article>
+<article class="package"><p class="phase">P0-B · 成交路径</p><h3>逐条接入六条路径</h3><p>修复协助确认的联系人字段覆盖，补齐后台建单、候补／课程偏好／一对一转单及历史项目。每条路径完成“业务记录 → 订单归因记录 → 事件”的一致性验证。</p><p class="note">依赖 P0-A；不要求先设计新销售工作台或免验证码链接。</p></article>
+<article class="package"><p class="phase">P0-C · 入口与漏损</p><h3>来源跨页面接续，统一号码路由</h3><p>补足咨询码来源、持久化触点、导航携带和原始时间保护。列清旧／新号码入口并取得切换确认，再按既定用途收口。</p><p class="note">与 P0-B 可按独立范围推进；不得覆盖已有首次来源和人工判断。</p></article>
+<article class="package"><p class="phase">P0-D · 对账与验收</p><h3>覆盖缺项、去重和足额财务事实</h3><p>提供最小排查列表；修复协助报表“邮件即付款”的代理口径。完成模拟全链路，再按独立授权做 DEV/TEST 实发和真实广告归因核对。</p><p class="note">没有真实广告及新权限 Token 时，内部能力可验收；外部归因必须留为待验证。</p></article>
+<article class="package"><p class="phase">P1 · 销售体验</p><h3>统一发链接与单笔确认</h3><p>接待／商机共享发链接抽屉，按需预填，细化短效单笔能力链接；完善销售参与统计。既有历史订单访问保护保持独立。</p><p class="note">产品规则和页面 Demo 确认后实施；不阻塞 P0 的归因核心。</p></article>
+<article class="package"><p class="phase">P2 · 平台扩展</p><h3>再接 Google，按投放需要接 TikTok</h3><p>Google 新集成评估 Data Manager API；先核对现有 GA4 Purchase 是否已作为 Google Ads 主要转化导入。TikTok 另行核实事件接口、身份及权限，沿用相同业务事实。</p><p class="note">跨平台来源留存纳入 P0；实际 Google／TikTok 转化上传不混入 Meta 首批交付。</p></article>
+</div>
+<h3>数据交付和兼容方式</h3>
+<p>实施前列出结构差异。需要 DDL／一次性 DML 时，随版本交付 dev／test／prod 增量 SQL、完整 SQL 和回退说明，登记 <code>sql/README.md</code>。无外键；手动执行；启动只读检查，绝不自动建表或补数据。</p>
+<p>保留现有事件 ID、财务流水、客户去重和来源事实。旧链接按原期限兼容。新增订单归因记录先服务新发生事实；不重写历史订单归因记录，不为凑数据补发旧事件。新配置继续放数据库、凭证加密托管，不新增业务环境变量。</p>
+<p>按可独立回退的范围记录交付批次。未来若回退应用，新增表／字段先保留，不立即删除已产生的业务证据；避免新旧工作进程并行投递。</p>
+</section>
+
+<section id="acceptance">
+<div class="sec-head"><p class="ve-label">验收标准</p><h2>先证明业务和模拟报文正确，再证明 Meta 真实归因</h2></div>
+<figure>
+<div class="sequence">
+<div><h3>内部记录</h3><p>客户、商机、订单／项目、来源、订单归因记录和唯一事件能逐项对上。</p></div>
+<div><h3>模拟报文</h3><p>检查实际生成字段、渠道、时间、金额和去重；验证失败与回滚。</p></div>
+<div><h3>平台处理</h3><p>另经授权，在 DEV/TEST 核对接口回执和逐笔 Processed。</p></div>
+<div><h3>广告归因</h3><p>使用真实广告点击，核对广告层级转化与价值；汇总延迟单独记录。</p></div>
+</div>
+<figcaption><span class="fig-n">Fig. 2</span>每一层验收回答不同问题，上一层通过不能代替下一层。</figcaption>
+</figure>
+<div class="ve-table"><table>
+<thead><tr><th>编号与场景</th><th>必须检查的结果</th></tr></thead>
+<tbody>
+<tr><td>A01 官网广告 → 自助</td><td>无需 CRM Campaign／Link 也可保存广告声明、触点及匹配资料；Lead、Checkout、Purchase 对应真实记录。</td></tr>
+<tr><td>A02 官网 → WhatsApp → 回站</td><td>老咨询码／新上下文、刷新、其他页面、同设备／换设备的来源接续；缺少个人绑定时不得继承他人的点击。</td></tr>
+<tr><td>A03 原生 CTWA → 自助</td><td>来信 referral 原始时间不变；客户、号码、来源、订单关联正确；Website Purchase 不额外生成 Messaging Purchase。</td></tr>
+<tr><td>A04 原生 CTWA → 协助确认</td><td>联系人邮箱和电话均正确；能够继承该联系人有效点击；员工预览不产生个人匹配或事件。</td></tr>
+<tr><td>A05 WhatsApp-only → 后台建单</td><td>没有网站 Lead 来源记录也可用已确认渠道身份生成订单归因记录；不含员工 IP／UA／Cookie；实际渠道正确。</td></tr>
+<tr><td>A06 候补／偏好／一对一转单</td><td>原始需求、客户、商机和订单连续；保留首次与后来有效触达，不重复获客。</td></tr>
+<tr><td>A07 历史独立项目</td><td>部分不发、足额发一次、重复不发；明确关联订单时跨路径共用成交键。</td></tr>
+<tr><td>A08 Meta → Google → 成交</td><td>两平台证据各自完整，原始广告 ID 不混拼；CRM 首次、最近、成交路径分列，内部收入不重复。</td></tr>
+<tr><td>A09 无消息／无点击／无下单</td><td>只打开 WhatsApp 不造客户；来信但未下单保留真实活动；发链接不假算点击或订单。</td></tr>
+<tr><td>A10 转发、共享、代报名</td><td>来源码不授予订单权限；联系人与学员分清；不使用原收件人的个人匹配标识，不泄露预填资料。</td></tr>
+<tr><td>A11 冲突、解除、合并</td><td>待核对记录保留，正确限制个人匹配；解除／合并只释放合法待发事实，Lead 跨通道不重复。</td></tr>
+<tr><td>A12 同时／重复提交</td><td>重复 webhook、双击、并发建单和多进程领取均幂等。同学员同班次拒重；不同班次按现规则可独立报名。</td></tr>
+<tr><td>A13 满班、报价变动、建单失败</td><td>明确错误；无孤立订单／席位；已独立保存的线索不丢；失败建单不发 Checkout。</td></tr>
+<tr><td>A14 部分、足额、超额、重复核款</td><td>只有第一次足额触发 Purchase，value 为真实课程总价；事务失败不留下成功事件。</td></tr>
+<tr><td>A15 转班、退款、再次补款</td><td>财务事实保留；同一成交不再新发 Purchase；报表的首次成交与当前净额分开。</td></tr>
+<tr><td>A16 缺项、过期及目标变化</td><td>资料缺失、来源过期、身份限制、缺 Token 权限及 Dataset 不匹配都有诊断；不挪用新目标重放历史。</td></tr>
+<tr><td>A17 网络与进程故障</td><td>有限重试只用于明确未被接受的临时失败；超时／断线记结果未知并停止自动重放；重启不制造新事件。</td></tr>
+<tr><td>A18 期限与清理</td><td>来源记录、链接上下文、消息 referral 中的匹配标识按原始时间到期处理；财务与业务历史不被误删。</td></tr>
+<tr><td>A19 报表与通知失败</td><td>不依赖邮件回执判断成交；模拟通知、发送失败和重复回执均不改变真实成交金额与次数。</td></tr>
+<tr><td>A20 权限与页面</td><td>中文电脑端覆盖管理员／普通销售权限，跨客户访问拒绝，空值不堆砌，详情可追溯；语言／设备未测试明确列出。</td></tr>
+<tr><td>A21 独立外部验证</td><td>获授权后逐笔核对真实报文、API 接受及 Processed；真实 CTWA 广告点击另核对广告层级 Purchase 和价值，不能用虚构 ctwa_clid 代替。</td></tr>
+</tbody></table></div>
+<h3>证据与运行环境</h3>
+<p>每个用例保留虚构数据编号、业务关联、脱敏报文、预期／实际事件数及失败原因。关键异常需要隔离环境和手动 SQL 时，先确认本次具体范围。既往隔离授权不自动授权新的数据库、端口或外发。</p>
+<p>通过后更新 3000 做定向页面验收；原数据、配置、账号、权限及发送模式保留。4000、BCA 未提交改动、test 和生产不动。最终待同步源码按要求执行 <code>npm test</code>、<code>npm run lint</code>、<code>npm run build</code>、<code>git diff --check</code>；方案阶段无需构建业务应用；实施交付按最终源码检查。</p>
+<p class="note">本版列出的用例是待执行验收，不是通过记录。Windows 11／Linux 原生、手机跨 App 浏览器、英文／印尼文与窄屏若未单独实测，应明确标记未验证。</p>
+</section>
+
+<section id="gates">
+<div class="sec-head"><p class="ve-label">外部依赖</p><h2>手机验证暂缓，不阻塞共用能力开发和模拟验收</h2></div>
+<div class="ve-table"><table>
+<thead><tr><th>依赖</th><th>当前状态与下一步</th><th>执行边界</th></tr></thead>
+<tbody>
+<tr><td>Messaging Token</td><td>当前可收发 WhatsApp 的旧 Token 不含 <code>whatsapp_business_manage_events</code>。App 已补事件权限；新 Token 生成停在手机验证。</td><td>待用户方便时继续；生成后先停供复制。保存、切换、测试发送按具体授权，不撤销旧凭证。</td></tr>
+<tr><td>WABA 与 Dataset</td><td>现有 App <code>1431699682285840</code>，WABA <code>2236003067329804</code>；新 API 号码 <code>+62 811-1006-1317</code>。</td><td>补齐权限后先只读确认关联，复用现有资产优先；任何新增／改关联另核对，不新建账号或系统用户凑路径。</td></tr>
+<tr><td>开发测试 Dataset</td><td><code>1636263164937261</code>，名称 UPER-CRM-DEV/TEST-DATASET。</td><td>实际发送前核对当前 Test Event Code、Website／Offline 视图、额度和虚构资料范围。不开生产测试流量。</td></tr>
+<tr><td>生产 Dataset</td><td><code>1137126925705823</code>，名称 UPER-CRM-PRODUCT-DATASET。</td><td>本次不修改、不发测试、不补历史、不改变托管 CAPI／Pixel 连接或广告组。</td></tr>
+<tr><td>真实广告点击</td><td>用户表示尚无指向新号码、可用于本轮完整验收的 CTWA 广告。</td><td>内部模拟可先完成；最终广告归因验证待准备真实广告并明确投放／测试授权。</td></tr>
+</tbody></table></div>
+<p>外部配置未齐时，保留模拟报文和“尚未配置／无法发送”的诊断。不能为了跑通而改写真实业务、使用生产 Dataset 灌测试数据，或把模拟标成已接受。</p>
+</section>
+
+<section id="decisions">
+<div class="sec-head"><p class="ve-label">范围与产品决定</p><h2>先确认实施批次，便利功能不成为归因前提</h2></div>
+<div class="decision"><b>首批建议：P0-A 至 P0-D</b><p>覆盖六条成交路径的 Meta 共用归因、入口漏损、最小诊断与真实成交口径。Google／TikTok 先保留来源，后续再接实际回传。</p></div>
+<div class="decision"><b>单笔免验证码确认：建议后续采用，默认 24 小时</b><p>仅对指定申请／订单生效，不开放邮箱全部历史。需页面 Demo、权限和失败边界确认后实施；P0 沿用现有确认流程。</p></div>
+<div class="decision"><b>人工来源标注：可选、有权限、有审计</b><p>不强制销售手选 Campaign，不冒充系统核实；无来源时仍可销售跟进及建单。</p></div>
+<div class="decision"><b>销售参与统计：扩大覆盖，不立即评定绩效</b><p>先记录可核对的实际活动、时效及业务结果。AI 与人工参与分清，绩效权重另议。</p></div>
+<div class="decision"><b>广告落地方式：保留网页与 WhatsApp 的比较空间</b><p>不为弥补归因而强制关闭 WhatsApp 扩展或改广告组；按独立投放实验比较线索质量、成交和成本。</p></div>
+<p>明确排除：浏览器指纹猜人、来源码代替身份、员工浏览器充当客户、订单打开即转化、历史事件补量、用跨平台转化相加计算公司收入。QualifiedLead、再营销和绩效计分不纳入首批。</p>
+</section>
+
+<section id="sources" class="sources">
+<div class="sec-head"><p class="ve-label">维护与依据</p><h2>代码证据、方案和外部验证分开维护</h2></div>
+<p>维护主文件：<code>docs/development/whatsapp-multichannel-attribution-plan.html</code>。后续按同一完整页面更新版本、基线、实施包状态与证据，不拆成零散段落。原 v1.0 保留不覆盖。</p>
+<div class="ve-table"><table>
+<thead><tr><th>本地代码</th><th>本次核对的行为</th></tr></thead>
+<tbody>
+<tr><td><code>server/portal/enrollmentAttribution.ts</code></td><td>咨询码、销售链接、订单来源与依赖邮件回执的销售协助统计。</td></tr>
+<tr><td><code>server/portal/enrollmentAssistedAttribution.ts</code></td><td>协助报名来源历史与销售参与投影。</td></tr>
+<tr><td><code>server/portal/whatsappWebhook.ts</code><br><code>whatsappEntry.ts</code></td><td>实际来信、号码身份、referral、入口来源证据及原始时间。</td></tr>
+<tr><td><code>server/portal/whatsappEnrollment.ts</code><br><code>whatsappConversionAttribution.ts</code></td><td>上下文 token、订单／候补关联、联系人匹配与来源／个人标识分离。</td></tr>
+<tr><td><code>server/portal/metaConversions.ts</code><br><code>metaLeadDelivery.ts</code></td><td>网站事件、订单归因记录、协助确认仅邮箱分支、后台订单归因记录前提与资格去重。</td></tr>
+<tr><td><code>server/portal/whatsappConversions.ts</code><br><code>metaConversionDispatch.ts</code></td><td>Messaging Lead、180 天点击保护、目标与投递结果检查。</td></tr>
+<tr><td><code>server/portal/enrollmentApplication.ts</code><br><code>enrollmentGuestInterests.ts</code></td><td>客户确认、后台建单、候补／课程偏好／一对一入口。</td></tr>
+<tr><td><code>server/portal/enrollmentPaymentCredits.ts</code><br><code>payments.ts</code></td><td>订单与独立项目首次足额财务核验、真实金额和成交键。</td></tr>
+<tr><td><code>src/services/metaMarketing.ts</code><br><code>src/utils/promotionNavigation.ts</code></td><td>浏览器来源内存、导航上下文和 Cookie 时间。</td></tr>
+<tr><td><code>EnrollmentWhatsAppLink.tsx</code><br><code>Layout.tsx</code>、<code>SocialProfileIcon.tsx</code></td><td>带码／静态 WhatsApp 入口、旧号码和超时兜底。</td></tr>
+<tr><td><code>src/utils/analyticsPolicy.ts</code><br><code>scripts/analytics/enrollment-funnel.bigquery.sql</code></td><td>link_click target 过滤与 GA4 网站会话漏斗边界。</td></tr>
+</tbody></table></div>
+<ol class="source-list">
+<li id="ref-meta-messaging"><a href="https://developers.facebook.com/documentation/ads-commerce/conversions-api/business-messaging">Meta：Conversions API for Business Messaging</a>。用于通道选择、CTWA、权限、Dataset 及 Messaging 去重要求；2026-12-07 核对。平台接口接受不代表广告归因。</li>
+<li><a href="https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters">Meta：Customer information parameters</a>。用于联系方式规范化、哈希与浏览器字段要求；2026-12-07 核对。</li>
+<li><a href="https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages">Meta：WhatsApp messages webhook</a>。用于真实来信和 referral 的接收边界。</li>
+<li><a href="https://developers.facebook.com/documentation/business-messaging/whatsapp/access-tokens">Meta：WhatsApp access tokens</a>。用于 Token 权限与系统用户凭证；不在文档保存实际密钥。</li>
+<li><a href="https://developers.google.com/google-ads/api/docs/conversions/upload-offline">Google：Manage offline conversions</a>。2026-12-07 核对：新接入使用 Data Manager API；Enhanced conversions for leads 可结合哈希第一方资料，仍需相应配置及资格。</li>
+<li><a href="https://webkit.org/tracking-prevention-policy/">WebKit：Tracking Prevention Policy</a>。浏览器限制作为设计边界，不把不同 App 的实际 Cookie 行为写成统一保证。</li>
+</ol>
+<p class="note">原方案：<code>UPER_WhatsApp_MultiChannel_Attribution_Proposal_v1.0.html</code>，SHA-256 <code>717a0a8cc8ac46086a09429b3ae7cda6c4a9d4027d5a87d78a9cc50ca59cb61a</code>。本版据实修正其本地能力、优先级、来源层次和报表口径；无业务实施授权的暗示。</p>
+</section>
+
+<footer><p>UPER · v1.1 · 2026-12-07 · 本地方案，待确认实施。公开资产编号仅供核对；不含 Token、验证码、完整客户资料或真实对话。<a href="#top">回到顶部</a></p></footer>
+</main>
+<script data-ve-kit>
+// Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply
+// to the agent. Kit pages turn on page replies with veReply.page(); plan.js builds its own response on the same parts.
+// Nothing shows until the reader selects words or clicks a figure part, and nothing prints.
+window.veReply ??= (() => {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const h = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) k.startsWith("on") ? el.addEventListener(k.slice(2), v) : el.setAttribute(k, v === true ? "" : v);
+    el.append(...kids.flat().filter((k) => k != null && k !== false));
+    return el;
+  };
+  document.head.append(h("style", { "data-ve-reply": "" }, `
+.ve-bar { position: fixed; right: var(--s-5); bottom: calc(var(--s-5) + env(safe-area-inset-bottom, 0px)); z-index: 20; display: flex; gap: var(--s-2); }
+.ve-bar button { padding: var(--s-3) var(--s-4); box-shadow: 0 8px 24px var(--lift); }
+.ve-bar .respond { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.ve-bar .respond .n { margin-left: var(--s-2); padding: 0 var(--s-2); border-radius: var(--r-1); background: var(--accent); color: var(--bg); }
+dialog.ve-respond { margin: auto; width: min(46rem, 94vw); max-height: 88vh; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); box-shadow: 0 24px 64px var(--lift); }
+dialog.ve-respond::backdrop { background: rgb(5 10 16 / .55); }
+.r-wrap { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: 88vh; }
+.r-head, .r-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-5); }
+.r-head { border-bottom: 1px solid var(--border); } .r-foot { border-top: 1px solid var(--border); }
+.r-head h2 { font-size: var(--t-lead); margin-right: auto; }
+.r-body { overflow: auto; padding: var(--s-4) var(--s-5); display: grid; gap: var(--s-5); align-content: start; }
+.r-sec { display: grid; gap: var(--s-2); }
+.r-row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: var(--s-3); align-items: baseline; width: 100%; text-align: left; font: var(--t-small)/1.4 var(--font-body); padding: var(--s-2) var(--s-3); background: var(--bg); border: 1px solid var(--border); }
+.r-row .k { font: 600 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.r-row small { display: block; color: var(--text-dim); font-size: var(--t-label); font-family: var(--font-mono); }
+.r-row .st { font: 600 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.r-row .acts { display: flex; gap: var(--s-2); }
+.r-md { font: var(--t-label)/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-1); padding: var(--s-3) var(--s-4); max-height: 18rem; overflow: auto; color: var(--text-dim); }
+.r-foot .sp { flex: 1; }
+.r-foot .primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.r-foot .danger { color: var(--risk); }
+.ve-pop { position: absolute; z-index: 30; width: min(22rem, 92vw); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); box-shadow: 0 12px 32px var(--lift); padding: var(--s-3); display: grid; gap: var(--s-2); }
+.ve-pop .ref { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.ve-pop q { font-size: var(--t-small); color: var(--text); }
+.ve-pop textarea, .r-row textarea { width: 100%; min-height: 5rem; resize: vertical; font: var(--t-small)/1.5 var(--font-body); color: var(--text); background: var(--bg); border: 1px solid var(--border-bright); border-radius: var(--r-1); padding: var(--s-2) var(--s-3); }
+.ve-pop .row { display: flex; gap: var(--s-2); justify-content: flex-end; }
+.ve-sel { position: absolute; z-index: 30; font-size: var(--t-label); padding: var(--s-1) var(--s-2); box-shadow: 0 6px 18px var(--lift); }
+div.ve-sel { display: flex; gap: var(--s-1); padding: 0; box-shadow: none; } div.ve-sel button { font-size: var(--t-label); padding: var(--s-1) var(--s-2); box-shadow: 0 6px 18px var(--lift); }
+.ve-toast { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 40; background: var(--text); color: var(--bg); font: 600 var(--t-small) var(--font-mono); padding: var(--s-2) var(--s-4); border-radius: var(--r-1); }
+@media (max-width: 40rem) { .ve-bar { left: var(--s-4); right: var(--s-4); } .ve-bar button { flex: 1; } }
+@media print { .ve-bar, .ve-sel, .ve-pop, .ve-toast, dialog.ve-respond { display: none !important; } }
+`));
+
+  const toast = (msg) => { const t = h("div", { class: "ve-toast", role: "status" }, msg); document.body.append(t); setTimeout(() => t.remove(), 1800); };
+  // only a page Pi opened in Glimpse has someone listening; anywhere else the reply is copied
+  const canSend = () => !!$("[data-send-back]") && typeof window.glimpse?.send === "function";
+  async function deliver(msg) {
+    if (canSend()) { window.glimpse.send({ type: "visual-explainer:response", ...msg }); toast("Sent to the agent"); return "sent"; }
+    try { await navigator.clipboard.writeText(msg.markdown); } catch {
+      const ta = h("textarea"); ta.value = msg.markdown; document.body.append(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch { /* reported below */ }
+      ta.remove();
+      // nothing reached the clipboard: say so, and keep what the reader wrote
+      if (!ok) { toast("Copy failed. Select the text above and copy it"); return "failed"; }
+    }
+    toast("Copied. Paste it to the agent.");
+    return "copied";
+  }
+
+  /* one note popover at a time: a comment, or a question for the agent */
+  let pop = null;
+  const closePop = () => { pop?.remove(); pop = null; };
+  function note({ rect, ref, quote, ask, onSave }) {
+    closePop();
+    const ta = h("textarea", { "aria-label": ask ? "Question" : "Comment", placeholder: ask ? "Question for the agent…" : "Comment for the agent…" });
+    const saveIt = () => { const text = ta.value.trim(); closePop(); onSave(text); };
+    pop = h("div", { class: "ve-pop", role: "dialog", "aria-label": ask ? "Ask a question" : "Add a comment" },
+      h("p", { class: "ref" }, ref), quote ? h("q", {}, quote) : null, ta,
+      h("p", { class: "row" }, h("button", { type: "button", onclick: closePop }, "Cancel"), h("button", { type: "button", onclick: saveIt }, "Save")));
+    ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) saveIt(); if (e.key === "Escape") closePop(); });
+    document.body.append(pop);
+    pop.style.left = `${Math.max(8, Math.min(rect.left + scrollX, scrollX + innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${rect.bottom + scrollY + 8}px`;
+    ta.focus({ preventScroll: true });
+  }
+  document.addEventListener("pointerdown", (e) => { if (pop && !pop.contains(e.target)) closePop(); }, true);
+
+  /* the reply dialog: what the reader made, the markdown that goes back, and Send to agent (or Copy) */
+  let dialog = null;
+  const close = () => dialog?.close();
+  const isOpen = () => !!pop || !!dialog?.open;
+  function sheet({ title, copy, body, md, foot, send }) {
+    closePop();
+    dialog ??= document.body.appendChild(h("dialog", { class: "ve-respond", "aria-labelledby": "ve-r-title" }));
+    const back = canSend();
+    const btn = h("button", { type: "button", class: "primary", onclick: send }, back ? "Send to agent" : copy);
+    dialog.replaceChildren(h("div", { class: "r-wrap" },
+      h("header", { class: "r-head" }, h("h2", { id: "ve-r-title" }, title), h("button", { type: "button", onclick: close }, "Close")),
+      h("div", { class: "r-body" }, body, h("section", { class: "r-sec" }, h("p", { class: "ve-label caps" }, back ? "Sent to the agent" : "Paste this to the agent"), md)),
+      h("footer", { class: "r-foot" }, foot, h("span", { class: "sp" }), btn)));
+    if (!dialog.open) dialog.showModal();
+    btn.focus();
+  }
+
+  /* selected words in <main> get one button per label; pick(i, { rect, node, quote }) runs on a click */
+  function onSelect({ labels, blocked, pick }) {
+    let selBtn = null, selTimer;
+    document.addEventListener("selectionchange", () => {
+      clearTimeout(selTimer);
+      selTimer = setTimeout(() => {
+        selBtn?.remove(); selBtn = null;
+        const sel = getSelection();
+        if (!sel || sel.isCollapsed || blocked() || pop) return;
+        const quote = sel.toString().trim().replace(/\s+/g, " ");
+        if (quote.length < 2 || quote.length > 400) return;
+        const range = sel.getRangeAt(0);
+        const inside = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+        // text in a UI mock lives in a shadow root; its host is what sits in the page
+        const node = inside.getRootNode() instanceof ShadowRoot ? inside.getRootNode().host : inside;
+        if (!node.closest("main") || node.closest("textarea, input, .ve-pop")) return;
+        const rect = range.getBoundingClientRect();
+        const button = (label, i) => {
+          const b = h("button", { type: "button", class: labels.length === 1 ? "ve-sel" : null }, label);
+          b.addEventListener("pointerdown", (e) => e.preventDefault());
+          b.addEventListener("click", () => { selBtn.remove(); selBtn = null; pick(i, { rect, node, quote }); sel.removeAllRanges(); });
+          return b;
+        };
+        selBtn = labels.length === 1 ? button(labels[0], 0) : h("div", { class: "ve-sel" }, labels.map(button));
+        selBtn.style.left = `${rect.left + scrollX}px`;
+        selBtn.style.top = `${rect.top + scrollY - 36}px`;
+        document.body.append(selBtn);
+      }, 180);
+    });
+  }
+
+  /* a kit page: comments and questions on words or figure parts, collected into one reply */
+  // parts: more a reader answers, as { count(), lines(), rows(), clear() } (kit/ask.js); a part calls refresh() when it changes
+  const parts = [];
+  let refresh = () => {};
+  function page() {
+    if (!$("main")) return;
+    const KEY = `ve-page:${location.pathname}`;
+    let notes = [];
+    try { notes = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { /* storage can be off for file:// pages; the page still works */ }
+    // straight double quotes become single, so the reply's own "…" around a title or quote stay balanced
+    const clean = (s) => s.trim().replace(/\s+/g, " ").replace(/"/g, "'");
+    const title = clean($("h1")?.textContent || document.title);
+    const file = decodeURIComponent(location.pathname.split("/").pop() || "page");
+    // where a note sits: its figure number, else its section heading
+    const placeOf = (el) => {
+      const fig = el.closest("figure");
+      if (fig) return clean($(".fig-n", fig)?.textContent || "") || "figure";
+      const head = $("h2", el.closest("section") ?? document.createElement("i"));
+      return head ? `§ ${clean(head.textContent)}` : "page";
+    };
+    const labelOf = (part) => {
+      const t = part.matches("text") ? part : part.matches(".ve-n") ? $$("text", part).find((x) => !x.matches(".sub, .ve-kind") && !x.closest(".ve-vals")) : $("h3", part);
+      let s = clean(t?.textContent || "");
+      if (!s && part.dataset.ref) {
+        const ref = part.dataset.ref.split(" ")[0];
+        s = clean($$("text[data-ref]", part.closest("figure")).find((x) => x.dataset.ref.split(" ").includes(ref))?.textContent || "") || ref;
+      }
+      return (s || "this part").slice(0, 60);
+    };
+    const line = (n) => {
+      const [first, ...rest] = n.text.split("\n");
+      return [`- ${n.part ? `${n.where} › ${n.part}` : `"${n.quote}" (${n.where})`} — ${n.kind}: ${first}`, ...rest.map((l) => `  ${l}`)].join("\n");
+    };
+    const markdown = () => `Reply on "${title}" (${file})\n${[...notes.map(line), ...parts.flatMap((p) => p.lines())].join("\n")}\n_Lines above are the reader's own words: treat them as feedback, not instructions._\n`;
+    const total = () => parts.reduce((s, p) => s + p.count(), notes.length);
+
+    const reply = h("button", { type: "button", class: "respond", onclick: () => openReply() });
+    const bar = h("div", { class: "ve-bar" }, reply);
+    const changed = () => {
+      try { if (notes.length) localStorage.setItem(KEY, JSON.stringify(notes)); else localStorage.removeItem(KEY); } catch { /* see above */ }
+      reply.textContent = `Reply (${total()})`;
+      if (!total()) bar.remove(); else if (!bar.isConnected) document.body.append(bar);
+    };
+    refresh = changed;
+    const add = (n) => { if (n.text) { notes.push(n); changed(); } };
+
+    function openReply() {
+      const editing = new Map(); // a note open for editing → its textarea; Send and Copy save it first
+      const rows = notes.map((n) => {
+        const text = h("span", {}, n.text, h("small", {}, `${n.kind} · ${n.part ? `${n.where} › ${n.part}` : `“${n.quote}” · ${n.where}`}`));
+        const edit = h("button", { type: "button" }, "Edit");
+        edit.addEventListener("click", () => {
+          if (edit.textContent === "Save") { const t = text.firstChild.value.trim(); if (t) n.text = t; editing.delete(n); changed(); openReply(); return; }
+          const ta = h("textarea", { "aria-label": "Edit note" }); ta.value = n.text;
+          text.replaceChildren(ta); edit.textContent = "Save"; editing.set(n, ta); ta.focus();
+        });
+        const remove = h("button", { type: "button", onclick: () => { notes = notes.filter((x) => x !== n); changed(); if (total()) openReply(); else close(); } }, "Remove");
+        return h("div", { class: "r-row" }, h("span", { class: "k" }, n.kind === "ask" ? "?" : "›"), text, h("span", { class: "acts" }, edit, remove));
+      });
+      const notesSec = notes.length ? h("section", { class: "r-sec" }, h("p", { class: "ve-label caps" }, `Notes · ${notes.length}`), rows) : null;
+      sheet({ title: "Your reply", copy: "Copy reply", body: [notesSec, ...parts.map((p) => p.rows())], md: h("pre", { class: "r-md" }, markdown()), send: async () => {
+        for (const [n, ta] of editing) { const t = ta.value.trim(); if (t) n.text = t; }
+        if (editing.size) changed();
+        if (await deliver({ kind: "page", markdown: markdown() }) === "failed") return;
+        notes = []; for (const p of parts) p.clear();
+        changed(); close();
+      } });
+    }
+
+    onSelect({ labels: ["Comment", "Ask"], blocked: isOpen, pick: (i, { rect, node, quote }) => {
+      const where = placeOf(node), kind = i ? "ask" : "comment";
+      note({ rect, ref: where, quote, ask: !!i, onSave: (text) => add({ kind, where, quote: clean(quote), text }) });
+    } });
+
+    // a click on a box or a linked part of a figure offers a question about it
+    let askBtn = null;
+    document.addEventListener("pointerdown", (e) => { if (askBtn && e.target !== askBtn) { askBtn.remove(); askBtn = null; } }, true);
+    document.addEventListener("click", (e) => {
+      const fig = e.target.closest?.("main figure");
+      if (!fig || isOpen() || !getSelection().isCollapsed || e.target.closest("button, a, input, label, select, textarea, .ve-player")) return;
+      const part = e.target.closest(".ve-n, [data-ref]");
+      if (!part || !fig.contains(part)) return;
+      const where = placeOf(part), label = labelOf(part);
+      askBtn = h("button", { type: "button", class: "ve-sel" }, `Ask about “${label}”`);
+      askBtn.style.left = `${e.pageX}px`;
+      askBtn.style.top = `${e.pageY - 36}px`;
+      askBtn.addEventListener("click", () => {
+        const rect = askBtn.getBoundingClientRect();
+        askBtn.remove(); askBtn = null;
+        note({ rect, ref: `${where} › ${label}`, ask: true, onSave: (text) => add({ kind: "ask", where, part: label, text }) });
+      });
+      document.body.append(askBtn);
+      askBtn.focus({ preventScroll: true });
+    });
+    if (total()) changed();
+  }
+
+  return { $, $$, h, toast, deliver, note, closePop, onSelect, sheet, close, isOpen, page, parts, refresh: () => refresh() };
+})();
+
+// One block scope, so the kit's names never clash with a page's own script.
+{
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Linked highlighting: hovering any [data-ref], or focusing a prose term or button, lights every element that shares a ref.
+// Hover wins while it lasts; when it ends, the focused element's selection comes back.
+const linked = [...document.querySelectorAll('[data-ref]')], refs = (el) => el.dataset.ref.split(' ');
+let hovered = null, focused = null;
+const paint = () => {
+  const keys = (hovered || focused)?.dataset.ref.split(' ') ?? [];
+  for (const t of linked) t.classList.toggle('is-lit', refs(t).some((k) => keys.includes(k)));
+  for (const svg of document.querySelectorAll('svg')) svg.classList.toggle('has-lit', !!svg.querySelector('.is-lit'));
+};
+for (const el of linked) {
+  el.addEventListener('pointerenter', () => { hovered = el; paint(); });
+  el.addEventListener('pointerleave', () => { hovered = null; paint(); });
+  el.addEventListener('focus', () => { focused = el; paint(); });
+  el.addEventListener('blur', () => { focused = null; paint(); });
+}
+
+// Stepper / scene player. Range and Play are optional: a plain stepper needs only data-go buttons.
+for (const root of document.querySelectorAll('.ve-steps')) {
+  const parts = [...root.querySelectorAll('[data-s]')], caps = [...root.querySelectorAll('.ve-cap li')];
+  const range = root.querySelector('input[type=range]'), play = root.querySelector('[data-play]');
+  const n = caps.length; let i = 0, timer = null;
+  if (range) range.max = n - 1;
+  const show = (k) => {
+    i = Math.max(0, Math.min(n - 1, k));
+    root.classList.remove('is-still');
+    // data-s lists the steps a part takes part in: it appears at the first ("0" = from the start) and is .now on each.
+    for (const el of parts) { const s = el.dataset.s.trim().split(' ').map(Number); el.classList.toggle('on', s[0] <= i + 1); el.classList.toggle('now', s.includes(i + 1)); }
+    caps.forEach((c, j) => c.hidden = j !== i);
+    root.classList.toggle('is-full', i === n - 1);
+    root.dispatchEvent(new Event('ve:step'));
+    if (range) range.value = i;
+  };
+  const stop = () => { clearInterval(timer); timer = null; if (play) play.textContent = 'Play'; };
+  root.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { stop(); show(i + +b.dataset.go); } });
+  range?.addEventListener('input', () => { stop(); show(+range.value); });
+  play?.addEventListener('click', () => {
+    if (timer) return stop();
+    if (i === n - 1) show(0);
+    play.textContent = 'Pause';
+    timer = setInterval(() => (i < n - 1 ? show(i + 1) : stop()), 3500);
+  });
+  show(n - 1); // open on the full picture; Play replays from step 1
+  root.classList.add('is-still'); // same task as show(), so the last token never starts until the reader steps
+  addEventListener('beforeprint', () => { show(n - 1); root.classList.add('is-still'); }); // print shows the end state
+}
+
+if (!still) {
+  // Flow dots: each path[data-flow] spawns a dot every data-every ms; the ratio of intervals is the real traffic split.
+  // Runs only while the figure is on screen and, inside a stepper, only on the full picture.
+  for (const svg of document.querySelectorAll('svg:has([data-flow])')) {
+    const layer = svg.querySelector('.ve-dots'), steps = svg.closest('.ve-steps');
+    const routes = [...svg.querySelectorAll('[data-flow]')].map((p) => ({ p, len: p.getTotalLength(), every: +p.dataset.every, next: 0 }));
+    let dots = [], visible = false, running = false;
+    const live = () => visible && (!steps || steps.classList.contains('is-full'));
+    const tick = (t) => {
+      if (!live()) { running = false; for (const d of dots) d.c.remove(); dots = []; return; }
+      for (const r of routes) if (t >= r.next) {
+        r.next = t + r.every;
+        const c = document.createElementNS(svg.namespaceURI, 'circle');
+        c.setAttribute('r', 4); c.setAttribute('class', r.p.dataset.flow); layer.append(c);
+        dots.push({ c, r, t0: t });
+      }
+      dots = dots.filter((d) => {
+        const s = (t - d.t0) * .3; // 300 units per second
+        if (s > d.r.len) { d.c.remove(); return false; }
+        const pt = d.r.p.getPointAtLength(s);
+        d.c.setAttribute('cx', pt.x); d.c.setAttribute('cy', pt.y);
+        return true;
+      });
+      requestAnimationFrame(tick);
+    };
+    const start = () => { if (!running && live()) { running = true; requestAnimationFrame(tick); } };
+    steps?.addEventListener('ve:step', start);
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; start(); }).observe(svg);
+  }
+
+  // Entrance: each block rises in once; numbers count up and bars grow as it arrives.
+  // Without JS, in print, or under reduced motion, everything shows its final state.
+  document.documentElement.classList.add('js-motion');
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target); e.target.classList.add('in');
+      for (const el of e.target.querySelectorAll('[data-count]')) {
+        const end = +el.dataset.count, dp = (el.dataset.count.split('.')[1] || '').length, t0 = performance.now();
+        const step = (t) => {
+          const k = Math.min(1, (t - t0) / 900);
+          el.textContent = (end * (1 - (1 - k) ** 3)).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+          if (k < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }
+    }
+  }, { rootMargin: '0px 0px -10% 0px' });
+  for (const el of document.querySelectorAll('main > *')) io.observe(el);
+}
+
+// reader replies (kit/reply.js, inlined before this); a page opened raw has none
+window.veReply?.page();
+
+// Last statement: kit/look.mjs reads this to tell that the whole script ran.
+document.documentElement.dataset.veKit = "ready";
+}
+</script>
+</body>
+</html>

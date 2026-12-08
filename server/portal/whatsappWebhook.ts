@@ -1,3 +1,4 @@
+import {confirmWhatsAppPrefill} from './whatsappPrefill.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {markReceptionDelivery,receptionThread,raiseReceptionHelp} from './reception.ts';
 import {resolveWhatsAppEntry} from './whatsappEntry.ts';
@@ -45,6 +46,8 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
         if((await db.query('SELECT id FROM whatsapp_messages WHERE environment=:p1 AND provider_id=:p2',[env,message.id])).rows.length)continue;
         const sender=waMessageIdentity(message,(value.contacts??[]).find((c:any)=>c.user_id===message.from_user_id||c.wa_id===message.from));
         const contact=(value.contacts??[]).find((c:any)=>c.user_id===sender.bsuid||c.wa_id===sender.waId)||{};
+        const confirmation=await confirmWhatsAppPrefill(db,message,sender,settings.phoneNumberId,now);
+        if(confirmation){if(confirmation.conversationId){changes.add(confirmation.conversationId);results.push(confirmation.messageId!);}continue;}
         await lockIdentityRegistry(db);
         if((await db.query('SELECT id FROM whatsapp_messages WHERE environment=:p1 AND provider_id=:p2 FOR UPDATE',[env,message.id])).rows.length)continue;
         const identities=(await db.query("SELECT * FROM whatsapp_identities WHERE environment=:p1 AND business_id=:p2 AND (external_id=:p3 OR external_id=:p4 OR data->>'$.waId'=:p4) FOR UPDATE",[env,settings.businessId,sender.key,sender.waId??''])).rows;
@@ -79,7 +82,7 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
         const mid=randomUUID(),media=message[message.type];
         await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",[env,mid,conversation.id,message.id,message.type,body,{media:media?.id?{id:media.id,mime:media.mime_type,filename:media.filename}:undefined,referral:message.referral??null,interactive:message.interactive??null},new Date(at)]);
         const captured=message.referral?{...message.referral,status:'reported'}:await resolveWhatsAppEntry(db,body,sender.key,settings.phoneNumberId);
-        const referral=captured?{...captured,observedAt:now.toISOString()}:null;
+        const referral=captured?{...captured,observedAt:new Date(at).toISOString(),receivedAt:now.toISOString()}:null;
         const source={first:conversation.source?.first??referral??{kind:'direct'},last:referral??conversation.source?.last??{kind:'direct'}};
         // Provider timestamps cannot reopen an already expired service window via delayed delivery.
         await db.query("UPDATE whatsapp_conversations SET last_inbound_at=GREATEST(last_inbound_at,:p3),updated_at=:p4,revision=revision+1,owner_id=IF(control='closed',NULL,owner_id),control=IF(control='closed','ai',control),source=:p5 WHERE environment=:p1 AND id=:p2",[env,conversation.id,new Date(at),now,source]);

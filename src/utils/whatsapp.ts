@@ -6,16 +6,17 @@ export type WhatsAppSettings = {
   revision:number; mode:WhatsAppMode; businessId:string; appId:string; wabaId:string; pageId:string;
   phoneNumberId:string; displayNumber:string; apiVersion:string; testRecipients:string[];
   messagingDatasetId:string; messagingTestCode:string;
-  enrollmentOrigin:string;
+  enrollmentOrigin:string; websiteDestination:'legacy'|'cloud_api';
 };
 export const emptyWhatsAppSettings = ():WhatsAppSettings => ({
   revision:0,mode:'simulation',businessId:'',appId:'',wabaId:'',pageId:'',phoneNumberId:'',displayNumber:'',
   apiVersion:'v27.0',testRecipients:[],messagingDatasetId:'',messagingTestCode:'',
-  enrollmentOrigin:'https://uperedu.com',
+  enrollmentOrigin:'https://uperedu.com',websiteDestination:'legacy',
 });
 export const waIdPattern=/^[A-Za-z0-9._:-]{1,191}$/;
 export function whatsAppSettings(input:unknown):WhatsAppSettings {
   const x=input as WhatsAppSettings;
+  if(x?.websiteDestination!==undefined&&!['legacy','cloud_api'].includes(x.websiteDestination))throw Object.assign(Error('whatsapp_settings_invalid'),{status:400});
   if(!x||Object.keys(x).some(k=>!Object.hasOwn(emptyWhatsAppSettings(),k))||!Number.isSafeInteger(x.revision)||x.revision<0||!['simulation','test','live'].includes(x.mode)||
     !/^v\d{2}\.0$/.test(x.apiVersion)||!Array.isArray(x.testRecipients)||x.testRecipients.length>30||
     x.testRecipients.some(v=>typeof v!=='string'||!waIdPattern.test(v))||
@@ -26,9 +27,10 @@ export function whatsAppSettings(input:unknown):WhatsAppSettings {
   if(origin.origin!==x.enrollmentOrigin||!(origin.protocol==='https:'&&(origin.hostname==='uperedu.com'||origin.hostname.endsWith('.uperedu.com'))||
     origin.protocol==='http:'&&origin.hostname==='localhost'))
     throw Object.assign(Error('whatsapp_enrollment_origin_invalid'),{status:400});
+  if(x.websiteDestination==='cloud_api'&&(!x.phoneNumberId||!/^\+?[0-9 ()-]{6,64}$/.test(x.displayNumber)))throw Object.assign(Error('whatsapp_connection_incomplete'),{status:400});
   if(x.mode!=='simulation'&&(!x.businessId||!x.appId||!x.wabaId||!x.phoneNumberId||x.mode==='test'&&!x.testRecipients.length))
     throw Object.assign(Error('whatsapp_connection_incomplete'),{status:400});
-  return {...emptyWhatsAppSettings(),...x,testRecipients:[...new Set(x.testRecipients)]};
+  return {...emptyWhatsAppSettings(),...x,websiteDestination:x.websiteDestination??'legacy',testRecipients:[...new Set(x.testRecipients)]};
 }
 export function customerWindow(lastInbound:unknown,now=Date.now()){
   const at=lastInbound instanceof Date?lastInbound.getTime():typeof lastInbound==='string'?Date.parse(lastInbound.includes('T')?lastInbound:lastInbound.replace(' ','T')+'Z'):NaN;

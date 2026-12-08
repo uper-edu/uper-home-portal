@@ -22,18 +22,20 @@ function fixture(){
   const at=clock(),settings={...emptyMetaSettings(),revision:1,enabled:true,mode:'simulation' as 'simulation'|'test_events'|'live',generation:'generation-1',enabledAt:new Date(at.getTime()-3600000).toISOString(),datasetId:'1234567890',testEventCode:'TEST_FIXTURE'};
   const consent:any={id:'consent-1',choice:'accepted',accepted_at:new Date(at.getTime()-10000),expires_at:new Date(at.getTime()+metaRetentionMs),policy_version:'2026-12-03',payload:sealMetaData('dev','consent-1',{userAgent:'Synthetic unit browser',fbp:'fb.1.1796270000000.123'})};
   const touch={id:'touch-1',consent_id:consent.id,payload:sealMetaData('dev','touch-1',{...metaContact({email:'FAKE@example.invalid'}),userAgent:'Synthetic unit browser',fbp:'fb.1.1796270000000.123'}),last_source:metaSource('meta_ad_id=123','/enrollment')};
-  const events=new Map<string,any>(),attempts:any[]=[],queries:string[]=[],audit:any[]=[];
+  const events=new Map<string,any>(),attempts:any[]=[],queries:string[]=[],audit:any[]=[],identity={profile:{identityLifecycle:'independent'},conflict:0};
   const credential={managed:true,revision:1,active:makeCredentialVersion(credentialSlot('meta-capi','default'),metaCredentialTarget(settings.datasetId),{key:'synthetic-token'})};
   const db={query:async(sql:string,p:any[]=[])=>{
     queries.push(sql);let rows:any[]=[];
-    if(sql==='SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE')rows=[{id:p[0]}];
-    else if(sql.includes("event_name='LeadSubmitted'"))rows=[...events.values()].filter(e=>e.event_name==='LeadSubmitted'&&e.business_key==='lead:'+p[1]);
+    if(sql.startsWith('SELECT t.lead_id,l.profile')||sql.startsWith('SELECT l.id lead_id'))rows=[{lead_id:'contact',profile:identity.profile,canonical_profile:identity.profile,conflict:identity.conflict}];
+    else if(sql==='SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE')rows=[{id:p[0]}];
+    else if(sql.includes("JOIN portal_leads l ON e.business_key"))rows=[...events.values()].filter(e=>e.event_name==='LeadSubmitted'&&e.business_key==='lead:'+p[1]&&['pending','sending','accepted','unknown'].includes(e.state));
     else if(sql.startsWith('SELECT id FROM meta_conversion_consents'))rows=[];
     else if(sql.startsWith('INSERT INTO portal_settings')){Object.assign(settings,p[1]);}
     else if(sql.startsWith('SELECT value FROM portal_settings'))rows=p[0]==='meta_conversions_v1:dev'?[{value:settings}]:[];
     else if(sql.startsWith('SELECT MIN(started_at)'))rows=[{started_at:attempts[0]?.started_at??at}];
     else if(sql.startsWith('SELECT state FROM integration_credentials'))rows=[{state:credential}];
     else if(sql.startsWith('SELECT id FROM meta_conversion_events FORCE')||sql.startsWith('SELECT id,attempt_id FROM meta_conversion_events FORCE'))rows=[];
+    else if(sql.startsWith('SELECT id,payload,last_source FROM meta_conversion_touches'))rows=[];
     else if(sql.startsWith('SELECT * FROM meta_conversion_consents'))rows=[consent];
     else if(sql.startsWith('INSERT INTO meta_conversion_events')){if(!events.has(p[1]))events.set(p[1],{id:p[1],event_name:p[2],business_key:p[3],touch_id:p[4],consent_id:p[5],generation:p[6],dataset_id:p[7],mode:p[8],occurred_at:p[9],state:p[10],reason:p[11],payload:p[12],created_at:at,next_at:at,attempts:0});}
     else if(sql.startsWith('SELECT * FROM meta_conversion_events'))rows=[...events.values()].filter(e=>e.state==='pending');
@@ -43,11 +45,12 @@ function fixture(){
     else if(sql.startsWith('UPDATE meta_conversion_events SET state=:p3'))Object.assign(events.get(p[1]),{state:p[2],reason:p[3],next_at:p[4],payload:p[5]});
     else if(sql.startsWith('UPDATE meta_conversion_attempts SET finished_at'))Object.assign(attempts.find(a=>a.id===p[1]),{outcome:p[3],http_status:p[4],reason:p[5]});
     else if(sql==='INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)')audit.push({actor:p[0],action:p[1],data:p[2]});
+    else if(sql.startsWith('UPDATE meta_conversion_events SET reason=')){const e=events.get(p[1]);Object.assign(e,{reason:p[2],next_at:p[3]});}
     else if(sql.startsWith('UPDATE meta_conversion_')){/* maintenance SQL is verified separately against MySQL */}
     else throw Error('Unexpected query: '+sql);
     return {rows};
   }};
-  return {db,settings,consent,touch,events,attempts,queries,audit,at};
+  return {db,settings,consent,touch,events,attempts,queries,audit,at,identity};
 }
 test('ad source preserves declared IDs without requiring CRM p; fbclid alone proves no platform',()=>{
   const source=metaSource('meta_campaign_id=1&meta_adset_id=2&meta_ad_id=3&utm_source=ig&utm_medium=paid_social');
@@ -179,3 +182,12 @@ test('connection can be saved before token setup; missing token fails delivery w
 });
 
 test('automatic generations fit the existing VARCHAR(36) and remain stable after configuration persistence',()=>{const original='12345678-1234-1234-1234-123456789012';const next=automaticMetaGeneration(original);assert.ok(next.length<=36);assert.notEqual(next,original);assert.equal(automaticMetaGeneration(next),next);assert.equal(automaticMetaGeneration(original),next);});
+
+test('an enqueued personal event waits for identity review without a send attempt, then retains its ID and real occurrence time',async()=>{
+ const f=fixture();await queueMetaEvent(f.db,'Purchase','order:identity-review',f.touch,{amount:100000});
+ const original=[...f.events.values()][0],id=original.id,time=original.occurred_at;f.identity.profile.identityLifecycle='pending';let sends=0;
+ const request:typeof fetch=async()=>{sends++;return Response.json({events_received:1});};
+ await dispatchMetaConversions({transaction:fn=>fn(f.db),request,clock:f.at});assert.equal(sends,0);assert.equal(f.attempts.length,0);assert.equal(original.reason,'identity_unconfirmed');assert.equal(original.state,'pending');
+ f.identity.profile.identityLifecycle='independent';await dispatchMetaConversions({transaction:fn=>fn(f.db),request,clock:new Date(f.at.getTime()+61000)});
+ assert.equal(sends,1);assert.equal(original.id,id);assert.equal(original.occurred_at,time);assert.equal(original.state,'accepted');
+});
