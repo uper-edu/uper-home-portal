@@ -27,3 +27,9 @@ export async function syncWhatsAppTemplates(db:any,actor:string,request:typeof f
   await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',[actor,'whatsapp.templates.read',{count:items.length}]);
   return {count:items.length};
 }
+
+export async function readEnrollmentWhatsAppTemplateStatus(db:any,settings:import('../../src/utils/whatsapp.ts').WhatsAppSettings){
+ const {enrollmentNoticeTemplateValid}=await import('../../src/utils/enrollmentWhatsAppNotifications.ts');
+ const rows=(await db.query('SELECT name,language,status,category,data FROM whatsapp_templates WHERE environment=:p1 ORDER BY language,name',[waEnvironment()])).rows;
+ return rows.map((r:any)=>({name:r.name,language:r.language,status:r.status,compatible:r.status==='APPROVED'&&r.category==='UTILITY'&&(['en','id','zh'] as const).some(lang=>r.language.startsWith(lang)&&enrollmentNoticeTemplateValid(r.data,settings.enrollmentOrigin,lang))}));
+}

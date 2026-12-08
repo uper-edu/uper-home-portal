@@ -2,7 +2,7 @@ import {publicWhatsAppDestination} from './publicWhatsAppEntry.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {whatsAppTemplateText} from '../../src/utils/whatsapp.ts';
 import {whatsAppEnrollmentLinks,whatsAppProgress} from './whatsappMetrics.ts';
-import {syncWhatsAppTemplates} from './whatsappTemplates.ts';
+import {syncWhatsAppTemplates,readEnrollmentWhatsAppTemplateStatus} from './whatsappTemplates.ts';
 import {readWhatsAppMedia} from './whatsappMedia.ts';
 import {whatsAppAdIndex,whatsAppSourceProjection,whatsAppSourcePlatform,whatsAppMessageProjection} from './whatsappAttribution.ts';
 import {createHash} from 'node:crypto';
@@ -65,7 +65,7 @@ export function mountWhatsAppRoutes(app:Express,visitor?:(q:Request,r:Response)=
   app.get(config,wrap(async(q,r)=>{
     await actor(q,true);const settings=await readWhatsAppSettings(pool);
     const credential=await whatsAppCredential(pool,settings);
-    r.set('Cache-Control','no-store').json({settings,environment:waEnvironment(),credentialConfigured:!!credential?.accessToken,webhook:'/api/integrations/whatsapp/webhook'});
+    r.set('Cache-Control','no-store').json({settings,environment:waEnvironment(),credentialConfigured:!!credential?.accessToken,enrollmentTemplates:await readEnrollmentWhatsAppTemplateStatus(pool,settings),webhook:'/api/integrations/whatsapp/webhook'});
   }));
   app.post(config,wrap(async(q,r)=>{
     const e=await actor(q,true);

@@ -1,3 +1,5 @@
+import {receptionServicePolicy} from '../../src/utils/receptionService.ts';
+import {releaseReceptionReplyCoverage} from './receptionPending.ts';
 import {randomUUID} from 'node:crypto';
 import {allowed,type Employee} from './identity.ts';
 import {canClaimRecord,permittedRecord} from '../../src/utils/accessControl.ts';
@@ -45,7 +47,7 @@ export async function whatsappAction(db:any,employee:Employee,id:string,body:any
       row.control='human';row.owner_id=employee.id;
     }else{
       if(row.owner_id!==employee.id&&!manager)invalid('whatsapp_control_forbidden',403);
-      if(body.action==='resume_ai'){row.control='ai';row.owner_id=null;}
+      if(body.action==='resume_ai'){if(reception?.data.automation?.paused?.kind==='contact_stopped'||row.profile.whatsappContactStoppedAt&&row.profile.whatsappFollowupAllowed===false)invalid('reception_contact_stopped',409);row.control='ai';row.owner_id=null;if(reception)reception.data.automation={version:receptionServicePolicy,resumedAt:new Date().toISOString(),resumedBy:employee.id};}
       else if(body.action==='close')row.control='closed';
       else if(body.action==='assign'){
         if(!manager||typeof body.ownerId!=='string')invalid('whatsapp_assignment_forbidden',403);
@@ -56,7 +58,9 @@ export async function whatsappAction(db:any,employee:Employee,id:string,body:any
       }else invalid('whatsapp_action_invalid');
     }
     await db.query('UPDATE whatsapp_conversations SET control=:p3,owner_id=:p4,revision=revision+1,updated_at=UTC_TIMESTAMP(6) WHERE environment=:p1 AND id=:p2',[waEnvironment(),id,row.control,row.owner_id]);
+    const cancelling=(await db.query("SELECT id,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND actor='ai' AND state='pending' FOR UPDATE",[waEnvironment(),id])).rows;
     await db.query("UPDATE whatsapp_messages SET state='cancelled' WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND actor='ai' AND state='pending'",[waEnvironment(),id]);
+    for(const m of cancelling)await releaseReceptionReplyCoverage(db,id,m.id,m.data?.receptionReplyTo??[],row.control==='ai');
     if(reception){reception.owner_id=row.owner_id;reception.mode=row.control==='human'?'manual':'auto';if(reception.data.help&&reception.data.help.state!=='resolved'){reception.data.help.owner=row.owner_id;reception.data.help.state='claimed';reception.data.help.claimedAt??=new Date().toISOString();}await saveReception(db,reception);}
     await fact(db,row.lead_id,'whatsapp.control',employee.id,{conversationId:id,action:body.action,ownerId:row.owner_id});
     return {conversationId:id,revision:row.revision+1,control:row.control,ownerId:row.owner_id};

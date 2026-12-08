@@ -230,15 +230,31 @@ export function useSharedChat(source: ChatSource, paused: boolean, legacyThreadI
     }
   }
 
-  // Keep an open website conversation reachable for staff, without moving it to WhatsApp.
+  // Message invalidation is event-driven; presence writes are lightweight and never fetch history in a loop.
   useEffect(()=>{
     if(paused||!thread?.conversationId)return;
-    let stopped=false,inFlight=false;
-    const heartbeat=async()=>{
-      if(stopped||inFlight||document.hidden||navigator.onLine===false)return;inFlight=true;
-      try{const {receptionHeartbeat}=await import('../services/portalChat');await receptionHeartbeat(thread.conversationId,liveThread.current?.messages.filter(m=>m.role==='assistant'&&m.metadata?.humanService).slice(-100).map(m=>m.request_id)??[]);if(!stopped)refreshInBackground();}catch{/* Existing readback UI retains history and draft. */}finally{inFlight=false;}
+    const conversationId=thread.conversationId,owner=visitorScope();
+    let stopped=false,inFlight=false,again=false,stream:EventSource|undefined;
+    const heartbeat=async(changed=false)=>{
+      if(stopped||document.hidden||navigator.onLine===false||visitorScope()!==owner)return;
+      if(inFlight){again=again||changed;return;}inFlight=true;
+      try{
+        const {receptionHeartbeat,resumeReceptionChat}=await import('../services/portalChat');
+        const result=await receptionHeartbeat(conversationId,liveThread.current?.messages.filter(m=>m.role==='assistant'&&m.metadata?.humanService).slice(-100).map(m=>m.request_id)??[]);
+        if(result.resume&&!stopped&&visitorScope()===owner)await resumeReceptionChat(conversationId,result.resume);
+        if(!stopped&&(changed||result.resume))refreshInBackground();
+      }catch{/* Same request ID remains server-owned for reconnect; never create a replacement message. */}
+      finally{inFlight=false;if(again&&!stopped){again=false;void heartbeat(true);}}
     };
-    void heartbeat();const timer=setInterval(()=>void heartbeat(),4000);return()=>{stopped=true;clearInterval(timer);};
+    const connect=()=>{
+      if(stopped||document.hidden||stream||typeof EventSource==='undefined')return;
+      stream=new EventSource('/api/portal/conversations/'+encodeURIComponent(conversationId)+'/reception/events');
+      stream.addEventListener('ready',()=>void heartbeat(true));stream.addEventListener('change',()=>void heartbeat(true));
+    };
+    const visible=()=>{if(document.hidden){stream?.close();stream=undefined;}else{connect();void heartbeat(true);}};
+    connect();void heartbeat();const timer=setInterval(()=>void heartbeat(),10000);
+    document.addEventListener('visibilitychange',visible);window.addEventListener('online',visible);
+    return()=>{stopped=true;stream?.close();clearInterval(timer);document.removeEventListener('visibilitychange',visible);window.removeEventListener('online',visible);};
   },[paused,thread?.conversationId,source,refreshInBackground]);
 
   const pendingReply=pendingReplyId(thread);

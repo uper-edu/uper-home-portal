@@ -27,7 +27,7 @@ import {
 export type ChatSource = "homepage_widget" | "standalone_chat";
 export const sharedChatDrafts = "shared_chat";
 export async function receptionHeartbeat(conversationId:string,receivedRequests:string[]=[]){
-  return checked(await scopedFetch('/api/portal/conversations/'+encodeURIComponent(conversationId)+'/reception',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({receivedRequests}),signal:AbortSignal.timeout(10000)}));
+  return (await checked(await scopedFetch('/api/portal/conversations/'+encodeURIComponent(conversationId)+'/reception',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({receivedRequests}),signal:AbortSignal.timeout(10000)}))).json();
 }
 export type ChatOrigin = {page?: string; source: ChatSource};
 export function chatPromotionParams(origin?: ChatOrigin, search = location.search) {
@@ -650,4 +650,11 @@ export async function startAnotherVisitor(continuationExit?: string) {
   invalidateVisitorScope();
   if (continuationExit) location.replace(continuationExit);
   else await session();
+}
+
+/** Reuses the server-authorised request ID. No new user message, analytics receipt or registration. */
+export async function resumeReceptionChat(conversationId:string,turn:{request_id:string;content:string;language?:string}){
+ await session();
+ const response=await scopedFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId,messageId:turn.request_id,content:turn.content,lang:turn.language??'en',resumeReception:true}),signal:AbortSignal.timeout(120000)});
+ await checked(response);return response.json();
 }

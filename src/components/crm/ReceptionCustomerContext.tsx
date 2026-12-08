@@ -3,7 +3,6 @@ import {AdminDisclosure} from '../admin/AdminDisclosure';
 import {CrmCustomerEnrollmentProgress} from './CrmEnrollmentProgress';
 import {listLearningNeeds} from '../../utils/crmLeadPresentation';
 import {crmValue,type CrmLanguage} from '../../utils/crmLanguage';
-import {receptionNeedsAttention,type ReceptionHelp} from '../../utils/reception';
 import type {EnrollmentBusinessProgress} from '../../utils/crmEnrollmentProgress';
 
 /** Read-only facts. Empty fields never stand in for a customer's next action. */
@@ -11,7 +10,7 @@ export function ReceptionCustomerContext({thread,customerId,progress,lang,source
  thread:any;customerId?:string|null;progress?:EnrollmentBusinessProgress|null;lang:CrmLanguage;sourceLabel:string;
 }){
  const t=(zh:string,en:string,id:string)=>lang==='zh'?zh:lang==='id'?id:en;
- const profile=thread.profile??{},help:ReceptionHelp|undefined=thread.help;
+ const profile=thread.profile??{};
  const contact=[
   {label:t('邮箱','Email','Email'),value:profile.email},
   {label:t('电话','Phone','Telepon'),value:profile.whatsapp},
@@ -23,10 +22,6 @@ export function ReceptionCustomerContext({thread,customerId,progress,lang,source
  const hasSource=source&&typeof source==='object'&&Object.keys(source).length>0;
  const customerLink=customerId?'/crm?'+new URLSearchParams({tab:'leads',lead:customerId}):undefined;
  return <>
-  {receptionNeedsAttention(help)&&<section className="reception-context-section reception-context-attention" aria-label={t('当前求助','Current help request','Bantuan saat ini')}>
-   <h3>{t('当前求助','Current help request','Bantuan saat ini')}</h3><p>{help!.reason}</p>
-   <small>{help!.owner?t('查看对话中的回复和处理状态。','Check the replies and handling status in this conversation.','Periksa balasan dan status penanganan percakapan ini.'):t('在对话顶部接手后回复客户。','Take over at the top of the conversation to reply.','Ambil percakapan di bagian atas untuk membalas.')}</small>
-  </section>}
   {profile.identityLifecycle==='pending'&&<section className="reception-context-section"><h3>{t('身份待核对','Identity needs review','Identitas perlu diperiksa')}</h3><p>{t('可以继续咨询；查看历史资料或关联报名之前，先核对身份。','Continue the conversation; review identity before accessing past records or linking enrolments.','Percakapan dapat dilanjutkan; periksa identitas sebelum membuka riwayat atau menautkan pendaftaran.')}</p></section>}
   {contact.length>0&&<section className="reception-context-section"><h3>{t('联系方式','Contact details','Kontak')}</h3><dl>{contact.map(row=><div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl></section>}
   {(level||needs.length>0)&&<section className="reception-context-section"><h3>{t('课程意向','Learning needs','Kebutuhan belajar')}</h3><dl>{level&&<div><dt>{t('目标级别','Target level','Target level')}</dt><dd>{crmValue(level,lang)}</dd></div>}{needs.map(row=><div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl></section>}

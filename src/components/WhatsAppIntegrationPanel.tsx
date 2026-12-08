@@ -1,3 +1,5 @@
+import {enrollmentWhatsAppDefaults,enrollmentNoticeTemplateBody,type EnrollmentNoticeLanguage} from '../utils/enrollmentWhatsAppNotifications';
+import {parseWhatsAppTestRecipients} from '../utils/whatsappRecipients';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {Save,RotateCcw,MessagesSquare,SearchCheck} from 'lucide-react';
 import {AdminTopicHeader} from './admin/AdminTopicHeader';
@@ -10,12 +12,14 @@ import {AdminDisclosure} from './admin/AdminDisclosure';
 import {AdminForm,AdminField,AdminRequiredNote} from './AdminForm';
 import {AdminFormSection,AdminFormGrid,AdminFormSummary,AdminFormFeedback,type AdminFeedbackState} from './AdminFormLayout';
 import type {CrmLanguage} from '../utils/crmLanguage';
-import {emptyWhatsAppSettings,type WhatsAppSettings} from '../utils/whatsapp';
+import {emptyWhatsAppSettings,waIdPattern,type WhatsAppSettings} from '../utils/whatsapp';
 import {whatsappNotice} from '../utils/whatsappNotices';
 
 export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChange,credential}:{lang:CrmLanguage;isLight:boolean;onDraftChange:(v:boolean)=>void;onBusyChange:(v:boolean)=>void;credential:(revision:number,onChanged:()=>void)=>ReactNode}){
   const t=(en:string,id:string,zh:string)=>lang==='zh'?zh:lang==='id'?id:en;
   const [environment,setEnvironment]=useState('');
+  const [recipientText,setRecipientText]=useState('');
+  const [enrollmentTemplates,setEnrollmentTemplates]=useState<{name:string;language:string;status:string;compatible:boolean}[]>([]);
   const [credentialConfigured,setCredentialConfigured]=useState(false);
   const [saved,setSaved]=useState<WhatsAppSettings>(),[draft,setDraft]=useState(emptyWhatsAppSettings());
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[readFailure,setReadFailure]=useState<'error'|'denied'>();
@@ -27,34 +31,38 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
     setLoading(true);
     try{
       const r=await fetch('/api/admin/whatsapp',{cache:'no-store'}),data=await r.json();
-      if(!r.ok){if(r.status===401||r.status===403){setSaved(undefined);setDraft(emptyWhatsAppSettings());setReadFailure('denied');}else setReadFailure('error');throw Error(data.error);}
-      setEnvironment(data.environment);setCredentialConfigured(data.credentialConfigured===true);setSaved(data.settings);if(!changedRef.current)setDraft(data.settings);setReadFailure(undefined);setError('');
+      if(!r.ok){if(r.status===401||r.status===403){setSaved(undefined);setDraft(emptyWhatsAppSettings());setRecipientText('');setReadFailure('denied');}else setReadFailure('error');throw Error(data.error);}
+      setEnrollmentTemplates(data.enrollmentTemplates??[]);setEnvironment(data.environment);setCredentialConfigured(data.credentialConfigured===true);setSaved(data.settings);if(!changedRef.current){setDraft(data.settings);setRecipientText(data.settings.testRecipients.join('\n'));}setReadFailure(undefined);setError('');
     }catch(e){setReadFailure(current=>current??'error');setError((e as Error).message);}finally{setLoading(false);}
   }
   useEffect(()=>{void load();},[]);
   async function save(){
     if(busy||pending||!saved||readFailure)return;
+    if(draft.testRecipients.length>30||draft.testRecipients.some(v=>!waIdPattern.test(v))){setError('whatsapp_test_recipients_invalid');setFeedback('error');return;}
     setBusy(true);setError('');setFeedback('saving');const requestId=crypto.randomUUID();
     try{
       const r=await fetch('/api/admin/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,settings:draft}),signal:AbortSignal.timeout(20000)}),data=await r.json();
       if(!r.ok){if(r.status>=500)setPending(requestId);setFeedback(r.status>=500?'unknown':'error');throw Error(data.error);}
-      setSaved(data.settings);setDraft(data.settings);setFeedback('saved');await load();
+      setSaved(data.settings);setDraft(data.settings);setRecipientText(data.settings.testRecipients.join('\n'));setFeedback('saved');await load();
     }catch(e){if((e as Error).name==='TimeoutError'||e instanceof TypeError){setPending(requestId);setFeedback('unknown');}else setFeedback(current=>current==='unknown'?'unknown':'error');setError((e as Error).message);}
     finally{setBusy(false);}
   }
   async function reconcile(){
     if(busy||!pending)return;setBusy(true);
-    try{const r=await fetch('/api/admin/whatsapp/results/'+pending,{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error(data.error);setSaved(data.settings);setDraft(data.settings);setPending('');setError('');setFeedback('saved');}catch(e){setError((e as Error).message);setFeedback('unknown');}finally{setBusy(false);}
+    try{const r=await fetch('/api/admin/whatsapp/results/'+pending,{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error(data.error);setSaved(data.settings);setDraft(data.settings);setRecipientText(data.settings.testRecipients.join('\n'));setPending('');setError('');setFeedback('saved');}catch(e){setError((e as Error).message);setFeedback('unknown');}finally{setBusy(false);}
   }
   async function syncTemplates(){
     setBusy(true);setError('');setFeedback(undefined);
-    try{const r=await fetch('/api/admin/whatsapp/templates/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),data=await r.json();if(!r.ok)throw Error(data.error);setTemplateCount(data.count);}
+    try{const r=await fetch('/api/admin/whatsapp/templates/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),data=await r.json();if(!r.ok)throw Error(data.error);setTemplateCount(data.count);await load();}
     catch(e){setError((e as Error).message);setFeedback('error');}finally{setBusy(false);}
   }
   const blocked=busy||loading||!!pending||!!readFailure;
   const edit=(key:keyof WhatsAppSettings,value:unknown)=>{setDraft(current=>({...current,[key]:value}));setError('');setFeedback(undefined);};
   const field=(key:keyof WhatsAppSettings,label:string,fullWidth=false,required=false)=><AdminField key={key} required={required} data-admin-full-width={fullWidth||undefined}>{label}<input className="admin-text-input" value={String(draft[key])} disabled={blocked} maxLength={key==='displayNumber'?64:100} onChange={e=>edit(key,e.target.value)}/></AdminField>;
   const requiredConnection=draft.mode!=='simulation';
+  const enrollmentNotices=draft.enrollmentNotices??enrollmentWhatsAppDefaults();
+  const selectedTemplateReady=enrollmentTemplates.some(item=>item.compatible&&Object.values(enrollmentNotices.templates).some(value=>value.name===item.name&&value.language===item.language));
+  const updateEnrollmentTemplate=(language:EnrollmentNoticeLanguage,value:string)=>{const [name,code]=value.split('|');edit('enrollmentNotices',{...enrollmentNotices,templates:{...enrollmentNotices.templates,[language]:{name,language:code}}});};
   return <div className="integration-settings-body" data-admin-form="">
     <AdminTopicHeader isLight={isLight} title={<>WhatsApp{saved&&<AdminRequiredNote lang={lang} inline/>}</>}
       subtitle={t('Configure the Cloud API account, delivery and encrypted credentials.','Atur akun Cloud API, pengiriman, dan kredensial terenkripsi.','配置 Cloud API 账号、发送方式和加密凭证。')}
@@ -93,9 +101,29 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
             {value:'test',label:t('Allowlisted test recipients','Penerima uji yang diizinkan','限定测试收件人')},
             {value:'live',label:t('Production delivery','Pengiriman produksi','正式发送'),disabled:environment!=='prod',description:environment!=='prod'?t('Available only in production','Hanya tersedia di produksi','仅生产环境可用'):undefined},
           ]} onChange={v=>edit('mode',v)} lang={lang} isLight={isLight} disabled={blocked}/>
-          {(draft.mode==='test')&&<AdminField required={draft.mode==='test'}>{t('Allowed test recipients (one ID per line)','Penerima uji yang diizinkan (satu ID per baris)','允许测试的收件人（每行一个 ID）')}<textarea className="admin-text-input" value={draft.testRecipients.join('\n')} disabled={blocked} onChange={e=>edit('testRecipients',e.target.value.split('\n').filter(Boolean))}/></AdminField>}
+          {(draft.mode==='test')&&<AdminField required={draft.mode==='test'}>{t('Allowed test recipients (commas or new lines)','Penerima uji yang diizinkan (pisahkan dengan koma atau baris baru)','允许测试的收件人（逗号或换行分隔）')}<textarea className="admin-text-input" value={recipientText} disabled={blocked} onChange={e=>{setRecipientText(e.target.value);edit('testRecipients',parseWhatsAppTestRecipients(e.target.value));}}/><small>{t('Phone numbers need a country code without +, spaces or dashes. Commas and new lines are supported.','Nomor harus memakai kode negara tanpa +, spasi, atau tanda hubung. Pisahkan dengan koma atau baris baru.','手机号请带国家号，不加 +、空格或横线；支持逗号或换行。')}</small></AdminField>}
           <AdminFormSummary fields={[[t('Webhook address','Alamat webhook','Webhook 地址'),<code>{location.origin}/api/integrations/whatsapp/webhook</code>,'wide']]}/>
           <p className="integration-note">{t('Meta requires a public HTTPS webhook. This localhost address is for local configuration only.','Meta memerlukan webhook HTTPS publik. Alamat localhost ini hanya untuk konfigurasi lokal.','Meta 回调需要公网 HTTPS 地址；当前 localhost 地址仅用于本地配置。')}</p>
+        </AdminFormSection>
+        <AdminFormSection title={t('Enrollment updates','Pembaruan pendaftaran','报名进展通知')} variant="card"
+          description={t('Payment progress and important changes for each opted-in order. Email is retained. No promotions or old-notice replay.','Progres pembayaran dan perubahan penting untuk pesanan yang disetujui. Email tetap dikirim. Tanpa promosi atau pengiriman ulang notifikasi lama.','只向已确认接收的订单联系人发送付款进展和重要变更，保留邮件，不含促销、不补发历史通知。')}>
+          <AdminSingleSelect label={t('Enrollment notifications','Notifikasi pendaftaran','报名通知')} value={enrollmentNotices.enabled?'enabled':'disabled'} options={[
+            {value:'disabled',label:t('Off','Nonaktif','关闭')},
+            {value:'enabled',label:t('Use the current delivery mode','Ikuti mode pengiriman saat ini','按当前发送模式发送'),disabled:!selectedTemplateReady,description:!selectedTemplateReady?t('Select at least one compatible approved template first','Pilih minimal satu templat disetujui yang sesuai','请先选择至少一个格式匹配的获批模板'):undefined},
+          ]} onChange={value=>edit('enrollmentNotices',{...enrollmentNotices,enabled:value==='enabled'})} lang={lang} isLight={isLight} disabled={blocked}/>
+          <p className="integration-note">{t('Uses the account delivery mode and test recipients above. Does not change automatic or staff handling. Missing language templates block that language outside the service window.','Mengikuti mode akun dan penerima uji di atas. Tidak mengubah penanganan otomatis atau staf. Bahasa tanpa templat tidak dikirim di luar jendela layanan.','沿用上方发送模式和测试名单，不改变自动／人工接待。超出客服窗口时，该语言缺少获批模板就不发送。')}</p>
+          <AdminDisclosure heading={t('Notification templates','Templat notifikasi','通知模板')} density="compact">
+            <AdminFormGrid>{(['en','id','zh'] as const).map(language=>{
+              const current=enrollmentNotices.templates[language],value=current.name+'|'+current.language;
+              const choices=enrollmentTemplates.filter(item=>item.compatible&&item.language.startsWith(language));
+              const options=choices.map(item=>({value:item.name+'|'+item.language,label:item.name+' · '+item.language}));
+              if(!options.some(item=>item.value===value))options.unshift({value,label:current.name+' · '+current.language,...{disabled:true,description:t('Not synced or incompatible','Belum disinkronkan atau tidak sesuai','未同步或格式不匹配')}} as any);
+              return <AdminSingleSelect key={language} label={language==='en'?t('English template','Templat Inggris','英文模板'):language==='id'?t('Indonesian template','Templat Indonesia','印尼文模板'):t('Chinese template','Templat Mandarin','中文模板')} value={value} options={options} onChange={value=>updateEnrollmentTemplate(language,value)} lang={lang} isLight={isLight} disabled={blocked}/>;
+            })}</AdminFormGrid>
+            <p className="integration-note">{t('Create Utility templates in Meta with the exact body and one URL button below, then refresh templates here. This page does not submit templates or send a test.','Buat templat Utility di Meta dengan isi persis dan satu tombol URL berikut, lalu perbarui templat di sini. Halaman ini tidak mengajukan templat atau mengirim uji.','在 Meta 创建交易服务（Utility）模板，正文和一个网址按钮须符合下方格式，审核后在本页刷新模板。本页不提交模板、不发送测试消息。')}</p>
+            <textarea className="admin-text-input" aria-label={t('Template body reference','Referensi isi templat','模板正文参考')} readOnly rows={6} value={enrollmentNoticeTemplateBody[lang]}/>
+            <p><code>{draft.enrollmentOrigin+'/go/enrollment/notice/{{1}}'}</code></p>
+          </AdminDisclosure>
         </AdminFormSection>
         <AdminDisclosure heading={t('Messaging conversions','Konversi perpesanan','消息转化回传')} density="compact">
           <p className="integration-note">{t('Use a Dataset associated with this WABA. Website events and ad groups are unchanged.','Gunakan Dataset yang terkait dengan WABA ini. Peristiwa situs dan grup iklan tidak berubah.','使用与本 WABA 关联的数据源；网站事件和广告组保持不变。')}</p>
@@ -117,6 +145,6 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
     {discard&&<AdminConfirmation light={isLight} title={t('Discard unsaved changes?','Buang perubahan yang belum disimpan?','放弃未保存修改？')}
       description={t('The saved account, credentials and delivery mode will remain unchanged.','Akun, kredensial, dan mode pengiriman tersimpan tidak berubah.','已保存的账号、凭证和发送方式保持不变。')}
       cancelLabel={t('Keep editing','Lanjutkan pengeditan','继续编辑')} confirmLabel={t('Discard changes','Batalkan perubahan','放弃修改')}
-      onCancel={()=>setDiscard(false)} onConfirm={()=>{if(saved)setDraft(saved);setDiscard(false);setError('');setFeedback(undefined);}}/>}
+      onCancel={()=>setDiscard(false)} onConfirm={()=>{if(saved){setDraft(saved);setRecipientText(saved.testRecipients.join('\n'));}setDiscard(false);setError('');setFeedback(undefined);}}/>}
   </div>;
 }

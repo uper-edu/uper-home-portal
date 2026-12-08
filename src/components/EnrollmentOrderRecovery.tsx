@@ -37,7 +37,7 @@ export function EnrollmentOrderRecovery({language}:{language:'zh'|'en'|'id'}){
      <p role="alert">{t(['链接无效、已过期或暂时无法打开。您仍可验证邮箱后查看报名。','This link is invalid, expired or temporarily unavailable. You can still verify your email to view your enrollment.','Tautan tidak valid, kedaluwarsa, atau sementara tidak dapat dibuka. Anda tetap dapat memverifikasi email untuk melihat pendaftaran.'])}</p>
      <Link className="enrollment-primary" to={fallback}>{t(['验证邮箱并查看报名','Verify email and view enrollment','Verifikasi email dan lihat pendaftaran'])}</Link>
    </>:<>
-     <p>{t(['此邮件链接仅用于查看这一笔报名，不会开放邮箱下的其他报名。请勿转发。','This email link opens only this enrollment, not other enrollments under your email. Keep it private.','Tautan email ini hanya membuka pendaftaran ini, bukan pendaftaran lain pada email Anda. Jangan bagikan tautan ini.'])}</p>
+     <p>{t(['此链接仅用于查看这一笔报名，不会开放邮箱下的其他报名。请勿转发。','This link opens only this enrollment, not other enrollments under your email. Keep it private.','Tautan ini hanya membuka pendaftaran ini, bukan pendaftaran lain pada email Anda. Jangan bagikan tautan ini.'])}</p>
      <button type="button" className="enrollment-primary" onClick={()=>void recover()} disabled={state==='saving'}>{state==='saving'?t(['正在打开…','Opening…','Membuka…']):t(['继续查看报名','Continue to enrollment','Lanjut ke pendaftaran'])}</button>
    </>}
  </section>;

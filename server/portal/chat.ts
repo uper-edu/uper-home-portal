@@ -1,5 +1,9 @@
+import {receptionVerifiedContext} from './receptionWork.ts';
+import {receptionServicePolicy,receptionServiceState} from '../../src/utils/receptionService.ts';
+import {deferWebReception} from './receptionPending.ts';
+import {readCourseDecision,courseOfferAllowed,classOfferFingerprint} from '../../src/utils/consultationPolicy.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
-import {receptionThread,raiseReceptionHelp} from './reception.ts';
+import {receptionThread,raiseReceptionHelp,receptionInbound} from './reception.ts';
 import {receptionInstruction,receptionHelpProposal} from '../../src/utils/reception.ts';
 import {readEnrollmentRules} from './enrollmentRules.ts';
 import {closedEnrollmentChatInstruction,publicEnrollmentHistory} from './chatEnrollmentOfferings.ts';
@@ -155,6 +159,7 @@ export function mountChat(app: Express) {
           )
         ).rows;
         const previousUser=old.find(row=>row.role==='user');
+        const userEvidenceId=previousUser?.id??id();
         const enrollmentContext=introduction?undefined:normalizeEnrollmentChatSelection(previousUser
           ? previousUser.metadata?.enrollmentContext : req.body.enrollmentContext);
         if (old.length) {
@@ -162,7 +167,8 @@ export function mountChat(app: Express) {
           if (!introduction && user?.content !== content)
             fail(409, "Idempotency key reused with different content");
           const answer = old.find((m) => m.role === "assistant");
-          if (answer?.status === "completed") {
+          const replay=answer?.metadata?.handling?.version===receptionServicePolicy&&answer.metadata.handling.state==='resume_requested'&&req.body.resumeReception===true;
+          if (answer?.status === "completed"&&!replay) {
             res.json({
               saved: true,
               reply: answer.content,
@@ -192,12 +198,13 @@ export function mountChat(app: Express) {
             else
               await c.query(
                 "INSERT INTO messages(id,conversation_id,request_id,role,content,status,metadata) VALUES(:p1,:p2,:p3,'user',:p4,'saved',:p6),(:p5,:p2,:p3,'assistant','','generating',:p6)",
-                [id(), conv.id, messageId, content, assistantId, {entrySurface,...(enrollmentContext&&{enrollmentContext})}],
+                [userEvidenceId, conv.id, messageId, content, assistantId, {entrySurface,handling:{version:receptionServicePolicy,state:'pending',language:req.body.lang},...(enrollmentContext&&{enrollmentContext})}],
               );
             await c.query(
               "UPDATE conversations SET updated_at=UTC_TIMESTAMP(6) WHERE id=:p1",
               [conv.id],
             );
+            if(!introduction)await receptionInbound(c,'web',conv.id,userEvidenceId,conv.lead_id);
             if(conv.lead_id&&!introduction)await engagement(c,conv.lead_id,'message',conv.id+':'+messageId,{conversationId:conv.id,requestId:messageId,text:content});
             let notificationMessageId:string|undefined;
             if(conv.lead_id&&!introduction){const source=(await c.query("SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND request_id=:p2 AND role='user'",[conv.id,messageId])).rows[0];notificationMessageId=source.id;await queueExtraction(c,conv.lead_id,'customer_message',source.id,content,(source.created_at instanceof Date ? source.created_at : crmInstant(source.created_at))?.toISOString()||null,'visitor');}
@@ -209,8 +216,12 @@ export function mountChat(app: Express) {
         }
         saved = true;
         const receptionStart=await receptionThread(db,'web',conv.id,true);
+        if(!old.length&&receptionStart?.mode==='auto'&&!receptionStart.owner_id&&receptionStart.data.automation?.paused?.kind==='ai_failure'){
+          const {saveReception}=await import('./reception.ts');receptionStart.data.automation={version:receptionServicePolicy,resumedAt:new Date().toISOString(),resumedBy:'new-inbound'};await saveReception(db,receptionStart);
+        }
         const receipt=req.body.lang==='zh'?'消息已收到，我会继续帮你核实。':req.body.lang==='en'?'Thanks, I have your message and will help check this.':'Pesan Anda sudah diterima. Saya akan membantu memeriksanya.';
-        if(receptionStart&&receptionStart.mode!=='auto'||receptionStart?.data.help&&receptionStart.data.help.state!=='resolved'&&!receptionStart.owner_id){
+        if(!receptionServiceState({channel:'web',mode:receptionStart?.mode,ownerId:receptionStart?.owner_id,help:receptionStart?.data.help,automation:receptionStart?.data.automation}).canGenerate){
+          await deferWebReception(db,conv.id,messageId,'manual');
           await db.query("UPDATE messages SET status='completed',content=:p2 WHERE id=:p1",[assistantId,receipt]);
           res.json({saved:true,reply:receipt,status:'completed',suggestedPrompts:[]});return;
         }
@@ -323,7 +334,7 @@ export function mountChat(app: Express) {
                   {
                     role: "system",
                     content:
-                      chatConsultationCore + receptionInstruction +
+                      chatConsultationCore + receptionInstruction + receptionVerifiedContext(receptionStart) +
                       "\n" + chatEnrollmentInstruction + enrollmentConsultationPolicy + chatCourseContentInstruction +
                       "\nGive one useful, tailored piece of advice after answering the current question if it helps the learner decide. Ask at most one question and only when the missing answer changes the recommendation. A beginner with usable weekly availability and a group preference can be matched at HSK 1 now. When a learner asks for a specific recommendation with a known level and a first-session date window, use recommend now even if weekly availability is unknown. For one option per class type, put both types in formats, not a single format. Use recommend with verified facts and fields for this request, rather than a generic directory. When asked about a shown class’s tuition and periods, use inspect with price and duration; a request for useful next steps is not consent to apply. When there is a whole-course budget plus schedule, use recommend with maximumTotal and exact timing; the server finds and explains matching options. When a learner who finished HSK 1 switches in as the subject with exact availability, check HSK 2 as a tentative starting point this turn; do not persist that as their confirmed level. Only set classCriteria.level when the new learner clearly chose a target level. Weekday evenings with specific days are enough for a first check against the published WIB schedule. Use the weekday-evening period and the complete allowed days, and leave needsReview false; check the catalogue before asking for exact hours. If the result needs exact hours to distinguish plausible options, ask one question. Explicitly foreign or unknown timezones still require the existing clarification." +
                       (introduction?'':`\nAnswer in the language the learner used in their current message, regardless of the interface language, unless the learner explicitly requests a different reply language. An explicit request takes priority. With mixed-language input prefer the main language of the question, not isolated course names, borrowed words or quoted text. If the current message has no clear language, use the latest clear learner language, or the interface language (${lang}) if none. In the JSON response, include "replyLanguage": "zh", "en", or "id" matching the selected response language so the server can localize verified class facts and links. For other languages write the conversational reply in the requested language and omit replyLanguage. If the learner explicitly asks for a different supported language, also include replyLanguageOverride with the exact words of that request.`) +
@@ -498,7 +509,14 @@ export function mountChat(app: Express) {
               return enrollmentGuideText(replyLang,'现在无法读取课程介绍，请稍后再试。','The course overview could not be loaded. Please try again shortly.',
                 'Pengantar kursus tidak dapat dimuat. Silakan coba lagi nanti.');
             }):'';
-            const action=withExplicitChatAppointmentTime(rawAction,parsed.appointmentTime,learnerMessage);
+            let action=withExplicitChatAppointmentTime(rawAction,parsed.appointmentTime,learnerMessage);
+            const courseDecision=readCourseDecision(parsed.courseDecision);
+            if(parsed.courseDecision!==undefined&&!courseDecision)throw Error('consultation_decision_invalid');
+            if(action&&['catalog','class','waitlist','demand','appointment'].includes(action.kind)&&!action.inspection&&!action.explicitDemand&&!introduction){
+              const fingerprint=(item:EnrollmentGuideAction)=>item.kind==='class'?classOfferFingerprint(item.rows??[]):JSON.stringify(['browse',item.level??'',item.format??'',item.period??'']);
+              const prior=action.kind==='catalog'?newestMessages.find(message=>message.role==='assistant'&&message.metadata?.enrollment?.kind==='catalog')?.metadata.enrollment as EnrollmentGuideAction|undefined:previousActions.find(item=>item.kind===action!.kind);
+              if(!courseOfferAllowed(action.kind==='catalog'?'browse':'class',fingerprint(action),prior?fingerprint(prior):undefined,courseDecision,learnerMessage))action=undefined;
+            }
             const linkOnlyClassIds=action?.scheduleConflict||action?.firstDateConflict||action?.kind==='viewing'
               ?action.rows?.map(row=>row.id)??[]:action?repeatedEnrollmentCards(action,previousActions):[];
             const assessmentClass=assessmentIntroduction&&action?.kind==='class'&&!action.inspection;
@@ -620,8 +638,14 @@ export function mountChat(app: Express) {
         });
         await transaction(async (c) => {
           let currentReception=await receptionThread(c,'web',conv.id,false,true);
-          if(!modelUsed||helpProposal?.needed){await raiseReceptionHelp(c,'web',conv.id,helpProposal?.reason||'AI service unavailable',messageId,conv.lead_id);currentReception=await receptionThread(c,'web',conv.id,false,true);}
-          if(currentReception&&currentReception.mode!=='auto'){
+          if(!modelUsed||helpProposal?.needed){
+            const pause=!modelUsed?'ai_failure':helpProposal?.category==='human_requested'?'human_requested':undefined;
+            await raiseReceptionHelp(c,'web',conv.id,helpProposal?.reason||'AI service unavailable',userEvidenceId,conv.lead_id,new Date(),{category:!modelUsed?'ai_failure':helpProposal?.category??'knowledge_gap',blocking:helpProposal?.blocking,...(pause?{pause,code:pause,recoverOnInbound:!modelUsed}:{})});
+            currentReception=await receptionThread(c,'web',conv.id,false,true);
+          }
+          const canAnswer=receptionServiceState({channel:'web',mode:currentReception?.mode,ownerId:currentReception?.owner_id,help:currentReception?.data.help,automation:currentReception?.data.automation}).canGenerate;
+          if(!canAnswer){
+            await deferWebReception(c,conv.id,messageId,'manual');
             reply=receipt;enrollment=undefined;suggestedPrompts=[];
           }
           await c.query(
@@ -640,6 +664,9 @@ export function mountChat(app: Express) {
               JSON.stringify(modelUsed ? workspaceEntry??null : null),
             ],
           );
+          if(canAnswer&&modelUsed){
+            await c.query("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered') WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)",[conv.id,receptionServicePolicy,assistantId]);
+          }
           if (!modelUsed) {
             await c.query("UPDATE messages SET content=:p2 WHERE id=:p1",[assistantId,receipt]);
             log.error("chat.all_providers_failed", { conversationId: conv.id, messageId: assistantId });

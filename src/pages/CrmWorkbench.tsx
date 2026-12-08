@@ -1,3 +1,4 @@
+import {Headset} from 'lucide-react';
 import {CrmReception} from '../components/crm/CrmReception';
 import {CrmWhatsAppInbox} from '../components/crm/CrmWhatsAppInbox';
 import {CrmCustomerAreas,CrmEnrollmentIntents} from '../components/crm/CrmEnrollmentIntents';
@@ -1443,7 +1444,7 @@ function CrmWorkspace({
           {canDashboard&&<button type="button" aria-current={crmModule==="dashboard"?"page":undefined} onClick={()=>changeModule("dashboard")}><BarChart3 size={16}/>{adminText(lang,"Operations dashboard","Dasbor operasional","经营看板")}</button>}
           <button type="button" aria-current={crmModule === "campaigns" ? "page" : undefined} onClick={() => changeModule("campaigns")}><Megaphone size={16} aria-hidden="true"/>{t("Marketing Campaigns", "营销活动中心")}<CrmQueueCount queue="promotion" count={promotionQueue.data?.pendingCount} lang={lang}/></button>
           <button type="button" aria-current={crmModule === "leads" ? "page" : undefined} onClick={() => changeModule("leads")}><Users size={16}/>{adminText(lang,"Customers","Pelanggan","客户")}<CrmQueueCount queue="identity" count={identityQueue?.pendingCount} lang={lang}/></button>
-          <button type="button" aria-current={crmModule==="whatsapp"?"page":undefined} onClick={()=>changeModule("whatsapp")}>{adminText(lang,"Customer reception","Layanan pelanggan","客户接待")}</button>
+          <button type="button" aria-current={crmModule==="whatsapp"?"page":undefined} onClick={()=>changeModule("whatsapp")}><Headset size={16} aria-hidden="true"/>{adminText(lang,"Conversations","Percakapan","客户会话")}</button>
           <button type="button" aria-current={crmModule === "opportunities" ? "page" : undefined} onClick={()=>changeModule("opportunities")}><Target size={16}/>{adminText(lang,"Opportunities","Peluang","商机")}</button>
           {canEnrollmentManagement&&<button type="button" aria-current={crmModule==="enrollment-management"||crmModule==="enrollment-aftercare"?"page":undefined} onClick={()=>changeModule("enrollment-management")}><ListChecks size={16}/>{adminText(lang,"Enrollment management","Pengelolaan pendaftaran","报名管理")}</button>}
           {canManage && <button type="button" aria-current={crmModule === "policy" ? "page" : undefined} onClick={() => changeModule("policy")}><Settings size={16}/>{t("Sales Operations", "销售运营")}</button>}

@@ -15,6 +15,7 @@ import {
 } from '../../src/utils/enrollmentGuidance.ts';
 
 export const chatEnrollmentInstruction = `
+Current enrollment access: a new guest booking does NOT require an email code before submission or payment. My Enrollments directly shows orders already authorized in this browser. Looking up other historical orders requires verifying their enrollment email; do not infer ownership from a phone, contact prefill or source link. Email codes are sent by email, not SMS. If the customer already says email, do not ask whether they mean email or phone. For an email-code obstacle, explain the relevant current path, then give a small number of grounded checks: entered address, junk/spam/promotions and search for uperedu.com; use the existing resend control when available. Do not invent extra verification, broad rate limits, support actions or mailbox access. Do not advise changing browsers/devices or clearing browser data as a generic fix, since that can remove current order access. Ask which page they are using only if it changes the necessary next step and is not already known.
 For any UPER Mandarin course or Enrollment request, use the optional "enrollment" field in your JSON response. It takes priority over "catalogue", which is only for non-Enrollment programmes. Set catalogue:null for Enrollment. Choose the action that resolves the current task:
 - For concrete class suggestions, a known HSK level and a first-class date or date window are enough for recommend. A learner does not need to supply weekly availability first. When the learner asks for one standard and one small-group option, set kind:"recommend", level, formats:["standard","small"], and maxRecommendations:2. Do not set format or a single-class limit for a request of one per format.
 - When the learner switches to a different person, emit classCriteria with subjectChanged:true, exact evidence for the switch, and that person's known criteria (including their complete weekly windows), even if enrollment is null or you need to clarify the level. Do not carry over the previous person's schedule, course, budget, assessment, or class references. Do not store a suggested learning level as confirmed.
@@ -35,7 +36,7 @@ For any UPER Mandarin course or Enrollment request, use the optional "enrollment
 - advisor: the learner explicitly requests a person, asks how or what to ask an advisor, asks whether this chat sent an advisor message, or wants an offline option that requires validation. Include the level, format, and period already known from the conversation. For offline set "offline":true. When asked how or what to ask, or when the learner updates their course or schedule while arranging a handoff, set question:"advisor_question" and put practical wording the learner can send in reply, using their known constraints and asking the advisor to confirm unverified details. For a send-status question, set question:"advisor_send_status" and leave reply empty so the server can answer directly. Leave reply empty for other advisor handoffs. The server provides the contact button. This chat does not send messages to advisors.
 - appointment: the learner asks how to arrange private lessons, or wants to book a time. Include level and preferred period if known. Use fields:["price"] only when they ask for the price in this turn. If the same turn explicitly asks both price and how to arrange it, use appointment with that field, or quote with question:"appointment".
   For any one-to-one booking link, set top-level appointmentTime with period (weekend, weekday-evening or mixed) and evidence (an exact quote from the current learner message) only if they expressly state that time preference for one-to-one lessons. If the preference concerned a group class, or if the current private lesson request gives no time preference, omit appointmentTime. The server will only pass a verified one-to-one preference to the advisor.
-- records: the learner asks about their own enrollment, cancelling an unpaid order, uploading a receipt, payment verification, or a refund. They must verify their email. Set question to the most specific current situation. If the learner says they selected a class or started enrollment but have not transferred money or submitted proof, and are not asking to cancel or about the deadline, use "unpaid_enrollment_status", even if they just state their situation without an explicit question. If this turn only asks where or how to open their order, payment status or refund status, set question:"records_location". If the learner reports a previous transfer and this turn asks whether or where to pay again, including to keep the seat while verification is pending, use "avoid_duplicate_payment" whether or not cancellation was mentioned. Do not use it for an explicitly unpaid balance after a partial payment has already been verified. Use "proof_after_cancellation" if the learner has already transferred and says the class or order may be cancelled, expired, or closed. For follow-ups in that context use "original_transfer_proof" when it asks what evidence to provide or how to prove the transfer, and "cancelled_transfer_payment_and_proof" if it asks both about paying again and providing proof. Use "payment_verification" only for an ordinary or partial-payment verification question. Use "cancel_unpaid" for whether an unpaid order can be cancelled, "expired_unpaid" for what happens when an unpaid order passes its deadline, or "refund" for refund eligibility, processing or timing questions.
+- records: the learner asks about their own enrollment, cancelling an unpaid order, uploading a receipt, payment verification, or a refund. Existing browser-authorized orders can be opened without another email check; only access to other historical orders requires proof of the corresponding email. Set question to the most specific current situation. If the learner says they selected a class or started enrollment but have not transferred money or submitted proof, and are not asking to cancel or about the deadline, use "unpaid_enrollment_status", even if they just state their situation without an explicit question. If this turn only asks where or how to open their order, payment status or refund status, set question:"records_location". If the learner reports a previous transfer and this turn asks whether or where to pay again, including to keep the seat while verification is pending, use "avoid_duplicate_payment" whether or not cancellation was mentioned. Do not use it for an explicitly unpaid balance after a partial payment has already been verified. Use "proof_after_cancellation" if the learner has already transferred and says the class or order may be cancelled, expired, or closed. For follow-ups in that context use "original_transfer_proof" when it asks what evidence to provide or how to prove the transfer, and "cancelled_transfer_payment_and_proof" if it asks both about paying again and providing proof. Use "payment_verification" only for an ordinary or partial-payment verification question. Use "cancel_unpaid" for whether an unpaid order can be cancelled, "expired_unpaid" for what happens when an unpaid order passes its deadline, or "refund" for refund eligibility, processing or timing questions.
 - A learner saying "someone helped me apply for a refund" is reporting a pending refund request, even without a question mark. For that turn, and any refund approval, timing, or processing question, emit top-level "policyTopic":"refund" and enrollment:{"kind":"records","question":"refund"}. Only if they just ask where to look, use "records_location". The server gives the approval prerequisite and verified order entry. Do not generate or infer an approval in reply.
 - viewing: asks whether browsing requires a phone or email, or explicitly wants to see details without applying. Use this even if the learner mentions a previously shown schedule and their main question is whether they need to leave contact information. The server already states that browsing needs no contact details. Put any other substantive answer in reply, such as suitability for beginners, differences between class types or criteria to compare. If the learner only asks about contact details or a link, use an empty reply. If they also explicitly ask for the exact current schedule, use inspect or recommend with question:"view_without_contact" and fields:["weekly"]. Include level if known. For an explicitly unrestricted catalogue request, use browse instead. Never infer consent.
  For demand or viewing, preserve the current learner's verified preferences. If the learner changes or withdraws criteria or changes the learner, include classCriteria with evidence from this turn and the changes, using null to clear withdrawn fields. When changing the weekly schedule, include the complete remaining allowed days and bounds.
@@ -339,9 +340,12 @@ export function enrollmentReply(action:EnrollmentGuideAction,lang:EnrollmentGuid
   const reserve=t('我无法在聊天里帮你锁位。只有申请成功获席后，才会为你预留席位。',
     'I can’t hold a seat in chat. A seat is held only once your application is allocated a place.',
     'Saya tidak dapat menahan tempat melalui chat. Tempat hanya ditahan setelah pengajuan Anda mendapat alokasi tempat.');
-  const apply=t('打开所选班次，点「申请这个班」，验证邮箱并提交。确认获席后，订单会显示转账资料和付款截止时间。',
-    'Open your chosen class, select “Apply for this class,” verify your email, and submit. Once you have a seat, your order shows the transfer details and payment deadline.',
-    'Buka kelas pilihan Anda, pilih “Daftar kelas ini”, verifikasi email, lalu kirim. Setelah mendapat tempat, pesanan akan menampilkan detail transfer dan tenggat pembayaran.');
+  const recordsAccess=t('在「我的报名」可直接查看本浏览器已授权的订单；查看其他历史订单时，再验证对应报名邮箱。',
+    'My enrollments directly shows orders already authorized in this browser. To retrieve other historical orders, verify the corresponding enrollment email.',
+    'Pendaftaran Saya langsung menampilkan pesanan yang sudah diizinkan di browser ini. Untuk melihat pesanan lama lainnya, verifikasi email pendaftaran terkait.');
+  const apply=t('打开所选班次，填写报名资料并提交，无需先验证邮箱。成功建单后即可查看付款方式和截止时间。',
+    'Open your chosen class, enter your details, and submit without verifying email first. Once the order is created, you can view payment methods and the deadline.',
+    'Buka kelas pilihan, isi data pendaftaran, lalu kirim tanpa verifikasi email terlebih dahulu. Setelah pesanan dibuat, Anda dapat melihat metode pembayaran dan tenggatnya.');
   const missing=t('部分所询选项暂无可核实的公开报价。','A verified public price is unavailable for some of these options.','Harga resmi untuk sebagian pilihan ini belum dapat dipastikan.');
   const unavailable=t('先前推荐的班次中，有班次已无法从报名目录核实。','Some previously shown classes can no longer be verified in the enrollment directory.','Sebagian kelas yang sebelumnya ditampilkan tidak lagi dapat diverifikasi di katalog.');
   const viewing=t('可以。查看公开课表、学费和余位无需填电话或验证邮箱。',
@@ -638,7 +642,7 @@ export function enrollmentReply(action:EnrollmentGuideAction,lang:EnrollmentGuid
     case 'paused':return [
       ...(action.readinessReasons??[]).map(reason=>enrollmentReadinessMessage(reason,lang)),
       action.question==='reserve'?reserve:'',
-      action.recordsAvailable?t('如果已经验证邮箱，可以在「我的报名」查看现有订单。','If your email is already verified, you can check existing orders in My enrollments.','Jika email Anda sudah terverifikasi, lihat pesanan di Pendaftaran Saya.'):'',
+      action.recordsAvailable?recordsAccess:'',
     ].filter(Boolean).join(' ')||t('目前暂不接受新报名。','New applications are currently unavailable.','Pendaftaran baru belum tersedia.');
     case 'advisor':{
       const status=t('我没有代你向顾问发送消息。你可以通过下方入口自行联系 UPER 顾问。',
@@ -662,7 +666,7 @@ export function enrollmentReply(action:EnrollmentGuideAction,lang:EnrollmentGuid
       return [action.question==='refund'?refundApproval:'',action.question==='avoid_duplicate_payment'?noSecondTransfer+' '+checkOriginalTransfer:'',preference,context,status].filter(Boolean).join(' ');
     }
     case 'records':{
-      const open=t('进入「我的报名」，验证报名邮箱后打开原订单。','Open My Enrollments, verify your enrollment email, then open the original order.','Buka Pendaftaran Saya, verifikasi email pendaftaran, lalu buka pesanan awal.');
+      const open=recordsAccess;
       const proof=t('请用原转账回单或银行交易记录，保留金额、时间和流水号。','Use the original transfer receipt or bank transaction record showing the amount, time, and reference number.','Gunakan bukti transfer asli atau catatan transaksi bank yang mencantumkan jumlah, waktu, dan nomor referensi.');
       const submitProof=t('如果原订单仍可提交凭证，就在那里上传。入口已关闭时，请联系 UPER 核对原流水。','Upload it on the original order if that option is available. If it’s closed, ask UPER to check the original transfer.','Unggah di pesanan awal jika opsinya tersedia. Jika sudah ditutup, minta tim UPER memeriksa transfer semula.');
       switch(action.question){
@@ -671,10 +675,10 @@ export function enrollmentReply(action:EnrollmentGuideAction,lang:EnrollmentGuid
         case 'cancelled_transfer_payment_and_proof':return [noSecondTransfer,proof,open,submitProof].join(' ');
         case 'records_location':return open;
         case 'unpaid_enrollment_status':return t(
-          '还没转账、也没上传凭证，报名尚未成功。可在「我的报名」验证报名邮箱，查看是否已有待付款订单。',
-          'If you haven’t transferred payment or uploaded proof, your enrollment isn’t complete yet. Verify your enrollment email in My Enrollments to see whether you have an order awaiting payment.',
-          'Jika Anda belum transfer dan belum mengunggah bukti pembayaran, pendaftaran Anda belum selesai. Verifikasi email pendaftaran di Pendaftaran Saya untuk memeriksa apakah ada pesanan yang menunggu pembayaran.',
-        );
+          '还没转账、也没上传凭证，报名尚未成功。',
+          'If you haven’t transferred payment or uploaded proof, your enrollment isn’t complete yet.',
+          'Jika Anda belum transfer dan belum mengunggah bukti pembayaran, pendaftaran Anda belum selesai.',
+        )+' '+open;
         case 'cancel_unpaid':return t('订单仍在付款期限内、未转账也未交凭证时，可以自行取消。',
           'You can cancel before the deadline if you haven’t transferred money or submitted proof.',
           'Anda dapat membatalkan sebelum tenggat jika belum transfer dan belum mengirim bukti.')+' '+open;
@@ -691,7 +695,7 @@ export function enrollmentReply(action:EnrollmentGuideAction,lang:EnrollmentGuid
           'Finance still needs to verify the transfer after you upload proof. Enrollment is complete only after Finance verifies the full amount.',
           'Setelah bukti diunggah, tim Keuangan masih perlu memverifikasi transfer. Pendaftaran selesai setelah jumlah penuh diverifikasi.')+' '+open;
         case 'refund':return refundApproval+' '+open;
-        default:return t('请在「我的报名」验证报名邮箱，再查看订单、凭证和核款结果。','Verify your enrollment email in My Enrollments to see the order, proof of transfer, and payment verification.','Verifikasi email pendaftaran di Pendaftaran Saya untuk melihat pesanan, bukti transfer, dan hasil verifikasi pembayaran.');
+        default:return open;
       }
     }
     case 'viewing':return action.rows?.length?[viewing,t('可以打开下方班次，直接查看首课和每周课表。',
@@ -699,7 +703,7 @@ export function enrollmentReply(action:EnrollmentGuideAction,lang:EnrollmentGuid
       'Buka salah satu kelas di bawah untuk melihat tanggal kelas pertama dan jadwal mingguan.')].join(' '):viewing;
     case 'catalog':
       if(action.levelUnavailable)return t('目前的公开报名目录没有你询问的级别。','The requested level is not in the current enrollment catalogue.','Level yang Anda cari belum ada di katalog pendaftaran.');
-      if(action.question==='apply')return t('现在可以报名。打开班次列表，选班后验证邮箱并提交申请。','Yes, you can apply now. Open the class list, choose a class, then verify your email and submit.','Bisa, Anda dapat mendaftar sekarang. Buka daftar kelas, pilih kelas, lalu verifikasi email dan kirim pendaftaran.');
+      if(action.question==='apply')return t('现在可以报名。打开班次列表，选班后填写资料并提交，无需先验证邮箱。','Yes, you can apply now. Open the class list, choose a class, enter your details, and submit without verifying email first.','Bisa, Anda dapat mendaftar sekarang. Buka daftar kelas, pilih kelas, isi data, lalu kirim tanpa verifikasi email terlebih dahulu.');
       if(action.question==='reserve')return [reserve,apply].join(' ');
       return t('你可以按级别、时段和班型查看课程。','Browse classes by level, schedule, and class type.','Lihat kelas berdasarkan level, jadwal, dan jenis kelas.');
     default:return t('你可以按级别、时段和班型查看课程。','Browse classes by level, schedule, and class type.','Lihat kelas berdasarkan level, jadwal, dan jenis kelas.');

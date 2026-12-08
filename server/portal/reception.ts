@@ -1,3 +1,7 @@
+import {projectReceptionHelp,receptionLegacyEvidence} from './receptionWork.ts';
+import {receptionIssues,receptionOpenIssues,type ReceptionIssue} from '../../src/utils/receptionWork.ts';
+import {receptionServicePolicy,receptionServiceState,receptionReplyDelivered,type ReceptionAutomation,type ReceptionPauseKind,type ReceptionHelpCategory} from '../../src/utils/receptionService.ts';
+import {continueReceptionMessages,pendingReceptionMessages,validateReceptionReplyIds,markReceptionMessageCoverage,releaseReceptionReplyCoverage,continueWebReception,webReceptionReplyIds,markWebReceptionCoverage} from './receptionPending.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {randomUUID,createHash} from 'node:crypto';
 import {allowed,type Employee} from './identity.ts';
@@ -9,7 +13,7 @@ import {canonicalIdentity} from './identityConsolidation.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
 import type {ReceptionChannel,ReceptionHelp,ReceptionMode} from '../../src/utils/reception.ts';
 import {receptionResponseAccepted} from '../../src/utils/reception.ts';
-export type ReceptionThread={environment:string;channel:ReceptionChannel;conversation_id:string;mode:ReceptionMode;owner_id:string|null;revision:number;data:{help?:ReceptionHelp;draft?:string;draftFor?:string;lastSeenAt?:string;reads?:Record<string,string>};created_at:Date;updated_at:Date};
+export type ReceptionThread={environment:string;channel:ReceptionChannel;conversation_id:string;mode:ReceptionMode;owner_id:string|null;revision:number;data:{automation?:ReceptionAutomation;help?:ReceptionHelp;draft?:string;draftFor?:string;lastSeenAt?:string;reads?:Record<string,string>;verifiedNotes?:{issueId:string;text:string;actor:string;at:string}[]};created_at:Date;updated_at:Date};
 export async function receptionThread(db:any,channel:ReceptionChannel,id:string,create=false,lock=false):Promise<ReceptionThread|undefined>{
   if(create)await db.query("INSERT INTO reception_threads(environment,channel,conversation_id,mode,owner_id,revision,data,created_at,updated_at) VALUES(:p1,:p2,:p3,'auto',NULL,0,:p4,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE conversation_id=conversation_id",[waEnvironment(),channel,id,{}]);
   return (await db.query('SELECT * FROM reception_threads WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3'+(lock?' FOR UPDATE':''),[waEnvironment(),channel,id])).rows[0];
@@ -20,15 +24,29 @@ export async function saveReception(db:any,row:ReceptionThread){
 export async function receptionActivity(db:any,row:Pick<ReceptionThread,'channel'|'conversation_id'>,actor:string,kind:string,key:string,data:any={},leadId?:string|null){
   await db.query('INSERT INTO reception_activities(environment,id,event_key,channel,conversation_id,lead_id,actor,kind,data,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE id=id',[waEnvironment(),randomUUID(),key,row.channel,row.conversation_id,leadId??null,actor,kind,data]);
 }
-export async function raiseReceptionHelp(db:any,channel:ReceptionChannel,id:string,reason:string,evidenceId:string,leadId?:string|null,now=new Date()){
-  const row=(await receptionThread(db,channel,id,true,true))!;
-  if(row.data.help&&row.data.help.state!=='resolved')return row;
-  const cfg=(await db.query('SELECT value FROM portal_settings WHERE id=:p1',['reception_v1:'+waEnvironment()])).rows[0]?.value??{};
-  const seconds=(v:any,f:number)=>Number.isSafeInteger(v)&&v>0&&v<=86400?v:f;
-  row.data.help={id:randomUUID(),reason:reason.slice(0,500),createdAt:now.toISOString(),claimSeconds:seconds(cfg.claimSeconds,60),replySeconds:seconds(channel==='web'?cfg.webReplySeconds:cfg.whatsappReplySeconds,channel==='web'?120:180),state:row.owner_id?'claimed':'waiting',...(row.owner_id?{owner:row.owner_id,claimedAt:now.toISOString()}:{})};
+export async function pauseReceptionAutomation(db:any,channel:ReceptionChannel,id:string,kind:ReceptionPauseKind,code:string,recoverOnInbound:boolean,now=new Date()){
+ const row=(await receptionThread(db,channel,id,true,true))!;
+ row.data.automation={version:receptionServicePolicy,paused:{kind,code,at:now.toISOString(),recoverOnInbound}};
+ await saveReception(db,row);return row;
+}
+export async function raiseReceptionHelp(db:any,channel:ReceptionChannel,id:string,reason:string,evidenceId:string,leadId?:string|null,now=new Date(),options:{category?:ReceptionHelpCategory;pause?:ReceptionPauseKind;code?:string;recoverOnInbound?:boolean;blocking?:boolean;evidenceIds?:string[]}={}){
+ const row=(await receptionThread(db,channel,id,true,true))!;
+ row.data.automation??={version:receptionServicePolicy};
+ if(options.pause)row.data.automation={version:receptionServicePolicy,paused:{kind:options.pause,code:options.code??options.pause,at:now.toISOString(),recoverOnInbound:options.recoverOnInbound===true}};
+ const issue:ReceptionIssue={id:evidenceId+':'+(options.category??'knowledge_gap'),evidenceId,evidenceIds:options.evidenceIds??[evidenceId],reason:reason.slice(0,500),category:options.category??'knowledge_gap',createdAt:now.toISOString(),status:'open',blocking:options.blocking===true};
+ if(row.data.help&&row.data.help.state!=='resolved'){
+  row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]))!;
+  if(!row.data.help.issues!.some(i=>i.evidenceId===evidenceId&&i.category===issue.category))row.data.help.issues!.push(issue);
   await saveReception(db,row);
-  await receptionActivity(db,row,'system','help.identified','help:'+row.data.help.id,{helpId:row.data.help.id,evidenceId,reason,identifiedAt:now.toISOString()},leadId);
+  await receptionActivity(db,row,'system','help.evidence','help-evidence:'+row.data.help.id+':'+evidenceId,{helpId:row.data.help.id,evidenceId,reason,category:options.category??'knowledge_gap'},leadId);
   return row;
+ }
+ const cfg=(await db.query('SELECT value FROM portal_settings WHERE id=:p1',['reception_v1:'+waEnvironment()])).rows[0]?.value??{};
+ const seconds=(v:any,f:number)=>Number.isSafeInteger(v)&&v>0&&v<=86400?v:f;
+ row.data.help={issues:[issue],evidenceId,id:randomUUID(),reason:reason.slice(0,500),category:options.category??'knowledge_gap',createdAt:now.toISOString(),claimSeconds:seconds(cfg.claimSeconds,60),replySeconds:seconds(channel==='web'?cfg.webReplySeconds:cfg.whatsappReplySeconds,channel==='web'?120:180),state:row.owner_id?'claimed':'waiting',...(row.owner_id?{owner:row.owner_id,claimedAt:now.toISOString()}:{})};
+ await saveReception(db,row);
+ await receptionActivity(db,row,'system','help.identified','help:'+row.data.help.id,{helpId:row.data.help.id,evidenceId,reason,category:row.data.help.category,identifiedAt:now.toISOString()},leadId);
+ return row;
 }
 export async function receptionAccess(db:any,e:Employee,channel:ReceptionChannel,id:string,lock=false){
   if(!['web','whatsapp'].includes(channel))invalid('reception_not_found',404);
@@ -49,7 +67,21 @@ export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel
   return operation(db,e.id,body,{leadId:access.source.lead_id??'visitor:'+id,kind:'reception.action:'+channel+':'+id,authorize:async()=>{await receptionAccess(db,e,channel,id);}},async()=>{
     if(!access.canReply)invalid('reception_forbidden',403);
     if(body.revision!==row.revision)invalid('reception_changed',409);
+    if(row.data.help)row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]));
     const help=row.data.help,active=help&&help.state!=='resolved';
+    if(body.action==='verify'){
+      if(row.owner_id&&row.owner_id!==e.id)invalid('reception_already_taken',409);
+      const issue=help?.issues?.find(i=>i.id===body.issueId&&i.status==='open');
+      if(!issue||!['knowledge_gap','business_action'].includes(issue.category))invalid('reception_issue_unavailable',409);
+      if(typeof body.text!=='string'||!body.text.trim()||body.text.length>1000)invalid('reception_verification_required');
+      const at=new Date().toISOString();issue.status='verified';issue.resolution={text:body.text.trim(),actor:e.id,at};
+      row.data.verifiedNotes=[...(row.data.verifiedNotes??[]),{issueId:issue.id,text:body.text.trim(),actor:e.id,at}];
+      if(!receptionOpenIssues(help).length){help!.state='resolved';help!.resolvedAt=at;help!.outcome='verified';}
+      await saveReception(db,row);await receptionActivity(db,row,e.id,'assistance.verified','verify:'+e.id+':'+body.requestId,{helpId:help?.id,issueId:issue.id,evidenceId:issue.evidenceId,text:body.text.trim()},access.source.lead_id);
+      return {revision:row.revision};
+    }
+    const returning=body.action==='resume'||body.action==='finish'||body.action==='resolve'||body.action==='mode'&&body.mode==='auto';
+    if(returning&&(row.data.automation?.paused?.kind==='contact_stopped'||channel==='whatsapp'&&access.profile?.whatsappContactStoppedAt&&access.profile?.whatsappFollowupAllowed===false))invalid('reception_contact_stopped',409);
     if(body.action==='claim'&&row.owner_id===e.id&&row.mode===(body.mode==='manual'?'manual':'assist'))return {revision:row.revision};
     if(body.action==='claim'){
       if(row.owner_id&&row.owner_id!==e.id)invalid('reception_already_taken',409);
@@ -58,16 +90,23 @@ export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel
     }else if(body.action==='mode'){
       if(row.owner_id!==e.id)invalid('reception_claim_required',409);
       if(!['auto','manual','assist'].includes(body.mode))invalid('reception_mode_invalid');
-      if(body.mode==='auto'&&active)invalid('reception_resolve_first',409);
+      if(body.mode==='auto'&&active)invalid('reception_finish_required',409);
       row.mode=body.mode;if(body.mode==='auto')row.owner_id=null;
     }else if(body.action==='release'){
       if(row.owner_id!==e.id)invalid('reception_claim_required',409);
       row.owner_id=null;row.mode='auto';if(active){help.state='waiting';delete help.owner;}
+      row.data.automation={version:receptionServicePolicy,paused:{kind:'colleague_queue',code:'colleague_queue',at:new Date().toISOString(),recoverOnInbound:false}};
     }else if(body.action==='resolve'){
       if(row.owner_id!==e.id||!active)invalid('reception_claim_required',409);
       if(typeof body.conclusion!=='string'||!body.conclusion.trim()||body.conclusion.length>1000||!['resolved','unreachable','followup'].includes(body.outcome))invalid('reception_conclusion_required');
       if(body.outcome==='resolved'&&!help.firstReplyAt)invalid('reception_reply_required',409);
+      for(const issue of receptionOpenIssues(help)){issue.status='verified';issue.resolution={text:body.conclusion.trim(),actor:e.id,at:new Date().toISOString()};}
       Object.assign(help,{state:'resolved',resolvedAt:new Date().toISOString(),conclusion:body.conclusion.trim(),outcome:body.outcome});row.owner_id=null;row.mode='auto';
+    }else if(body.action==='resume'){
+      if(row.owner_id)invalid('reception_already_taken',409);
+      if(row.data.automation?.paused?.kind==='contact_stopped')invalid('reception_contact_stopped',409);
+      row.owner_id=null;row.mode='auto';
+      row.data.automation={version:receptionServicePolicy,resumedAt:new Date().toISOString(),resumedBy:e.id};
     }else if(body.action==='finish'){
       if(row.owner_id!==e.id)invalid('reception_claim_required',409);
       if(active){
@@ -76,26 +115,51 @@ export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel
         const evidence=channel==='web'?
           (await db.query("SELECT m.id FROM messages m JOIN reception_activities a ON a.environment=:p1 AND a.channel='web' AND a.conversation_id=m.conversation_id AND a.kind='message.submitted' AND a.data->>'$.messageId'=m.id AND a.data->>'$.helpId'=:p3 WHERE m.conversation_id=:p2 AND (:p4 IS NULL OR m.id=:p4) AND m.status='completed' AND m.metadata->>'$.humanService'='true' ORDER BY m.created_at DESC LIMIT 1",[waEnvironment(),id,help.id,response?.messageId??null])).rows[0]:
           (await db.query("SELECT m.id,m.state FROM whatsapp_messages m JOIN reception_activities a ON a.environment=m.environment AND a.channel='whatsapp' AND a.conversation_id=m.conversation_id AND a.kind='message.submitted' AND a.data->>'$.messageId'=m.id AND a.data->>'$.helpId'=:p3 WHERE m.environment=:p1 AND m.conversation_id=:p2 AND (:p4 IS NULL OR m.id=:p4) AND m.direction='out' AND m.actor NOT IN ('ai','service','system') ORDER BY m.created_at DESC,m.id DESC LIMIT 1",[waEnvironment(),id,help.id,response?.messageId??null])).rows[0];
-        if(!evidence||response&&!receptionResponseAccepted(response.state)||!response&&!help.firstReplyAt||channel==='whatsapp'&&!receptionResponseAccepted(evidence.state))invalid('reception_reply_pending',409);
-        Object.assign(help,{state:'resolved',resolvedAt:new Date().toISOString(),outcome:'handled'});
+        const delivered=!!evidence&&(response?receptionReplyDelivered(response.state):!!help.firstReplyAt)&&(channel!=='whatsapp'||receptionReplyDelivered(evidence.state));
+        if(!delivered&&body.acknowledgePending!==true)invalid('reception_reply_pending',409);
+        if(delivered&&!receptionOpenIssues(help).length)Object.assign(help,{state:'resolved',resolvedAt:new Date().toISOString(),outcome:'handled'});
+        else if(delivered){help.state='waiting';delete help.owner;}
+        else {help.state='waiting';delete help.owner;}
       }
       row.owner_id=null;row.mode='auto';
+      row.data.automation={version:receptionServicePolicy,resumedAt:new Date().toISOString(),resumedBy:e.id};
     }else invalid('reception_action_invalid');
     // Keep transport control and claim atomic. A manager cannot silently steal another employee's request.
     if(channel==='whatsapp'){
-      const control=row.owner_id?'human':active&&!['resolve','finish'].includes(body.action)?'waiting':'ai';
+      if(!row.owner_id&&['mode','resolve'].includes(body.action))row.data.automation={version:receptionServicePolicy,resumedAt:new Date().toISOString(),resumedBy:e.id};
+      const control=row.owner_id?'human':row.data.automation?.paused?'waiting':'ai';
       await db.query('UPDATE whatsapp_conversations SET control=:p3,owner_id=:p4,revision=revision+1 WHERE environment=:p1 AND id=:p2',[waEnvironment(),id,control,row.owner_id]);
+      const cancelling=(await db.query("SELECT id,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND actor='ai' AND state='pending' FOR UPDATE",[waEnvironment(),id])).rows;
       await db.query("UPDATE whatsapp_messages SET state='cancelled' WHERE environment=:p1 AND conversation_id=:p2 AND actor='ai' AND state='pending'",[waEnvironment(),id]);
+      for(const message of cancelling)await releaseReceptionReplyCoverage(db,id,message.id,message.data?.receptionReplyTo??[],control==='ai');
     }
+    if(channel==='whatsapp'&&['resume','finish','mode','resolve'].includes(body.action)&&row.mode==='auto'&&!row.owner_id&&!row.data.automation?.paused&&body.continuePending===true)await continueReceptionMessages(db,id);
+    if(channel==='web'&&['resume','finish','mode','resolve'].includes(body.action)&&row.mode==='auto'&&!row.owner_id&&!row.data.automation?.paused&&body.continuePending===true)await continueWebReception(db,id);
     await saveReception(db,row);
     await receptionActivity(db,row,e.id,'help.'+body.action,'op:'+e.id+':'+body.requestId,{helpId:help?.id,mode:row.mode,outcome:body.action==='finish'?'handled':body.outcome,conclusion:body.conclusion,...(body.action==='finish'&&help?.response?{messageId:help.response.messageId,responseState:help.response.state,simulation:help.response.state==='simulated'}:{})},access.source.lead_id);
     return {revision:row.revision};
   });
 }
 export async function markReceptionDelivery(db:any,channel:ReceptionChannel,id:string,messageId:string,actor:string,state:string,now=new Date()){
-  if(['ai','service','system'].includes(actor))return;
+  if(actor==='ai'&&receptionReplyDelivered(state)){
+    const row=await receptionThread(db,channel,id,false,true);
+    if(row&&!row.owner_id&&!row.data.automation?.paused&&row.data.help){
+      row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]));
+      const recovered=receptionOpenIssues(row.data.help).filter(i=>['ai_failure','delivery_failure'].includes(i.category));
+      if(recovered.length){for(const issue of recovered)issue.status='responded';if(!receptionOpenIssues(row.data.help).length)Object.assign(row.data.help,{state:'resolved',resolvedAt:now.toISOString(),outcome:'technical_recovered'});await saveReception(db,row);await receptionActivity(db,row,'system','automation.reply_recovered','recovered:'+messageId,{messageId,issueIds:recovered.map(i=>i.id)});}
+    }
+    return;
+  }
+  if(['ai','service','system','enrollment'].includes(actor))return;
   const row=await receptionThread(db,channel,id,false,true);if(!row)return;
+  if(channel==='web'){const outbound=(await db.query("SELECT metadata FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'",[id,messageId])).rows[0];await markWebReceptionCoverage(db,id,outbound?.metadata?.receptionReplyTo??[],messageId,state);}
+  if(channel==='whatsapp'){const outbound=(await db.query("SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='out'",[waEnvironment(),id,messageId])).rows[0];await markReceptionMessageCoverage(db,id,messageId,outbound?.data?.receptionReplyTo??[],state);}
   let appliesToHelp=false;
+  if(row.data.help&&receptionReplyDelivered(state)){
+    row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]));
+    const ids=channel==='whatsapp'?(await db.query("SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",[waEnvironment(),id,messageId])).rows[0]?.data?.receptionReplyTo??[]:(await db.query("SELECT metadata FROM messages WHERE conversation_id=:p1 AND id=:p2",[id,messageId])).rows[0]?.metadata?.receptionReplyTo??[];
+    for(const issue of receptionOpenIssues(row.data.help))if(['human_requested','customer_message'].includes(issue.category)&&issue.evidenceId&&(issue.evidenceIds??[issue.evidenceId]).every(id=>ids.includes(id)))issue.status='responded';
+  }
   if(row.data.help&&row.data.help.state!=='resolved'){
     const origin=(await db.query("SELECT data FROM reception_activities WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3 AND kind='message.submitted' AND data->>'$.messageId'=:p4 LIMIT 1",[waEnvironment(),channel,id,messageId])).rows[0];
     const legacy=origin?undefined:channel==='web'?
@@ -105,14 +169,18 @@ export async function markReceptionDelivery(db:any,channel:ReceptionChannel,id:s
     if(appliesToHelp&&(!row.data.help.response||row.data.help.response.messageId===messageId)){
       const prior=row.data.help.response;
       row.data.help.response={messageId,actor,state,at:prior&&receptionResponseAccepted(prior.state)&&receptionResponseAccepted(state)?prior.at:now.toISOString()};
-      row.data.help.state=receptionResponseAccepted(state)?'replied':row.owner_id?'claimed':'waiting';
+      row.data.help.state=receptionReplyDelivered(state)?'replied':row.owner_id?'claimed':'waiting';
       await saveReception(db,row);
     }
   }
   await receptionActivity(db,row,actor,'message.'+state,'message:'+messageId+':'+state,{messageId,helpId:appliesToHelp?row.data.help?.id:undefined,simulation:state==='simulated'});
-  // Simulated sends are never represented as actual customer delivery.
-  if(!appliesToHelp||!['delivered','read'].includes(state)||!row.data.help||row.data.help.state==='resolved'||row.data.help.firstReplyAt)return;
-  Object.assign(row.data.help,{firstReplyAt:now.toISOString(),firstReplyActor:actor,state:'replied'});await saveReception(db,row);
+  // Simulation can settle its own fixture, but never creates a real delivery timestamp.
+  if(!appliesToHelp||!receptionReplyDelivered(state)||!row.data.help||row.data.help.state==='resolved'||row.data.help.response?.messageId!==messageId)return;
+  if(['delivered','read'].includes(state)&&!row.data.help.firstReplyAt){Object.assign(row.data.help,{firstReplyAt:now.toISOString(),firstReplyActor:actor,state:'replied'});await saveReception(db,row);}
+
+  const pending=channel==='whatsapp'?await pendingReceptionMessages(db,id):(await db.query("SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND role='user' AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') ORDER BY sequence LIMIT 1",[id,receptionServicePolicy])).rows;
+  const next=pending.find((m:any)=>!['queued'].includes(m.handling_state));
+  if(next)await receptionInbound(db,channel,id,next.id,undefined,crmInstant(next.created_at)??now);
 }
 export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,id:string,body:any){
   const a=await receptionAccess(db,e,channel,id,true),row=a.row??(await receptionThread(db,channel,id,true,true))!;
@@ -120,7 +188,10 @@ export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,
     if(!a.canReply)invalid('reception_forbidden',403);
     if(body.revision!==row.revision)invalid('reception_changed',409);
     if(body.kind!=='note'&&(row.owner_id!==e.id||row.mode==='auto'))invalid('reception_claim_required',409);
+    if(body.kind!=='note'&&row.data.automation?.paused?.kind==='contact_stopped')invalid('reception_contact_stopped',409);
+    const replyTo=body.kind==='note'?[]:await validateReceptionReplyIds(db,id,body.inReplyTo);
     const result=await whatsappReply(db,e,id,{...body,requestId:'reception:'+createHash('sha256').update(String(body.requestId)+':'+id).digest('hex'),revision:a.source.revision});
+    if(body.kind!=='note'){await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.receptionReplyTo',CAST(:p4 AS JSON)) WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",[waEnvironment(),id,result.messageId,JSON.stringify(replyTo)]);await markReceptionMessageCoverage(db,id,result.messageId,replyTo,'pending',true);}
     await receptionActivity(db,row,e.id,body.kind==='note'?'note.saved':'message.submitted','submit:'+result.messageId,{messageId:result.messageId,helpId:row.data.help?.id,employeeName:e.displayName??e.id,replyMode:row.mode,aiDraftAvailable:!!row.data.draft},a.source.lead_id);
     if(body.kind!=='note'){row.data.draft='';delete row.data.draftFor;if(row.data.help&&row.data.help.state!=='resolved')row.data.help.response={messageId:result.messageId,actor:e.id,state:'pending',at:new Date().toISOString()};await saveReception(db,row);}
     return result;
@@ -130,13 +201,14 @@ export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,
     if(body.revision!==row.revision)invalid('reception_changed',409);
     if(body.kind!=='note'&&(row.owner_id!==e.id||row.mode==='auto'))invalid('reception_claim_required',409);
     if(typeof body.text!=='string'||!body.text.trim()||body.text.length>4000)invalid('reception_text_required');
-    const mid=randomUUID();
+    const mid=randomUUID(),replyTo=body.kind==='note'?[]:await webReceptionReplyIds(db,id,body.inReplyTo);
     if(body.kind!=='note'){
-      await db.query("INSERT INTO messages(id,conversation_id,request_id,role,content,status,metadata) VALUES(:p1,:p2,:p3,'assistant',:p4,'completed',:p5)",[mid,id,'human:'+body.requestId,body.text.trim(),{humanService:true}]);
+      await db.query("INSERT INTO messages(id,conversation_id,request_id,role,content,status,metadata) VALUES(:p1,:p2,:p3,'assistant',:p4,'completed',:p5)",[mid,id,'human:'+body.requestId,body.text.trim(),{humanService:true,receptionReplyTo:replyTo}]);
+      await markWebReceptionCoverage(db,id,replyTo,mid,'saved',true);
       await db.query('UPDATE conversations SET updated_at=UTC_TIMESTAMP(6) WHERE id=:p1',[id]);
     }
     await receptionActivity(db,row,e.id,body.kind==='note'?'note.saved':'message.submitted','submit:'+mid,{messageId:mid,helpId:row.data.help?.id,employeeName:e.displayName??e.id,replyMode:row.mode,aiDraftAvailable:!!row.data.draft,...(body.kind==='note'?{text:body.text.trim()}:{})},a.source.lead_id);
-    if(body.kind!=='note'){row.data.draft='';delete row.data.draftFor;if(row.data.help&&row.data.help.state!=='resolved'){row.data.help.response={messageId:mid,actor:e.id,state:'saved',at:new Date().toISOString()};row.data.help.state='replied';}await saveReception(db,row);}
+    if(body.kind!=='note'){row.data.draft='';delete row.data.draftFor;if(row.data.help&&row.data.help.state!=='resolved'){row.data.help.response={messageId:mid,actor:e.id,state:'saved',at:new Date().toISOString()};row.data.help.state=row.owner_id?'claimed':'waiting';}await saveReception(db,row);}
     return {messageId:mid};
   });
 }
@@ -146,6 +218,7 @@ export async function receptionVisitorSeen(db:any,id:string,receivedRequests:str
   await db.query('UPDATE reception_threads SET data=:p4 WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3',[waEnvironment(),'web',id,row.data]);
   const pending=(await db.query("SELECT a.actor,a.data FROM reception_activities a WHERE a.environment=:p1 AND a.channel='web' AND a.conversation_id=:p2 AND a.kind='message.submitted' AND EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=:p2 AND m.id=a.data->>'$.messageId' AND JSON_CONTAINS(:p3,JSON_QUOTE(m.request_id))) AND NOT EXISTS(SELECT 1 FROM reception_activities d WHERE d.environment=a.environment AND d.event_key=CONCAT('message:',a.data->>'$.messageId',':delivered'))",[waEnvironment(),id,JSON.stringify(receivedRequests)])).rows;
   for(const m of pending)await markReceptionDelivery(db,'web',id,m.data.messageId,m.actor,'delivered');
+  return pending.length;
 }
 export async function storeReceptionDraft(db:any,channel:ReceptionChannel,id:string,text:string,evidence:string){
   const row=await receptionThread(db,channel,id,true,true);
@@ -161,4 +234,23 @@ export async function receptionEscalate(db:any,row:ReceptionThread,now=new Date(
 export async function maintainReceptionHelp(transaction:<T>(work:(db:any)=>Promise<T>)=>Promise<T>){
   const changes=await transaction(async db=>{const rows=(await db.query("SELECT * FROM reception_threads WHERE environment=:p1 AND data->>'$.help.state'='waiting' AND COALESCE(data->>'$.help.escalated','false')<>'true' ORDER BY channel,conversation_id FOR UPDATE",[waEnvironment()])).rows,changed:any[]=[];for(const row of rows){const before=row.revision;await receptionEscalate(db,row);if(row.revision!==before)changed.push(row);}return changed;});
   for(const row of changes)publishReceptionChange(row.channel,row.conversation_id);
+}
+
+/** An unanswered incoming message in staff service remains visible without resetting the wait. */
+export async function receptionInbound(db:any,channel:ReceptionChannel,id:string,evidenceId:string,leadId?:string|null,now=new Date()){
+ const row=await receptionThread(db,channel,id,false,true);if(!row)return;
+ const waiting=['human_requested','colleague_queue'].includes(row.data.automation?.paused?.kind??'');
+ if(!row.owner_id&&!waiting)return;
+ const message=channel==='whatsapp'?(await db.query("SELECT body FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",[waEnvironment(),id,evidenceId])).rows[0]:(await db.query("SELECT content AS body FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='user'",[id,evidenceId])).rows[0];
+ const reason=String(message?.body??'').slice(0,500),old=row.data.help,priorId=old?.id;
+ const issue:ReceptionIssue={id:evidenceId+':customer_message',evidenceId,reason,category:'customer_message',createdAt:now.toISOString(),status:'open'};
+ if(!old||old.state==='resolved'||old.response&&receptionReplyDelivered(old.response.state)){
+  const cfg=(await db.query('SELECT value FROM portal_settings WHERE id=:p1',['reception_v1:'+waEnvironment()])).rows[0]?.value??{};
+  const seconds=(n:any,f:number)=>Number.isSafeInteger(n)&&n>0?n:f;
+  row.data.help={id:randomUUID(),reason,evidenceId,createdAt:now.toISOString(),state:row.owner_id?'claimed':'waiting',claimSeconds:old?.claimSeconds??seconds(cfg.claimSeconds,60),replySeconds:old?.replySeconds??seconds(channel==='web'?cfg.webReplySeconds:cfg.whatsappReplySeconds,channel==='web'?120:180),issues:[...receptionOpenIssues(old).filter(i=>!['human_requested','customer_message'].includes(i.category)),issue],...(row.owner_id?{owner:row.owner_id,claimedAt:now.toISOString()}:{})};
+ }else{
+  row.data.help=projectReceptionHelp(old,await receptionLegacyEvidence(db,Array.isArray(old.issues)?[]:[old.id]))!;
+  if(!row.data.help.issues!.some(i=>i.evidenceId===evidenceId))row.data.help.issues!.push(issue);
+ }
+ await saveReception(db,row);await receptionActivity(db,row,'system','help.followup','followup:'+evidenceId,{priorHelpId:priorId,helpId:row.data.help!.id,evidenceId,reason,category:'customer_message'},leadId);
 }

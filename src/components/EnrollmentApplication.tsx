@@ -1,3 +1,4 @@
+import {EnrollmentOrderWhatsApp} from './EnrollmentOrderWhatsApp';
 import {publicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import {EnrollmentWhatsAppPrefill} from './EnrollmentWhatsAppPrefill';
 import {mergeWhatsAppContactPrefill,type WhatsAppContactPrefill} from '../utils/whatsappPrefill';
@@ -2251,6 +2252,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
             {order.paymentPaused?t(enrollmentExistingTransferCopy):paymentLabel}
           </EnrollmentJourneyLink>}/>}
       </>}
+      <EnrollmentOrderWhatsApp key={order.id} orderId={order.id} language={language}/>
       {!showAftercare && !showOrderResult && canConsultRefund && <EnrollmentJourneyLink className="enrollment-quiet" to={'/enrollment/mine?'+refundParams.toString()}>
         {t(['退款咨询','Refund assistance','Bantuan pengembalian dana'])}
       </EnrollmentJourneyLink>}

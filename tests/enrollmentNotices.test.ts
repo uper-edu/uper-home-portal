@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test,{after} from 'node:test';
+const priorNoticeEnvironment=process.env.PORTAL_ENV;process.env.PORTAL_ENV??='dev';
+after(()=>{if(priorNoticeEnvironment===undefined)delete process.env.PORTAL_ENV;else process.env.PORTAL_ENV=priorNoticeEnvironment;});
 import { enrollmentWeekOf, latestDueEnrollmentWeek } from '../server/portal/enrollmentWeekly';
 import { enrollmentAssistanceLink,enrollmentEmailWhatsAppDestination,enrollmentEmailWhatsAppPath,enrollmentOrderEmailPath,enrollmentEmailSubjects,renderEnrollmentEmail,type EnrollmentEmailKind } from '../server/portal/enrollmentEmail';
 import { enrollmentCard } from '../server/portal/enrollmentCards';

@@ -1,3 +1,5 @@
+import {prepareEnrollmentWhatsAppPermission,readEnrollmentWhatsAppPermission,revokeEnrollmentWhatsAppPermission} from './enrollmentWhatsAppConsent.ts';
+import {enrollmentWhatsAppNoticeDestination} from './enrollmentWhatsAppNotices.ts';
 import {readEnrollmentAttributionOutcomes} from './enrollmentAttributionReport.ts';
 import {publicWhatsAppDestination} from './publicWhatsAppEntry.ts';
 import {prepareWhatsAppPrefill,readWhatsAppPrefill} from './whatsappPrefill.ts';
@@ -841,6 +843,22 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     });
     r.set('Cache-Control', 'no-store').json(result);
   }));
+
+  app.get('/go/enrollment/notice/:link',wrap(async(q,r)=>{
+    const destination=await enrollTx(c=>enrollmentWhatsAppNoticeDestination(c,q.params.link));
+    r.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'}).redirect(302,destination);
+  }));
+  app.get(base+'/orders/:id/whatsapp-updates',wrap(async(q,r)=>{
+    const result=await enrollTx(async c=>{const {order}=await lockOrder(c,String(q.params.id),(await guestOrderEmail(c,q)).email);return readEnrollmentWhatsAppPermission(c,order.id);});
+    r.set('Cache-Control','no-store').json(result);
+  }));
+  post(base+'/orders/:id/whatsapp-updates/prepare',async(q,r)=>{
+    const visitorScope=await visitor(q,r);
+    const result=await enrollTx(async c=>{const {order}=await lockOrder(c,String(q.params.id),(await guestOrderEmail(c,q)).email);return prepareEnrollmentWhatsAppPermission(c,order.id,visitorScope.id,q.body);});r.json(result);
+  });
+  post(base+'/orders/:id/whatsapp-updates/stop',async(q,r)=>{
+    const result=await enrollTx(async c=>{const {order}=await lockOrder(c,String(q.params.id),(await guestOrderEmail(c,q)).email);return revokeEnrollmentWhatsAppPermission(c,order.id);});r.json(result);
+  });
 
   app.get(base+'/orders/:id/confirmation-email',wrap(async(q,r)=>{
     const result=await enrollTx(async c=>{const {order}=await lockOrder(c,String(q.params.id),(await guestOrderEmail(c,q)).email);return orderConfirmationMail(c,order);});

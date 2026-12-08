@@ -1,5 +1,8 @@
 import type {CrmLanguage} from './crmLanguage';
 const notices:Record<string,[string,string,string]>={
+  whatsapp_test_recipients_invalid:['Check test recipients: use a country code without +, spaces or dashes, or a valid platform user ID; separate entries with commas or new lines. Up to 30 entries.','Periksa penerima uji: gunakan kode negara tanpa +, spasi, atau tanda hubung, atau ID pengguna platform yang valid. Pisahkan dengan koma atau baris baru, maksimal 30.','请核对测试收件人：手机号需带国家号，不加 +、空格或横线；也可填有效的平台用户 ID。用逗号或换行分隔，最多30项。'],
+  whatsapp_enrollment_settings_invalid:['Check the enrollment update settings and template languages.','Periksa pengaturan pembaruan dan bahasa templat.','请核对报名通知设置及模板语言。'],
+  whatsapp_enrollment_template_required:['Select a compatible approved Utility template before enabling enrollment updates.','Pilih templat Utility disetujui yang sesuai sebelum mengaktifkan notifikasi.','开启报名通知前，请先选择格式匹配的获批 Utility 模板。'],
   whatsapp_settings_invalid:['Check the IDs, API version and test recipient format.','Periksa ID, versi API, dan format penerima uji.','请核对各项编号、API版本和测试收件人格式。'],
   whatsapp_enrollment_origin_invalid:['Use the authorized enrollment website origin, without a page path.','Gunakan asal situs pendaftaran yang diizinkan, tanpa jalur halaman.','请填写获准的报名网站地址，不要附带页面路径。'],
   whatsapp_connection_incomplete:['Complete the account IDs and test recipient list first.','Lengkapi ID akun dan daftar penerima uji terlebih dahulu.','请先补齐账号编号和测试收件人名单。'],

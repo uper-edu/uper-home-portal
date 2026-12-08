@@ -1,3 +1,4 @@
+import {receptionServicePolicy} from '../src/utils/receptionService.ts';
 import assert from 'node:assert/strict';
 import {stubModules} from './helpers/moduleStubs.mjs';
 import {test} from 'node:test';
@@ -56,7 +57,7 @@ const classData = {
 const classId = 'fixture-weekend';
 const question = 'Can you recommend an HSK 1 weekend class?';
 const recommendation = {
-  reply:'Here is an HSK 1 option.',catalogue:null,replyLanguage:'en',suggestedPrompts:['How long is each session?'],
+  courseDecision:{purpose:'recommend',repeat:'none'},reply:'Here is an HSK 1 option.',catalogue:null,replyLanguage:'en',suggestedPrompts:['How long is each session?'],
   enrollment:{kind:'recommend',level:'HSK 1',period:'weekend',maxRecommendations:1,fields:['first','weekly','price']},
 };
 const usage = {prompt_tokens:50,prompt_cache_hit_tokens:20,completion_tokens:15};
@@ -76,8 +77,12 @@ function mountFixture(t, bothFail = false, providers) {
       if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:fixture.enrollmentEnabled}}]};
       if(sql.startsWith('INSERT INTO reception_threads')){if(!fixture.reception.has(args[2]))fixture.reception.set(args[2],{environment:args[0],channel:args[1],conversation_id:args[2],mode:'auto',owner_id:null,revision:0,data:{}});return {rows:[]};}
       if(sql.startsWith('SELECT * FROM reception_threads'))return {rows:fixture.reception.has(args[2])?[fixture.reception.get(args[2])]:[]};
+      if(sql.startsWith("SELECT content AS body FROM messages"))return {rows:messages.filter(m=>m.conversationId===args[0]&&m.id===args[1]&&m.role==='user').map(m=>({body:m.content}))};
       if(sql.startsWith('UPDATE reception_threads')||sql.startsWith('INSERT INTO reception_activities'))return {rows:[]};
       if(sql.startsWith('SELECT value FROM portal_settings WHERE id=:p1')&&String(args[0]).startsWith('reception_v1:'))return {rows:[]};
+      if(sql.startsWith("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling',")){for(const row of messages.filter(m=>m.conversationId===args[0]&&m.requestId===args[1]))row.metadata={...row.metadata,handling:structuredClone(args[2])};return {rows:[]};}
+      if(sql.startsWith("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered')")){for(const row of messages.filter(m=>m.conversationId===args[0]&&m.metadata?.handling?.version===args[1]))row.metadata={...row.metadata,handling:{...row.metadata.handling,state:'answered'}};return {rows:[]};}
+      if(sql.startsWith("UPDATE messages SET status='completed',content=")){const row=messages.find(m=>m.id===args[0]);Object.assign(row,{status:'completed',content:args[1]});return {rows:[]};}
       if (sql.startsWith('SELECT GET_LOCK')) return {rows:[{acquired:fixture.busy?0:1}]};
       if (sql.startsWith('SELECT * FROM messages')) return {rows:messages.filter(row=>row.requestId===args[1])};
       if (sql.startsWith('SELECT role,content,metadata')) {
@@ -101,8 +106,8 @@ function mountFixture(t, bothFail = false, providers) {
       sqlTrace.push(sql.split(' ').slice(0,3).join(' '));
       if (sql.startsWith('INSERT INTO messages')) {
         const [userId,conversationId,requestId,content,assistantId,metadata] = args;
-        messages.push({id:userId,conversationId,requestId,role:'user',content,status:'saved',metadata});
-        messages.push({id:assistantId,conversationId,requestId,role:'assistant',content:'',status:'generating',metadata});
+        messages.push({id:userId,conversationId,requestId,role:'user',content,status:'saved',metadata,sequence:String(messages.length+1)});
+        messages.push({id:assistantId,conversationId,requestId,role:'assistant',content:'',status:'generating',metadata,sequence:String(messages.length+1)});
       } else if (sql.startsWith("UPDATE messages SET status='generating'")) {
         const assistant=messages.find(row=>row.id===args[0]&&row.role==='assistant');
         assert.ok(assistant);
@@ -184,7 +189,7 @@ function mountFixture(t, bothFail = false, providers) {
   });
   let handle;
   mountChat({post(path,handler){assert.equal(path,'/api/chat');handle=handler;}});
-  async function send({stream = true,streamReply,content = question,enrollmentContext,fixtureConversation, messageId = 'learner-turn', response = new EventEmitter()} = {}) {
+  async function send({stream = true,streamReply,content = question,enrollmentContext,fixtureConversation,resumeReception, messageId = 'learner-turn', response = new EventEmitter()} = {}) {
     const packets = [];
     let reply, ended = false;
     const headers = new Map();
@@ -194,7 +199,7 @@ function mountFixture(t, bothFail = false, providers) {
       json: body => {reply=JSON.parse(JSON.stringify(body));},
       end: () => {ended=true;},
     });
-    await handle({body:{content,stream,streamReply,messageId,fixtureConversation,entrySurface:'standalone_chat',lang:'en',enrollmentContext}},res);
+    await handle({body:{content,stream,streamReply,messageId,fixtureConversation,entrySurface:'standalone_chat',lang:'en',enrollmentContext,resumeReception}},res);
     return {packets,reply,headers,ended};
   }
   return {fixture,send,messages,attempts,events,logs,calls,sqlTrace,priorHistory};
@@ -420,4 +425,21 @@ test('closed enrollment suppresses historical schedules and model class recommen
   assert.doesNotMatch(JSON.stringify(fixture.modelHistory),/OLD SCHEDULE|2037-01-03|fixture-weekend/);
   assert.match(JSON.stringify(fixture.modelHistory),/Course enrollment is CLOSED/);
   assert.equal(priorHistory[0].content,'OLD SCHEDULE: 2037-01-03 at 15:00');
+});
+
+
+test('website knowledge help keeps verified answers automatic',async t=>{
+ const {fixture,send,calls}=mountFixture(t);
+ fixture.reception.set('chat-fixture',{channel:'web',conversation_id:'chat-fixture',mode:'auto',owner_id:null,revision:1,data:{automation:{version:receptionServicePolicy},help:{id:'help',state:'waiting',reason:'Verify age'}}});
+ const result=await send({stream:false});assert.ok(result.reply.modelUsed);assert.ok(calls.length>0);assert.equal(fixture.reception.get('chat-fixture').data.help.state,'waiting');
+});
+test('website manual pause retains the original turn and only staff-authorised resume regenerates it',async t=>{
+ const {fixture,send,messages,calls}=mountFixture(t);
+ const row={channel:'web',conversation_id:'chat-fixture',mode:'manual',owner_id:'staff',revision:1,data:{automation:{version:receptionServicePolicy}}};fixture.reception.set('chat-fixture',row);
+ await send({stream:false});assert.equal(calls.length,0);assert.equal(messages.length,2);assert.equal(messages[0].metadata.handling.state,'deferred');assert.equal(row.data.help.issues[0].reason,messages[0].content);assert.equal(row.data.help.issues[0].evidenceId,messages[0].id);
+ await send({stream:false,resumeReception:true});assert.equal(calls.length,0);
+ row.mode='auto';row.owner_id=null;row.data.automation={version:receptionServicePolicy};
+ for(const message of messages)message.metadata={...message.metadata,handling:{version:receptionServicePolicy,state:'resume_requested'}};
+ const result=await send({stream:false,resumeReception:true});assert.ok(result.reply.modelUsed);assert.equal(messages.length,2);assert.equal(messages[0].metadata.handling.state,'answered');const n=calls.length;
+ await send({stream:false,resumeReception:true});assert.equal(calls.length,n);assert.equal(messages.length,2);
 });

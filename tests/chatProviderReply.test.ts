@@ -180,3 +180,11 @@ test('a confirmed reply stops the loop and a missing primary key leaves the back
     assert.deepEqual(slots,[primaryAvailable?'primary':'fallback']);
   }
 });
+
+
+test('failed transport calls retain safe HTTP and stream codes without provider bodies',async()=>{
+ for(const [response,code]of [[new Response('SECRET token or personal text',{status:401}),'provider_http_401'],[sse('partial','stop',false),'provider_stream_incomplete']] as const){
+  const calls:any[]=[];await assert.rejects(readChatProviderReply(async()=>response,false,()=>{},async()=>{},call=>calls.push(call)));
+  assert.equal(calls[0].errorCode,code);assert.equal(calls[0].status,'error');assert.ok(!JSON.stringify(calls).includes('SECRET'));
+ }
+});

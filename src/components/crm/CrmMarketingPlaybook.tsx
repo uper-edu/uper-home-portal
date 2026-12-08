@@ -22,19 +22,21 @@ const sectionTitles = [
   ["Measurement and experiments", "Pengukuran dan eksperimen"],
   ["Roadmap, responsibilities and open questions", "Rencana, tanggung jawab, dan pertanyaan terbuka"],
   ["Appendix, revisions and sources", "Lampiran, revisi, dan sumber"],
+  ["Course consultation, recommendations and enrollment", "Konsultasi kursus, rekomendasi, dan pendaftaran"],
 ];
 export const marketingPlaybookSections = content.sections.map((section, index) => ({
   ...section,
   title: [...sectionTitles[index], section.title],
   searchText: (index === 0 ? content.preamble : "") + section.html,
 }));
-const referenceKeys = new Set(
-  content.sections.flatMap(section => [...section.html.matchAll(/id="crm-guide-(marketing-playbook-ref-[SW]\d+)"/g)].map(match => match[1])),
-);
+// Nested policy anchors and source references stay in their owning chapter.
+const nestedAnchorSections = new Map(content.sections.flatMap(section =>
+  [...section.html.matchAll(/id="crm-guide-(marketing-playbook-[^"]+)"/g)]
+    .map(match => [match[1], section.key] as const),
+));
 export const isMarketingPlaybookAnchor = (key: string) =>
-  key === "marketing-playbook" || marketingPlaybookSections.some(section => section.key === key) || referenceKeys.has(key);
-export const marketingPlaybookNavKey = (key: string) => referenceKeys.has(key)
-  ? marketingPlaybookSections[marketingPlaybookSections.length - 1].key : key;
+  key === "marketing-playbook" || marketingPlaybookSections.some(section => section.key === key) || nestedAnchorSections.has(key);
+export const marketingPlaybookNavKey = (key: string) => nestedAnchorSections.get(key) || key;
 
 export function CrmMarketingPlaybook({ lang, onChoose }: {
   lang: GuideLanguage;
@@ -44,7 +46,7 @@ export function CrmMarketingPlaybook({ lang, onChoose }: {
     <section className="crm-doc-card crm-doc-section" id="crm-guide-marketing-playbook" tabIndex={-1}>
       <h3>{content.title}</h3>
       <div className="crm-doc-playbook-overview" lang="zh-CN">
-        <p className="crm-doc-playbook-subtitle">五个官网事件、CRM回传字段与Purchase投放操作</p>
+        <p className="crm-doc-playbook-subtitle">官网与WhatsApp获客、多路径成交归因、咨询服务与Purchase反馈</p>
         <p className="crm-doc-playbook-meta">{content.version} · 修订 {content.revisionDate} · 历史资料 {content.sourceDate} · 本地实现／生产待核验／经营建议分开</p>
         <dl className="crm-doc-playbook-stats">
           <div><dt>Campaign</dt><dd><strong>3</strong><p>报告涉及的广告活动</p></dd></div>
@@ -55,8 +57,8 @@ export function CrmMarketingPlaybook({ lang, onChoose }: {
       </div>
       {lang !== "zh" && <p className="crm-doc-source-language">
         {lang === "en"
-          ? "Chinese source document · Updated for website events and Purchase advertising. Local implementation, production verification, recommendations and historical evidence are stated separately."
-          : "Dokumen sumber berbahasa Mandarin · Diperbarui untuk peristiwa situs web dan iklan Purchase. Implementasi lokal, verifikasi produksi, rekomendasi, dan bukti historis dijelaskan secara terpisah."}
+          ? "Chinese source document · Updated for website and WhatsApp acquisition, conversion paths and Purchase feedback. Local implementation, production verification, recommendations and historical evidence are stated separately."
+          : "Dokumen sumber berbahasa Mandarin · Diperbarui untuk akuisisi situs web dan WhatsApp, jalur transaksi, dan umpan balik Purchase. Implementasi lokal, verifikasi produksi, rekomendasi, dan bukti historis dijelaskan secara terpisah."}
       </p>}
       <div className="crm-doc-playbook" lang="zh-CN" onClick={event => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

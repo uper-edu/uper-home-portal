@@ -457,7 +457,7 @@ test('a matching class answers the schedule and budget in text before relying on
 test('current questions are answered using verified facts, allowed actions and destinations',async()=>{
   const {enrollmentReply}=await import('../server/portal/chatEnrollment');
   const classAction=matchEnrollmentGuidance(normalized(),[sample({availability:'limited'})]);
-  assert.match(enrollmentReply({...classAction,question:'reserve'},'zh'),/^我无法在聊天里帮你锁位。[\s\S]*余位不多[\s\S]*验证邮箱/);
+  assert.match(enrollmentReply({...classAction,question:'reserve'},'zh'),/^我无法在聊天里帮你锁位。[\s\S]*余位不多[\s\S]*无需先验证邮箱/);
   assert.doesNotMatch(enrollmentReply({...classAction,question:'reserve',intakePaused:true},'zh'),/提交申请/);
   const full=matchEnrollmentGuidance(normalized({question:'reserve'}),[sample({availability:'full'})]);
   assert.match(enrollmentReply(full,'zh'),/^我无法在聊天里帮你锁位。[\s\S]*已满[\s\S]*候补/);
@@ -467,7 +467,7 @@ test('current questions are answered using verified facts, allowed actions and d
   assert.match(enrollmentReply({...classAction,question:'view_without_contact',detailFields:['weekly']},'zh'),
     /^可以。查看公开课表、学费和余位无需填电话或验证邮箱。[\s\S]*15:00–15:45 WIB/);
   assert.match(enrollmentReply({...classAction,question:'apply',inspection:true,detailFields:['duration','price']},'zh'),
-    /共 23 节，每节 45 分钟[\s\S]*实付总价 Rp 920,000[\s\S]*验证邮箱并提交/);
+    /共 23 节，每节 45 分钟[\s\S]*实付总价 Rp 920,000[\s\S]*填写报名资料并提交/);
   assert.match(enrollmentReply({...classAction,question:'starting_point'},'zh'),/^如果你从零开始.*HSK 1.*打开一个班次.*每周时间/);
   const appointment={kind:'quote' as const,question:'appointment' as const,quotes:[{id:'private-a',level:'HSK 1',format:'one-on-one',periods:23,minutes:45,
     actual:350000,unitPriced:true}]};
@@ -477,7 +477,7 @@ test('current questions are answered using verified facts, allowed actions and d
   const records={kind:'records' as const};
   const unpaid=normalizeEnrollmentIntent({kind:'records',question:'unpaid_enrollment_status'})?.question;
   assert.equal(enrollmentReply({...records,question:unpaid},'zh'),
-    '还没转账、也没上传凭证，报名尚未成功。可在「我的报名」验证报名邮箱，查看是否已有待付款订单。');
+    '还没转账、也没上传凭证，报名尚未成功。 在「我的报名」可直接查看本浏览器已授权的订单；查看其他历史订单时，再验证对应报名邮箱。');
   assert.match(enrollmentReply({...records,question:'cancel_unpaid'},'zh'),/^订单仍在付款期限内[\s\S]*自行取消/);
   assert.match(enrollmentReply({...records,question:'avoid_duplicate_payment'},'zh'),/^不用再付.*另一个账户/);
   assert.match(enrollmentReply({...records,question:'original_transfer_proof'},'zh'),/^请用原转账回单.*流水号[\s\S]*入口已关闭/);
@@ -585,7 +585,7 @@ test('navigation turns address the specific request while the enrollment state s
   assert.doesNotMatch(enrollmentReply(other,'zh'),/不确定我的级别/);
   assert.match(enrollmentGuideHref(other,'zh','ai_chat'),/level=other.*requestedLevel=HSK\+6/);
   const records={kind:'records' as const};
-  assert.equal(enrollmentReply({...records,question:'records_location'},'zh'),'进入「我的报名」，验证报名邮箱后打开原订单。');
+  assert.equal(enrollmentReply({...records,question:'records_location'},'zh'),'在「我的报名」可直接查看本浏览器已授权的订单；查看其他历史订单时，再验证对应报名邮箱。');
   assert.match(enrollmentReply({...records,question:'expired_unpaid'},'zh'),/超过付款期限后订单会终止，席位会释放/);
   assert.doesNotMatch(enrollmentReply({kind:'paused',question:'link_only'},'zh'),/选课需求表在下方/);
 });

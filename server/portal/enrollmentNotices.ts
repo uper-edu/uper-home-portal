@@ -1,3 +1,5 @@
+import {queueEnrollmentWhatsAppNotice} from './enrollmentWhatsAppNotices.ts';
+import {isEnrollmentWhatsAppKind} from '../../src/utils/enrollmentWhatsAppNotifications.ts';
 import {readEnrollmentRules} from './enrollmentRules.ts';
 import {createOrderRecoveryToken,orderRecoveryPath} from './enrollmentOrderRecovery.ts';
 import {enrollmentClassTitle,enrollmentTeacherLabel} from '../../src/utils/enrollmentCatalog.ts';
@@ -86,6 +88,7 @@ export async function orderNotice(c:Client,kind:Notice,orderId:string,discrimina
   await record(c,'email:'+kind+':'+orderId+':'+discriminator,'email',kind,orderId,{
     recipient:row.email,...content,...renderEnrollmentEmail(kind,content),
   });
+  if(isEnrollmentWhatsAppKind(kind))await queueEnrollmentWhatsAppNotice(c,kind,orderId,discriminator,facts);
   return row.class_data;
 }
 export async function interestNotice(c:Client,kind:'waitlist_vacancy'|'demand_match',interestId:string,email:string,cohort:{id:string;data:any},cycle:number) {

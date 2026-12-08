@@ -27,7 +27,7 @@
 | WA-01 | 直接对接官方Cloud API | 公司API专用号码；已有可用API号码可复用，不迁移现有手机App号码 |
 | WA-02 | 自主双向对话 | 接收来信、AI回复、CRM人工回复及投递回执 |
 | WA-03 | 共用网站AI能力 | 同一知识库、模型配置、供应商引擎及实时公开课程目录 |
-| WA-04 | 消息类型 | 接收文字、图片、PDF文件；发送文字及获批模板。附件加密归档转人工，语音先提示改文字或转人工 |
+| WA-04 | 消息类型 | 接收文字和附件引用／类型／文件名／附带文字；当前不读取图片、PDF、语音、视频或贴纸内容，也不自动因附件转人工。发送文字、交互选择／按钮及获批模板 |
 | WA-05 | 多人访问 | 沿用客户权限，经理查看团队，员工查看本人及可认领会话 |
 | WA-06 | 人工接管 | 同时只由AI或一名员工回复；明确交还后才恢复AI |
 | WA-07 | 第一条来信留档 | 先保存可跟进客户；确认真实课程咨询且身份无冲突后才形成有效线索 |
@@ -92,7 +92,7 @@ CRM的WhatsApp入口采用三栏宽屏工作台：会话列表、对话正文、
 
 模型理解语言、学习目标、时间安排、否定/撤回、代报名和人工请求。程序验证身份、来源、字段格式、班次、库存、权限和幂等。不得使用关键词分流替代业务语义。
 
-支持印尼文、英文、中文。默认跟随用户语言，首次自动回复说明是UPER AI顾问。每次最多追问一个影响建议的问题。课程建议、价格和链接只来自服务端允许的公开目录。
+支持印尼文、英文、中文。跟随用户语言，以课程服务团队助手的自然口吻答复，不每轮主动贴AI标签；被直接询问时如实回答，不冒充员工或虚构处理结果。每轮最多追问一个确实影响建议的问题。课程建议、价格和链接只来自服务端允许的公开目录。共用口径见[咨询与推荐策略](../development/consultation-recommendation-policy.md)。
 
 | AI可以 | AI不能 |
 | --- | --- |
@@ -278,9 +278,9 @@ Customer-visible replies use the UPER course adviser identity. They do not expos
 
 Help is durably identified with a start time and original evidence. The initial reference targets are60 seconds to take over,120 seconds to reply on Website Chat and180 seconds on WhatsApp. `portal_settings` key `reception_v1:<environment>` can define `claimSeconds`, `webReplySeconds`, `whatsappReplySeconds`; missing configuration uses these reference defaults. Targets are captured per request and do not retroactively change existing requests. These are response targets, not a promised customer SLA. No external escalation or automatic named assignment is enabled.
 
-At zero, the display changes to total elapsed waiting time from identification, increasing every second. Taking over, releasing, refreshing and reading do not reset it. A staff response is recorded automatically: Website Chat requires a saved customer-visible reply; WhatsApp requires accepted/sent/delivered/read or explicitly simulated state. Pending, failed, cancelled and unknown sends stay in the attention queue. Notes and AI suggestions do not count as customer responses.
+At zero, the display changes to total elapsed waiting time from identification, increasing every second. Taking over, releasing, refreshing and reading do not reset it. A staff response is recorded automatically: Website Chat requires the visitor page to acknowledge the specific staff reply; WhatsApp requires delivered/read, or an explicitly labelled simulation. Saved, accepted, sent, pending, failed, cancelled and unknown sends do not establish customer delivery. A later incoming question retains its own wait instead of being covered by an older reply. Notes and AI suggestions do not count as customer responses.
 
-The large claimed-help panel and mandatory outcome form are removed. The customer-name subtitle retains the current handler and wait/response status. There is no separate help band. The full reason and identification time remain accessible through the help-details icon; a waiting request has one direct takeover action in the chat header. The normal open WhatsApp service window is omitted; a closed window still explains why sending is unavailable. Manual service continues after a reply until the handler chooses Automatic. That action records `help.finish` and outcome `handled`, releases the handler and resumes automatic service. It does not claim that the issue was solved, and does not change customer, opportunity, order or payment status. Unanswered requests can be returned to the queue with their original evidence and start time.
+The large claimed-help panel and mandatory outcome form are removed. The customer-name subtitle retains the current handler and wait/response status. There is no separate help band. The full reason and identification time remain accessible through the help-details icon; a waiting request has one direct takeover action in the chat header. The normal open WhatsApp service window is omitted; a closed window still explains why sending is unavailable. Manual service continues after a reply until the handler chooses Automatic. That action records `help.finish`, releases the handler and actually resumes automatic service. A delivered staff reply can settle that help episode as handled. If delivery is still unconfirmed, a confirmation keeps the unfinished help request and resumes only eligible new pending questions. It does not claim that the issue was solved, and does not change customer, opportunity, order or payment status. Unanswered requests can be returned to the queue with their original evidence and start time.
 
 `help.response` retains message ID, staff actor, transport state and response time. `firstReplyAt` remains a separate actual delivered/read fact; saved, API-accepted and simulated replies never populate it. Late failed receipts restore an attention item and block unattended AI replies. Historical conclusions and their resolved/unreachable/follow-up outcomes remain available in activity history.
 
@@ -310,7 +310,7 @@ CRM reads and mutations reuse existing employee and record scope. Two employees 
 
 The title-area **Follow AI replies** switch is a viewing preference, off by default. It is retained in the current tab's session storage. It never changes reply mode, ownership, provider configuration, permission or sending mode and never counts as sales participation.
 
-After the first list establishes a baseline, a newly completed automatic reply can bring that conversation into view. Old history does not trigger navigation. Website replies require a recorded model; WhatsApp replies require AI origin and accepted/sent/delivered/read or simulated transport state. Failed, unknown, pending and human replies do not trigger following. Manual conversations (including historical assisted records), assigned conversations and unfinished help are excluded.
+After the first list establishes a baseline, a newly completed automatic reply can bring that conversation into view. Old history does not trigger navigation. Website replies require a recorded model; WhatsApp replies require AI origin and accepted/sent/delivered/read or simulated transport state. Failed, unknown, pending and human replies do not trigger following. Manual conversations (including historical assisted records), owned conversations and genuinely paused conversations are excluded. Nonblocking knowledge or business help can coexist with an eligible automatic reply.
 
 Manually selecting a different conversation or channel, opening help/customer details, searching/filtering, taking over, changing reply mode or editing a reply turns following off. Selecting the same conversation alone leaves it on. AI-driven navigation never turns itself off.
 
@@ -341,3 +341,18 @@ The response countdown shows a progress bar only before its deadline. Once overd
 ### 订单归因记录：统一用语
 
 每笔订单或历史独立收款项目各自保存订单归因记录，包含来源证据引用、联系人核对结果、匹配资料的有效性、课程与实际成交渠道、业务键和事件关联。六条成交路径共用校验和记录规则，不共享不同客户的资料。下单前的咨询、意向和广告触达称“来源记录”；已入队尚未发送的事件称“待回传记录”。数据库表名及 `snapshotMetaAssistedOrder` 等既有技术标识保持兼容。
+
+
+## 接待与恢复自动（2026-12-08）
+
+完整口径见[共享咨询回复规范](../development/consultation-recommendation-policy.md#human-support-sop)。求助不等于暂停：知识／业务支持继续自动回答已确认的部分，明确要求人工或技术故障才暂停。页面按真实控制权展示自动、自动待协助、人工、等待人工及暂停原因。
+
+接待结束使用“结束接待并恢复自动”；转交使用“交给其他同事”。恢复时只处理本版留存的新待回复消息，不补发旧任务或结果未知的发送。提交和平台接受不冒充送达，备注不停止客户等待。失败与暂停须看具体原因；修复配置后恢复不改变测试名单、联系方式许可或24小时窗口。旧版自动／等待不一致的对话只读显示实际暂停，不在更新时批量解锁或重放。
+
+## 本地P0与共享规范的维护入口
+
+P0-A至P0-D已提交到本地main `ec36fe95`，六条成交路径及订单归因记录见[归因设计v1.2](../development/whatsapp-multichannel-attribution-plan.html#paths)。咨询、推荐和客户会话有后续本地未提交预览；本页和源码存在均不证明生产已启用。
+
+[共享咨询规范](../development/consultation-recommendation-policy.md#attribution-handoff)维护服务口吻、推荐时机、原生呈现、联系方式保护、人工支持和恢复规则；[Bible](marketing-crm-playbook.md)维护事件、字段与业务对账。页面统一名称为“客户会话／Conversations／Percakapan”，`/crm?tab=whatsapp`和服务端资源路径不变。
+
+2026-12-07的权限／WABA Dataset描述属于最后核对快照，不是本次实时查询。原始referral在受权限保护的消息／来源JSON中保存；匹配副本加密不等于原始JSON全部加密。CTWA真实接收、逐笔Processed、广告级Purchase与金额仍按独立外部验收处理，不因真实消息已读而标为通过。

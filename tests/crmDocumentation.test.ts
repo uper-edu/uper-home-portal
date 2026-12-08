@@ -423,7 +423,7 @@ test("Fourth part preserves a continuous playbook, all diagrams and resolvable r
   const source = fs.readFileSync("docs/reference/UPER_Marketing_CRM_Playbook_v2.0.html");
   assert.equal(createHash("sha256").update(source).digest("hex"), content.sourceSha256);
   const { marketingPlaybookSections } = await import("../src/components/crm/CrmMarketingPlaybook.tsx");
-  assert.equal(marketingPlaybookSections.length, 13);
+  assert.equal(marketingPlaybookSections.length, 14);
   assert.match(marketingPlaybookSections[0].searchText, /核心原则/);
   assert.deepEqual(resolveGuideAnchor("#crm-guide-marketing-playbook"), { part: "marketing", key: "marketing-playbook" });
   for (const section of marketingPlaybookSections) {
@@ -434,12 +434,12 @@ test("Fourth part preserves a continuous playbook, all diagrams and resolvable r
   const sourceTables = (content.preamble + content.sections.map((s: {html: string}) => s.html).join("")).match(/<table /g) || [];
   assert.equal((body.match(/<table /g) || []).length, sourceTables.length, "The continuous document renders every reviewed table");
   assert.equal((body.match(/<svg /g) || []).length, 4);
-  assert.equal((body.match(/<h4>/g) || []).length, 13);
+  assert.equal((body.match(/<h4>/g) || []).length, 14);
   assert.ok(html.indexOf('id="crm-doc-nav-whatsapp"') < html.indexOf('id="crm-doc-nav-marketing"'));
   const ids = [...body.matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
   assert.equal(ids.length, new Set(ids).size, "All diagram, reference and section IDs must be unique");
   for (const [, key] of body.matchAll(/href="#crm-guide-([^"]+)"/g)) {
-    assert.ok(ids.includes("crm-guide-" + key), key);
+    assert.ok(html.includes('id="crm-guide-' + key + '"'), key);
     assert.deepEqual(resolveGuideAnchor("#crm-guide-" + key), { part: "marketing", key });
   }
   assert.doesNotMatch(body, /<script|<style|<iframe|<form|<object|<embed|<img|\son\w+=|javascript:|file:\/\/|url\(/i);
@@ -466,9 +466,9 @@ test("Archived v2.0 keeps the original article while the current revision remain
   assert.equal(content.version, "v2.0");
   assert.equal((imported.match(/<table /g) || []).length, 52);
   assert.equal(current.sourceSha256, content.sourceSha256);
-  assert.equal(current.version, "v2.2");
-  assert.equal(current.revisionDate, "2026-12-05");
-  assert.deepEqual(current.sections.map((s: {key: string}) => s.key), content.sections.map((s: {key: string}) => s.key));
+  assert.equal(current.version, "v2.4");
+  assert.equal(current.revisionDate, "2026-12-07");
+  assert.deepEqual(current.sections.slice(0, 13).map((s: {key: string}) => s.key), content.sections.map((s: {key: string}) => s.key));
   // The four original diagrams remain source evidence, rather than being redrawn as deployed flows.
   const diagrams = (value: string) => value.match(/<svg [\s\S]*?<\/svg>/g);
   assert.deepEqual(diagrams(current.sections.map((s: {html: string}) => s.html).join("")), diagrams(imported));
@@ -513,9 +513,27 @@ for (const lang of ["en", "id", "zh"] as const) test(`Playbook opens every ancho
   const { marketingPlaybookSections } = await import("../src/components/crm/CrmMarketingPlaybook.tsx");
   for (const section of marketingPlaybookSections) {
     const html = renderToStaticMarkup(React.createElement(CrmUserGuide, {lang, isLight: true, initialChapter: section.key}));
-    assert.equal((html.match(/<h4>/g) || []).length, 13);
+    assert.equal((html.match(/<h4>/g) || []).length, 14);
     assert.match(html, /lang="zh-CN"/);
     for (const target of marketingPlaybookSections) assert.ok(html.includes('id="crm-guide-' + target.key + '"'));
     if (lang !== "zh") assert.match(html, /crm-doc-source-language/);
   }
+});
+
+
+test("Bible consultation chapter includes the maintained full source and keeps nested links in their owning chapter", async () => {
+  execFileSync(process.execPath, ["scripts/crm-consultation-policy.mjs", "--check"]);
+  const {marketingPlaybookSections, marketingPlaybookNavKey} = await import("../src/components/crm/CrmMarketingPlaybook.tsx");
+  const chapter = marketingPlaybookSections.find(section => section.key === "marketing-playbook-sec-14")!;
+  assert.ok(chapter);
+  for (const topic of ["服务目标与回复组织", "服务口吻与商业价值", "场景与下一步", "联系方式预填与主体", "人工支持、控制权与恢复自动", "广告入口、成交路径与归因责任"])
+    assert.ok(chapter.searchText.includes(topic), topic);
+  const nested = "marketing-playbook-consultation-human-support-sop";
+  assert.deepEqual(resolveGuideAnchor("#crm-guide-" + nested), {part: "marketing", key: nested});
+  assert.equal(marketingPlaybookNavKey(nested), chapter.key);
+  assert.equal(marketingPlaybookNavKey("marketing-playbook-ref-W24"), "marketing-playbook-sec-13");
+  const html = renderToStaticMarkup(React.createElement(CrmUserGuide, {lang: "zh", isLight: true, initialChapter: nested}));
+  assert.match(html, /id="crm-guide-marketing-playbook-consultation-human-support-sop" tabindex="-1"/);
+  assert.match(html, /合同版本/);
+  assert.doesNotMatch(chapter.html, /\{#[a-z-]+\}|href="\.\.?\//);
 });

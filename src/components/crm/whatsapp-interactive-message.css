@@ -1,0 +1,11 @@
+.reception-message .wa-native-cta,.wa-native-list{display:block;margin-top:8px;border-top:1px solid var(--admin-border);font-size:13px;line-height:1.4;white-space:normal}
+.reception-message .wa-native-cta{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 12px;color:var(--admin-action);text-decoration:none;font-weight:600}
+.wa-native-list summary{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;color:var(--admin-action);cursor:pointer;list-style:none;font-weight:600}
+.wa-native-list summary::-webkit-details-marker{display:none}
+.wa-native-list[open] summary>svg:last-child{transform:rotate(180deg)}
+.wa-native-list ul{list-style:none;padding:0;margin:0;border-top:1px solid var(--admin-border)}
+.wa-native-list li{display:flex;flex-direction:column;gap:3px;padding:9px 4px;border-bottom:1px solid var(--admin-border)}
+.wa-native-list li:last-child{border-bottom:0}
+.wa-native-list li strong{font-size:13px;font-weight:600}
+.wa-native-list li small{font-size:12px;color:var(--admin-muted)}
+.reception-message .wa-native-cta:focus-visible,.wa-native-list summary:focus-visible{outline:2px solid var(--admin-action);outline-offset:2px;border-radius:4px}
