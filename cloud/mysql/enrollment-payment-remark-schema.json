@@ -1,0 +1,37 @@
+{
+  "tables": {
+    "enrollment_orders": {
+      "columns": {
+        "payment_remark": ["varchar(24)", "YES", null, "utf8mb4_0900_bin"]
+      },
+      "indexes": {
+        "enrollment_order_payment_remark": [0, "payment_remark"]
+      }
+    },
+    "enrollment_receipts": {
+      "columns": {
+        "reference_kind": ["varchar(20)", "NO", "bank_ref", "utf8mb4_0900_bin"]
+      },
+      "indexes": {}
+    },
+    "enrollment_proofs": {
+      "columns": {
+        "uploaded_by": ["varchar(100)", "YES", null, "utf8mb4_0900_bin"]
+      },
+      "indexes": {}
+    },
+    "enrollment_receipt_evidences": {
+      "columns": {
+        "receipt_reference": ["varchar(120)", "NO", null, "utf8mb4_0900_bin"],
+        "mime": ["varchar(24)", "NO", null, "utf8mb4_0900_bin"],
+        "digest": ["char(64)", "NO", null, "utf8mb4_0900_bin"],
+        "proof": ["longblob", "NO", null, null],
+        "uploaded_by": ["varchar(100)", "NO", null, "utf8mb4_0900_bin"],
+        "created_at": ["datetime(6)", "NO", null, null]
+      },
+      "indexes": {
+        "PRIMARY": [0, "receipt_reference"]
+      }
+    }
+  }
+}

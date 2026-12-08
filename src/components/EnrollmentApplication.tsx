@@ -344,6 +344,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const [pendingProof,setPendingProof]=useState(()=>payment?readEnrollmentDraft<string>(owner,proofKey):undefined);
   const [checkingProofReceipt,setCheckingProofReceipt]=useState(false);
   const [submittingProof,setSubmittingProof]=useState(false);
+  const [receiptCheck,setReceiptCheck]=useState<'missing'|'unavailable'|undefined>();
+  const acknowledgeReceipt=useRef(false);
+  const pendingTransfer=useRef<EnrollmentProofSubmission|undefined>(undefined);
   const [proofNeedsCheck,setProofNeedsCheck]=useState(false);
   const proofUpload=useRef<AbortController|undefined>(undefined);
   const [proofRecovery,setProofRecovery]=useState<{uploadId:string;afterNetworkRevision?:number}|undefined>(()=>
@@ -1136,6 +1139,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   }
   function upload(transfer:EnrollmentProofSubmission) {
     if (!order || !file || checkingProofReceipt) return;
+    pendingTransfer.current=transfer;
     return run(async () => {
       const controller=new AbortController();
       proofUpload.current=controller;
@@ -1177,7 +1181,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     setSubmittingProof(true);
     let saved;
     try{
-      const metadata={uploadId,...transfer};
+      const metadata={uploadId,...transfer,...(acknowledgeReceipt.current?{acknowledgeReceiptCheck:true}:{})};
       const deadline=()=>AbortSignal.any([signal,AbortSignal.timeout(enrollmentProofUploadTimeout(proof.size,reservation?.transport))]);
       if(reservation?.transport==='binary-v1'){
         saved=await postEnrollmentProof(path+'/finish',proof,metadata,expected,deadline());
@@ -1207,6 +1211,13 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       setSubmittingProof(false);
     }
     if(!current())return;
+    if(saved?.state==='receipt_check'){
+      acknowledgeReceipt.current=false;
+      setReceiptCheck(saved.receiptCheck==='unavailable'?'unavailable':'missing');
+      return;
+    }
+    setReceiptCheck(undefined);
+    acknowledgeReceipt.current=false;
     if(isOrderView(saved,order.id))finishProof(saved);
     else await checkProofResult(order.id,uploadId,expected);
   }
@@ -2059,7 +2070,13 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const summarySchedule=enrollmentScheduleLabel(summaryClass,language);
   const showPaymentForm=payment&&!!order&&!!canUpload&&!checkingRecords&&!loadingOrder&&!waitingForAftercare&&!showAftercare&&!showOrderResult;
   const rejectedProof=showPaymentForm&&['enrollment_invalid_proof','enrollment_upload_expired','enrollment_invalid_proof_amount','enrollment_invalid_proof_transfer','enrollment_origin_rejected'].includes(error);
-  const proofFeedback=rejectedProof?<p role="alert" className="enrollment-result-state" data-state="error">{message}</p>:
+  const proofFeedback=receiptCheck?<div className="enrollment-result-state" data-state="error" role="status">
+      <p>{receiptCheck==='unavailable'
+        ?t(['暂时无法识别回单。可以重新上传，也可以直接提交。','The receipt could not be checked. Upload it again or submit it anyway.','Bukti belum dapat diperiksa. Unggah lagi atau kirim langsung.'])
+        :t(['没有看到 Reference No. 或同类流水号。请重新上传完整回单，也可以直接提交。','No Reference No. was found. Upload the full receipt again, or submit this file anyway.','Reference No. tidak terlihat. Unggah bukti lengkap lagi, atau kirim file ini langsung.'])}</p>
+      <button type="button" className="enrollment-quiet" onClick={()=>{setReceiptCheck(undefined);acknowledgeReceipt.current=false;}}>{t(['重新上传','Upload again','Unggah lagi'])}</button>
+      <button type="button" className="enrollment-quiet" disabled={busy||!pendingTransfer.current} onClick={()=>{acknowledgeReceipt.current=true;if(pendingTransfer.current)upload(pendingTransfer.current);}}>{t(['直接提交','Submit anyway','Kirim langsung'])}</button>
+    </div>:rejectedProof?<p role="alert" className="enrollment-result-state" data-state="error">{message}</p>:
     payment&&order&&pendingProof&&!loadingOrder&&!submittingProof&&(checkingProofReceipt||proofNeedsCheck)
     ?<div className="enrollment-result-state enrollment-proof-feedback" data-state="progress">
       {checkingProofReceipt?<p role="status">{t(['正在确认上次上传…','Checking the last upload…','Memeriksa unggahan terakhir…'])}</p>:<>

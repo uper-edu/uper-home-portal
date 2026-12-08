@@ -36,6 +36,7 @@ export type EnrollmentOrder = {
   payment?: EnrollmentLearnerPayment;
   paymentPaused?: boolean;
   transfers?: EnrollmentLearnerTransfer[];
+  paymentRemark?: string;
 };
 
 type Language = 'zh' | 'en' | 'id';
@@ -124,7 +125,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
     [t('银行', 'Bank', 'Bank'), bank.name],
     [t('收款户名', 'Account holder', 'Nama pemilik rekening'), bank.accountName],
     [t('账号', 'Account number', 'Nomor rekening'), bank.accountNumber],
-    [t('备注', 'Transfer reference', 'Catatan transfer'), order.id],
+    [t('转账备注（请务必填写）', 'Transfer remark (required)', 'Berita transfer (wajib diisi)'), order.paymentRemark || order.id],
   ] : [];
   const chooseProof = t('选择凭证', 'Choose proof', 'Pilih bukti');
   const balance = order.payment?.balance ?? Math.max(0, order.price - order.received);
@@ -193,6 +194,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
             <dd><span>{value}</span>{copyButton(label, value)}</dd>
           </div>)}
         </dl>
+        <p>{t('转账时请复制并粘贴到银行的 Berita / Remarks 栏，方便财务快速核对。','Copy this into the bank Berita / Remarks field so Finance can match the payment.','Salin ke kolom Berita / Remarks bank agar keuangan dapat mencocokkan pembayaran.')}</p>
         <span className="sr-only" role="status">{copied ? t('已复制' + copied, 'Copied ' + copied, copied + ' disalin') :
           copyFailed ? t('复制失败，请手动复制。', 'Could not copy. Select the value to copy it.', 'Gagal menyalin. Salin nilainya secara manual.') : ''}</span>
         {hasEnrollmentBankPlaceholder(bank)&&<p className="enrollment-payment-test-note">{t('模拟账号，请勿转账。', 'Test account. Do not transfer funds.', 'Rekening uji. Jangan transfer dana.')}</p>}
@@ -212,6 +214,14 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
     }}>
       <section className="enrollment-upload-section">
         <h2>{t('转账凭证', 'Transfer proof', 'Bukti transfer')}</h2>
+        <p>{t('请上传完整转账回单，需看清收款户名或账号、金额、时间、Remarks 和底部 Reference No.。不要只上传没有这些信息的成功提示。','Upload the full transfer receipt, including the account, amount, time, Remarks and the Reference No. at the bottom.','Unggah bukti transfer lengkap, termasuk rekening, nominal, waktu, Remarks, dan Reference No. di bagian bawah.')}</p>
+        <details className="enrollment-receipt-example">
+          <summary>{t('查看完整回单示例','View a full receipt example','Lihat contoh bukti lengkap')}</summary>
+          <a href="/images/enrollment/receipt-example.svg" target="_blank" rel="noopener">
+            <img src="/images/enrollment/receipt-example.svg" alt={t('脱敏回单示例，标出 Remarks 和底部 Reference No. 的位置','Masked receipt example marking Remarks and the Reference No. at the bottom','Contoh bukti yang disamarkan, menandai Remarks dan Reference No. di bagian bawah')}/>
+          </a>
+          <p>{t('点开图片可放大。账号、户名、金额和完整号码已遮挡。','Open the image to enlarge it. Account, name, amount and the full number are hidden.','Buka gambar untuk memperbesar. Rekening, nama, nominal, dan nomor lengkap disembunyikan.')}</p>
+        </details>
         {proofFeedback}
         <label className="enrollment-file">
           <input ref={proofInput} aria-label={chooseProof} type="file" accept={enrollmentProofAccept+',.png,.jpg,.jpeg,.pdf'}
@@ -249,8 +259,10 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
           </label>}
           {newTransfer&&<label>{t('银行流水号（选填）','Bank reference (optional)','Referensi bank (opsional)')}
             <input name="bankReference" maxLength={120} autoComplete="off" disabled={busy}
+              placeholder={t('请填写完整回单底部的 Reference No.','Enter the Reference No. at the bottom of the full receipt.','Isi Reference No. di bagian bawah bukti lengkap.')}
               value={proofTransfer.reference} onChange={event=>onProofTransferChange({...proofTransfer,reference:event.target.value})}/>
           </label>}
+          {newTransfer&&<p>{t('请填写完整回单底部的 Reference No.','Enter the Reference No. at the bottom of the full receipt.','Isi Reference No. di bagian bawah bukti lengkap.')}</p>}
           <p>{t('请按银行回执填写。财务会核对实际到账。','Use the details on your bank receipt. Finance will verify the amount received.','Isi sesuai bukti bank. Tim keuangan akan memverifikasi dana yang diterima.')}</p>
         </div>
       </section>

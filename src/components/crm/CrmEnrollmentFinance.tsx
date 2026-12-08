@@ -29,7 +29,7 @@ import {enrollmentReceivingAccountMaxLength,type EnrollmentReceivingAccount} fro
 import { AdminFormFeedback,AdminFormSection,AdminFormSummary,AdminSavedReadError } from '../AdminFormLayout';
 import { AdminDisclosure } from '../admin/AdminDisclosure';
 import { CrmEnrollmentReviewDeadline } from './CrmEnrollmentReviewDeadline';
-import type {EnrollmentFinanceProgress,EnrollmentFinanceTransfer} from '../../utils/enrollmentLearnerPayments';
+import {matchEnrollmentFinanceOrder,type EnrollmentFinanceProgress,EnrollmentFinanceTransfer} from '../../utils/enrollmentLearnerPayments';
 
 const receiptTimeMessages:Record<ActualReceiptTimeIssue,readonly [string,string,string]>={
   date:['请选择到账日期。','Select the receipt date.','Pilih tanggal dana diterima.'],
@@ -40,12 +40,12 @@ const receiptTimeMessages:Record<ActualReceiptTimeIssue,readonly [string,string,
   future:['实际到账时间不能晚于当前时间，请核对银行流水。','The receipt time cannot be in the future. Check the bank statement.','Waktu penerimaan tidak boleh di masa depan. Periksa mutasi bank.'],
 };
 
-type Receipt = {reference:string;amount:number;account:string|null;settledAt:string};
+type Receipt = {reference:string;amount:number;account:string|null;settledAt:string;referenceKind?:string};
 type PaymentCredit = {id:string;orderId:string;direction:'in'|'out';reference:string;amount:number;appliedAt:string};
-type WorkOrder = EnrollmentClassIdentity & {teacherType?:'local'|'foreign'; id:string; name:string; price:number; received:number; status:string; level:string; format:string; period:string; firstLessonAt:string; hasProof:boolean; proofAt?:string; reviewDueAt?:string;
+type WorkOrder = EnrollmentClassIdentity & {teacherType?:'local'|'foreign'; id:string; name:string; price:number; received:number; status:string; paymentRemark?:string; level:string; format:string; period:string; firstLessonAt:string; hasProof:boolean; proofAt?:string; reviewDueAt?:string;
   transfer?:{id:string;amount?:number;proofCount:number};progress?:EnrollmentFinanceProgress };
 type Worklist = { orders:WorkOrder[]; total:number; page:number; pageSize:number };
-type FinanceProof = {id:string;mime?:string;submittedAt?:string;transfer?:{amount?:number;reference?:string}|null};
+type FinanceProof = {id:string;mime?:string;submittedAt?:string;uploadedBy?:string|null;transfer?:{amount?:number;reference?:string}|null};
 type RecordRow = Omit<WorkOrder,'hasProof'> & { opened: boolean; proofs?:FinanceProof[]; proofId?: string; proofMime?: string; receipts:Receipt[]; credits:PaymentCredit[];
   receivingAccounts?:EnrollmentReceivingAccount[];learnerTransfers?:EnrollmentFinanceTransfer[];unmatchedReferences?:string[] };
 const endpoint = '/api/crm/enrollment/finance';
@@ -72,7 +72,7 @@ function EnrollmentProofs({proofs,lang,isLight}:{proofs:FinanceProof[];lang:CrmL
   const [selectedId,setSelectedId]=useState<string>();
   const t=(zh:string,en:string,id:string)=>enrollmentCopy(lang,[zh,en,id]);
   // The detail endpoint returns the newest submission first.
-  const {id,mime,submittedAt,transfer}=proofs.find(proof=>proof.id===selectedId)??proofs[0];
+  const {id,mime,submittedAt,transfer,uploadedBy}=proofs.find(proof=>proof.id===selectedId)??proofs[0];
   const url=endpoint+'/proofs/'+encodeURIComponent(id);
   const title=t('转账凭证','Transfer proof','Bukti transfer');
   return <section className="crm-enrollment-finance-proof">
@@ -89,6 +89,7 @@ function EnrollmentProofs({proofs,lang,isLight}:{proofs:FinanceProof[];lang:CrmL
       </div>
     </div>
     {submittedAt&&<p className="crm-work-muted">{t('提交时间','Submitted','Waktu pengiriman')} · <time dateTime={submittedAt}>{formatCrmEventTime(submittedAt)}</time></p>}
+    {uploadedBy&&<p className="crm-work-muted">{t('财务代传','Uploaded by finance','Diunggah oleh keuangan')} · {uploadedBy}</p>}
     {transfer!==undefined&&<dl className="crm-opportunity-summary crm-enrollment-finance-summary">
       <div><dt>{t('学员填报金额（待核实）','Learner-reported amount (unverified)','Nominal dari siswa (belum diverifikasi)')}</dt>
         <dd>{transfer?.amount==null?t('未填写','Not provided','Tidak diisi'):formatCurrency(transfer.amount,lang)}</dd></div>
@@ -139,6 +140,10 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
   const receivingAccountId=useId();
   const existingReceiptControlId=useId();
   const [existingReceiptChoice,setExistingReceiptChoice]=useState('');
+  const [noBankReference,setNoBankReference]=useState(false);
+  const [proxyCheck,setProxyCheck]=useState<'missing'|'unavailable'|undefined>();
+  const [proxyFile,setProxyFile]=useState<File>();
+  const [financeEvidence,setFinanceEvidence]=useState<{mime:string;encoded:string}>();
   const [receivingAccountChoice,setReceivingAccountChoice]=useState('');
   const [manualReceivingAccount,setManualReceivingAccount]=useState('');
   const cancelReceipt=()=>{
@@ -191,7 +196,7 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
         }
         if(!response.ok)throw Error();
         const data: {orders:RecordRow[]}=await response.json();
-        if(!controller.signal.aborted){setDetails({id:orderId,row:data.orders.find(row=>row.id===orderId)});setSavedDetailRead(null);}
+        if(!controller.signal.aborted){setDetails({id:orderId,row:matchEnrollmentFinanceOrder(data.orders,orderId,bankLookup)});setSavedDetailRead(null);}
       }).catch(()=>{
         if(!controller.signal.aborted)setDetailError(t('暂时无法读取核款详情。','Payment details could not be loaded.','Detail verifikasi belum dapat dimuat.'));
       });
@@ -348,11 +353,20 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
   </>:receiptActions;
   const hasResults=Boolean(list?.orders.length);
   const showProgress=status==='all';
+  async function proxyLearnerProof(file:File,acknowledge=false){
+    if(!row)return;
+    const encoded=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.readAsDataURL(file);});
+    const response=await fetch('/api/crm/enrollment/finance/'+encodeURIComponent(row.id)+'/proofs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mime:file.type,encoded,...(acknowledge?{acknowledgeReceiptCheck:true}:{})})});
+    const data=await response.json().catch(()=>null);
+    if(data?.state==='receipt_check'){setProxyFile(file);setProxyCheck(data.receiptCheck==='unavailable'?'unavailable':'missing');return;}
+    if(!response.ok){setDetailError(t('代传凭证失败。','Could not upload the learner receipt.','Gagal mengunggah bukti siswa.'));return;}
+    setProxyCheck(undefined);setProxyFile(undefined);setRefresh(value=>value+1);
+  }
   return <section className="crm-finance-workspace" aria-label={paymentWorkspaceLabel('enrollment',lang)}>
     {denied?<p role="alert">{t('你没有报名订单核款权限。','You do not have enrollment payment access.','Anda tidak memiliki akses verifikasi pembayaran.')}</p>:<>
       <CrmListFilters label={t('筛选核款订单','Filter enrollment payments','Filter pembayaran pendaftaran')}>
         <CrmListSearch label={t('搜索报名核款订单','Search enrollment payments','Cari pembayaran pendaftaran')}
-          placeholder={t('学员、报名编号或班次','Learner, order number or class','Siswa, nomor pendaftaran, atau kelas')}
+          placeholder={t('学员、报名编号、转账备注或班次','Learner, order number, transfer remark or class','Siswa, nomor, catatan transfer, atau kelas')}
           value={search} onChange={setSearch}/>
         <AdminSingleSelect lang={lang} isLight={isLight} label={t('核款队列','Payment queue','Antrean verifikasi')} value={status}
           options={filters} onChange={next=>{if(next!==status){setList(undefined);setStatus(next);setPage(1);}}}/>
@@ -379,7 +393,8 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
           return <tr key={order.transfer?.id??order.id}>
           <td><AdminRecordEntry onClick={()=>open(order.id,order.transfer?.id)}
             aria-label={t('查看核款订单','View payment order','Lihat pesanan pembayaran')+' · '+order.name+' · '+order.id.slice(0,8)}>{order.name}</AdminRecordEntry>
-            <small title={order.id}>{t('订单','Order','Pesanan')} · {order.id.slice(0,8)}</small></td>
+            <small title={order.id}>{t('订单','Order','Pesanan')} · {order.id.slice(0,8)}</small>
+            <small>{t('转账备注','Transfer remark','Catatan transfer')} · {order.paymentRemark??'—'}</small></td>
           <td><strong>{className(order)}</strong><EnrollmentTeacherLabel teacherType={order.teacherType} language={lang}/><small>{enrollmentClassStartLabel(order,lang)}</small></td>
           <td className="crm-list-number">{formatCurrency(order.price,lang)}</td>
           <td className="crm-list-number" data-finance-tone={order.received>0?'success':undefined}>{formatCurrency(order.received,lang)}</td>
@@ -423,12 +438,16 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
     {bankLookup&&!row&&<AdminForm id={lookupFormId} lang={lang} className="crm-form-layout" onSubmit={event=>{
       event.preventDefault();
       if(lookupPending)return;
-      const id=lookupNumber.trim().toLowerCase();
-      if(!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(id)){
-        setDetailError(t('请输入完整报名编号。','Enter the complete enrollment order number.','Masukkan nomor pendaftaran lengkap.'));
+      const typed=lookupNumber.trim();
+      const remark=typed.replace(/\s+/g,'').toUpperCase();
+      const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(typed);
+      const short=/^UP[3456789ABCDEFGHJKMNPQRSTUVWXY]{5}[ABCDEFGHJKMNPQRSTUVWXY]\d{4}$/.test(remark);
+      if(!uuid&&!short){
+        setDetailError(t('请输入完整转账备注或报名编号。','Enter the complete transfer remark or enrollment order number.','Masukkan catatan transfer atau nomor pendaftaran lengkap.'));
         lookupInput.current?.focus();
         return;
       }
+      const id=uuid?typed.toLowerCase():remark;
       setDetails(undefined);setDetailError('');
       if(id===orderId)setRefresh(value=>value+1);
       else setOrderId(id);
@@ -436,7 +455,7 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
       <AdminFormSection title={<>{t('定位报名订单','Find the enrollment order','Temukan pesanan pendaftaran')} <AdminRequiredNote lang={lang} inline/></>}
         description={t('根据银行账单确认来款，再查找对应的报名订单。','Confirm the transfer on the bank statement and find the corresponding enrollment order.','Pastikan dana masuk di mutasi bank, lalu cari pesanan pendaftaran yang sesuai.')}>
         <AdminField required>
-          {t('报名编号','Enrollment order number','Nomor pendaftaran')}
+          {t('转账备注或报名编号','Transfer remark or enrollment order number','Catatan transfer atau nomor pendaftaran')}
           <input ref={lookupInput} className="admin-text-input" value={lookupNumber} readOnly={lookupPending}
             onChange={event=>{setLookupNumber(event.target.value);setDetailError('');setDetails(undefined);setOrderId(null);}}
             required autoComplete="off" maxLength={50}/>
@@ -461,6 +480,7 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
           [t('授课教师','Teacher','Pengajar'),row.teacherType&&<EnrollmentTeacherLabel teacherType={row.teacherType} language={lang}/>],
           [t('首课时间','First class','Pertemuan pertama'),enrollmentClassStartLabel(row,lang)],
           [t('报名编号','Order number','Nomor pendaftaran'),row.id,'wide'],
+          [t('转账备注','Transfer remark','Catatan transfer'),row.paymentRemark??'—','wide'],
           [t('核款状态','Payment status','Status pembayaran'),<CrmListStatus tone={enrollmentListTone(row.status)}>{statusLabel(row.status)}</CrmListStatus>],
           [t('应收','Amount due','Tagihan'),formatCurrency(row.price,lang)],
           [t('已核实实收','Verified receipts','Penerimaan terverifikasi'),formatCurrency(row.received,lang)],
@@ -472,6 +492,7 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
         <div><dt>{t('授课教师','Teacher','Pengajar')}</dt><dd><EnrollmentTeacherLabel teacherType={row.teacherType} language={lang}/></dd></div>
         <div><dt>{t('首课时间','First class','Pertemuan pertama')}</dt><dd>{enrollmentClassStartLabel(row,lang)}</dd></div>
         <div><dt>{t('报名编号','Order number','Nomor pendaftaran')}</dt><dd>{row.id}</dd></div>
+        <div><dt>{t('转账备注','Transfer remark','Catatan transfer')}</dt><dd>{row.paymentRemark??'—'}</dd></div>
         <div><dt>{t('核款状态','Payment status','Status pembayaran')}</dt><dd>{statusLabel(row.status)}</dd></div>
         <div><dt>{t('应收','Amount due','Tagihan')}</dt><dd>{formatCurrency(row.price,lang)}</dd></div>
         <div><dt>{t('已核实实收','Verified receipts','Penerimaan terverifikasi')}</dt><dd>{formatCurrency(row.received,lang)}</dd></div>
@@ -498,12 +519,24 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
       {!!transferProofs.length&&<div ref={reviewHeading} tabIndex={-1} className="crm-list-review-target">
         <EnrollmentProofs key={row.id+':'+(reviewTransfer?.id??'all')} proofs={transferProofs} lang={lang} isLight={isLight}/>
       </div>}
+      <label>{t('代传学员回单','Upload a receipt from the learner','Unggah bukti dari siswa')}
+        <input type="file" accept="image/png,image/jpeg,application/pdf" onChange={event=>{const file=event.target.files?.[0];if(file)void proxyLearnerProof(file);event.target.value='';}}/>
+      </label>
+      {proxyCheck&&proxyFile&&<p role="status">{proxyCheck==='unavailable'
+        ?t('暂时无法识别回单。可以重新选择，也可以直接代传。','The receipt could not be checked. Choose another file or upload this one anyway.','Bukti belum dapat diperiksa. Pilih file lain atau unggah file ini.')
+        :t('没有看到 Reference No. 或同类流水号。请重新选择完整回单，也可以直接代传。','No Reference No. was found. Choose the full receipt again, or upload this file anyway.','Reference No. tidak terlihat. Pilih bukti lengkap lagi, atau unggah file ini.')}
+        <button type="button" className="crm-work-button" onClick={()=>{setProxyCheck(undefined);setProxyFile(undefined);}}>{t('重新选择','Choose again','Pilih lagi')}</button>
+        <button type="button" className="crm-work-button" onClick={()=>void proxyLearnerProof(proxyFile,true)}>{t('直接代传','Upload anyway','Unggah langsung')}</button>
+      </p>}
       {!!row.receipts?.length&&(!bankLookup||!editingReceipt)&&<section className="crm-enrollment-finance-receipts">
         <h3>{t('已核实收款流水','Verified receipt history','Riwayat penerimaan terverifikasi')}</h3>
         <ul className="crm-course-records">{row.receipts.map(receipt=><li key={receipt.reference}>
           <strong>{formatCurrency(receipt.amount,lang)}</strong> · <time dateTime={receipt.settledAt}>{formatCrmEventTime(receipt.settledAt)}</time>
           <p>{t('实际收款账户','Actual receiving account','Rekening penerima aktual')} · {receipt.account??t('未记录','Not recorded','Belum dicatat')}</p>
-          <p>{t('银行流水号','Bank reference','Nomor referensi bank')} · {receipt.reference}</p>
+          <p>{receipt.referenceKind==='finance_evidence'
+            ?t('无银行流水号（已附财务收款凭据）','No bank reference (finance receipt attached)','Tanpa referensi bank (bukti keuangan terlampir)')
+            :<>{t('银行流水号','Bank reference','Nomor referensi bank')} · {receipt.reference}</>}</p>
+          {receipt.referenceKind==='finance_evidence'&&<a href={'/api/crm/enrollment/finance/receipt-evidence?reference='+encodeURIComponent(receipt.reference)}>{t('预览或下载凭据','Preview or download evidence','Pratinjau atau unduh bukti')}</a>}
         </li>)}</ul>
       </section>}
       {!!row.credits?.length&&(!bankLookup||!editingReceipt)&&<AdminDisclosure heading={t('订单冲抵记录','Order payment credit history','Riwayat penggunaan dana antar pesanan')}>
@@ -560,8 +593,13 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
         const parsed=parseActualReceiptTime(String(form.get('time')??''));
         if('issue' in parsed){flagReceiptTime(parsed.issue);return;}
         setDetailError('');setReceiptTimeIssue(undefined);setDirty(true);
-        await receiptOutcome(receiptOperation.submit('receipts',row.id,{amount:Number(form.get('amount')),reference:form.get('reference'),
+        if(noBankReference&&!financeEvidence){
+          setDetailError(t('请上传财务收款凭据。','Upload the finance receipt.','Unggah bukti penerimaan keuangan.'));
+          return;
+        }
+        await receiptOutcome(receiptOperation.submit('receipts',row.id,{amount:Number(form.get('amount')),reference:noBankReference?'':form.get('reference'),
           receivingAccount,transferredAt:parsed.instant.toISOString(),requestId,
+          ...(noBankReference&&financeEvidence?{evidence:financeEvidence}:{}),
           ...(!bankLookup&&reviewTransfer?{proofId:reviewTransfer.id}:{})}));
       }}>
         <h3 ref={receiptHeading} tabIndex={-1} data-admin-form-title>{recordReceiptLabel} <AdminRequiredNote lang={lang} inline/></h3>
@@ -581,7 +619,21 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
               ].join(' · ')}))]}/>
         </AdminField>}
         <fieldset data-admin-stack disabled={!!existingReceiptChoice} style={existingReceiptChoice?{display:'none'}:undefined}>
-        <AdminField>{t('银行流水号','Bank reference','Nomor referensi bank')}<input className="admin-text-input" name="reference" maxLength={120} required/></AdminField>
+        <AdminField as="div">{t('没有银行流水号','No bank reference','Tidak ada referensi bank')}
+          <label><input type="checkbox" checked={noBankReference} onChange={event=>{setNoBankReference(event.target.checked);setFinanceEvidence(undefined);}}/>
+            {t('上传财务收款凭据','Upload a finance receipt','Unggah bukti penerimaan keuangan')}</label>
+          {noBankReference&&<input type="file" accept="image/png,image/jpeg,application/pdf" onChange={event=>{
+            const file=event.target.files?.[0];
+            if(!file){setFinanceEvidence(undefined);return;}
+            const reader=new FileReader();
+            reader.onload=()=>setFinanceEvidence({mime:file.type,encoded:String(reader.result).split(',')[1]||''});
+            reader.readAsDataURL(file);
+          }}/>}
+        </AdminField>
+        <AdminField>{t('银行流水号','Bank reference','Nomor referensi bank')}
+          <input className="admin-text-input" name="reference" maxLength={120} required={!noBankReference} disabled={noBankReference}/>
+          <p>{t('请填写学员完整转账回单上的 Reference No.，勿填 BCA 流水摘要中的渠道码（如 0712/FTSCY/WS95031）。','Enter the Reference No. from the full transfer receipt. Do not enter a BCA channel code such as 0712/FTSCY/WS95031.','Isi Reference No. dari bukti transfer lengkap. Jangan isi kode kanal BCA seperti 0712/FTSCY/WS95031.')}</p>
+        </AdminField>
         <AdminField as="div" htmlFor={receivingAccountId} required>
           <label>{receivingAccountLabel}</label>
           <AdminSingleSelect controlId={receivingAccountId} lang={lang} isLight={isLight} required disabled={busy||!!receiptOperation.pending}
