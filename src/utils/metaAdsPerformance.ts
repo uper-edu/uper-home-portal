@@ -1,14 +1,14 @@
-import {dashboardAdSpendScale} from './crmOperationsDashboard';
+import {dashboardAdSpendScale,dashboardDate} from './crmOperationsDashboard';
 
-/** Stays false until the 2026-12-04..2026-12-07 Ads Manager check is recorded in a later change. */
-export const metaConversionColumnsConfirmed=false;
+/** Ads Manager totals stored on each snapshot: omni landing-page views, omni content views, leads, omni checkouts and omni purchases. */
+export const metaConversionColumnsConfirmed=true;
 
 export const metaPerformanceActionTypes={
-  landingPageViews:'landing_page_view',
-  contentViews:'view_content',
+  landingPageViews:'omni_landing_page_view',
+  contentViews:'omni_view_content',
   leads:'lead',
-  checkoutsInitiated:'initiate_checkout',
-  purchases:'purchase',
+  checkoutsInitiated:'omni_initiated_checkout',
+  purchases:'omni_purchase',
 } as const;
 
 export type MetaPerformanceActionKey=keyof typeof metaPerformanceActionTypes;
@@ -26,6 +26,7 @@ export type MetaPerformanceSnapshot={
   from:string;to:string;currency:string;accountId:string;accountName:string;extractedAt:string;
   accountSpend:number;impressions:number;linkClicks:number;cpm:string;ctr:string;cpc:string;
   actions:MetaPerformanceActions;ads:MetaPerformanceAd[];digest:string;
+  syncError?:string;syncFailedAt?:string;
 };
 
 export type MetaReportedCounts={leads:number;checkouts:number;purchases:number};
@@ -42,6 +43,7 @@ export type MetaPerformanceView={
   unassigned:MetaReportedCounts;
   ourTotals:MetaReportedCounts;
   partial:boolean;
+  unsynced?:boolean;
 };
 
 const emptyCounts=():MetaReportedCounts=>({leads:0,checkouts:0,purchases:0});
@@ -55,6 +57,19 @@ export function jakartaInstant(date:string,end=false){
   const time=Date.parse(date+'T00:00:00+07:00');
   if(!Number.isFinite(time))throw Error('report_invalid');
   return new Date(time+(end?86_400_000:0));
+}
+
+/** One Meta time_range. A range ending today stays open and must not be saved as a completed total. */
+export function metaPerformanceSelection(from:string,to:string,now=Date.now()){
+  const today=dashboardDate(now);
+  const parse=(date:string)=>{
+    const time=Date.parse(date+'T00:00:00+07:00');
+    if(!Number.isFinite(time)||dashboardDate(time)!==date)throw Error('report_invalid');
+    return time;
+  };
+  const start=parse(from),end=parse(to);
+  if(start>end||end-start>=93*86_400_000||to>today)throw Error('report_invalid');
+  return {from,to,open:to===today};
 }
 
 export function conversionMetric(actions:MetaPerformanceActions|null,key:MetaPerformanceActionKey,confirmed:boolean,expected?:number){

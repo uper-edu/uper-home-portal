@@ -5,10 +5,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {createPrivateFile} from '../server/privateFile.mjs';
-import {assignReportedEvents,fetchMetaPerformance,metaPerformanceTodayFreshMs,missingMetaPerformanceSync,performanceSyncRange,performanceTodayDue,readMetaPerformance,readMetaPerformanceToday,syncMetaPerformance,syncMetaPerformanceToday} from '../server/portal/metaAdsPerformance.ts';
+import {assignReportedEvents,fetchMetaPerformance,metaPerformanceTodayFreshMs,missingMetaPerformanceSync,performanceSyncRange,performanceTodayDue,readMetaPerformance,readMetaPerformanceSelection,readMetaPerformanceToday,syncMetaPerformance,syncMetaPerformanceOpen,syncMetaPerformanceToday} from '../server/portal/metaAdsPerformance.ts';
 import {credentialSlot,makeCredentialVersion,type CredentialClient} from '../server/portal/integrationCredentials.ts';
 import {metaAdsCredentialTarget} from '../server/portal/metaAdsCredential.ts';
-import {jakartaInstant,metaConversionColumnsConfirmed,presentMetaPerformance} from '../src/utils/metaAdsPerformance.ts';
+import {jakartaInstant,metaConversionColumnsConfirmed,metaPerformanceSelection,presentMetaPerformance} from '../src/utils/metaAdsPerformance.ts';
 
 const accountId='123456789012345',campaignId='223456789012345',adsetId='323456789012345',adId='423456789012345',otherAd='523456789012345';
 const token='synthetic-meta-access-token';
@@ -36,7 +36,13 @@ function graphFixture(options:{accountSpend?:string;adSpend?:string;timezone?:st
       const since=options.since??from,until=options.until??to;
       assert.equal(range.since,since);assert.equal(range.until,until);
       if(options.paging&&level==='ad')return json({data:[],paging:{next:'https://evil.invalid',cursors:{after:'cursor-1'}}});
-      const actions=[{action_type:'landing_page_view',value:'10'},{action_type:'lead',value:'2'}];
+      const actions=[
+        {action_type:'landing_page_view',value:'8'},{action_type:'omni_landing_page_view',value:'10'},
+        {action_type:'view_content',value:'3'},{action_type:'omni_view_content',value:'4'},
+        {action_type:'lead',value:'2'},
+        {action_type:'initiate_checkout',value:'7'},{action_type:'omni_initiated_checkout',value:'1'},
+        {action_type:'purchase',value:'9'},{action_type:'omni_purchase',value:'3'},
+      ];
       if(level==='account')return json({data:options.emptyAccount?[]:[{account_id:accountId,date_start:since,date_stop:until,spend:options.accountSpend??'500.5710',impressions:'37985',inline_link_clicks:'805',cpm:'13178.0000',inline_link_click_ctr:'2.120000',cost_per_inline_link_click:'622.0000',actions}]});
       const row={account_id:accountId,date_start:since,date_stop:until,campaign_id:campaignId,campaign_name:'Enrollment',adset_id:adsetId,adset_name:'HSK',ad_id:adId,ad_name:'Enrollment ad',spend:options.adSpend??'262.1130',impressions:'19966',inline_link_clicks:'395',cpm:'13128.0000',inline_link_click_ctr:'1.980000',cost_per_inline_link_click:'664.0000',actions};
       return json({data:options.duplicate?[row,row]:[row]});
@@ -46,8 +52,8 @@ function graphFixture(options:{accountSpend?:string;adSpend?:string;timezone?:st
   return {request,calls};
 }
 
-test('range report keeps account totals when ad spend differs, blanks conversions until confirmed, and leaves drafts without metrics',async()=>{
-  assert.equal(metaConversionColumnsConfirmed,false);
+test('range report keeps account totals when ad spend differs, shows Ads Manager action totals, and leaves drafts without metrics',async()=>{
+  assert.equal(metaConversionColumnsConfirmed,true);
   const g=graphFixture({accountSpend:'500.5710',adSpend:'262.1130',draft:true});
   const snapshot=await fetchMetaPerformance(accountId,token,from,to,now,g.request);
   assert.equal(snapshot.accountSpend,5005710);
@@ -56,13 +62,15 @@ test('range report keeps account totals when ad spend differs, blanks conversion
   assert.equal(snapshot.ads[1].spend,null);
   assert.equal(snapshot.ads[1].delivery,'IN_PROCESS');
   const view=presentMetaPerformance(snapshot,{byAd:new Map(),unassigned:{leads:0,checkouts:0,purchases:0}});
-  assert.equal(view.totals.landingPageViews,null);
-  assert.equal(view.rows[0].leads,null);
-  const confirmed=presentMetaPerformance(snapshot,{byAd:new Map(),unassigned:{leads:0,checkouts:0,purchases:0}},{confirmed:true});
-  assert.equal(confirmed.totals.landingPageViews,10);
-  assert.equal(confirmed.rows[0].leads,2);
-  assert.equal(confirmed.rows[1].leads,null);
-  assert.equal(presentMetaPerformance(snapshot,{byAd:new Map(),unassigned:{leads:0,checkouts:0,purchases:0}},{confirmed:true,expected:{landingPageViews:999}}).totals.landingPageViews,null);
+  assert.equal(view.totals.landingPageViews,10);
+  assert.equal(view.totals.contentViews,4);
+  assert.equal(view.totals.leads,2);
+  assert.equal(view.totals.checkouts,1);
+  assert.equal(view.totals.purchases,3);
+  assert.equal(view.rows[0].purchases,3);
+  assert.equal(view.rows[1].purchases,null);
+  assert.equal(presentMetaPerformance(snapshot,{byAd:new Map(),unassigned:{leads:0,checkouts:0,purchases:0}},{confirmed:false}).totals.purchases,null);
+  assert.equal(presentMetaPerformance(snapshot,{byAd:new Map(),unassigned:{leads:0,checkouts:0,purchases:0}},{expected:{purchases:999}}).totals.purchases,null);
   assert.equal(JSON.stringify(snapshot).includes(token),false);
 });
 
@@ -192,3 +200,51 @@ test('the first acquisition view syncs only a missing range or today snapshot',(
   assert.deepEqual(missingMetaPerformanceSync({rangeReady:true,todayReady:true,from:'2026-12-01',to:'2026-12-07'}),{range:false,today:false});
   assert.deepEqual(missingMetaPerformanceSync({rangeReady:false,todayReady:false,from:'2026-12-08',to:'2026-12-07'}),{range:false,today:true});
 });
+
+test('a selected range can include today without replacing the saved completed range',async t=>{
+  const openFrom='2026-11-23',openTo='2026-11-29';
+  assert.equal(metaPerformanceSelection(openFrom,openTo,now).open,true);
+  assert.equal(metaPerformanceSelection(from,to,now).open,false);
+  assert.throws(()=>metaPerformanceSelection(openTo,'2026-11-30',now),/report_invalid/);
+  await assert.rejects(fetchMetaPerformance(accountId,token,openFrom,openTo,now,graphFixture({since:openFrom,until:openTo}).request),/complete Jakarta dates/);
+  const directory=mkdtempSync(join(tmpdir(),'uper-meta-open-'));
+  t.after(()=>rmSync(directory,{recursive:true,force:true}));
+  const file=join(directory,'keyring');
+  createPrivateFile(file,JSON.stringify({environment:'dev',active:'test',keys:{test:randomBytes(32).toString('hex')}}));
+  const previous=process.env;process.env={...previous,PORTAL_ENV:'dev',PORTAL_CREDENTIAL_KEYRING_FILE:file};
+  t.after(()=>{process.env=previous;});
+  const slot=credentialSlot('meta-ads','default');
+  const version={...makeCredentialVersion(slot,metaAdsCredentialTarget(),{accountId,key:token}),metaAds:{accountId}};
+  const closedKey=`meta_ads_range_v1:dev:${accountId}:${from}:${to}`;
+  const saved=new Map<string,any>([[closedKey,{digest:'closed',accountSpend:1}]]);
+  const db:CredentialClient={async query(sql,p=[]){
+    if(sql.includes('SELECT state FROM integration_credentials'))return {rows:[{state:{revision:1,managed:true,active:version}}]};
+    if(sql.startsWith('SELECT value FROM portal_settings'))return {rows:saved.has(p[0])?[{value:structuredClone(saved.get(p[0]))}]:[]};
+    if(sql.startsWith('INSERT INTO portal_settings')){assert.equal(String(p[0]).startsWith('meta_ads_open_v1:'),true);saved.set(p[0],structuredClone(p[1]));}
+    if(sql.includes('meta_conversion_events'))return {rows:[]};
+    return {rows:[]};
+  }};
+  const store={db,lock:async<T>(work:()=>Promise<T>)=>work(),transaction:async<T>(work:(client:CredentialClient)=>Promise<T>)=>work(db)};
+  const g=graphFixture({since:openFrom,until:openTo,accountSpend:'20.0000',adSpend:'20.0000'});
+  const first=await syncMetaPerformanceOpen(store,'dev',openFrom,openTo,{clock:()=>now,request:g.request});
+  assert.equal(first.changed,true);
+  const key=`meta_ads_open_v1:dev:${accountId}:${openFrom}:${openTo}`;
+  assert.equal(saved.get(key).accountSpend,200000);
+  assert.equal(saved.get(closedKey).digest,'closed');
+  const calls=g.calls.length;
+  const recent=await syncMetaPerformanceOpen(store,'dev',openFrom,openTo,{clock:()=>now+60_000,request:g.request});
+  assert.equal(recent.skipped,true);
+  assert.equal(g.calls.length,calls);
+  const failing:typeof fetch=async()=>{throw Error('down');};
+  const failed=await syncMetaPerformanceOpen(store,'dev',openFrom,openTo,{clock:()=>now+metaPerformanceTodayFreshMs,request:failing});
+  assert.equal(failed.error,'provider_unavailable');
+  assert.equal(saved.get(key).accountSpend,200000);
+  assert.equal(saved.get(key).syncError,'provider_unavailable');
+  const read=await readMetaPerformanceSelection(db,'dev',openFrom,openTo,now+metaPerformanceTodayFreshMs);
+  assert.equal(read.open,true);
+  assert.equal(read.snapshot?.accountSpend,200000);
+  const view=presentMetaPerformance(read.snapshot,read.reported,{partial:true});
+  assert.equal(view.partial,true);
+  assert.equal(view.totals.purchases,3);
+});
+

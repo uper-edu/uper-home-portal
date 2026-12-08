@@ -19,10 +19,10 @@ import {readEnrollmentFunnel} from './operationsDashboardEnrollmentFunnel.ts';
 import {readDashboardKpiEditorPlan,readDashboardKpiList,readDashboardKpiPlan,saveDashboardKpiEditorPlan} from './operationsDashboardKpi.ts';
 import {readDashboardAdSpend} from './operationsDashboardAdSpend.ts';
 import {readMetaSpendDashboard} from './metaAdsSpend.ts';
-import {readMetaPerformance,readMetaPerformanceToday,syncMetaPerformance,syncMetaPerformanceToday} from './metaAdsPerformance.ts';
+import {readMetaPerformance,readMetaPerformanceSelection,readMetaPerformanceToday,syncMetaPerformance,syncMetaPerformanceOpen,syncMetaPerformanceToday} from './metaAdsPerformance.ts';
 import {metaSpendRuntimeTarget} from './metaAdsSpendRuntime.ts';
 import {log} from '../logger.ts';
-import {presentMetaPerformance} from '../../src/utils/metaAdsPerformance.ts';
+import {metaPerformanceSelection,presentMetaPerformance} from '../../src/utils/metaAdsPerformance.ts';
 import {readDashboardTeaching} from './operationsDashboardTeaching.ts';
 import {quoteTeacherSettlement,readTeacherSettlements,saveTeacherSettlement,TeacherSettlementOverlap,teacherSettlementTargets} from './operationsDashboardTeacherSettlements.ts';
 import {validMutationOrigin} from './accessTransport.ts';
@@ -38,7 +38,44 @@ export function acquisitionPerformanceWindow(filters:DashboardFilters,now:number
   const windows=dashboardWindows(filters,now);
   return {from:date(windows.current.start),to:date(Math.min(windows.current.end,windows.today.start)-1)};
 }
-export async function ensureMetaPerformanceSnapshots(filters:DashboardFilters,now=Date.now()){
+async function ensureSelectedMetaPerformance(selection:{from:string;to:string},now:number){
+  const target=metaSpendRuntimeTarget();
+  if(!target)return;
+  const selected=metaPerformanceSelection(selection.from,selection.to,now);
+  const {pool,tx:writeTx}=await import('./store.ts');
+  const {nativePool}=await import('../../cloud/mysql/runtime.mjs');
+  const {withLock}=await import('../../cloud/mysql/database.mjs');
+  const environment=target.environment;
+  const rangeStore={db:pool,transaction:writeTx,lock:(work:()=>Promise<unknown>)=>withLock(nativePool,'meta-ad-performance:'+environment+':'+target.database,work,0)};
+  const todayStore={db:pool,transaction:writeTx,lock:(work:()=>Promise<unknown>)=>withLock(nativePool,'meta-ad-performance-today:'+environment+':'+target.database,work,0)};
+  if(selected.open&&selected.from!==selected.to){
+    const performance=await syncMetaPerformanceOpen(rangeStore,environment,selected.from,selected.to).catch(()=>null);
+    if(performance&&'error' in performance&&performance.error)log.info('meta.performance_open',{environment,scheduled:false,error:performance.error});
+    return;
+  }
+  if(selected.open){
+    const present=await writeTx(async c=>Boolean((await readMetaPerformanceToday(c,environment,now)).snapshot));
+    if(!present){
+      const today=await syncMetaPerformanceToday(todayStore,environment).catch(()=>null);
+      if(today&&'error' in today&&today.error)log.info('meta.performance_today',{environment,scheduled:false,error:today.error});
+    }
+    return;
+  }
+  const present=await writeTx(async c=>({
+    range:Boolean((await readMetaPerformance(c,environment,selected.from,selected.to)).snapshot),
+    today:Boolean((await readMetaPerformanceToday(c,environment,now)).snapshot),
+  }));
+  if(!present.range){
+    const performance=await syncMetaPerformance(rangeStore,environment,{from:selected.from,to:selected.to}).catch(()=>null);
+    if(performance&&'error' in performance&&performance.error)log.info('meta.performance_sync',{environment,scheduled:false,error:performance.error});
+  }
+  if(!present.today){
+    const today=await syncMetaPerformanceToday(todayStore,environment).catch(()=>null);
+    if(today&&'error' in today&&today.error)log.info('meta.performance_today',{environment,scheduled:false,error:today.error});
+  }
+}
+export async function ensureMetaPerformanceSnapshots(filters:DashboardFilters,now=Date.now(),selection?:{from:string;to:string}|null){
+  if(selection)return ensureSelectedMetaPerformance(selection,now);
   const target=metaSpendRuntimeTarget();
   if(!target)return;
   const {from,to}=acquisitionPerformanceWindow(filters,now);
@@ -448,7 +485,7 @@ async function demandSummary(c:Client){
 }
 
 export async function readOperationsDashboardSnapshot(c:Client,actor:Employee,filters:DashboardFilters,now:number,
-  reportTopic:'acquisition'|'wallboard'|'teaching'|'economics'|null=null):Promise<DashboardSnapshot>{
+  reportTopic:'acquisition'|'wallboard'|'teaching'|'economics'|null=null,metaRange:{from:string;to:string}|null=null):Promise<DashboardSnapshot>{
   if(reportTopic==='wallboard')filters=readDashboardFilters(new URLSearchParams());
   const scope=dashboardScopes(actor),windows=dashboardWindows(filters,now);
   const selected={start:windows.compare.start,end:windows.current.end};
@@ -496,11 +533,16 @@ export async function readOperationsDashboardSnapshot(c:Client,actor:Employee,fi
   const adSpend=scope.marketing&&(reportTopic==='acquisition'||television)?
     await readDashboardAdSpend(c,environment,television?monthFrom:from,television?completeMonthEnd:to,now):undefined;
   const metaAds=scope.marketing&&reportTopic==='acquisition'?await readMetaSpendDashboard(c,environment,from,to):undefined;
+  const selectedMeta=metaRange?metaPerformanceSelection(metaRange.from,metaRange.to,now):null;
   const metaPerformance=scope.marketing&&reportTopic==='acquisition'?await (async()=>{
+    if(selectedMeta){
+      const loaded=await readMetaPerformanceSelection(c,environment,selectedMeta.from,selectedMeta.to,now);
+      return {...presentMetaPerformance(loaded.snapshot,loaded.reported,{partial:selectedMeta.open}),from:selectedMeta.from,to:selectedMeta.to,unsynced:Boolean(loaded.snapshot?.syncError)};
+    }
     const loaded=await readMetaPerformance(c,environment,from,to);
     return {...presentMetaPerformance(loaded.snapshot,loaded.reported),from,to};
   })():undefined;
-  const metaPerformanceToday=scope.marketing&&reportTopic==='acquisition'?await (async()=>{
+  const metaPerformanceToday=scope.marketing&&reportTopic==='acquisition'&&!selectedMeta?.open?await (async()=>{
     const loaded=await readMetaPerformanceToday(c,environment,now);
     return {...presentMetaPerformance(loaded.snapshot,loaded.reported,{partial:true}),from:loaded.day,to:loaded.day};
   })():undefined;
@@ -626,9 +668,15 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
     const topic=params.get('dashboardTopic');
     const now=Date.now();
     dashboardWindows(filters,now);
-    if(topic==='acquisition'&&dashboardScopes(actor).marketing)await ensureMetaPerformanceSnapshots(filters,now);
-    r.set('Cache-Control','private, no-store').json(await tx(c=>readOperationsDashboardSnapshot(c,actor,filters,now,
-      topic==='acquisition'||topic==='wallboard'||topic==='teaching'||topic==='economics'?topic:null)));
+    const metaFrom=params.get('metaFrom')??'',metaTo=params.get('metaTo')??'';
+    let metaRange:{from:string;to:string}|null=null;
+    if(metaFrom||metaTo){
+      try{metaPerformanceSelection(metaFrom,metaTo,now);metaRange={from:metaFrom,to:metaTo};}
+      catch{invalid('dashboard_invalid_period');}
+    }
+    const reportTopic=topic==='acquisition'||topic==='wallboard'||topic==='teaching'||topic==='economics'?topic:null;
+    if(reportTopic==='acquisition'&&dashboardScopes(actor).marketing)await ensureMetaPerformanceSnapshots(filters,now,metaRange);
+    r.set('Cache-Control','private, no-store').json(await tx(c=>readOperationsDashboardSnapshot(c,actor,filters,now,reportTopic,metaRange)));
   }));
   app.get('/api/crm/operations-dashboard/cash',wrap(async(q,r)=>{
     const actor=await staff(q,'crm.read');
