@@ -42,6 +42,8 @@ function graphFixture(options:{accountSpend?:string;adSpend?:string;timezone?:st
         {action_type:'lead',value:'2'},
         {action_type:'initiate_checkout',value:'7'},{action_type:'omni_initiated_checkout',value:'1'},
         {action_type:'purchase',value:'9'},{action_type:'omni_purchase',value:'3'},
+        {action_type:'offsite_conversion.fb_pixel_purchase',value:'0'},
+        {action_type:'onsite_conversion.messaging_conversation_started_7d',value:'2'},
       ];
       if(level==='account')return json({data:options.emptyAccount?[]:[{account_id:accountId,date_start:since,date_stop:until,spend:options.accountSpend??'500.5710',impressions:'37985',inline_link_clicks:'805',cpm:'13178.0000',inline_link_click_ctr:'2.120000',cost_per_inline_link_click:'622.0000',actions}]});
       const row={account_id:accountId,date_start:since,date_stop:until,campaign_id:campaignId,campaign_name:'Enrollment',adset_id:adsetId,adset_name:'HSK',ad_id:adId,ad_name:'Enrollment ad',spend:options.adSpend??'262.1130',impressions:'19966',inline_link_clicks:'395',cpm:'13128.0000',inline_link_click_ctr:'1.980000',cost_per_inline_link_click:'664.0000',actions};
@@ -62,12 +64,14 @@ test('range report keeps account totals when ad spend differs, shows Ads Manager
   assert.equal(snapshot.ads[1].spend,null);
   assert.equal(snapshot.ads[1].delivery,'IN_PROCESS');
   const view=presentMetaPerformance(snapshot,{byAd:new Map(),unassigned:{leads:0,checkouts:0,purchases:0}});
-  assert.equal(view.totals.landingPageViews,10);
+  assert.equal(view.totals.landingPageViews,8);
   assert.equal(view.totals.contentViews,4);
   assert.equal(view.totals.leads,2);
   assert.equal(view.totals.checkouts,1);
-  assert.equal(view.totals.purchases,3);
-  assert.equal(view.rows[0].purchases,3);
+  assert.equal(view.totals.messagingConversations,2);
+  assert.equal(view.totals.purchases,0);
+  assert.equal(view.rows[0].purchases,0);
+  assert.equal(view.rows[0].messagingConversations,2);
   assert.equal(view.rows[1].purchases,null);
   assert.equal(presentMetaPerformance(snapshot,{byAd:new Map(),unassigned:{leads:0,checkouts:0,purchases:0}},{confirmed:false}).totals.purchases,null);
   assert.equal(presentMetaPerformance(snapshot,{byAd:new Map(),unassigned:{leads:0,checkouts:0,purchases:0}},{expected:{purchases:999}}).totals.purchases,null);
@@ -249,6 +253,7 @@ test('a selected range can include today without replacing the saved completed r
   assert.equal(read.snapshot?.accountSpend,200000);
   const view=presentMetaPerformance(read.snapshot,read.reported,{partial:true});
   assert.equal(view.partial,true);
-  assert.equal(view.totals.purchases,3);
+  assert.equal(view.totals.purchases,0);
+  assert.equal(view.totals.messagingConversations,2);
 });
 

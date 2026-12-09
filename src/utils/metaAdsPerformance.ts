@@ -1,14 +1,15 @@
 import {dashboardAdSpendScale,dashboardDate} from './crmOperationsDashboard';
 
-/** Ads Manager totals stored on each snapshot: omni landing-page views, omni content views, leads, omni checkouts and omni purchases. */
+/** Each column is one Ads Manager metric. Purchase is only the website Purchase event. Messaging conversations are not purchases. */
 export const metaConversionColumnsConfirmed=true;
 
 export const metaPerformanceActionTypes={
-  landingPageViews:'omni_landing_page_view',
+  landingPageViews:'landing_page_view',
   contentViews:'omni_view_content',
   leads:'lead',
   checkoutsInitiated:'omni_initiated_checkout',
-  purchases:'omni_purchase',
+  messagingConversations:'onsite_conversion.messaging_conversation_started_7d',
+  purchases:'offsite_conversion.fb_pixel_purchase',
 } as const;
 
 export type MetaPerformanceActionKey=keyof typeof metaPerformanceActionTypes;
@@ -34,10 +35,10 @@ export type MetaPerformanceView={
   from:string;to:string;available:boolean;currency:string;accountId:string;
   totals:{
     spend:number|null;impressions:number|null;linkClicks:number|null;cpm:string|null;ctr:string|null;cpc:string|null;
-    landingPageViews:number|null;contentViews:number|null;leads:number|null;checkouts:number|null;purchases:number|null;
+    landingPageViews:number|null;contentViews:number|null;leads:number|null;checkouts:number|null;messagingConversations:number|null;purchases:number|null;
   };
   rows:Array<MetaPerformanceAd&{
-    landingPageViews:number|null;contentViews:number|null;leads:number|null;checkouts:number|null;purchases:number|null;
+    landingPageViews:number|null;contentViews:number|null;leads:number|null;checkouts:number|null;messagingConversations:number|null;purchases:number|null;
     our:MetaReportedCounts;
   }>;
   unassigned:MetaReportedCounts;
@@ -92,7 +93,7 @@ export function presentMetaPerformance(snapshot:MetaPerformanceSnapshot|null,rep
   options:{confirmed?:boolean;expected?:Partial<Record<MetaPerformanceActionKey,number>>;partial?:boolean}={}):MetaPerformanceView{
   const confirmed=options.confirmed??metaConversionColumnsConfirmed;
   const partial=options.partial??false;
-  const blank={spend:null,impressions:null,linkClicks:null,cpm:null,ctr:null,cpc:null,landingPageViews:null,contentViews:null,leads:null,checkouts:null,purchases:null};
+  const blank={spend:null,impressions:null,linkClicks:null,cpm:null,ctr:null,cpc:null,landingPageViews:null,contentViews:null,leads:null,checkouts:null,messagingConversations:null,purchases:null};
   if(!snapshot)return {from:'',to:'',available:false,currency:'',accountId:'',totals:blank,rows:[],unassigned:emptyCounts(),ourTotals:emptyCounts(),partial};
   const metric=(actions:MetaPerformanceActions|null,key:MetaPerformanceActionKey)=>conversionMetric(actions,key,confirmed,options.expected?.[key]);
   const ourTotals=emptyCounts();
@@ -100,12 +101,14 @@ export function presentMetaPerformance(snapshot:MetaPerformanceSnapshot|null,rep
     const our=reported.byAd.get(ad.adId)??emptyCounts();
     ourTotals.leads+=our.leads;ourTotals.checkouts+=our.checkouts;ourTotals.purchases+=our.purchases;
     return {...ad,landingPageViews:metric(ad.actions,'landingPageViews'),contentViews:metric(ad.actions,'contentViews'),
-      leads:metric(ad.actions,'leads'),checkouts:metric(ad.actions,'checkoutsInitiated'),purchases:metric(ad.actions,'purchases'),our};
+      leads:metric(ad.actions,'leads'),checkouts:metric(ad.actions,'checkoutsInitiated'),
+      messagingConversations:metric(ad.actions,'messagingConversations'),purchases:metric(ad.actions,'purchases'),our};
   });
   return {from:snapshot.from,to:snapshot.to,available:true,currency:snapshot.currency,accountId:snapshot.accountId,rows,unassigned:reported.unassigned,ourTotals,totals:{
     spend:snapshot.accountSpend,impressions:snapshot.impressions,linkClicks:snapshot.linkClicks,cpm:snapshot.cpm,ctr:snapshot.ctr,cpc:snapshot.cpc,
     landingPageViews:metric(snapshot.actions,'landingPageViews'),contentViews:metric(snapshot.actions,'contentViews'),
-    leads:metric(snapshot.actions,'leads'),checkouts:metric(snapshot.actions,'checkoutsInitiated'),purchases:metric(snapshot.actions,'purchases'),
+    leads:metric(snapshot.actions,'leads'),checkouts:metric(snapshot.actions,'checkoutsInitiated'),
+    messagingConversations:metric(snapshot.actions,'messagingConversations'),purchases:metric(snapshot.actions,'purchases'),
   },partial};
 }
 
