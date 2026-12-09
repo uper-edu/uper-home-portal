@@ -1731,8 +1731,8 @@
       "server/portal/runtime.ts"
     ]
   },
-  "SELECT * FROM meta_conversion_events WHERE environment=:p1 AND state='pending' AND next_at<=:p2\n      ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED": {
-    "sql": "SELECT * FROM meta_conversion_events WHERE environment=:p1 AND state='pending' AND next_at<=:p2\n      ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
+  "SELECT * FROM meta_conversion_events WHERE environment=:p1 AND state='pending' AND next_at<=:p2\n      ORDER BY event_name IN ('PageView','ViewContent'),created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED": {
+    "sql": "SELECT * FROM meta_conversion_events WHERE environment=:p1 AND state='pending' AND next_at<=:p2\n      ORDER BY event_name IN ('PageView','ViewContent'),created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
     "sources": [
       "server/portal/metaConversionDispatch.ts"
     ]
@@ -3295,8 +3295,8 @@
       "server/portal/enrollmentInterests.ts"
     ]
   },
-  "SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50": {
-    "sql": "SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50",
+  "SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 50": {
+    "sql": "SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 50",
     "sources": [
       "server/portal/integrationCredentialAdmin.ts"
     ]
@@ -3305,6 +3305,12 @@
     "sql": "SELECT id,event_name,business_key,state,reason,occurred_at FROM meta_conversion_events\n  WHERE environment=:p1 AND business_key IN (SELECT value FROM JSON_TABLE(:p2,'$[*]' COLUMNS(value VARCHAR(255) PATH '$')) AS event_keys)\n  ORDER BY occurred_at,id",
     "sources": [
       "server/portal/enrollmentIntentReporting.ts"
+    ]
+  },
+  "SELECT id,event_name,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 20": {
+    "sql": "SELECT id,event_name,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 20",
+    "sources": [
+      "server/portal/integrationCredentialAdmin.ts"
     ]
   },
   "SELECT id,input_hash,visitor_id FROM site_submissions WHERE kind='application' AND request_id=?": {
@@ -4474,8 +4480,14 @@
       "server/portal/larkNotificationV2.ts"
     ]
   },
-  "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state": {
-    "sql": "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state",
+  "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') GROUP BY state": {
+    "sql": "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') GROUP BY state",
+    "sources": [
+      "server/portal/integrationCredentialAdmin.ts"
+    ]
+  },
+  "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') GROUP BY state": {
+    "sql": "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') GROUP BY state",
     "sources": [
       "server/portal/integrationCredentialAdmin.ts"
     ]

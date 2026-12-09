@@ -7,7 +7,7 @@ import {BlockList,isIP} from 'node:net';
 import type {Request,Response,Express} from 'express';
 import {enrollmentMetaCourse,metaCourseContext,metaCourseData,type MetaCourseContext} from '../../src/utils/metaCourseContext.ts';
 import {normalizeEnrollmentChatSelection} from '../../src/utils/enrollmentChatJourney.ts';
-import {metaRetentionMs,metaPolicyVersion,metaSource,metaSourceFromHeader,hasMetaSource,type MetaSource,type MetaEventName,type MetaEnvironment} from '../../src/utils/metaConversions.ts';
+import {metaRetentionMs,metaPolicyVersion,metaSource,metaSourceFromHeader,hasMetaSource,parseMetaBrowserView,type MetaSource,type MetaEventName,type MetaBrowserEvent,type MetaBrowserView,type MetaEnvironment} from '../../src/utils/metaConversions.ts';
 
 import {openCredential,readCredentialKeyring,sealCredential} from './integrationCredentialCrypto.ts';
 import {readMetaSettings,metaEnvironment,type MetaDb} from './metaConversionSettings.ts';
@@ -118,17 +118,22 @@ function withCourse(contact:Record<string,string>,course:unknown){
   const {courseContext:_previous,...matching}=contact,selected=metaCourseContext(course);
   return {...matching,...(Object.keys(selected).length?{courseContext:JSON.stringify(selected)}:{})};
 }
-export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string}={}){
+const browserEvent=(event:MetaEventName):event is MetaBrowserEvent=>event==='PageView'||event==='ViewContent';
+function browserSnapshot(env:string,id:string,path:string){
+ try{return {id,payload:sealMetaData(env,id,anonymousRequestMatching()),last_source:metaSource('',path)};}catch{return undefined;}
+}
+export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string;eventId?:string;path?:string}={}){
   const config=await installed(db);if(!config)return;
-  const {env,settings}=config,at=options.occurredAt??new Date(),id=metaEventId(env,event,key);
-  let reason=!settings.datasetId?'target_missing':!touch?.payload?'no_contact':null;
+  const {env,settings}=config,at=options.occurredAt??new Date(),id=options.eventId??metaEventId(env,event,key);
+  const snapshot=options.path===undefined?touch:browserSnapshot(env,id,options.path);
+  let reason=!settings.datasetId?'target_missing':!snapshot?.payload?(options.path===undefined?'no_contact':'matching_unavailable'):null;
   let payload:string|null=null;
   if(!reason){
     let contact:Record<string,string>={},browser:Record<string,string>={};
-    try{contact=openMetaData(env,touch.id,touch.payload);browser=contact;}catch{reason='matching_unavailable';}
+    try{contact=openMetaData(env,snapshot.id,snapshot.payload);browser=contact;}catch{reason='matching_unavailable';}
     if(contact.capturedAt&&at.getTime()-Date.parse(contact.capturedAt)>metaRetentionMs)reason='matching_expired';
-    else if(!contact.em&&!contact.ph&&event!=='SubmitApplication'&&!(contact.unresolvedIdentity==='true'&&['InitiateCheckout','Purchase'].includes(event)&&(options.actionSource??'website')==='website'&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp))))reason='no_contact';
-    else if(event==='SubmitApplication'&&!usableMetaIdentifier(browser.fbc,'fbc',at.getTime())&&!usableMetaIdentifier(browser.fbp,'fbp',at.getTime())&&!metaClientIp(browser.clientIp))reason='browser_context_missing';
+    else if(!contact.em&&!contact.ph&&event!=='SubmitApplication'&&!browserEvent(event)&&!(contact.unresolvedIdentity==='true'&&['InitiateCheckout','Purchase'].includes(event)&&(options.actionSource??'website')==='website'&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp))))reason='no_contact';
+    else if((event==='SubmitApplication'||browserEvent(event))&&!usableMetaIdentifier(browser.fbc,'fbc',at.getTime())&&!usableMetaIdentifier(browser.fbp,'fbp',at.getTime())&&!metaClientIp(browser.clientIp))reason='browser_context_missing';
     else if((options.actionSource??'website')==='website'&&!browser.userAgent)reason='browser_context_missing';
     else {
       const source=options.actionSource??'website';
@@ -136,7 +141,7 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
       const course=metaCourseData(options.course??{courseId:options.courseId});
       const customData={...course,...(options.amount!==undefined?{currency:'IDR',value:options.amount}:{})};
       const eventPayload={event_name:event,event_id:id,event_time:Math.floor(at.getTime()/1000),action_source:source,user_data:userData,
-        ...(source==='website'?{event_source_url:'https://uperedu.com'+(touch.last_source?.landingPath||'/enrollment')} : {}),
+        ...(source==='website'?{event_source_url:'https://uperedu.com'+(snapshot.last_source?.landingPath||'/enrollment')} : {}),
         ...(Object.keys(customData).length?{custom_data:customData}:{})};
       try{payload=sealMetaData(env,id,{event:JSON.stringify(eventPayload)});}catch{reason='matching_unavailable';}
     }
@@ -144,6 +149,16 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
   await db.query(`INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)
     VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11,:p12,:p13,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
     ON DUPLICATE KEY UPDATE id=id`,[env,id,event,key,touch?.id??null,null,settings.generation,settings.datasetId,settings.mode,at,reason?'suppressed':'pending',reason,payload]);
+}
+export async function recordMetaBrowserEvent(db:MetaDb,view:MetaBrowserView){
+ const config=await installed(db);if(!config)return;
+ let course:MetaCourseContext={};
+ if(view.classId){
+  const {readPublicEnrollmentClasses}=await import('./enrollmentCatalog.ts');
+  const [selected]=await readPublicEnrollmentClasses(db,{classIds:[view.classId],includeAvailability:false,summaryOnly:true});
+  course=metaCourseContext(selected?.metaCourse);
+ }
+ await queueMetaEvent(db,view.event,'view:'+view.eventId,undefined,{course,eventId:view.eventId,path:view.path,actionSource:'website'});
 }
 export async function recordMetaApplicationIntent(db:MetaDb,id:string,source:MetaSource,course:MetaCourseContext){
  const config=await installed(db);if(!config)return;
@@ -253,5 +268,18 @@ export function mountMetaPublic(app:Express,{pool,tx,wrap}:{pool:MetaDb;tx:Trans
   app.get(base+'/config',wrap(async(_q:Request,r:Response)=>{
     const settings=await readMetaSettings(pool,metaEnvironment());
     r.set('Cache-Control','no-store').json({datasetId:settings.datasetId});
+  }));
+  const windowMs=600_000,windowLimit=1000,visitorLimit=300;
+  let windowStart=Date.now(),received=0;const visitors=new Map<string,number>();
+  app.post(base+'/view',wrap(async(q:Request,r:Response)=>{
+    const view=parseMetaBrowserView(q.body);
+    if(!view){r.status(400).json({error:'meta_view_invalid'});return;}
+    const now=Date.now();
+    if(now-windowStart>windowMs){windowStart=now;received=0;visitors.clear();}
+    const key=q.ip||'',count=(visitors.get(key)??0)+1;
+    if(received>=windowLimit||count>visitorLimit){r.status(429).json({error:'meta_view_rate_limited'});return;}
+    visitors.set(key,count);received++;
+    await tx(db=>recordMetaBrowserEvent(db,view));
+    r.status(202).end();
   }));
 }

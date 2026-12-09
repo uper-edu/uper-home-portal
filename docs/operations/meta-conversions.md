@@ -8,7 +8,7 @@
 
 公开页面没有 Meta 广告衡量弹窗，也没有允许、拒绝、撤回或广告隐私按钮。后台网站转化不再提供 Pixel、CAPI 启停开关或发送模式选择。
 
-- 保存有效网站 Dataset／Pixel ID 后，公开页面自动加载 Pixel 并记录 PageView／ViewContent。私密报名、订单、聊天会话和管理端继续排除。
+- 保存有效网站 Dataset／Pixel ID 后，公开页面自动加载 Pixel 并记录 PageView／ViewContent，服务端再按同一事件编号回传一份副本供 Meta 去重，见下文「页面浏览回传与去重」。私密报名、订单、聊天会话和管理端继续排除。
 - 业务事件由服务端状态产生。完整报名意向保存成功产生 SubmitApplication；首次有效 CRM 客户产生 Lead，官网有效建单产生 InitiateCheckout，订单或独立收款项目首次足额核验产生 Purchase。
 - CAPI 在存在与当前 Dataset 匹配的有效加密凭证时自动投递；缺少或失效凭证会显示失败，不绕过凭证检查。
 - dev、test 固定使用 Meta 测试事件，必须配置测试事件代码；prod 固定正式发送，不携带测试代码。测试与生产 Dataset 不能互用。
@@ -34,6 +34,25 @@ Lead／InitiateCheckout／Purchase的联系人匹配只使用实际提交联系�
 从CRM客户详情、销售运营异常排查或日报进入“报名与邮箱排查”，查看进度及对应事件ID；在经营看板 → 获客与转化查看“报名提交与订单进展”及分组明细下钻。统计区分人数与意向数，排除已替换意向；按同批意向计算验证率。不要用Meta SubmitApplication减Lead估算收不到邮件的人数。
 
 操作与限制见[报名待验证说明](../crm/enrollment-preverification.md)。邮件被服务商接受不代表进入收件箱；自动跟进与短时预警未实现。DEV/TEST已有一笔真实报名事件显示Processed，仍不能代替其他事件逐笔核对或生产归因验收。
+
+## 页面浏览回传与去重
+
+Events Manager → 对应事件 → 去重键的「事件覆盖率」是近 7 天平均值：被 Conversions API 覆盖且与其共用去重键的 Pixel 事件占比，Meta 建议至少 75%。此前 Pixel 浏览事件使用随机事件编号且只在浏览器上报，服务端仅回传业务事件，PageView 覆盖率长期为 6.79%。
+
+- 浏览器每次 Pixel `PageView`／`ViewContent` 生成一个小写 UUID，既作为 `eventID` 传给 Pixel，也随 `POST /api/portal/marketing/view` 提交 `{eventId,event,path[,classId]}`。两者都在 SDK 就绪后才发出，编号相同。
+- 服务端按公开路径和字段白名单校验后，以同一 `event_id` 和 `event_name` 写入 `meta_conversion_events`，由同一调度器回传。Meta 在首条事件到达后 48 小时内按 `event_id`＋`event_name` 去重。Dataset 上其他来源（例如已启用的网关）产生的服务端浏览事件编号与本系统不同，既不会被去重，也不会提高覆盖率；确认来源后应在 Events Manager 关闭，避免重复计数。
+- 入参只接受 `eventId`（小写 UUID）、`event`（仅 `PageView`／`ViewContent`）、`path`（`metaPublicPath` 允许的公开路径）和 `classId`（仅 `ViewContent`，且 `path` 必须等于 `/enrollment/<classId>`）。多余字段、我的报名／支付／协助等私密路径和管理端路径一律 400 `meta_view_invalid`，不写库。私密页面和带敏感查询参数的入口仍由 Pixel 侧排除，不产生上报。
+- 载荷为 `action_source=website`、`event_source_url=https://uperedu.com<path>`；`user_data` 仅含 `client_ip_address`、`client_user_agent`、`fbc`、`fbp`，取自本次请求。不建立联系人快照，不发送邮箱、电话或 `external_id`。`ViewContent` 的 `custom_data` 由服务端重新解析公开班次，不信任浏览器提交的课程字段；班次不可见时省略。
+- 行主键即浏览器事件编号，业务键为 `view:<eventId>`，重复提交不新增行，不写 `meta_conversion_touches`。页面不等待该接口，接口失败不影响浏览、报名和付款。
+- 缺少发送条件时记为 `suppressed` 并保留原因：`browser_context_missing`（无公网 IP、有效 fbc／fbp 或 User agent）、`matching_unavailable`（匹配加密不可用）、`target_missing`（未保存网站 ID）。本地或内网访问没有公网 IP 时落到 `browser_context_missing`，属预期。
+- 接口按进程限流：10 分钟窗口内全局 1000 条、单 IP 300 条，超限返回 429 `meta_view_rate_limited`；多实例各自计数。客户端不重试并忽略失败，仅表现为该次浏览没有服务端副本。
+- 调度先发业务事件，再按创建时间发浏览副本；每 10 秒最多投递 1 条，约 8,640 条／天，线上近 7 天日均约 63 次 PageView，余量充足。浏览副本不写 `meta.conversion.receipt` 审计行，避免刷审计日志；投递结果仍见 `meta_conversion_attempts`。
+
+后台「回传记录与排查」把状态计数和明细分为「业务事件」与「页面与课程浏览回传」两部分，后者显示事件编号和最近 20 条，业务事件口径不变。
+
+验证入口是 Events Manager → PageView／ViewContent → 去重键：事件覆盖率为 7 天平均值，发布后数日回升。dev／test 的服务端副本带测试代码，而 Pixel 端不带，所以测试事件页只会出现服务端副本；它的 Event ID 与浏览器 Pixel 请求的 `eid` 或后台浏览回传列表的事件编号一致即配对成功，覆盖率只能在生产观察。接口返回 202 只表示已受理，被抑制或未安装 Meta 时同样返回 202。
+
+已知边界：浏览副本与投递尝试目前没有留存清理，数据量随访问增长；URL 语言归一化（如 `/hsk/3` 跳转到 `/hsk/3?lang=zh`）会记为两次 PageView，属既有行为，两次均有服务端副本；公开接口可被伪造请求刷量，限流只做兜底。
 
 ## 完整字段参考
 
@@ -69,11 +88,11 @@ CRM Bible第7.4节列出入口字段、CAPI完整路径、资料来源、回传�
 
 稳定事件编号、数据库唯一约束、同事务入队、领取互斥、明确临时错误有限重试、结果未知不自动重放继续保留。部分付款、上传凭证不算成交，超额到账不增加课程成交价，重复核验、转班与退款后补款不重复生成同键 Purchase，不发送负值成交。
 
-后台保留网站 ID、测试代码、Token 管理及回传记录排查。API 接受不等于 Processed、匹配或广告归因成功。Token 核验会发送一笔独立诊断事件，仍需明确确认，保存连接配置本身不发送诊断事件。
+后台保留网站 ID、测试代码、Token 管理及回传记录排查，业务事件与浏览副本分开展示。API 接受不等于 Processed、匹配或广告归因成功。Token 核验会发送一笔独立诊断事件，仍需明确确认，保存连接配置本身不发送诊断事件。
 
 ## 数据库与发布
 
-自动回传基础版沿用原四张 meta_conversion_* 表。报名待验证功能另需[本版两表增量SQL](../../releases/v20261204205333/README.md)，须先备份、确认环境并手动执行；没有启动自动迁移。本次文档修订不新增SQL或配置。生产和公司 test 的现有开关值将失去控制作用，因此部署本版即采用自动回传行为；各环境发布需另行授权。回退到旧版本将恢复旧开关与同意判断。新版本产生的无同意快照不得在回退后伪造成旧授权。
+自动回传基础版沿用原四张 meta_conversion_* 表。报名待验证功能另需[本版两表增量SQL](../../releases/v20261204205333/README.md)，须先备份、确认环境并手动执行；没有启动自动迁移。页面浏览回传同样沿用现有表，不新增表、列或配置，没有增量 SQL。本次文档修订不新增SQL或配置。生产和公司 test 的现有开关值将失去控制作用，因此部署本版即采用自动回传行为；各环境发布需另行授权。回退到旧版本将恢复旧开关与同意判断。新版本产生的无同意快照不得在回退后伪造成旧授权。
 
 
 本地游客V2候选：固定班完整意向保存产生SubmitApplication，首次可处理联系人产生Lead，无需预先OTP；候补／偏好／一对一首次需求只按联系人条件产生Lead，不冒充订单或固定班意向。邮箱验证仅用于历史管理与访问保护；销售协助具体确认仍需OTP。详见[游客报名](../crm/guest-enrollment.md)。不自动补发历史，不以文档推断生产已更新。

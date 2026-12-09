@@ -189,12 +189,15 @@ export function mountIntegrationCredentials(app: Express, {
   app.get(metaPath,route(async(q,r)=>{
     const actor=await requireAdministrator(q);
     const environment=metaEnvironment(),settings=await readMetaSettings(pool,environment);
-    const counts=(await pool.query('SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state',[environment])).rows;
+    const counts=(await pool.query("SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') GROUP BY state",[environment])).rows;
     const events=(await pool.query(`SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events
-      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50`,[environment])).rows;
+      WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 50`,[environment])).rows;
+    const viewCounts=(await pool.query("SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') GROUP BY state",[environment])).rows;
+    const views=(await pool.query(`SELECT id,event_name,occurred_at,state,reason,attempts FROM meta_conversion_events
+      WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 20`,[environment])).rows;
     const sources=(await pool.query(`SELECT business_kind,business_id,lead_id,first_source,last_source FROM meta_conversion_touches
       WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30`,[environment])).rows;
-    r.json({actorId:actor.id,environment,settings,counts,events,sources});
+    r.json({actorId:actor.id,environment,settings,counts,events,viewCounts,views,sources});
   }));
   app.get(metaPath+'/result',route(async(q,r)=>{
     const actor=await requireAdministrator(q),id=String(q.query.id||'');

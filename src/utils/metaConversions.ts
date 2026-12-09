@@ -38,7 +38,20 @@ export function metaSourceFromHeader(input:unknown):MetaSource {
   }catch{return metaSource('');}
 }
 export function emptyMetaSettings():MetaSettings{return {revision:0,enabled:false,pixelEnabled:false,mode:'simulation',datasetId:'',testEventCode:'',generation:'',enabledAt:null,policyVersion:metaPolicyVersion};}
-export type MetaEventName='SubmitApplication'|'Lead'|'InitiateCheckout'|'Purchase';
+export type MetaBrowserEvent='PageView'|'ViewContent';
+export type MetaEventName='SubmitApplication'|'Lead'|'InitiateCheckout'|'Purchase'|MetaBrowserEvent;
+export type MetaBrowserView={eventId:string;event:MetaBrowserEvent;path:string;classId?:string};
+const browserEventId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+export function parseMetaBrowserView(body:unknown):MetaBrowserView|undefined{
+  if(!body||typeof body!=='object'||Array.isArray(body))return;
+  const input=body as Record<string,unknown>;
+  if(Object.keys(input).some(key=>!['eventId','event','path','classId'].includes(key)))return;
+  const path=typeof input.path==='string'&&input.path.length<=512&&/^[A-Za-z0-9_\-/]+$/.test(input.path)?input.path:undefined;
+  if(typeof input.eventId!=='string'||!browserEventId.test(input.eventId)||!path||!metaPublicPath(path))return;
+  if(input.event==='PageView')return input.classId===undefined?{eventId:input.eventId,event:'PageView',path}:undefined;
+  return input.event==='ViewContent'&&typeof input.classId==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(input.classId)&&path==='/enrollment/'+input.classId
+    ?{eventId:input.eventId,event:'ViewContent',path,classId:input.classId}:undefined;
+}
 export type MetaEventState='suppressed'|'pending'|'sending'|'accepted'|'simulated'|'rejected'|'failed'|'unknown'|'cancelled'|'expired';
 export const metaEventStates:MetaEventState[]=['suppressed','pending','sending','accepted','simulated','rejected','failed','unknown','cancelled','expired'];
 export function metaAdLink(path:'/enrollment'|'/chat',language:'zh'|'en'|'id'){
