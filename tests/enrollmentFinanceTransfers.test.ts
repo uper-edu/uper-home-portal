@@ -108,6 +108,7 @@ test('the finance routes can locate a proofless order and link existing receipts
     const evidenceRows:unknown[][]=[];
     const proxyProofs:unknown[][]=[];
     const receipt={orderId,reference:'BANK-ALREADY-SAVED',amount:920_000};
+    const receiptRows=[receipt];
     const knownReferences=new Set([receipt.reference]);
     const operations=new Map<string,{fingerprint:string;result:unknown}>();
     const analytics:unknown[][]=[];
@@ -132,17 +133,23 @@ test('the finance routes can locate a proofless order and link existing receipts
         return {rows:[manualOrder]};
       }
       if(sql.includes("id='enrollment_bank'"))return {rows:[]};
-      if(sql.startsWith('SELECT order_id, reference')||sql.startsWith('SELECT id,source_order_id'))return {rows:[]};
+      if(sql.startsWith('SELECT r.order_id, r.reference')||sql.startsWith('SELECT id,source_order_id'))return {rows:[]};
       if(sql.startsWith('SELECT GET_LOCK'))return {rows:[{locked:1}]};
       if(sql.startsWith('SELECT * FROM crm_operations'))return {rows:operations.has(String(args[1]))?[operations.get(String(args[1]))]:[]};
       if(sql.startsWith('SELECT id,class_id,email FROM enrollment_orders'))return {rows:[args[0]===manualOrderId?manualOrder:order]};
       if(sql.includes('FROM enrollment_classes WHERE id=:p1 FOR UPDATE'))return {rows:[{id:order.class_id,course_id:'fixture-course',state:'published',data:{minimumPaid:1}}]};
       if(sql.startsWith("UPDATE enrollment_orders SET state='expired'"))return {rows:[]};
       if(sql.includes('FROM enrollment_orders WHERE id=:p1 FOR UPDATE'))return {rows:[args[0]===manualOrderId?manualOrder:order]};
-      if(sql.startsWith('WITH picked AS'))return {rows:[...proofs,receipt]};
+      if(sql.startsWith('WITH picked AS')){
+        const requested=new Set(JSON.parse(String(args[0])));
+        return {rows:[...proofs,...receiptRows,...proxyProofs.map(([id,orderId,,digest,,details])=>({
+          id,orderId,digest,details:JSON.stringify(details),submittedAt:secondAt,
+        }))].filter(row=>requested.has(row.orderId))};
+      }
       if(sql.startsWith('UPDATE enrollment_orders SET data=')&&!sql.includes('JSON_SET')){
-        assert.equal(args[1],orderId);
-        order.data=args[0] as typeof order.data;
+        assert.ok([orderId,manualOrderId].includes(String(args[1])));
+        const target=args[1]===manualOrderId?manualOrder:order;
+        target.data=args[0] as typeof target.data;
         writes++;
         return {rows:[]};
       }
@@ -154,6 +161,7 @@ test('the finance routes can locate a proofless order and link existing receipts
           assert.equal(args[2],50_000);
           assert.equal(args[6],'finance_evidence');
           knownReferences.add(String(reference));
+          receiptRows.push({orderId:String(id),reference:String(reference),amount:Number(args[2])});
           inserted++;
           return {rows:[]};
         }
@@ -161,12 +169,18 @@ test('the finance routes can locate a proofless order and link existing receipts
           reference==='MANUAL-02'?850_000:100_000,'fixture-finance']);
         assert.equal(args[6],'bank_ref');
         knownReferences.add(String(reference));
+        receiptRows.push({orderId:String(id),reference:String(reference),amount:Number(args[2])});
         inserted++;
         return {rows:[]};
       }
       if(sql.startsWith('INSERT INTO enrollment_receipt_evidences')){
         evidenceRows.push(args);
         return {rows:[]};
+      }
+      if(sql.startsWith('SELECT proof,mime FROM enrollment_receipt_evidences')){
+        return {rows:evidenceRows.filter(row=>row[0]===args[0]).map(row=>({
+          mime:row[1],proof:Buffer.from(String(row[3]),'base64'),
+        }))};
       }
       if(sql.startsWith('SELECT COALESCE(SUM(r.amount-'))return {rows:[{sum:100_000}]};
       if(sql.startsWith('UPDATE enrollment_orders SET received=')){
@@ -188,6 +202,10 @@ test('the finance routes can locate a proofless order and link existing receipts
         operations.set(String(args[1]),{fingerprint:String(args[2]),result:args[3]});
         return {rows:[]};
       }
+      if(sql.startsWith('SELECT order_id,digest,uploaded_by')){
+        return {rows:proxyProofs.filter(row=>row[0]===args[0]).map(row=>({order_id:row[1],digest:row[3],transfer:row[5],uploaded_by:row[6]}))};
+      }
+      if(sql.startsWith('SELECT id,DATE_FORMAT(created_at'))return {rows:[{id:proxyProofs[0]?.[0],availableAt:firstAt}]};
       if(sql.startsWith('INSERT INTO enrollment_proofs')){proxyProofs.push(args);return {rows:[]};}
       if(sql.includes("id='enrollment_rules'")||sql.includes("id='crm_policy'"))return {rows:[]};
       if(sql.includes('LEFT JOIN enrollment_record_attribution'))return {rows:[]};
@@ -196,14 +214,23 @@ test('the finance routes can locate a proofless order and link existing receipts
       assert.fail('Unexpected finance query: '+sql);
     }};
     const id='b19fcc1f-7066-45cf-8fad-b1a551d1f766';
-    const invoke=async(method:string,route:string,options:{order?:string;body?:unknown;query?:unknown}={})=>{
+    const invoke=async(method:string,route:string,options:{order?:string;body?:unknown;query?:unknown;download?:boolean}={})=>{
       const request={query:options.query??{},params:{id:options.order??orderId},body:options.body,
         headers:{origin:'http://localhost:3000'},protocol:'http',get:(name:string)=>name==='host'?'localhost:3000':undefined,
         is:()=>true} as unknown as Request;
       let value:any;
-      const response={set:()=>response,json:(data:unknown)=>{value=data;}} as unknown as Response;
+      let mime:string|undefined;
+      let filename:string|undefined;
+      let headers:Record<string,string>|undefined;
+      const response={
+        set:(data:Record<string,string>)=>{headers=data;return response;},
+        json:(data:unknown)=>{value=data;},
+        type:(data:string)=>{mime=data;return response;},
+        attachment:(data:string)=>{filename=data;return response;},
+        send:(data:unknown)=>{value=data;},
+      } as unknown as Response;
       await operationContext.run(client,()=>routes.get(method+' /api/crm/enrollment/finance'+route)!(request,response));
-      return value;
+      return options.download?{value,mime,filename,headers}:value;
     };
     const lookup=await invoke('GET','',{query:{order:manualOrderId,bankLookup:'1'}});
     assert.equal(lookup.orders[0].status,'awaiting_payment');
@@ -224,7 +251,9 @@ test('the finance routes can locate a proofless order and link existing receipts
     assert.equal(inserted,0);
     const png=Buffer.alloc(32);png.set([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
     const receiptsBeforeProxy=inserted;
-    const proxy=await invoke('POST','/:id/proofs',{order:manualOrderId,body:{mime:'image/png',encoded:png.toString('base64'),acknowledgeReceiptCheck:true}});
+    const proxyBody={mime:'image/png',encoded:png.toString('base64'),uploadId:'9cf4ada8-7232-4f05-8315-ca7dbf04d78a',acknowledgeReceiptCheck:true};
+    const proxy=await invoke('POST','/:id/proofs',{order:manualOrderId,body:proxyBody});
+    await invoke('POST','/:id/proofs',{order:manualOrderId,body:proxyBody});
     assert.equal(proxy.state,'saved');
     assert.equal(proxyProofs.length,1);
     assert.equal(proxyProofs[0][1],manualOrderId);
@@ -244,6 +273,11 @@ test('the finance routes can locate a proofless order and link existing receipts
     assert.equal(evidenceRows[0][0],financeReference);
     assert.equal(evidenceRows[0][1],'image/png');
     assert.equal(inserted,1);
+    const evidenceHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+    assert.deepEqual(await invoke('GET','/receipt-evidence',{query:{reference:financeReference,preview:'image'},download:true}),
+      {value:png,mime:'image/png',filename:undefined,headers:evidenceHeaders});
+    assert.deepEqual(await invoke('GET','/receipt-evidence',{query:{reference:financeReference},download:true}),
+      {value:png,mime:'image/png',filename:'finance-receipt.png',headers:evidenceHeaders});
     const link={existingReference:receipt.reference,proofId:secondId,requestId:id};
     await assert.rejects(invoke('POST','/:id/receipts',{body:{...link,existingReference:'WRONG'}}),{status:409});
     const saved=await invoke('POST','/:id/receipts',{body:link});
@@ -286,9 +320,25 @@ test('the finance routes can locate a proofless order and link existing receipts
     assert.equal((await invoke('POST','/:id/receipts',{order:manualOrderId,body:complete})).replayed,true);
     await assert.rejects(invoke('POST','/:id/receipts',{order:manualOrderId,body:{...complete,requestId:'92e93e58-8563-4b00-9d9a-0b9350efdaa1'}}),{status:409,message:'enrollment_duplicate_receipt'});
     assert.equal(analytics.length,1);
+    const paidReceiptAmount=manualOrder.received;
+    const receiptsBeforeLink=inserted;
+    const latePng=Buffer.from(png);
+    latePng[latePng.length-1]=1;
+    const lateProof={...proxyBody,encoded:latePng.toString('base64'),uploadId:'9cf4ada8-7232-4f05-8315-ca7dbf04d78b'};
+    const paidProxy=await invoke('POST','/:id/proofs',{order:manualOrderId,body:lateProof});
+    assert.equal(paidProxy.order.status,'paid');
+    assert.equal(paidProxy.order.received,paidReceiptAmount);
+    const linkLateProof={existingReference:complete.reference,proofId:lateProof.uploadId,requestId:'ed8a8445-d15d-4ada-b476-6b883eccb6fe'};
+    const linkedLateProof=await invoke('POST','/:id/receipts',{order:manualOrderId,body:linkLateProof});
+    assert.equal(linkedLateProof.order.received,paidReceiptAmount);
+    assert.equal(manualOrder.data.learnerReceiptProofLinks[complete.reference],lateProof.uploadId);
+    assert.equal((await invoke('POST','/:id/receipts',{order:manualOrderId,body:linkLateProof})).replayed,true);
+    assert.equal(inserted,receiptsBeforeLink);
+    assert.equal(analytics.length,1);
     scope='own';
     const before=reads;
     await assert.rejects(invoke('GET','',{query:{order:manualOrderId,bankLookup:'1'}}),{status:403});
+    await assert.rejects(invoke('GET','/receipt-evidence',{query:{reference:financeReference}}),{status:403});
     assert.equal(reads,before);
   }finally{process.env=previous;}
 });

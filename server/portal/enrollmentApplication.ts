@@ -126,6 +126,10 @@ async function lockOrder(c: Client, id: string, email?: string) {
   return { order:{...order,recruitment_paused_at:cohort.data.recruitmentPausedAt}, cohort };
 }
 
+function canSupplementSettledOrder(state:string) {
+  return state==='paid'||state==='recovered';
+}
+
 function view(row: any, classState: string, timeZone=row.class_time_zone??row.class_data?.timeZone) {
   const status = enrollmentOrderStatus(row.state,classState);
   return { id: row.id, classId: row.class_id, status: status === 'recovered' ? 'expired' : status,
@@ -136,8 +140,13 @@ function view(row: any, classState: string, timeZone=row.class_time_zone??row.cl
 
 async function learnerPaymentView(c:Client,order:any,classState:string,timeZone?:string) {
   const rows=await readEnrollmentLearnerPaymentRows(c,[order.id]);
-  const {payment,transfers}=enrollmentLearnerPayment(order,classState,withEnrollmentReceiptProofLinks(rows.get(order.id),order.data?.learnerReceiptProofLinks));
+  const paymentRows=withEnrollmentReceiptProofLinks(rows.get(order.id),order.data?.learnerReceiptProofLinks);
+  const {payment,transfers}=enrollmentLearnerPayment(order,classState,paymentRows);
+  const settled=canSupplementSettledOrder(order.state);
+  const canSupplementUnlinkedReceipt=settled&&enrollmentFinanceEvidence(paymentRows).unmatchedReferences.length>0;
   return {...view(order,classState,timeZone),...await enrollmentCancellationCapability(c,order,classState),payment,transfers,
+    canSupplementReceipt:settled&&(transfers.length>0||canSupplementUnlinkedReceipt)||undefined,
+    canSupplementUnlinkedReceipt:canSupplementUnlinkedReceipt||undefined,
     bank:payment.action==='transfer'||payment.action==='top_up'?order.data.bank:undefined};
 }
 
@@ -881,7 +890,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       // same order lock. Return its result before opening another upload.
       if(previousUploadId&&(await c.query('SELECT id FROM enrollment_proofs WHERE id=:p1 AND order_id=:p2',
         [previousUploadId,order.id])).rows.length)return {state:'saved',order:await learnerPaymentView(c,order,cohort.state,cohort.data.timeZone)};
-      if (!allowsEnrollmentProof(order.state,order.data?.closureReason)) invalid('enrollment_proof_not_available', 409);
+      if (!allowsEnrollmentProof(order.state,order.data?.closureReason)&&!canSupplementSettledOrder(order.state)) invalid('enrollment_proof_not_available', 409);
       if (Number(order.upload_active)) {
         if (previousUploadId && previousUploadId===order.upload_id &&
             (order.state!=='awaiting_payment' || Number(order.before_due))) {
@@ -902,26 +911,42 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
 
   post(base + '/orders/:id/proofs/finish', async (q, r) => {
     const {uploadId,reportedAmount,bankReference,transferId,mime,content,acknowledgeReceiptCheck}=await readProofSubmission(q,r);
-    if(!acknowledgeReceiptCheck && content && typeof mime==='string' && (transferId!==undefined || isEnrollmentProofAmount(reportedAmount))){
-      try {
-        const checked=proofContent(content,mime);
-        const verdict=await inspectEnrollmentReceipt(Buffer.from(checked.encoded,'base64'),mime);
-        if(verdict!=='present'){
-          r.json({state:'receipt_check',receiptCheck:verdict});
-          return;
+    if(!acknowledgeReceiptCheck && content && typeof mime==='string'){
+      let checked:ReturnType<typeof proofContent>|undefined;
+      try { checked=proofContent(content,mime); }
+      catch { /* Invalid files still enter the transaction so the upload slot is cleared. */ }
+      if(checked){
+        const inspect=await enrollTx(async c=>{
+          const {email}=await guestOrderEmail(c,q);
+          const {rows:[order]}=await c.query(`SELECT o.state,o.data,
+            (o.upload_id=:p3 AND o.upload_expires_at>=UTC_TIMESTAMP(6)) AS upload_active,p.id AS saved_proof
+            FROM enrollment_orders o LEFT JOIN enrollment_proofs p ON p.order_id=o.id AND p.id=:p3
+            WHERE o.id=:p1 AND o.email=:p2`,[String(q.params.id),email,uploadId]);
+          if(!order)invalid('enrollment_order_not_found',404);
+          if(order.saved_proof)return false;
+          if(transferId===undefined&&!isEnrollmentProofAmount(reportedAmount)&&!canSupplementSettledOrder(order.state))return false;
+          if(!Number(order.upload_active)||(!allowsEnrollmentProof(order.state,order.data?.closureReason)&&!canSupplementSettledOrder(order.state)))
+            invalid('enrollment_upload_expired',409);
+          return true;
+        });
+        if(inspect){
+          const verdict=await inspectEnrollmentReceipt(Buffer.from(checked.encoded,'base64'),mime);
+          if(verdict!=='present')return r.json({state:'receipt_check',receiptCheck:verdict});
         }
-      } catch { /* Invalid files still enter the transaction so the upload slot is cleared. */ }
+      }
     }
     // End the current attempt on a rejected upload, so a later attempt uses a fresh server clock.
     const result = await measureEnrollmentPhase(r,'transaction',()=>enrollTx(async (c: Client) => {
       const { order,cohort } = await lockOrder(c, String(q.params.id), (await guestOrderEmail(c,q)).email);
       const prior = (await c.query('SELECT order_id FROM enrollment_proofs WHERE id=:p1', [uploadId])).rows[0];
       if (prior?.order_id === order.id) return learnerPaymentView(c,order,cohort.state,cohort.data.timeZone);
-      if (order.upload_id !== uploadId || !Number(order.upload_active) || !allowsEnrollmentProof(order.state,order.data?.closureReason)) {
+      const settled=canSupplementSettledOrder(order.state);
+      if (order.upload_id !== uploadId || !Number(order.upload_active) || (!settled&&!allowsEnrollmentProof(order.state,order.data?.closureReason))) {
         invalid('enrollment_upload_expired', 409);
       }
       if(transferId!==undefined&&(typeof transferId!=='string'||!uuid.test(transferId)))invalid('enrollment_invalid_proof_transfer');
-      if(transferId===undefined&&!isEnrollmentProofAmount(reportedAmount))invalid('enrollment_invalid_proof_amount');
+      if(!settled&&transferId===undefined&&!isEnrollmentProofAmount(reportedAmount))invalid('enrollment_invalid_proof_amount');
+      if(settled&&(reportedAmount!==undefined||bankReference!==undefined))invalid('enrollment_invalid_proof_transfer');
       let proof, transferDetails;
       try {
         proof = await measureEnrollmentPhase(r,'proof_validation',()=>proofContent(content,mime));
@@ -933,7 +958,10 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         return null;
       }
       const rows=(await readEnrollmentLearnerPaymentRows(c,[order.id])).get(order.id);
-      const groupId=enrollmentProofGroupId(rows?.proofs??[],uploadId,proof.digest,transferDetails?.reference,transferId);
+      const paymentRows=withEnrollmentReceiptProofLinks(rows,order.data?.learnerReceiptProofLinks);
+      const groupId=enrollmentProofGroupId(paymentRows.proofs,uploadId,proof.digest,transferDetails?.reference,transferId);
+      if(settled&&groupId===uploadId&&!enrollmentFinanceEvidence(paymentRows).unmatchedReferences.length)
+        invalid('enrollment_invalid_proof_transfer',409);
       if(!groupId)invalid('enrollment_invalid_proof_transfer',409);
       await c.query(`INSERT INTO enrollment_proofs(id,order_id,mime,digest,proof,transfer_details,created_at)
         VALUES(:p1,:p2,:p3,:p4,FROM_BASE64(:p5),:p6,UTC_TIMESTAMP(6))`, [uploadId,order.id,mime,proof.digest,proof.encoded,{
@@ -1046,10 +1074,10 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       const creditsByOrder=new Map<string,any[]>();
       if(rows.length){
         const orderIds=JSON.stringify(rows.map(row=>row.id));
-        const receipts=(await c.query(`SELECT order_id, reference, amount, receiving_account AS account,
-          DATE_FORMAT(settled_at,'%Y-%m-%dT%H:%i:%sZ') AS settledAt, reference_kind AS referenceKind
-          FROM enrollment_receipts WHERE JSON_CONTAINS(:p1,JSON_QUOTE(order_id))
-          ORDER BY settled_at DESC,reference`,[orderIds])).rows;
+        const receipts=(await c.query(`SELECT r.order_id, r.reference, r.amount, r.receiving_account AS account,
+          DATE_FORMAT(r.settled_at,'%Y-%m-%dT%H:%i:%sZ') AS settledAt, r.reference_kind AS referenceKind, e.mime AS evidenceMime
+          FROM enrollment_receipts r LEFT JOIN enrollment_receipt_evidences e ON e.receipt_reference=r.reference
+          WHERE JSON_CONTAINS(:p1,JSON_QUOTE(r.order_id)) ORDER BY r.settled_at DESC,r.reference`,[orderIds])).rows;
         for(const {order_id,amount,...receipt} of receipts){
           const history=receiptsByOrder.get(order_id)??[];
           history.push({...receipt,amount:Number(amount)});
@@ -1069,14 +1097,17 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       }
       return rows.map(row=>{
         const receipts=receiptsByOrder.get(row.id)??[];
-        const paymentRows=proofRows.length?{proofs:proofRows.slice().reverse().map(({id,digest,submittedAt,transfer})=>({id,digest,submittedAt,details:transfer})),receipts}:undefined;
-        const evidence=paymentRows?enrollmentFinanceEvidence(withEnrollmentReceiptProofLinks(paymentRows,row.data?.learnerReceiptProofLinks)):undefined;
-        const learnerTransfers=evidence?.transfers.map(transfer=>({...transfer,
+        const paymentRows={proofs:proofRows.slice().reverse().map(({id,digest,submittedAt,transfer})=>({id,digest,submittedAt,details:transfer})),receipts};
+        const evidence=enrollmentFinanceEvidence(withEnrollmentReceiptProofLinks(paymentRows,row.data?.learnerReceiptProofLinks));
+        const canUploadUnlinkedProof=allowsEnrollmentProof(row.state,row.data?.closureReason)||
+          (canSupplementSettledOrder(row.state)&&evidence.unmatchedReferences.length>0);
+        const learnerTransfers=evidence.transfers.map(transfer=>({...transfer,
           reviewDueAt:transfer.verifiedAmount===undefined&&transfer.submittedAt===row.data?.firstProofAvailableAt?row.data.firstReviewDueAt:undefined,
         }));
         return {...view(row,row.class_state),name:row.data.name,opened:Number(row.opened)===1,
           proofId:row.proof_id,proofMime:row.proof_mime,proofs,receivingAccounts,receipts,credits:creditsByOrder.get(row.id)??[],
-          learnerTransfers,unmatchedReferences:evidence?.unmatchedReferences,level:row.level,format:row.format,period:row.period,firstLesson:row.firstLesson,timeZone:row.timeZone,teacherType:row.teacherType,firstLessonAt:row.firstLessonAt};
+          learnerTransfers,unmatchedReferences:evidence.unmatchedReferences,canUploadUnlinkedProof,
+          canUploadProof:canUploadUnlinkedProof||(canSupplementSettledOrder(row.state)&&learnerTransfers.length>0),level:row.level,format:row.format,period:row.period,firstLesson:row.firstLesson,timeZone:row.timeZone,teacherType:row.teacherType,firstLessonAt:row.firstLessonAt};
       });
     });
     r.set('Cache-Control', 'no-store').json({ orders });
@@ -1105,12 +1136,14 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       r.type(evidence.mime).send(evidence.proof);
       return;
     }
-    r.attachment('finance-receipt.' + suffix).send(evidence.proof);
+    r.attachment('finance-receipt.' + suffix).type(evidence.mime).send(evidence.proof);
   }));
 
   post(finance + '/:id/proofs', async (q, r) => {
     const actor = await financeActor(q);
-    const {mime, encoded, reportedAmount, bankReference, acknowledgeReceiptCheck} = q.body ?? {};
+    const {mime, encoded, transferId, uploadId=randomUUID(), acknowledgeReceiptCheck} = q.body ?? {};
+    if(typeof uploadId!=='string'||!uuid.test(uploadId))invalid('enrollment_invalid_proof');
+    if(transferId!==undefined&&(typeof transferId!=='string'||!uuid.test(transferId)))invalid('enrollment_invalid_proof_transfer');
     const proof = proofContent(encoded, mime);
     if (acknowledgeReceiptCheck !== true && typeof mime === 'string') {
       const verdict = await inspectEnrollmentReceipt(Buffer.from(proof.encoded, 'base64'), mime);
@@ -1123,17 +1156,31 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const result = await enrollTx(async (c: Client) => {
       const {order, cohort} = await lockOrder(c, id);
       if (['refunding','refunded'].includes(order.state)) invalid('enrollment_refund_in_progress', 409);
-      if (!allowsEnrollmentProof(order.state, order.data?.closureReason)) invalid('enrollment_proof_not_available', 409);
-      const uploadId = randomUUID();
-      const transferDetails = reportedAmount === undefined && bankReference === undefined ? {transferId: uploadId} : proofTransferDetails(reportedAmount, bankReference);
+      const settled=canSupplementSettledOrder(order.state);
+      if (!settled&&!allowsEnrollmentProof(order.state, order.data?.closureReason)) invalid('enrollment_proof_not_available', 409);
+      const rows=withEnrollmentReceiptProofLinks((await readEnrollmentLearnerPaymentRows(c,[id])).get(id),order.data?.learnerReceiptProofLinks);
+      const groupId=enrollmentProofGroupId(rows.proofs,uploadId,proof.digest,undefined,transferId);
+      if(!groupId)invalid('enrollment_invalid_proof_transfer',409);
+      const prior=(await c.query(`SELECT order_id,digest,uploaded_by,transfer_details AS transfer
+        FROM enrollment_proofs WHERE id=:p1`,[uploadId])).rows[0];
+      if(prior){
+        if(prior.order_id!==id||prior.digest!==proof.digest||prior.uploaded_by!==actor.id||prior.transfer?.transferId!==groupId)
+          invalid('enrollment_invalid_proof_transfer',409);
+        return {state:'saved',order:view(order,cohort.state,cohort.data.timeZone)};
+      }
+      if(settled&&groupId===uploadId&&!enrollmentFinanceEvidence(rows).unmatchedReferences.length)
+        invalid('enrollment_proof_not_available',409);
       await c.query(`INSERT INTO enrollment_proofs(id,order_id,mime,digest,proof,transfer_details,uploaded_by,created_at)
-        VALUES(:p1,:p2,:p3,:p4,FROM_BASE64(:p5),:p6,:p7,UTC_TIMESTAMP(6))`, [uploadId, order.id, mime, proof.digest, proof.encoded, {...transferDetails, transferId: uploadId}, actor.id]);
+        VALUES(:p1,:p2,:p3,:p4,FROM_BASE64(:p5),:p6,:p7,UTC_TIMESTAMP(6))`, [uploadId, order.id, mime, proof.digest, proof.encoded, {transferId: groupId}, actor.id]);
       const state = order.state === 'awaiting_payment' ? 'proof_review' : order.state;
       if (!order.data?.firstReviewDueAt) {
         const {firstReviewBusinessDays}=await readEnrollmentRules(c);
         const calendar=await readEnrollmentWorkCalendar(c);
-        const dueAt=workingDayDeadline(new Date(), firstReviewBusinessDays, calendar);
-        await c.query("UPDATE enrollment_orders SET data=JSON_SET(COALESCE(data, JSON_OBJECT()),'$.firstReviewDueAt',:p2,'$.firstProofAvailableAt',:p3) WHERE id=:p1 AND data->>'$.firstReviewDueAt' IS NULL", [order.id, dueAt, new Date().toISOString()]);
+        const first=(await c.query(`SELECT id,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS availableAt
+          FROM enrollment_proofs WHERE order_id=:p1 ORDER BY created_at,id LIMIT 1`,[order.id])).rows[0];
+        const dueAt=workingDayDeadline(new Date(first.availableAt),firstReviewBusinessDays,calendar);
+        await c.query("UPDATE enrollment_orders SET data=JSON_SET(data,'$.firstReviewDueAt',:p2,'$.firstProofAvailableAt',:p3) WHERE id=:p1",
+          [order.id,dueAt,first.availableAt]);
       }
       await c.query('UPDATE enrollment_orders SET state=:p1,activity_at=UTC_TIMESTAMP(6) WHERE id=:p2', [state, order.id]);
       await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.proof.proxy',:p2)", [actor.id, {orderId: order.id, proofId: uploadId}]);
@@ -1147,7 +1194,8 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     const actor = await financeActor(q);
     const { amount, reference, receivingAccount, transferredAt, requestId, proofId, existingReference, evidence } = q.body;
     const linking=existingReference!==undefined;
-    const suppliedReference=typeof (linking?existingReference:reference)==='string'?normalizeManualReference(linking?existingReference:reference):'';
+    const suppliedReference=linking?(typeof existingReference==='string'?existingReference:''):
+      typeof reference==='string'?normalizeManualReference(reference):'';
     const financeEvidence=!linking&&!suppliedReference?evidence:undefined;
     const time = typeof transferredAt === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(transferredAt) ? new Date(transferredAt) : null;
     if((linking&&(!suppliedReference||suppliedReference.length>120))||(!linking&&suppliedReference.length>120)||

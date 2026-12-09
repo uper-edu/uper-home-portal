@@ -4,7 +4,9 @@ Manual SQL only. Adds nullable unique enrollment_orders.payment_remark, enrollme
 
 ## Order
 
-Back up the target database. Set @uper_expected_database and @uper_expected_environment to dev, test, or prod, then execute that environment's sql/full.sql. Repeat the file and confirm zero further data changes. Start the application only after this SQL has been applied. The startup check fails closed when the new columns are missing.
+Back up the target database. In a fresh batch client that stops at the first error, set `@uper_expected_database` to the independently verified database name and `@uper_expected_environment` to `dev`, `test`, or `prod`. Execute that environment’s `sql/full.sql` and close the client. Repeat in another batch session and verify that there is one `schema.enrollment_payment_remark_v1` audit entry from `manual-sql`, that the short-code index is unique, and that historical orders without a short code still have `NULL`. Start the application after the migration passes. Startup checks the required columns, table, and indexes.
+
+On a new database, complete the reviewed v20 bootstrap and the required Meta conversion, enrollment intent, and guest enrollment schema releases before this increment.
 
 ## Rollback
 

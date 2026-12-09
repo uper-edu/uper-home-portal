@@ -20,17 +20,21 @@ function draw(alphabet: string, source?: (size: number) => number) {
   return alphabet[index] ?? '';
 }
 
+const paymentRemarkBody = `[${paymentRemarkAlphabet}]{5}[${paymentRemarkLetters}]`;
+const currentPaymentRemark = new RegExp(`^UP\\d{4}${paymentRemarkBody}$`);
+const issuedPaymentRemark = new RegExp(`^UP(?:\\d{4}${paymentRemarkBody}|${paymentRemarkBody}\\d{4})$`);
+
 export function createPaymentRemark(now = new Date(), source?: (size: number) => number) {
   let random = '';
   for (let index = 0; index < 5; index += 1) random += draw(paymentRemarkAlphabet, source);
   const letter = draw(paymentRemarkLetters, source);
-  const remark = `UP${random}${letter}${jakartaDateParts(now).mmdd}`;
-  if (!isPaymentRemark(remark)) throw Error('enrollment_payment_remark_invalid');
+  const remark = `UP${jakartaDateParts(now).mmdd}${random}${letter}`;
+  if (!currentPaymentRemark.test(remark)) throw Error('enrollment_payment_remark_invalid');
   return remark;
 }
 
 export function isPaymentRemark(value: string) {
-  return /^UP[3456789ABCDEFGHJKMNPQRSTUVWXY]{5}[ABCDEFGHJKMNPQRSTUVWXY]\d{4}$/.test(value);
+  return issuedPaymentRemark.test(value);
 }
 
 export function normalizeManualReference(value: string) {
@@ -53,6 +57,6 @@ export function resolveEnrollmentLookup(value: string) {
   const trimmed = value.trim();
   const uuid = trimmed.toLowerCase();
   if (/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(uuid)) return {kind: 'uuid' as const, value: uuid};
-  const remark = trimmed.replace(/\s+/g, '').toUpperCase();
+  const remark = trimmed.toUpperCase();
   if (isPaymentRemark(remark)) return {kind: 'remark' as const, value: remark};
 }

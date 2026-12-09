@@ -59,7 +59,11 @@ test('refuse missing, partial, offline, drifted and unprepared databases without
   for(const [mutate,reason] of [
     [f=>f.tables.pop(),/table /],
     [f=>f.columns.splice(f.columns.findIndex(r=>r.tbl==='enrollment_orders'&&r.col==='payment_remark'),1),/enrollment_orders\.payment_remark/],
-    [f=>f.indexes.splice(f.indexes.findIndex(r=>r.idx==='enrollment_order_payment_remark'),1),/index enrollment_order_payment_remark/],[f=>f.tables.push({name:'access_restore_guard_x'}),/interrupted restore/],
+    [f=>f.indexes.splice(f.indexes.findIndex(r=>r.idx==='enrollment_order_payment_remark'),1),/index enrollment_order_payment_remark/],
+    [f=>f.indexes.find(r=>r.idx==='enrollment_order_payment_remark').nu=1,/index enrollment_order_payment_remark/],
+    [f=>f.indexes.find(r=>r.tbl==='enrollment_receipt_evidences'&&r.idx==='PRIMARY').prefixes=1,/enrollment_receipt_evidences index PRIMARY/],
+    [f=>f.columns.find(r=>r.tbl==='enrollment_receipts'&&r.col==='reference_kind').def='different',/enrollment_receipts\.reference_kind/],
+    [f=>f.tables.push({name:'access_restore_guard_x'}),/interrupted restore/],
     [f=>f.versions[18].state='applying',/schema versions/],[f=>f.versions.unshift({version:0,state:'offline_copy'}),/schema versions/],
     [f=>f.columns.find(r=>r.col==='occurred_at').nullable='NO',/occurred_at/],
     [f=>f.indexes.find(r=>r.idx==='mail_pool_daily').cols='environment,pool_id,day_key',/mail_pool_daily/],
@@ -67,6 +71,32 @@ test('refuse missing, partial, offline, drifted and unprepared databases without
     [f=>f.rules.splice(f.rules.findIndex(r=>r.id==='lead.assigned'),1),/notification rule lead\.assigned/],
     [f=>f.presets.splice(f.presets.findIndex(r=>r.p==='enroll-ig'),1),/promotion preset enroll-ig/],
   ]){const f=fixture();mutate(f);await assert.rejects(f.check,reason);}
+});
+test('enrollment remark SQL keeps all three environments aligned and checks existing objects before DDL',async()=>{
+  const release=new URL('../releases/v20261208193124/',import.meta.url);
+  let baseline;
+  for(const environment of ['dev','test','prod']){
+    const directory=new URL(`${environment}/sql/`,release);
+    const increment=await readFile(new URL('increments/v20261208193230_enrollment_payment_remark.sql',directory),'utf8');
+    assert.equal(await readFile(new URL('full.sql',directory),'utf8'),increment);
+    const firstDdl=increment.indexOf('SET @uper_remark_ddl=');
+    assert.ok(firstDdl>0);
+    const preflight=increment.slice(0,firstDdl);
+    for(const name of ['enrollment_orders.payment_remark','enrollment_receipts.reference_kind','enrollment_proofs.uploaded_by',
+      'enrollment_order_payment_remark index','enrollment_receipt_evidences schema']){
+      assert.ok(preflight.includes(`Unexpected ${name}`),name);
+    }
+    assert.match(preflight,/GET_LOCK\(@uper_remark_lock,0\)=1/);
+    assert.match(preflight,/MAX\(non_unique\)=0 AND MAX\(column_name\)='payment_remark' AND COUNT\(sub_part\)=0/);
+    assert.match(preflight,/MAX\(non_unique\)=0 AND MAX\(column_name\)='receipt_reference' AND COUNT\(sub_part\)=0/);
+    assert.doesNotMatch(increment,/\b(?:DROP TABLE|TRUNCATE|FOREIGN KEY|REFERENCES|DELETE FROM|UPDATE\s+\w+\s+SET)\b/i);
+    assert.deepEqual([...increment.matchAll(/INSERT INTO (\w+)/gi)].map(m=>m[1]),['portal_audit']);
+    assert.match(increment,/WHERE NOT EXISTS\(SELECT 1 FROM portal_audit WHERE actor='manual-sql' AND action='schema.enrollment_payment_remark_v1'\)/);
+    assert.match(increment,/DO RELEASE_LOCK\(@uper_remark_lock\);\s*$/);
+    const normalized=increment.replace(`@uper_expected_environment='${environment}'`,"@uper_expected_environment='ENV'");
+    baseline??=normalized;
+    assert.equal(normalized,baseline);
+  }
 });
 test('manual DDL includes every original table definition and incremental column/index, and no business DML',async()=>{
   const mysql=new URL('../cloud/mysql/',import.meta.url);

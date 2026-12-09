@@ -344,9 +344,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const [pendingProof,setPendingProof]=useState(()=>payment?readEnrollmentDraft<string>(owner,proofKey):undefined);
   const [checkingProofReceipt,setCheckingProofReceipt]=useState(false);
   const [submittingProof,setSubmittingProof]=useState(false);
-  const [receiptCheck,setReceiptCheck]=useState<'missing'|'unavailable'|undefined>();
-  const acknowledgeReceipt=useRef(false);
-  const pendingTransfer=useRef<EnrollmentProofSubmission|undefined>(undefined);
+  const [receiptCheck,setReceiptCheck]=useState<{verdict:'missing'|'unavailable';orderId:string;file:File;transfer:EnrollmentProofSubmission}>();
   const [proofNeedsCheck,setProofNeedsCheck]=useState(false);
   const proofUpload=useRef<AbortController|undefined>(undefined);
   const [proofRecovery,setProofRecovery]=useState<{uploadId:string;afterNetworkRevision?:number}|undefined>(()=>
@@ -368,6 +366,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const cancellationRecovery=useRef<{id:string;email:string;owner:string;feedback:EnrollmentCancellationFeedback}|undefined>(undefined);
   const base = '/api/enrollment';
   function updateProofTransfer(next:typeof proofTransfer) {
+    setReceiptCheck(undefined);
     setProofTransfer(next);
     const email=recordsEmail.current;
     if(!payment||!orderId||!email)return;
@@ -495,6 +494,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     setAftercare(undefined);
     setAftercareFailedFor(undefined);
     setFile(undefined);
+    setReceiptCheck(undefined);
     setProofTransfer({amount:'',reference:''});
     setPaymentRefresh(undefined);
     setProofReadFailure(undefined);
@@ -1139,7 +1139,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   }
   function upload(transfer:EnrollmentProofSubmission) {
     if (!order || !file || checkingProofReceipt) return;
-    pendingTransfer.current=transfer;
+    setReceiptCheck(undefined);
     return run(async () => {
       const controller=new AbortController();
       proofUpload.current=controller;
@@ -1181,7 +1181,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     setSubmittingProof(true);
     let saved;
     try{
-      const metadata={uploadId,...transfer,...(acknowledgeReceipt.current?{acknowledgeReceiptCheck:true}:{})};
+      const metadata={uploadId,...transfer};
       const deadline=()=>AbortSignal.any([signal,AbortSignal.timeout(enrollmentProofUploadTimeout(proof.size,reservation?.transport))]);
       if(reservation?.transport==='binary-v1'){
         saved=await postEnrollmentProof(path+'/finish',proof,metadata,expected,deadline());
@@ -1212,12 +1212,10 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     }
     if(!current())return;
     if(saved?.state==='receipt_check'){
-      acknowledgeReceipt.current=false;
-      setReceiptCheck(saved.receiptCheck==='unavailable'?'unavailable':'missing');
+      setReceiptCheck({verdict:saved.receiptCheck==='unavailable'?'unavailable':'missing',orderId:order.id,file,transfer});
       return;
     }
     setReceiptCheck(undefined);
-    acknowledgeReceipt.current=false;
     if(isOrderView(saved,order.id))finishProof(saved);
     else await checkProofResult(order.id,uploadId,expected);
   }
@@ -1418,7 +1416,8 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     return '/enrollment/payment?' + next.toString();
   };
   const paymentBar=mine&&order?.status==='awaiting_payment'&&!order.restored&&!order.paymentPaused;
-  const canUpload = order && order.status!=='paid_cancelled' && allowsEnrollmentProof(order.status,order.closureReason) && !order.restored;
+  const canUpload=order&&(order.canSupplementReceipt||
+    order.status!=='paid_cancelled'&&allowsEnrollmentProof(order.status,order.closureReason)&&!order.restored);
   const cancelable=!payment&&order?.canCancel===true;
   function openCancellation() {
     if(cancelable&&order){
@@ -2042,7 +2041,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const editingProof = payment && !!canUpload &&
     (order?.paymentPaused||params.get('proof')==='upload'||isBalanceLink||!!pendingProof||!!file||!!proofTransfer.amount||!!proofTransfer.reference||!!proofTransfer.transferId);
   const classCancelled=aftercare?.originalClassState==='cancelled';
-  const existingTransferOnly = !!(editingProof && order && (order.paymentPaused || ((!order.bank||classCancelled) &&
+  const existingTransferOnly = !!(editingProof && order && (order.canSupplementReceipt || order.paymentPaused || ((!order.bank||classCancelled) &&
     (order.status==='expired' || order.closureReason==='learner_cancelled' || classCancelled))));
   const refundMode = aftercare?.refund.mode;
   const canConsultRefund = refundMode==='contact_support' || refundMode==='special_review';
@@ -2053,7 +2052,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     || ((aftercareView==='refund'||aftercareView==='refund-contact') && canConsultRefund)
     || aftercare?.originalClassState==='cancelled' || transferred
   );
-  const showOrderResult = order && (order.status==='paid' || (['proof_review','partial'].includes(order.status) && !editingProof));
+  const showOrderResult = order && ['paid','proof_review','partial'].includes(order.status) && !editingProof;
   const aftercareUnavailable=!!order&&aftercareFailedFor===order.id;
   const waitingForAftercare=aftercareUnavailable&&(showAftercare||['transfers','transfer','refund','refund-contact','invitation'].includes(aftercareView??''));
   const resultCourse = order && recordClasses.get(order.classId);
@@ -2070,12 +2069,12 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const summarySchedule=enrollmentScheduleLabel(summaryClass,language);
   const showPaymentForm=payment&&!!order&&!!canUpload&&!checkingRecords&&!loadingOrder&&!waitingForAftercare&&!showAftercare&&!showOrderResult;
   const rejectedProof=showPaymentForm&&['enrollment_invalid_proof','enrollment_upload_expired','enrollment_invalid_proof_amount','enrollment_invalid_proof_transfer','enrollment_origin_rejected'].includes(error);
-  const proofFeedback=receiptCheck?<div className="enrollment-result-state" data-state="error" role="status">
-      <p>{receiptCheck==='unavailable'
+  const proofFeedback=receiptCheck&&receiptCheck.orderId===order?.id&&receiptCheck.file===file?<div className="enrollment-result-state" data-state="error" role="status">
+      <p>{receiptCheck.verdict==='unavailable'
         ?t(['暂时无法识别回单。可以重新上传，也可以直接提交。','The receipt could not be checked. Upload it again or submit it anyway.','Bukti belum dapat diperiksa. Unggah lagi atau kirim langsung.'])
         :t(['没有看到 Reference No. 或同类流水号。请重新上传完整回单，也可以直接提交。','No Reference No. was found. Upload the full receipt again, or submit this file anyway.','Reference No. tidak terlihat. Unggah bukti lengkap lagi, atau kirim file ini langsung.'])}</p>
-      <button type="button" className="enrollment-quiet" onClick={()=>{setReceiptCheck(undefined);acknowledgeReceipt.current=false;}}>{t(['重新上传','Upload again','Unggah lagi'])}</button>
-      <button type="button" className="enrollment-quiet" disabled={busy||!pendingTransfer.current} onClick={()=>{acknowledgeReceipt.current=true;if(pendingTransfer.current)upload(pendingTransfer.current);}}>{t(['直接提交','Submit anyway','Kirim langsung'])}</button>
+      <button type="button" className="enrollment-outline" disabled={busy} onClick={()=>{setReceiptCheck(undefined);setFile(undefined);}}>{t(['重新上传','Upload again','Unggah lagi'])}</button>
+      <button type="button" className="enrollment-outline" disabled={busy} onClick={()=>void upload({...receiptCheck.transfer,acknowledgeReceiptCheck:true})}>{t(['直接提交','Submit anyway','Kirim langsung'])}</button>
     </div>:rejectedProof?<p role="alert" className="enrollment-result-state" data-state="error">{message}</p>:
     payment&&order&&pendingProof&&!loadingOrder&&!submittingProof&&(checkingProofReceipt||proofNeedsCheck)
     ?<div className="enrollment-result-state enrollment-proof-feedback" data-state="progress">
@@ -2222,7 +2221,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
         </p>}
         <EnrollmentOrderMail orderId={order.id} language={language}/>
         <EnrollmentPayment order={classCancelled||paymentRefresh?{...order,bank:undefined}:order} course={resultCourse} classInfo={aftercare?.currentClass} language={language}
-          status={status ?? ''} canUpload={!!canUpload} file={file} busy={busy||checkingProofReceipt} setFile={setFile}
+          status={status ?? ''} canUpload={!!canUpload} file={file} busy={busy||checkingProofReceipt} setFile={next=>{setReceiptCheck(undefined);setFile(next);}}
           proofTransfer={proofTransfer} onProofTransferChange={updateProofTransfer}
           upload={transfer=>void upload(transfer)} existingTransferOnly={existingTransferOnly}
           showTopUp={isBalanceLink&&order.payment?.action==='top_up'}

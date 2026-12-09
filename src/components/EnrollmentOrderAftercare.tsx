@@ -303,7 +303,10 @@ export function EnrollmentOrderAftercare({
         ])}</p>
       </article>
 
-      {actions(undefined,link(support,contact))}
+      {actions(undefined,<>
+        {proofPath&&link(t(['补交已转账凭证','Submit proof for an existing transfer','Kirim bukti transfer yang sudah dilakukan']),proofPath)}
+        {link(support,contact)}
+      </>)}
     </>;
   } else {
     const showTransfers = closed && order.status==='paid_cancelled';

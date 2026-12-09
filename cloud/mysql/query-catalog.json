@@ -4072,6 +4072,12 @@
       "server/portal/enrollmentNotifications.ts"
     ]
   },
+  "SELECT o.state,o.data,\n            (o.upload_id=:p3 AND o.upload_expires_at>=UTC_TIMESTAMP(6)) AS upload_active,p.id AS saved_proof\n            FROM enrollment_orders o LEFT JOIN enrollment_proofs p ON p.order_id=o.id AND p.id=:p3\n            WHERE o.id=:p1 AND o.email=:p2": {
+    "sql": "SELECT o.state,o.data,\n            (o.upload_id=:p3 AND o.upload_expires_at>=UTC_TIMESTAMP(6)) AS upload_active,p.id AS saved_proof\n            FROM enrollment_orders o LEFT JOIN enrollment_proofs p ON p.order_id=o.id AND p.id=:p3\n            WHERE o.id=:p1 AND o.email=:p2",
+    "sources": [
+      "server/portal/enrollmentApplication.ts"
+    ]
+  },
   "SELECT o.state,o.received,o.price,o.class_id,o.data,e.state AS class_state\n        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id WHERE o.id=:p1": {
     "sql": "SELECT o.state,o.received,o.price,o.class_id,o.data,e.state AS class_state\n        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id WHERE o.id=:p1",
     "sources": [
@@ -4096,8 +4102,8 @@
       "server/portal/enrollmentApplication.ts"
     ]
   },
-  "SELECT order_id, reference, amount, receiving_account AS account,\n          DATE_FORMAT(settled_at,'%Y-%m-%dT%H:%i:%sZ') AS settledAt, reference_kind AS referenceKind\n          FROM enrollment_receipts WHERE JSON_CONTAINS(:p1,JSON_QUOTE(order_id))\n          ORDER BY settled_at DESC,reference": {
-    "sql": "SELECT order_id, reference, amount, receiving_account AS account,\n          DATE_FORMAT(settled_at,'%Y-%m-%dT%H:%i:%sZ') AS settledAt, reference_kind AS referenceKind\n          FROM enrollment_receipts WHERE JSON_CONTAINS(:p1,JSON_QUOTE(order_id))\n          ORDER BY settled_at DESC,reference",
+  "SELECT order_id,digest,uploaded_by,transfer_details AS transfer\n        FROM enrollment_proofs WHERE id=:p1": {
+    "sql": "SELECT order_id,digest,uploaded_by,transfer_details AS transfer\n        FROM enrollment_proofs WHERE id=:p1",
     "sources": [
       "server/portal/enrollmentApplication.ts"
     ]
@@ -4259,6 +4265,12 @@
     "sql": "SELECT r.lead_id,r.opportunity_id,o.level FROM enrollment_customer_records r\n    LEFT JOIN enrollment_opportunities o ON o.id=r.opportunity_id WHERE r.kind=:p1 AND r.record_id=:p2",
     "sources": [
       "server/portal/enrollmentCrm.ts"
+    ]
+  },
+  "SELECT r.order_id, r.reference, r.amount, r.receiving_account AS account,\n          DATE_FORMAT(r.settled_at,'%Y-%m-%dT%H:%i:%sZ') AS settledAt, r.reference_kind AS referenceKind, e.mime AS evidenceMime\n          FROM enrollment_receipts r LEFT JOIN enrollment_receipt_evidences e ON e.receipt_reference=r.reference\n          WHERE JSON_CONTAINS(:p1,JSON_QUOTE(r.order_id)) ORDER BY r.settled_at DESC,r.reference": {
+    "sql": "SELECT r.order_id, r.reference, r.amount, r.receiving_account AS account,\n          DATE_FORMAT(r.settled_at,'%Y-%m-%dT%H:%i:%sZ') AS settledAt, r.reference_kind AS referenceKind, e.mime AS evidenceMime\n          FROM enrollment_receipts r LEFT JOIN enrollment_receipt_evidences e ON e.receipt_reference=r.reference\n          WHERE JSON_CONTAINS(:p1,JSON_QUOTE(r.order_id)) ORDER BY r.settled_at DESC,r.reference",
+    "sources": [
+      "server/portal/enrollmentApplication.ts"
     ]
   },
   "SELECT r.order_id,r.created_at,r.amount,r.reference,'received' AS kind FROM enrollment_receipts r\n    WHERE r.created_at>=:p1 AND r.created_at<:p2\n  UNION ALL SELECT p.order_id,p.created_at,p.amount,p.reference,'refunded' FROM enrollment_refund_payments p\n    WHERE p.created_at>=:p1 AND p.created_at<:p2\n  UNION ALL SELECT p.order_id,t.created_at,t.amount,t.reference,'returned' FROM enrollment_refund_returns t\n    JOIN enrollment_refund_payments p ON p.reference=t.refund_reference\n    WHERE t.created_at>=:p1 AND t.created_at<:p2": {
@@ -5355,12 +5367,6 @@
   },
   "UPDATE enrollment_orders SET data=:p1,activity_at=UTC_TIMESTAMP(6) WHERE id=:p2": {
     "sql": "UPDATE enrollment_orders SET data=:p1,activity_at=UTC_TIMESTAMP(6) WHERE id=:p2",
-    "sources": [
-      "server/portal/enrollmentApplication.ts"
-    ]
-  },
-  "UPDATE enrollment_orders SET data=JSON_SET(COALESCE(data, JSON_OBJECT()),'$.firstReviewDueAt',:p2,'$.firstProofAvailableAt',:p3) WHERE id=:p1 AND data->>'$.firstReviewDueAt' IS NULL": {
-    "sql": "UPDATE enrollment_orders SET data=JSON_SET(COALESCE(data, JSON_OBJECT()),'$.firstReviewDueAt',:p2,'$.firstProofAvailableAt',:p3) WHERE id=:p1 AND data->>'$.firstReviewDueAt' IS NULL",
     "sources": [
       "server/portal/enrollmentApplication.ts"
     ]

@@ -2,7 +2,7 @@ import {PublicSingleSelect} from './PublicSingleSelect';
 import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import {EnrollmentClassSummaryHeading,EnrollmentStatusBadge,EnrollmentDetailFields} from './EnrollmentRecordLayout';
 import {enrollmentOrderTone,type EnrollmentClosureReason} from '../utils/enrollmentOrderStatus';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Check, Clock3, Copy, Landmark, Upload } from 'lucide-react';
 import { enrollmentInstant, enrollmentClassTitle, enrollmentScheduleLabel, type PublicEnrollmentClass } from '../utils/enrollmentCatalog';
 import { formatCurrency } from '../utils/currency';
@@ -13,6 +13,7 @@ import {EnrollmentJoiningNote} from './EnrollmentJoiningNote';
 import {hasEnrollmentBankPlaceholder,type EnrollmentBank} from '../utils/enrollmentBank';
 import {enrollmentProofAccept,enrollmentProofSelectionIssue} from '../utils/enrollmentProofFile';
 import {enrollmentExistingTransferCopy,enrollmentPaymentPausedCopy,type EnrollmentLearnerPayment,type EnrollmentLearnerTransfer,type EnrollmentProofDraft,type EnrollmentProofSubmission} from '../utils/enrollmentLearnerPayments';
+import {useNativeModal} from './useNativeModal';
 
 export type EnrollmentOrder = {
   id: string;
@@ -37,9 +38,24 @@ export type EnrollmentOrder = {
   paymentPaused?: boolean;
   transfers?: EnrollmentLearnerTransfer[];
   paymentRemark?: string;
+  canSupplementReceipt?: boolean;
+  canSupplementUnlinkedReceipt?: boolean;
 };
 
 type Language = 'zh' | 'en' | 'id';
+
+function ReceiptExampleDialog({language,onClose}:{language:Language;onClose:()=>void}) {
+  const id=useId();
+  const closeButton=useRef<HTMLButtonElement>(null);
+  const dialog=useNativeModal({initialFocus:closeButton,focusAfterClose:'restore',lockBodyScroll:true});
+  const t=(zh:string,en:string,idText:string)=>language==='zh'?zh:language==='en'?en:idText;
+  const alt=t('脱敏回单示例，标出 Remarks 和底部 Reference No. 的位置','Masked receipt example marking Remarks and the Reference No. at the bottom','Contoh bukti yang disamarkan, menandai Remarks dan Reference No. di bagian bawah');
+  return <dialog ref={dialog} className="enrollment-receipt-dialog" aria-labelledby={id} onCancel={event=>{event.preventDefault();onClose();}}>
+    <button ref={closeButton} type="button" className="enrollment-outline" onClick={onClose}>{t('关闭','Close','Tutup')}</button>
+    <img id={id} src="/images/enrollment/receipt-example.svg" alt={alt}/>
+    <p>{t('账号、户名、金额和完整号码已遮挡。','Account, name, amount and the full number are hidden.','Rekening, nama, nominal, dan nomor lengkap disembunyikan.')}</p>
+  </dialog>;
+}
 
 export function EnrollmentPayment({ order, course, classInfo, language, status, canUpload, file, busy, setFile, proofTransfer, onProofTransferChange, upload, existingTransferOnly = false, showTopUp = false, proofUploadFailed = false, submittingProof = false, proofFeedback }: {
   order: EnrollmentOrder;
@@ -65,6 +81,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
   const [copied, setCopied] = useState('');
   const [copyFailed, setCopyFailed] = useState(false);
   const [fileIssue, setFileIssue] = useState<ReturnType<typeof enrollmentProofSelectionIssue>>();
+  const [receiptExampleOpen,setReceiptExampleOpen]=useState(false);
   const proofInput = useRef<HTMLInputElement>(null);
   const proofActions = useRef<HTMLDivElement>(null);
   const deadline = new Date(order.deadline);
@@ -133,7 +150,10 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
     : showTopUp||order.received ? t('剩余应付', 'Remaining balance', 'Sisa tagihan') : t('应付金额', 'Amount due', 'Jumlah tagihan');
   const previousTransfers=order.transfers??[];
   const selectedTransfer=previousTransfers.find(transfer=>transfer.id===proofTransfer.transferId);
-  const newTransfer=!previousTransfers.length||proofTransfer.transferId==='new';
+  const isSettledSupplement=!!order.canSupplementReceipt;
+  const newTransfer=!isSettledSupplement&&(!previousTransfers.length||proofTransfer.transferId==='new');
+  const unlinkedSupplement=!!order.canSupplementUnlinkedReceipt&&(!previousTransfers.length||proofTransfer.transferId==='receipt');
+  const canSubmitTransfer=newTransfer||!!selectedTransfer||unlinkedSupplement;
   const supplementOnly=!awaitingPayment&&!showTopUp&&!!order.payment;
 
   async function copyValue(label: string, value: string) {
@@ -158,7 +178,14 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
       {copied === label ? <Check size={16} aria-hidden="true"/> : <Copy size={16} aria-hidden="true"/>}
     </button>;
 
+  const copiedName = copied.replace(/（[^）]*）|\([^)]*\)/g, '').trim();
+  const copyNotice = copied
+    ? t('复制' + copiedName + '成功', copiedName + ' copied', copiedName + ' berhasil disalin')
+    : copyFailed
+      ? t('复制失败，请手动复制。', 'Could not copy. Select the value to copy it.', 'Gagal menyalin. Salin nilainya secara manual.')
+      : '';
   return <>
+    {copyNotice&&<p className="enrollment-copy-toast" role="status">{copyNotice}</p>}
     <div className="enrollment-payment-summary">
       <EnrollmentClassSummaryHeading title={title||status}/>
       <EnrollmentDetailFields fields={[
@@ -171,7 +198,7 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
         [t('学员姓名','Learner name','Nama siswa'),order.learnerName],
       ]}/>
       {hasBalance && <EnrollmentJoiningNote firstLesson={cohort?.firstLesson} timeZone={timeZone} now={serverNow} language={language}/>}
-      {!bank && <p>{t('报名编号', 'Order number', 'Nomor pendaftaran')} · {order.id}</p>}
+      {(!bank||order.paymentRemark) && <p>{t('报名编号', 'Order number', 'Nomor pendaftaran')} · {order.id}</p>}
       {!!order.creditIn&&<p>{t('旧订单已冲抵','Credit applied from an earlier order','Dana pesanan sebelumnya yang digunakan')} · {formatCurrency(order.creditIn,language)}</p>}
     </div>
     {hasDeadline && Number.isFinite(cutoff) && <div className="enrollment-payment-deadline">
@@ -195,8 +222,6 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
           </div>)}
         </dl>
         <p>{t('转账时请复制并粘贴到银行的 Berita / Remarks 栏，方便财务快速核对。','Copy this into the bank Berita / Remarks field so Finance can match the payment.','Salin ke kolom Berita / Remarks bank agar keuangan dapat mencocokkan pembayaran.')}</p>
-        <span className="sr-only" role="status">{copied ? t('已复制' + copied, 'Copied ' + copied, copied + ' disalin') :
-          copyFailed ? t('复制失败，请手动复制。', 'Could not copy. Select the value to copy it.', 'Gagal menyalin. Salin nilainya secara manual.') : ''}</span>
         {hasEnrollmentBankPlaceholder(bank)&&<p className="enrollment-payment-test-note">{t('模拟账号，请勿转账。', 'Test account. Do not transfer funds.', 'Rekening uji. Jangan transfer dana.')}</p>}
       </section>
     </> : <div className="enrollment-payment-summary">
@@ -208,20 +233,33 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
     </div>}
     {canUpload && <form className="enrollment-payment-form" onSubmit={event => {
       event.preventDefault();
-      if(!newTransfer&&!selectedTransfer)return;
+      if(!canSubmitTransfer)return;
       const bankReference=newTransfer?proofTransfer.reference.trim()||undefined:undefined;
       upload({reportedAmount:newTransfer?Number(proofTransfer.amount):undefined,bankReference,transferId:selectedTransfer?.id});
     }}>
       <section className="enrollment-upload-section">
         <h2>{t('转账凭证', 'Transfer proof', 'Bukti transfer')}</h2>
-        <p>{t('请上传完整转账回单，需看清收款户名或账号、金额、时间、Remarks 和底部 Reference No.。不要只上传没有这些信息的成功提示。','Upload the full transfer receipt, including the account, amount, time, Remarks and the Reference No. at the bottom.','Unggah bukti transfer lengkap, termasuk rekening, nominal, waktu, Remarks, dan Reference No. di bagian bawah.')}</p>
-        <details className="enrollment-receipt-example">
-          <summary>{t('查看完整回单示例','View a full receipt example','Lihat contoh bukti lengkap')}</summary>
-          <a href="/images/enrollment/receipt-example.svg" target="_blank" rel="noopener">
-            <img src="/images/enrollment/receipt-example.svg" alt={t('脱敏回单示例，标出 Remarks 和底部 Reference No. 的位置','Masked receipt example marking Remarks and the Reference No. at the bottom','Contoh bukti yang disamarkan, menandai Remarks dan Reference No. di bagian bawah')}/>
-          </a>
-          <p>{t('点开图片可放大。账号、户名、金额和完整号码已遮挡。','Open the image to enlarge it. Account, name, amount and the full number are hidden.','Buka gambar untuk memperbesar. Rekening, nama, nominal, dan nomor lengkap disembunyikan.')}</p>
-        </details>
+        <div className="enrollment-upload-guide">
+          <p>{language === 'zh'
+            ? <>请上传完整转账回单，需看清收款户名或账号、金额、时间、<strong>Remarks</strong> 和底部 <strong>Reference No.</strong>。不要只上传没有这些信息的成功提示。</>
+            : language === 'en'
+              ? <>Upload the full transfer receipt, including the account, amount, time, <strong>Remarks</strong> and the <strong>Reference No.</strong> at the bottom.</>
+              : <>Unggah bukti transfer lengkap, termasuk rekening, nominal, waktu, <strong>Remarks</strong>, dan <strong>Reference No.</strong> di bagian bawah.</>}</p>
+          <div className="enrollment-receipt-example-row">
+          <details className="enrollment-receipt-example">
+            <summary>{t('查看完整回单示例','View a full receipt example','Lihat contoh bukti lengkap')}</summary>
+            <a href="/images/enrollment/receipt-example.svg" target="_blank" rel="noopener">
+              <img src="/images/enrollment/receipt-example.svg" alt={t('脱敏回单示例，标出 Remarks 和底部 Reference No. 的位置','Masked receipt example marking Remarks and the Reference No. at the bottom','Contoh bukti yang disamarkan, menandai Remarks dan Reference No. di bagian bawah')}/>
+            </a>
+            <p>{t('点开图片可放大。账号、户名、金额和完整号码已遮挡。','Open the image to enlarge it. Account, name, amount and the full number are hidden.','Buka gambar untuk memperbesar. Rekening, nama, nominal, dan nomor lengkap disembunyikan.')}</p>
+          </details>
+          <button type="button" className="enrollment-receipt-thumb" onClick={()=>setReceiptExampleOpen(true)}
+            aria-label={t('放大查看完整回单示例','Enlarge the full receipt example','Perbesar contoh bukti lengkap')}>
+            <img src="/images/enrollment/receipt-example.svg" alt=""/>
+          </button>
+          </div>
+        </div>
+        {receiptExampleOpen&&<ReceiptExampleDialog language={language} onClose={()=>setReceiptExampleOpen(false)}/>}
         {proofFeedback}
         <label className="enrollment-file">
           <input ref={proofInput} aria-label={chooseProof} type="file" accept={enrollmentProofAccept+',.png,.jpg,.jpeg,.pdf'}
@@ -245,30 +283,31 @@ export function EnrollmentPayment({ order, course, classInfo, language, status, 
         <div className="enrollment-proof-transfer">
           {!!previousTransfers.length&&<PublicSingleSelect
             label={t('这份凭证对应的转账','Transfer shown on this proof','Transfer pada bukti ini')+' *'}
-            disabled={busy} placement="auto" bottomBoundary={proofActions} value={selectedTransfer?.id??(newTransfer?'new':'')}
+            disabled={busy} placement="auto" bottomBoundary={proofActions} value={selectedTransfer?.id??(newTransfer?'new':unlinkedSupplement?'receipt':'')}
             onChange={value=>onProofTransferChange({amount:'',reference:'',transferId:value||undefined})}
             options={[
               {value:'',label:t('请选择','Select a transfer','Pilih transfer')},
-              {value:'new',label:t('新一笔已完成的转账','A new transfer already made','Transfer baru yang sudah dilakukan')},
+              ...(!isSettledSupplement?[{value:'new',label:t('新一笔已完成的转账','A new transfer already made','Transfer baru yang sudah dilakukan')}]:[]),
+              ...(order.canSupplementUnlinkedReceipt?[{value:'receipt',label:t('补充已登记到账的回单','Add proof for a recorded receipt','Tambahkan bukti penerimaan tercatat')}]:[]),
               ...previousTransfers.map(row=>({value:row.id,label:
                 t('补充原凭证','Add to an earlier transfer','Tambahkan bukti transfer sebelumnya')+' · '+enrollmentDateFormatter(language,'dateTime',timeZone).format(new Date(row.submittedAt))+' '+enrollmentTimeZoneLabel(timeZone)+(row.amount!==undefined?' · '+formatCurrency(row.amount,language):'')})),
             ]}/>}
-          {newTransfer&&<label>{t('实际转账金额（Rp）','Amount transferred (Rp)','Nominal yang ditransfer (Rp)')} *
+          {newTransfer&&<label className="enrollment-proof-field">{t('实际转账金额（Rp）','Amount transferred (Rp)','Nominal yang ditransfer (Rp)')} *
             <input name="reportedAmount" type="number" inputMode="numeric" min="1" max="1000000000" step="1" required disabled={busy}
               value={proofTransfer.amount} onChange={event=>onProofTransferChange({...proofTransfer,amount:event.target.value})}/>
+            <span className="enrollment-field-hint">{t('请按银行回执填写。财务会核对实际到账。','Use the details on your bank receipt. Finance will verify the amount received.','Isi sesuai bukti bank. Tim keuangan akan memverifikasi dana yang diterima.')}</span>
           </label>}
-          {newTransfer&&<label>{t('银行流水号（选填）','Bank reference (optional)','Referensi bank (opsional)')}
+          {newTransfer&&<label className="enrollment-proof-field">{t('银行流水号（选填）','Bank reference (optional)','Referensi bank (opsional)')}
             <input name="bankReference" maxLength={120} autoComplete="off" disabled={busy}
-              placeholder={t('请填写完整回单底部的 Reference No.','Enter the Reference No. at the bottom of the full receipt.','Isi Reference No. di bagian bawah bukti lengkap.')}
               value={proofTransfer.reference} onChange={event=>onProofTransferChange({...proofTransfer,reference:event.target.value})}/>
+            <span className="enrollment-field-hint">{t('请填写完整回单底部的 Reference No.','Enter the Reference No. at the bottom of the full receipt.','Isi Reference No. di bagian bawah bukti lengkap.')}</span>
           </label>}
-          {newTransfer&&<p>{t('请填写完整回单底部的 Reference No.','Enter the Reference No. at the bottom of the full receipt.','Isi Reference No. di bagian bawah bukti lengkap.')}</p>}
-          <p>{t('请按银行回执填写。财务会核对实际到账。','Use the details on your bank receipt. Finance will verify the amount received.','Isi sesuai bukti bank. Tim keuangan akan memverifikasi dana yang diterima.')}</p>
+          {!newTransfer&&<p>{t('请按银行回执填写。财务会核对实际到账。','Use the details on your bank receipt. Finance will verify the amount received.','Isi sesuai bukti bank. Tim keuangan akan memverifikasi dana yang diterima.')}</p>}
         </div>
       </section>
       <div ref={proofActions} className="enrollment-proof-actions enrollment-payment-actions">
         {!existingTransferOnly && <p>{t('财务核实足额到账后，报名才算成功。', 'Enrollment is confirmed after Finance verifies full payment.', 'Pendaftaran berhasil setelah pembayaran penuh diverifikasi.')}</p>}
-        <button className="enrollment-primary" type="submit" disabled={busy || !file || !newTransfer&&!selectedTransfer} aria-busy={submittingProof}>{submittingProof
+        <button className="enrollment-primary" type="submit" disabled={busy || !file || !canSubmitTransfer} aria-busy={submittingProof}>{submittingProof
           ? t('正在提交凭证…','Submitting proof…','Mengirim bukti…')
           : existingTransferOnly
           ? t(...enrollmentExistingTransferCopy)

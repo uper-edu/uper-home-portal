@@ -8,7 +8,7 @@ import {matchEnrollmentFinanceOrder} from '../src/utils/enrollmentLearnerPayment
 import {createFinanceReference, createPaymentRemark, isPaymentRemark, jakartaDateParts, manualReferenceIssue, normalizeManualReference, resolveEnrollmentLookup} from '../server/portal/enrollmentPaymentRemark.ts';
 
 const orderId = '11111111-1111-4111-8111-111111111111';
-const remark = 'UP7K4M9Q1208';
+const remark = 'UP12087K4M9Q';
 
 test('payment remarks keep the calendar date and reject confusing characters outside it', () => {
   const sequence = [4, 16, 1, 17, 6, 13];
@@ -19,13 +19,16 @@ test('payment remarks keep the calendar date and reject confusing characters out
   });
   assert.equal(generated, remark);
   assert.equal(isPaymentRemark(generated), true);
-  assert.equal(isPaymentRemark('UP7K4M9Q0102'), true);
+  assert.equal(isPaymentRemark('UP01027K4M9Q'), true);
+  assert.equal(isPaymentRemark('UP7K4M9Q1208'), true);
   assert.equal(isPaymentRemark('UP01234A1208'), false);
+  assert.equal(isPaymentRemark('UP12081234A7'), false);
   assert.equal(isPaymentRemark('UP7K4M911208'), false);
   assert.equal(jakartaDateParts(new Date('2026-12-08T17:30:00Z')).mmdd, '1209');
   assert.equal(manualReferenceIssue(normalizeManualReference(' 0712/ftscy/ws95031 ')), 'channel');
   assert.equal(manualReferenceIssue('FIN-20261208-ABCDEF'), 'internal');
-  assert.equal(resolveEnrollmentLookup(' up7k4m9q1208 ')?.value, remark);
+  assert.equal(resolveEnrollmentLookup(' up12087k4m9q ')?.value, remark);
+  assert.equal(resolveEnrollmentLookup(' up7k4m9q1208 ')?.value, 'UP7K4M9Q1208');
   assert.equal(resolveEnrollmentLookup('UP7K4M'), undefined);
   assert.equal(resolveEnrollmentLookup('  ' + orderId.toUpperCase() + ' ')?.value, orderId);
   assert.match(createFinanceReference(new Date('2026-12-08T03:00:00Z'), () => 0), /^FIN-20261208-333333$/);
@@ -42,8 +45,8 @@ test('learner payment page copies the short remark and shows the masked receipt 
     setFile() {}, onProofTransferChange() {}, upload() {},
   }));
   const withRemark = render(remark);
-  assert.match(withRemark, new RegExp(remark));
-  assert.doesNotMatch(withRemark, new RegExp(orderId));
+  assert.match(withRemark, new RegExp('报名编号 · '+orderId));
+  assert.match(withRemark, new RegExp('<dt>转账备注[^<]*</dt><dd><span>'+remark+'</span>'));
   assert.match(withRemark, /Berita \/ Remarks/);
   assert.match(withRemark, /name="bankReference"(?![^>]*required)/);
   assert.match(withRemark, /src="\/images\/enrollment\/receipt-example\.svg"/);
