@@ -62,7 +62,7 @@ export async function createEnrollmentIntent(c:IntentClient,visitorId:string,bod
  if(typeof previous==='string'&&uuid.test(previous)&&previous!==id)await c.query(`UPDATE enrollment_application_intents SET state='superseded',updated_at=UTC_TIMESTAMP(6)
   WHERE environment=:p1 AND id=:p2 AND visitor_id=:p3 AND verified_at IS NULL AND order_id IS NULL`,[env,previous,visitorId]);
  if((!input.forAnother||input.contactName)&&provisional.profile.enrollmentGuestSubmission===true)await c.query('UPDATE visitor_sessions SET lead_id=:p2 WHERE id=:p1 AND lead_id IS NULL AND expires_at>UTC_TIMESTAMP(6)',[visitorId,provisional.id]);
- await recordMetaApplicationIntent(c,id,source,course,{leadId:provisional.id,phone:input.phone,source:(body as any)?.source});
+ await recordMetaApplicationIntent(c,id,source,course,{leadId:provisional.id,email:input.email,phone:input.phone,source:(body as any)?.source});
  const opportunityId=await ensureEnrollmentIntentOpportunity(c,provisional,course.level??'',input.name,{classId:input.classId});
  await c.query("UPDATE enrollment_application_intents SET lead_id=:p3,opportunity_id=:p4,identity_ready_at=IF(:p5,NULL,UTC_TIMESTAMP(6)),data=:p6 WHERE environment=:p1 AND id=:p2",[env,id,provisional.id,opportunityId,Number(provisional.profile.identityLifecycle==='pending'),{...data,guestSubmission:true}]);
  await recordMetaCustomer(c,provisional.id,{email:input.email,phone:input.phone,isNew:provisional.profile.enrollmentGuestSubmission===true,pending:provisional.profile.identityLifecycle==='pending',course,intentId:id});

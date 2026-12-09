@@ -24,6 +24,19 @@ export function readCourseDecision(input:unknown):CourseDecision|undefined{
     x.evidence!==undefined&&(typeof x.evidence!=='string'||x.evidence.length>2000))return;
   return {purpose:x.purpose,repeat:x.repeat,...(x.evidence?{evidence:x.evidence}:{})};
 }
+/** Validate structured output only; never infer an offer from the customer's wording. */
+export function consultationOfferContractIssues(value:any,channel:'web'|'whatsapp',allowedClassReferences?:readonly string[]){
+ const offered=channel==='whatsapp'?!!value?.classIds?.length||value?.enrollmentBrowse!==undefined||value?.enrollmentPreference===true:
+  ['recommend','browse'].includes(value?.enrollment?.kind);
+ const decision=readCourseDecision(value?.courseDecision);
+ const issues=offered&&(!decision||value?.enrollmentPreference===true&&['answer','clarify','aftercare'].includes(decision.purpose))?['course_decision_required']:[];
+ if(channel==='web'&&allowedClassReferences){
+  const references=[...(Array.isArray(value?.enrollment?.referenceIds)?value.enrollment.referenceIds:[]),...(value?.courseContent?.scope==='class'&&Array.isArray(value.courseContent.referenceIds)?value.courseContent.referenceIds:[])];
+  if(references.some(id=>!allowedClassReferences.includes(id)))issues.push('class_reference_not_presented');
+ }
+ return issues;
+}
+export const consultationOfferRepairInstruction='Repair the structured JSON contract using the supplied issue codes. Return ONE complete enclosing channel JSON object. For course_decision_required include a valid top-level courseDecision reflecting the current request and respecting refusal, repetition and deferral. For class_reference_not_presented, publicClassOptions are live searchable facts, NOT classes previously shown to the customer: do not inspect an invented previous recommendation or claim it disappeared. Use level-scoped courseContent for a general course introduction, or recommend for actual new class suggestions. Preserve supported actions and grounded criteria when appropriate. Do not merely promise options without their structured action. Never change identity or invent facts, consent, booking or payment. Keep consultation and all required channel fields. Do not ask again for already supplied constraints.';
 export function repeatCourseOfferAllowed(decision:CourseDecision|undefined,currentText:string){
   return !!decision&&decision.repeat!=='none'&&!!decision.evidence?.trim()&&currentText.includes(decision.evidence.trim());
 }

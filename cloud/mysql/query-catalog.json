@@ -2463,6 +2463,12 @@
       "server/portal/reception.ts"
     ]
   },
+  "SELECT body,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3": {
+    "sql": "SELECT body,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",
+    "sources": [
+      "server/portal/reception.ts"
+    ]
+  },
   "SELECT business_number FROM portal_leads WHERE id=:p1": {
     "sql": "SELECT business_number FROM portal_leads WHERE id=:p1",
     "sources": [
@@ -2700,6 +2706,12 @@
       "server/portal/whatsappMedia.ts"
     ]
   },
+  "SELECT content,metadata FROM messages WHERE conversation_id=:p1 AND id=:p2": {
+    "sql": "SELECT content,metadata FROM messages WHERE conversation_id=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/reception.ts"
+    ]
+  },
   "SELECT conversation_id,message_id FROM whatsapp_jobs WHERE environment=:p1 AND state='pending'": {
     "sql": "SELECT conversation_id,message_id FROM whatsapp_jobs WHERE environment=:p1 AND state='pending'",
     "sources": [
@@ -2877,10 +2889,22 @@
       "server/portal/operationsDashboardTeaching.ts"
     ]
   },
+  "SELECT d.id,d.data,UNIX_TIMESTAMP(d.created_at)*1000000 AS ordinal FROM consultation_decisions d\n  JOIN consultation_records r ON r.environment=d.environment AND r.id=d.record_id\n  JOIN conversations c ON c.id=r.conversation_id AND c.visitor_id=:p2\n  WHERE d.environment=:p1 AND r.channel='web' AND d.state='applied' AND d.created_at>=:p3\n   AND (d.data->'$.decision.contact' IS NOT NULL OR d.data->>'$.decision.subject' IN ('contact','another_learner'))\n  ORDER BY d.created_at DESC,d.id DESC LIMIT 80": {
+    "sql": "SELECT d.id,d.data,UNIX_TIMESTAMP(d.created_at)*1000000 AS ordinal FROM consultation_decisions d\n  JOIN consultation_records r ON r.environment=d.environment AND r.id=d.record_id\n  JOIN conversations c ON c.id=r.conversation_id AND c.visitor_id=:p2\n  WHERE d.environment=:p1 AND r.channel='web' AND d.state='applied' AND d.created_at>=:p3\n   AND (d.data->'$.decision.contact' IS NOT NULL OR d.data->>'$.decision.subject' IN ('contact','another_learner'))\n  ORDER BY d.created_at DESC,d.id DESC LIMIT 80",
+    "sources": [
+      "server/portal/contactPrefill.ts"
+    ]
+  },
   "SELECT d.id,d.email,d.criteria,d.revision FROM enrollment_demands d\n    WHERE d.state='active' AND NOT EXISTS (\n      SELECT 1 FROM enrollment_interest_events e\n      WHERE e.kind='match' AND e.interest_id=d.id AND e.class_id=:p1 AND e.cycle=0)\n    ORDER BY d.id": {
     "sql": "SELECT d.id,d.email,d.criteria,d.revision FROM enrollment_demands d\n    WHERE d.state='active' AND NOT EXISTS (\n      SELECT 1 FROM enrollment_interest_events e\n      WHERE e.kind='match' AND e.interest_id=d.id AND e.class_id=:p1 AND e.cycle=0)\n    ORDER BY d.id",
     "sources": [
       "server/portal/enrollmentInterests.ts"
+    ]
+  },
+  "SELECT data FROM consultation_records WHERE environment=:p1 AND channel='whatsapp' AND conversation_id=:p2": {
+    "sql": "SELECT data FROM consultation_records WHERE environment=:p1 AND channel='whatsapp' AND conversation_id=:p2",
+    "sources": [
+      "server/portal/whatsappPrefill.ts"
     ]
   },
   "SELECT data FROM crm_facts WHERE id=:p1 FOR SHARE": {
@@ -2966,7 +2990,6 @@
   "SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3": {
     "sql": "SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",
     "sources": [
-      "server/portal/reception.ts",
       "server/portal/whatsappRoutes.ts"
     ]
   },
@@ -4123,6 +4146,12 @@
       "server/portal/notificationTarget.ts"
     ]
   },
+  "SELECT id,data,UNIX_TIMESTAMP(created_at)*1000000 AS ordinal FROM enrollment_application_intents\n  WHERE environment=:p1 AND visitor_id=:p2 AND created_at>=:p3 ORDER BY created_at DESC,id DESC LIMIT 40": {
+    "sql": "SELECT id,data,UNIX_TIMESTAMP(created_at)*1000000 AS ordinal FROM enrollment_application_intents\n  WHERE environment=:p1 AND visitor_id=:p2 AND created_at>=:p3 ORDER BY created_at DESC,id DESC LIMIT 40",
+    "sources": [
+      "server/portal/contactPrefill.ts"
+    ]
+  },
   "SELECT id,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS availableAt\n          FROM enrollment_proofs WHERE order_id=:p1 ORDER BY created_at,id LIMIT 1": {
     "sql": "SELECT id,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS availableAt\n          FROM enrollment_proofs WHERE order_id=:p1 ORDER BY created_at,id LIMIT 1",
     "sources": [
@@ -4205,6 +4234,12 @@
     "sql": "SELECT id,kind,payload,lead_id,created_at,attachment IS NOT NULL has_attachment FROM site_submissions WHERE kind IN (?,?) ORDER BY created_at DESC LIMIT 200",
     "sources": [
       "cloud/mysql/site.mjs"
+    ]
+  },
+  "SELECT id,kind,payload,UNIX_TIMESTAMP(created_at)*1000000 AS ordinal FROM site_submissions\n  WHERE visitor_id=:p1 AND kind IN ('registration','guest_preferences','guest_waitlist','guest_private') AND created_at>=:p2\n  ORDER BY created_at DESC,id DESC LIMIT 40": {
+    "sql": "SELECT id,kind,payload,UNIX_TIMESTAMP(created_at)*1000000 AS ordinal FROM site_submissions\n  WHERE visitor_id=:p1 AND kind IN ('registration','guest_preferences','guest_waitlist','guest_private') AND created_at>=:p2\n  ORDER BY created_at DESC,id DESC LIMIT 40",
+    "sources": [
+      "server/portal/contactPrefill.ts"
     ]
   },
   "SELECT id,kind,state,data FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 ORDER BY created_at DESC,id LIMIT 12": {
@@ -4928,12 +4963,6 @@
     "sql": "SELECT MAX(id) AS latest FROM portal_settings WHERE id LIKE :p1",
     "sources": [
       "server/observability/businessMetrics.ts"
-    ]
-  },
-  "SELECT metadata FROM messages WHERE conversation_id=:p1 AND id=:p2": {
-    "sql": "SELECT metadata FROM messages WHERE conversation_id=:p1 AND id=:p2",
-    "sources": [
-      "server/portal/reception.ts"
     ]
   },
   "SELECT metadata FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'": {
@@ -7646,8 +7675,8 @@
       "server/portal/receptionPending.ts"
     ]
   },
-  "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.receptionReplyTo',CAST(:p4 AS JSON)) WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3": {
-    "sql": "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.receptionReplyTo',CAST(:p4 AS JSON)) WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",
+  "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.receptionReplyTo',CAST(:p4 AS JSON),'$.receptionIssueIds',CAST(:p5 AS JSON),'$.receptionHelpId',:p6) WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3": {
+    "sql": "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.receptionReplyTo',CAST(:p4 AS JSON),'$.receptionIssueIds',CAST(:p5 AS JSON),'$.receptionHelpId',:p6) WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",
     "sources": [
       "server/portal/reception.ts"
     ]

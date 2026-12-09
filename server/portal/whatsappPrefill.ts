@@ -43,8 +43,13 @@ export async function confirmWhatsAppPrefill(db:Db,message:any,sender:{key:strin
   if(!same)return {handled:true};
   const at=Number(message.timestamp)*1000;if(!Number.isFinite(at)||at<Math.floor((crmInstant(entry.created_at)?.getTime()??Infinity)/1000)*1000||at>clock.getTime()+300000)return {handled:true};
   const observations=(await db.query("SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND state NOT IN ('failed','cancelled','unknown') AND data->'$.contactObservation' IS NOT NULL ORDER BY created_at DESC,id DESC LIMIT 30",[env,identity.conversation_id])).rows;
-  const fields:Record<string,string>={};if(/^\d{6,20}$/.test(identity.data?.waId??''))fields.phone='+'+identity.data.waId;
-  for(const observation of observations){const contact=observation.data?.contactObservation;if(contact?.subject!=='contact')continue;
+  const current=(await db.query("SELECT data FROM consultation_records WHERE environment=:p1 AND channel='whatsapp' AND conversation_id=:p2",[env,identity.conversation_id])).rows[0]?.data?.contact;
+  const fields:Record<string,string>={};if(current?.whatsapp!==null&&/^\d{6,20}$/.test(identity.data?.waId??''))fields.phone='+'+identity.data.waId;
+  if(current){
+    const {mergeContactPrefill}=await import('../../src/utils/contactPrefill.ts');const contact=mergeContactPrefill({},current);
+    if(contact.email)fields.email=contact.email;if(contact.fullName)fields.contactName=contact.fullName;
+    if(contact.whatsapp)fields.phone=contact.whatsapp;
+  }else for(const observation of observations){const contact=observation.data?.contactObservation;if(contact?.subject!=='contact')continue;
     if(!fields.email&&typeof contact.email==='string'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email))fields.email=contact.email;
     if(!fields.contactName&&typeof contact.name==='string'&&contact.name.length<=120)fields.contactName=contact.name;
   }

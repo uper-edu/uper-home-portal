@@ -13,7 +13,7 @@ test('automatic assistance, blocked issue and genuine waiting human stay distinc
 test('colleague is read only while my unanswered work differs from my delivered reply',()=>{
  const other=receptionWork(row({ownerId:'b',pendingCount:2,pendingSince:at}),'a',now);assert.equal(other.state,'colleague');assert.equal(other.canClaim,false);assert.equal(other.canVerify,false);assert.equal(other.rank,1);
  assert.equal(receptionWork(row({ownerId:'a',pendingCount:2,pendingSince:at}),'a',now).state,'mine_waiting');
- assert.equal(receptionWork(row({ownerId:'a',pendingCount:0}),'a',now).state,'mine_replied');
+ assert.equal(receptionWork(row({ownerId:'a',pendingCount:0,help:{...help,issues:[]}}),'a',now).state,'mine_replied');
 });
 test('stop and unknown delivery cannot become ordinary claim actions',()=>{
  for(const [kind,state] of [['contact_stopped','stopped'],['delivery_unknown','unknown']]){const work=receptionWork(row({automation:{paused:{kind}}}),'a',now);assert.equal(work.state,state);assert.equal(work.canClaim,false);}
@@ -42,7 +42,7 @@ test('all supported attachment metadata types are detected, captions remain text
 });
 
 test('queue drill-downs separate waiting for staff, my active handling and continuing AI support',()=>{
- const waiting=row({id:'waiting',service:{state:'waiting_human'}}),minePending=row({id:'mine-pending',ownerId:'a',pendingCount:1}),mineReplied=row({id:'mine-replied',ownerId:'a',pendingCount:0}),other=row({id:'other',ownerId:'b',pendingCount:2,pendingSince:at}),blocked=row({id:'blocked',help:{...help,issues:[{...help.issues[0],blocking:true}]}}),paused=row({id:'paused',service:{state:'paused'}}),unknown=row({id:'unknown',ownerId:'a',automation:{paused:{kind:'delivery_unknown'}}}),closed=row({id:'closed',ownerId:'a',control:'closed'}),stopped=row({id:'stopped',ownerId:'a',automation:{paused:{kind:'contact_stopped'}}}),normal=row({id:'normal',help:undefined,service:{state:'automatic'}}),assistance=row({id:'assistance'});
+ const waiting=row({id:'waiting',service:{state:'waiting_human'}}),minePending=row({id:'mine-pending',ownerId:'a',pendingCount:1}),mineReplied=row({id:'mine-replied',ownerId:'a',pendingCount:0,help:{...help,issues:[]}}),other=row({id:'other',ownerId:'b',pendingCount:2,pendingSince:at}),blocked=row({id:'blocked',help:{...help,issues:[{...help.issues[0],blocking:true}]}}),paused=row({id:'paused',service:{state:'paused'}}),unknown=row({id:'unknown',ownerId:'a',automation:{paused:{kind:'delivery_unknown'}}}),closed=row({id:'closed',ownerId:'a',control:'closed'}),stopped=row({id:'stopped',ownerId:'a',automation:{paused:{kind:'contact_stopped'}}}),normal=row({id:'normal',help:undefined,service:{state:'automatic'}}),assistance=row({id:'assistance'});
  const items=[waiting,minePending,mineReplied,other,blocked,paused,unknown,closed,stopped,normal,assistance];
  const ids=(queue:string)=>items.filter(r=>receptionMatchesQueue(r,'a',queue,now)).map(r=>r.id);
  assert.deepEqual(ids('urgent'),['waiting']);

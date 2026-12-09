@@ -25,6 +25,7 @@ function fixture(){
    if(sql.startsWith('SELECT id FROM whatsapp_messages'))return {rows:state.messages.filter((m:any)=>m.providerId===a[1])};
    if(sql.includes('JOIN whatsapp_identities'))return {rows:[{conversation_id:'thread',data:{bsuid:'ID.contact',waId:'628000001234'}}]};
    if(sql.startsWith('SELECT data FROM whatsapp_messages'))return {rows:[{data:{contactObservation:{subject:'contact',email:'parent@example.invalid',name:'Parent'}}}]};
+   if(sql==="SELECT data FROM consultation_records WHERE environment=:p1 AND channel='whatsapp' AND conversation_id=:p2")return {rows:[]};
    if(sql.startsWith('UPDATE whatsapp_entries')){Object.assign(state.entries.get(a[1]),{used_by:a[2],source:a[3]});return {rows:[]};}
    if(sql.startsWith('INSERT INTO whatsapp_messages')){if(state.failMessage)throw Error('synthetic message insert failure');state.messages.push({id:a[1],providerId:a[3]});return {rows:[]};}
    if(sql.startsWith('UPDATE whatsapp_conversations SET last_inbound_at'))return {rows:[]};

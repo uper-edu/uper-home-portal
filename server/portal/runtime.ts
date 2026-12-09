@@ -138,6 +138,7 @@ import {
 import { getSystemInstruction } from "../../src/data/knowledgeBase.ts";
 import { loadCampaigns } from "../campaignStorage.ts";
 import { mountHskAssessments } from "./assessments.ts";
+import {readBrowserContactPrefill} from './contactPrefill.ts';
 const cookieName = portalVisitorCookie;
 async function issueVisitor(res: Response) {
   const token = crypto.randomBytes(32).toString("hex");
@@ -416,6 +417,10 @@ export async function mountPortal(app: Express) {
       });
     }),
   );
+  app.get('/api/portal/contact-prefill',wrap(async(req,res)=>{
+    const own=await visitor(req,res);res.setHeader('Cache-Control','no-store');res.setHeader('Vary','Cookie');
+    res.json(await readBrowserContactPrefill(pool,own.id));
+  }));
   app.post("/api/portal/new-person",wrap(async(req,res)=>{
     await visitor(req,res);
     await issueVisitor(res);
@@ -764,7 +769,7 @@ export async function mountPortal(app: Express) {
       }
       if(!locked.lead_id&&!matches)profile=await assignNewLead(c,leadId,'registration')||profile;
       await fact(c,leadId,"questionnaire.submitted","visitor",{answers:b,previous:Object.fromEntries(["fullName","whatsapp","email","goal","goals","city","mode","reportedLevel"].map(k=>[k,existing[k]??null]))},questionnaireFactId);
-      await c.query("INSERT INTO site_submissions(id,kind,request_id,input_hash,visitor_id,lead_id,payload) VALUES(:p1,'registration',:p2,:p3,:p4,:p5,:p6)",[randomUUID(),receiptKey,fingerprint,v.id,leadId,{lead:publicRegistrationProfile(profile),advisorRequests}]);
+      await c.query("INSERT INTO site_submissions(id,kind,request_id,input_hash,visitor_id,lead_id,payload) VALUES(:p1,'registration',:p2,:p3,:p4,:p5,:p6)",[randomUUID(),receiptKey,fingerprint,v.id,leadId,{lead:publicRegistrationProfile(profile),contactInput:{fullName:name,...(email?{email}:{}),...(phone?{whatsapp:phone}:{})},advisorRequests}]);
       return {lead:profile,advisorRequests};
     });
     res.setHeader('Cache-Control','no-store');

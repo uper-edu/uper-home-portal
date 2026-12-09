@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
 import {consultationOfferKinds,emptyConsultationFacts,mergeConsultationFacts,readConsultationDecision,type ConsultationDecision,type ConsultationFacts,type ConsultationOfferKind} from '../../src/utils/consultationRecord.ts';
+import {consultationEntryCue} from '../../src/utils/consultationEntry.ts';
 import {waEnvironment} from './whatsappSettings.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 export type ConsultationDb={query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
@@ -35,9 +36,10 @@ export async function ensureConsultationRecord(db:ConsultationDb,channel:Consult
 export async function consultationModelContext(db:ConsultationDb,channel:ConsultationChannel,id:string){
  const record=await readConsultationRecord(db,channel,id),settings=await readConsultationSettings(db);
  const offers=record?(await db.query("SELECT id,kind,state,data FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 ORDER BY created_at DESC,id LIMIT 12",[waEnvironment(),record.id])).rows:[];
- const source=record?undefined:await consultationSource(db,channel,id);
+ const source=await consultationSource(db,channel,id);
  const invitation=await scopedConsultationInvitation(db,record??{id:'',lead_id:source?.lead_id??null,visitor_scope:source?.visitor_id?consultationHash(['consultation-visitor-v3',waEnvironment(),source.visitor_id]):null} as ConsultationRecord);
  return {availableServices:settings.services,channel,knownChannelRoute:channel==='whatsapp',
+  entryCue:consultationEntryCue(channel,source.source,source.attribution),
   currentFacts:record?.data?.facts?.current??{},recommendations:record?.data?.facts?.recommendations??{},
   contactInvitation:invitation,
   existingOffers:offers.map(o=>({id:o.id,kind:o.kind,state:o.state,subjectRevision:o.data?.subjectRevision??0})),
@@ -108,7 +110,7 @@ export async function recordConsultationDecision(db:ConsultationDb,input:{channe
    Object.assign(data,{summary:decision.summary,subject:decision.subject,nextAction:decision.nextAction,lastDecisionAt:at.toISOString(),lastDecisionIssues:[],lastServiceIssues:[]});
    if(decision.contactInvitation!=='none')data.invitation={...data.invitation,state:decision.contactInvitation,at:clock.toISOString(),evidence:decision.evidence};
    if(decision.contact){
-    data.contact={...data.contact,...decision.contact,origin:'customer_statement',verified:false};
+    data.contact={...(decision.contact.replace?{}:data.contact),...decision.contact,origin:'customer_statement',verified:false};
     const email=decision.contact.email?.trim().toLowerCase(),phone=decision.contact.whatsapp?(await import('../../src/utils/contactPhone.ts')).parseContactPhone(decision.contact.whatsapp)?.number:undefined;
     const matches=(await db.query("SELECT id FROM portal_leads WHERE id<>COALESCE(:p1,'') AND (:p1 IS NULL OR COALESCE(profile->>'$.identityMergedInto','')<>:p1) AND ((:p2 IS NOT NULL AND LOWER(profile->>'$.email')=:p2) OR (:p3 IS NOT NULL AND profile->>'$.whatsapp'=:p3)) LIMIT 1",[record.lead_id,email??null,phone??null])).rows;
     if(matches.length)data.identityReview={state:'pending',reason:'unverified_contact_matches_existing',at:clock.toISOString()};

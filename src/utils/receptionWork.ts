@@ -2,7 +2,7 @@ import {crmInstant} from './crmOperatingTime';
 import {receptionReplyDelivered} from './receptionService';
 import type {ReceptionHelp} from './reception';
 import type {ReceptionHelpCategory} from './receptionService';
-export type ReceptionIssue={id:string;evidenceId?:string;evidenceIds?:string[];reason:string;category:ReceptionHelpCategory|'customer_message';createdAt:string;status:'open'|'verified'|'responded';blocking?:boolean;resolution?:{text:string;actor:string;at:string}};
+export type ReceptionIssue={id:string;evidenceId?:string;evidenceIds?:string[];reason:string;category:ReceptionHelpCategory|'customer_message';createdAt:string;status:'open'|'verified'|'responded';blocking?:boolean;resolution?:{text:string;actor:string;at:string;messageId?:string}};
 export function receptionIssues(help?:ReceptionHelp):ReceptionIssue[]{
  if(!help)return [];
  if(Array.isArray(help.issues))return help.issues;
@@ -14,10 +14,10 @@ export type ReceptionWork={state:ReceptionWorkState;rank:number;tone:'muted'|'ai
 const instant=(v:unknown)=>(v instanceof Date?v:typeof v==='string'?crmInstant(v):null)?.getTime()??null;
 export function receptionWork(row:any,actorId:string,now=Date.now()):ReceptionWork{
  const help:ReceptionHelp|undefined=row.help,issues=receptionOpenIssues(help),service=row.service??{},pause=row.automation?.paused;
- const count=Number(row.pendingCount??0),pending=count>0||!!help?.response&&!receptionReplyDelivered(help.response.state),owner=row.ownerId;
+ const count=Number(row.pendingCount??0),transportPending=count>0||!!help?.response&&!receptionReplyDelivered(help.response.state),pending=transportPending||!!row.ownerId&&issues.length>0,owner=row.ownerId;
  let state:ReceptionWorkState='automatic',rank=4,tone:ReceptionWork['tone']='muted';
  if(pause?.kind==='contact_stopped'||service.code==='contact_stopped'){state='stopped';rank=6;}
- else if(row.control==='closed'&&!pending){state='closed';rank=6;}
+ else if(row.control==='closed'&&!transportPending){state='closed';rank=6;}
  else if(pause?.kind==='delivery_unknown'||['transport_result_unknown','interrupted_delivery'].includes(service.code)){state='unknown';rank=1;tone='warning';}
  else if(owner){state=owner===actorId?pending?'mine_waiting':'mine_replied':'colleague';rank=owner===actorId?pending?1:3:5;tone='info';}
  else if(service.state==='waiting_human'){state='waiting_human';rank=1;tone='danger';}

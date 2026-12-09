@@ -28,7 +28,7 @@ test('platform international numbers reuse only the confirmed browser/contact, i
  }
 });
 function fixture(){
- const state={entries:new Map<string,any>(),messages:[] as any[],queries:[] as string[],throwOnInsert:false,observations:[{data:{contactObservation:{subject:'contact',email:'parent@example.invalid',name:'Parent'}}}]};
+ const state={currentContact:undefined as Record<string,unknown>|undefined,entries:new Map<string,any>(),messages:[] as any[],queries:[] as string[],throwOnInsert:false,observations:[{data:{contactObservation:{subject:'contact',email:'parent@example.invalid',name:'Parent'}}}]};
  const db={query:async(sql:string,args:any[]=[])=>{state.queries.push(sql);assert.doesNotMatch(sql,/portal_leads|enrollment_orders|crm_opportunities|email_sessions|guest_order_access|meta_conversion|whatsapp_jobs|notification_/,'Prefill must not create business records, event queues or order authority');
   if(sql.includes('FROM whatsapp_enrollment_contexts'))return {rows:[{conversation_id:'thread',class_id:'class-a',source:{}}]};
   if(sql.includes('SELECT value FROM portal_settings'))return {rows:[{value:{phoneNumberId:'phone-a',displayNumber:'+628000009999'}}]};
@@ -37,6 +37,7 @@ function fixture(){
   if(sql.startsWith('INSERT INTO whatsapp_entries')){assert.equal(state.entries.has(args[1]),false);state.entries.set(args[1],{id:args[1],phone_number_id:args[2],request_key:args[3],source:args[4],used_by:null,expires_at:args[5],created_at:args[6]});return {rows:[]};}
   if(sql.includes('JOIN whatsapp_identities'))return {rows:[{conversation_id:'thread',data:{bsuid:sender.bsuid,waId:sender.waId}}]};
   if(sql.startsWith('SELECT data FROM whatsapp_messages'))return {rows:state.observations};
+  if(sql==="SELECT data FROM consultation_records WHERE environment=:p1 AND channel='whatsapp' AND conversation_id=:p2")return {rows:state.currentContact?[{data:{contact:state.currentContact}}]:[]};
   if(sql.startsWith('UPDATE whatsapp_entries')){Object.assign(state.entries.get(args[1]),{used_by:args[2],source:args[3]});return {rows:[]};}
   if(sql.startsWith('INSERT INTO whatsapp_messages')){if(state.throwOnInsert)throw Error('synthetic insert failure');state.messages.push({providerId:args[3],body:args[4],data:args[5]});return {rows:[]};}
   if(sql.startsWith('UPDATE whatsapp_conversations SET last_inbound_at'))return {rows:[]};
@@ -70,6 +71,14 @@ test('another student’s details are excluded; only the platform contact phone 
  const f=fixture();f.state.observations=[{data:{contactObservation:{subject:'student',email:'child@example.invalid',name:'Child'}}}];
  await prepareWhatsAppPrefill(f.db,visitor,{context,nonce},clock);await confirmWhatsAppPrefill(f.db,f.message,sender,'phone-a',clock,codec);
  const read=await readWhatsAppPrefill(f.db,visitor,{context,nonce},clock,codec);assert.deepEqual(read.prefill,{phone:'+628000001234'});
+});
+test('current explicit corrections or withdrawals override old outbound contact observations',async()=>{
+ for(const contact of [{fullName:'New Parent',email:'new@example.invalid',whatsapp:'+12025550124'},{fullName:null,email:null,whatsapp:null}]){
+  const f=fixture();f.state.currentContact=contact;
+  await prepareWhatsAppPrefill(f.db,visitor,{context,nonce},clock);await confirmWhatsAppPrefill(f.db,f.message,sender,'phone-a',clock,codec);
+  const read=await readWhatsAppPrefill(f.db,visitor,{context,nonce},clock,codec);
+  assert.deepEqual(read.prefill,contact.email?{contactName:'New Parent',email:'new@example.invalid',phone:'+12025550124'}:{});
+ }
 });
 test('encrypted snapshot is bound to its record and cannot be copied to another confirmation',async()=>{
  const f=fixture();await prepareWhatsAppPrefill(f.db,visitor,{context,nonce},clock);await confirmWhatsAppPrefill(f.db,f.message,sender,'phone-a',clock,codec);

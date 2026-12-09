@@ -2,6 +2,7 @@ import {randomBytes,createHash,randomUUID} from 'node:crypto';
 import {parseWhatsAppBrowseToken,type WhatsAppEnrollmentBrowse,type WhatsAppLanguage} from '../../src/utils/whatsappInteractive.ts';
 import {waEnvironment,readWhatsAppSettings} from './whatsappSettings.ts';
 import {invalid} from './trustWorkflow.ts';
+import {enrollmentGuideHref,type EnrollmentGuideAction} from '../../src/utils/enrollmentGuidance.ts';
 export const waContextHash=(token:string)=>createHash('sha256').update(token).digest('hex');
 /** The outbound message is the indexed evidence record for a catalogue link; no placeholder class is created. */
 export function createWhatsAppBrowseContext(conversation:any,messageId:string,browse:WhatsAppEnrollmentBrowse,language:WhatsAppLanguage,origin:string,now=new Date()){
@@ -11,6 +12,12 @@ export function createWhatsAppBrowseContext(conversation:any,messageId:string,br
   if(browse.level||browse.levels?.length)url.searchParams.set('level',browse.level??browse.levels!.join(','));if(browse.period)url.searchParams.set('period',browse.period);if(browse.format)url.searchParams.set('format',browse.format);
   url.searchParams.set('enrollment_via','whatsapp');url.searchParams.set('wa_context',value);
   return {url:url.href,context:{tokenHash:waContextHash(token),expiresAt:new Date(now.getTime()+7*86400000).toISOString(),source:conversation.source??{}}};
+}
+export function createWhatsAppPreferenceContext(conversation:any,messageId:string,action:EnrollmentGuideAction,language:WhatsAppLanguage,origin:string,now=new Date()){
+  const browse=createWhatsAppBrowseContext(conversation,messageId,{},language,origin,now);
+  const url=new URL(enrollmentGuideHref({...action,kind:'demand'},language,'whatsapp'),origin);
+  url.searchParams.set('wa_context',new URL(browse.url).searchParams.get('wa_context')!);
+  return {url:url.href,context:{...browse.context,destinationHash:waContextHash(url.href)}};
 }
 export async function createWhatsAppEnrollmentContext(db:any,conversation:any,classId:string,now=new Date()){
   const {readPublicEnrollmentClassReference}=await import('./enrollmentCatalog.ts');

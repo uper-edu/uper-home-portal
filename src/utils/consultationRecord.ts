@@ -15,7 +15,7 @@ export type ConsultationDecision={
  qualification:ConsultationQualification;subject:ConsultationSubject;
  subjectChanged:boolean;summary:string;evidence:ConsultationEvidence[];facts:ConsultationFact[];
  nextAction:'continue'|'compare'|'confirm_answer'|'watch_schedule'|'send_summary'|'wait_return'|'respect_stop';
- contact?:{owner:'contact';email?:string;whatsapp?:string;evidence:ConsultationEvidence};
+ contact?:{owner:'contact';fullName?:string|null;email?:string|null;whatsapp?:string|null;replace?:boolean;evidence:ConsultationEvidence};
  offer?:{kind:ConsultationOfferKind;reason:string;evidence:ConsultationEvidence;classIds:string[];existingOfferId?:string;requested:boolean};
  contactInvitation:'none'|'declined'|'stopped'|'requested';
 };
@@ -73,14 +73,16 @@ export function readConsultationDecision(value:unknown,messages:ConsultationMess
   if(valid&&['add','remove'].includes(f.operation))check(Array.isArray(f.value),'consultation_fact_operation');
  }
  if(value.contact!==undefined){
-  check(object(value.contact)&&ownKeys(value.contact,['email','whatsapp','evidence','owner'])&&value.contact.owner==='contact'&&
+  check(object(value.contact)&&ownKeys(value.contact,['fullName','email','whatsapp','replace','evidence','owner'])&&value.contact.owner==='contact'&&
    consultationEvidence(value.contact.evidence,messages,currentIds),'consultation_contact');
   if(object(value.contact)){
-   check(value.contact.email!==undefined||value.contact.whatsapp!==undefined,'consultation_contact_empty');
-   if(value.contact.email!==undefined)check(text(value.contact.email,191)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.contact.email),'consultation_email');
-   if(value.contact.whatsapp!==undefined)check(text(value.contact.whatsapp,40)&&/^\+?[0-9 ()-]{8,40}$/.test(value.contact.whatsapp),'consultation_phone');
+   check(value.contact.fullName!==undefined||value.contact.email!==undefined||value.contact.whatsapp!==undefined||value.contact.replace===true,'consultation_contact_empty');
+   check(value.contact.replace===undefined||typeof value.contact.replace==='boolean','consultation_contact_replace');
+   if(value.contact.fullName!==undefined&&value.contact.fullName!==null)check(text(value.contact.fullName,120),'consultation_contact_name');
+   if(value.contact.email!==undefined&&value.contact.email!==null)check(text(value.contact.email,191)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.contact.email),'consultation_email');
+   if(value.contact.whatsapp!==undefined&&value.contact.whatsapp!==null)check(text(value.contact.whatsapp,40)&&/^\+?[0-9 ()-]{8,40}$/.test(value.contact.whatsapp),'consultation_phone');
    // A contact field must actually occur in its quoted evidence, not elsewhere in history.
-   for(const field of ['email','whatsapp'])if(typeof value.contact[field]==='string')check(typeof value.contact.evidence?.quote==='string'&&value.contact.evidence.quote.includes(value.contact[field]),'consultation_contact_quote');
+   for(const field of ['fullName','email','whatsapp'])if(typeof value.contact[field]==='string')check(typeof value.contact.evidence?.quote==='string'&&value.contact.evidence.quote.includes(value.contact[field]),'consultation_contact_quote');
   }
  }
  if(value.offer!==undefined){
@@ -92,7 +94,7 @@ export function readConsultationDecision(value:unknown,messages:ConsultationMess
  if(issues.length)return {issues:[...new Set(issues)]};
  // Keep the quoted spelling through both channel and persistence validation.
  // Identity comparisons and explicit service recipients normalize separately.
- const contact=value.contact?{owner:'contact' as const,...(value.contact.email?{email:value.contact.email.trim()}:{}),...(value.contact.whatsapp?{whatsapp:value.contact.whatsapp.trim()}:{}),evidence:value.contact.evidence}:undefined;
+ const contact=value.contact?{owner:'contact' as const,...Object.fromEntries(['fullName','email','whatsapp'].filter(k=>Object.hasOwn(value.contact,k)).map(k=>[k,value.contact[k]===null?null:value.contact[k].trim()])),...(value.contact.replace!==undefined?{replace:value.contact.replace}:{}),evidence:value.contact.evidence}:undefined;
  return {issues:[],decision:{version:consultationDecisionVersion,qualification:value.qualification,subject:value.subject,subjectChanged:value.subjectChanged,
   summary:value.summary.trim(),evidence:value.evidence,facts:value.facts,nextAction:value.nextAction,contactInvitation:value.contactInvitation,
   ...(contact?{contact}:{}),...(value.offer?{offer:value.offer}:{})}};

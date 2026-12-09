@@ -79,7 +79,7 @@ export function EnrollmentDemandForm({ language, initial, prefill, onSave, onCan
     {invalid && <p role="alert">{t(['请检查联系方式和补充说明。','Check your phone number and additional details.','Periksa nomor telepon dan rincian tambahan.'])}</p>}
     {contact ? <div className="enrollment-journey-actions">
       <p>{t(privateLesson?['登记后可在「我的报名」查看，并通过 WhatsApp 确认时间。','You can check your request in My enrollments and confirm lesson times on WhatsApp.','Lihat permintaan di Pendaftaran Saya dan konfirmasikan jadwal lewat WhatsApp.']:
-        ['有合适班次时，我们会通过可用渠道通知你。','We’ll let you know when we find a suitable class.','Kami akan memberi kabar jika ada kelas yang sesuai.'])}</p>
+        ['提交后需求会保留供课程团队查看。后续通知取决于班次匹配和联系方式，不保证开班或通知时间。','After submission, the course team can review your request. Updates depend on matching classes and available contact details; a new class or notification time is not guaranteed.','Setelah dikirim, permintaan dapat ditinjau tim kursus. Kabar selanjutnya bergantung pada kecocokan kelas dan kontak yang tersedia; pembukaan kelas atau waktu pemberitahuan tidak dijamin.'])}</p>
       <button className="enrollment-primary" type="submit" disabled={busy||awaitingCode}>{t(privateLesson
         ? guest||emailVerified?['确认登记','Confirm request','Konfirmasi permintaan']:['验证并确认登记','Verify and confirm request','Verifikasi dan konfirmasi']
         : guest||emailVerified

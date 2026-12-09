@@ -6,7 +6,7 @@ import {receptionWorkLabel,type ReceptionWork} from '../../utils/receptionWork';
 export function ReceptionWorkBadge({work,lang,now,owner,compact=false,waitingAction}:{work:ReceptionWork;lang:string;now:number;owner?:string;compact?:boolean;waitingAction?:ReactNode}){
  const t=(zh:string,en:string,id:string)=>lang==='zh'?zh:lang==='id'?id:en;
  const Icon=work.state==='waiting_human'?Headset:work.state==='colleague'?LockKeyhole:work.state==='mine_waiting'?MessageCircle:work.state==='mine_replied'?(compact?MessageCircle:Check):work.state==='stopped'?Ban:work.state==='unknown'||work.state==='paused'?TriangleAlert:work.state.startsWith('assistance')?HandHelping:Bot;
- const timed=!!work.since&&(work.rank<=2||work.state==='colleague'&&work.pendingCount>0);
+ const timed=!!work.since&&(work.rank<=2||work.state==='colleague'&&(work.pendingCount>0||work.issueCount>0));
  const elapsed=work.since?Math.max(0,(now-Date.parse(work.since))/1000):0,remaining=work.dueAt?Math.max(0,(Date.parse(work.dueAt)-now)/1000):null;
  const aiLabel=t('AI自动回复','AI replies','Balasan AI');
  const label=compact&&['mine_waiting','mine_replied'].includes(work.state)?t('我处理中','Handling by me','Sedang saya tangani'):compact&&work.state==='automatic'?aiLabel:compact&&work.state.startsWith('assistance')?t('需要人工支持','Staff support needed','Perlu bantuan staf'):compact&&work.state==='waiting_human'?t('等待人工接手','Waiting for staff','Menunggu staf'):receptionWorkLabel(work.state,lang);

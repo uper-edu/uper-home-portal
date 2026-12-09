@@ -144,7 +144,7 @@ export async function readChatProviderReply(
 
 type ChatProvider = AiProvider & {provider: string};
 type ChatMessage = {role: string; content: string};
-type ChatCallPurpose = 'consultation'|'reference'|'language_correction'|'turn_language'|'local_schedule'|'consultation_record';
+type ChatCallPurpose = 'consultation'|'reference'|'language_correction'|'turn_language'|'local_schedule'|'consultation_record'|'course_contract';
 type ChatAttempt = {
   provider: ChatProvider;
   role: 'primary'|'fallback';

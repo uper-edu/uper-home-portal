@@ -7,6 +7,6 @@ export function receptionModeControl(row:any,actorId:string){
 export function receptionModeAction(row:any,actorId:string,manual:boolean,activeHelp:boolean,canReturn:boolean){
  if(receptionModeControl(row,actorId).disabled)return;
  if(manual)return row.ownerId===actorId?row.mode==='manual'?undefined:'mode':'claim';
- if(row.ownerId===actorId)return activeHelp?canReturn?'finish':'confirm':'mode';
+ if(row.ownerId===actorId)return activeHelp||row.help&&row.help.state!=='resolved'?canReturn?'finish':'confirm':'mode';
  if(row.service?.canResume)return 'resume';
 }

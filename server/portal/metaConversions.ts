@@ -181,8 +181,9 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
     VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11,:p12,:p13,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
     ON DUPLICATE KEY UPDATE id=id`,[env,id,event,key,touch?.id??null,null,settings.generation,settings.datasetId,settings.mode,at,reason?'suppressed':'pending',reason,payload]);
 }
-/** Only called after the shared model evidence has been committed to a locked
- * consultation record. Contact proposals are deliberately excluded from matching.
+/** Only called after shared evidence is saved to a locked consultation record.
+ * Matching may use this visitor's explicit self-contact facts, never a proposed
+ * CRM identity match or another visitor's profile. This grants no order access.
  */
 export async function recordMetaConsultationLead(db:MetaDb,record:import('./consultationRecords.ts').ConsultationRecord,conversation:any,key:string,clock=new Date()){
  const config=await installed(db),req=context.getStore();if(!config||!req?.publicRequest)return;
@@ -190,7 +191,9 @@ export async function recordMetaConsultationLead(db:MetaDb,record:import('./cons
  if(customer?.profile.identityLifecycle==='pending'||typeof customer?.profile.age==='number'&&customer.profile.age<18)return;
  const {ownedBrowserJourney}=await import('./conversionJourney.ts');
  const journal=req.visitorToken?await ownedBrowserJourney(db,req.visitorToken,customer?.id):undefined;
- const contact=customer?metaContact({email:customer.profile.email,phone:customer.profile.whatsapp,age:customer.profile.age}):{};
+ const own=typeof conversation.visitor_id==='string'?await (await import('./contactPrefill.ts')).readBrowserContactPrefill(db,conversation.visitor_id,clock):undefined;
+ const fields=own?.available?own.contact:customer?.profile;
+ const contact=fields?metaContact({email:fields.email,phone:fields.whatsapp,age:customer?.profile.age}):{};
  const browser={...anonymousRequestMatching()};
  for(const identifier of ['fbc','fbp'] as const)if(!usableMetaIdentifier(browser[identifier],identifier)&&journal?.matching[identifier])browser[identifier]=journal.matching[identifier];
  const source=await verifyMetaSource(db,config.env,hasMetaSource(req.source)?req.source:journal?.last??metaSource(conversation.source??'','chat'));
@@ -210,7 +213,7 @@ function firstConversionSource(...sources:(MetaSource|undefined)[]){
  if(present.some(source=>!Number.isFinite(Date.parse(source.observedAt??''))))return present[0];
  return present.sort((a,b)=>Date.parse(a.observedAt!)-Date.parse(b.observedAt!))[0];
 }
-export async function recordMetaApplicationIntent(db:MetaDb,id:string,source:MetaSource,course:MetaCourseContext,submission?:{leadId:string;phone:string;source:unknown}){
+export async function recordMetaApplicationIntent(db:MetaDb,id:string,source:MetaSource,course:MetaCourseContext,submission?:{leadId:string;phone:string;email?:string;source:unknown}){
  const config=await installed(db);if(!config)return;
  const linked=submission?(await readWhatsAppConversionAttribution(db,{query:submission.source,leadId:submission.leadId,phoneHash:metaContact({phone:submission.phone}).ph})
    ??await readWhatsAppCustomerAttribution(db,submission.leadId,metaContact({phone:submission.phone}).ph)):null;
@@ -219,7 +222,8 @@ export async function recordMetaApplicationIntent(db:MetaDb,id:string,source:Met
  const acquisition=await linkedWhatsAppSource(db,config.env,hasMetaSource(source)?source:journal?.last??source,linked);
  const browser={...anonymousRequestMatching()};
  for(const key of ['fbc','fbp'] as const)if(!usableMetaIdentifier(browser[key],key)&&journal?.matching[key])browser[key]=journal.matching[key];
- const touch=await writeTouch(db,'intent',id,submission?.leadId??null,acquisition.last,null,withCourse({...browser,...linked?.matching},course),config.env,firstConversionSource(journal?.first,acquisition.first),journal?.projection);
+ const contact=submission?metaContact({email:submission.email,phone:submission.phone}):{};
+ const touch=await writeTouch(db,'intent',id,submission?.leadId??null,acquisition.last,null,withCourse({...browser,...contact,...linked?.matching},course),config.env,firstConversionSource(journal?.first,acquisition.first),journal?.projection);
  await queueMetaEvent(db,'SubmitApplication','intent:'+id,touch,{course,actionSource:'website'});
 }
 export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unknown;phone?:unknown;age?:unknown;verifiedEmailOnly?:boolean;isNew:boolean;pending:boolean;course?:MetaCourseContext;selection?:unknown;intentId?:string}){

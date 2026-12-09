@@ -1,4 +1,5 @@
 import {marketingHeaders,settleMarketingCapture} from './metaMarketing';
+import {applyOwnedContactPrefill} from './contactPrefill';
 import {chatLandingPage} from '../utils/chatLanding';
 import {createBrowserUuid} from '../utils/browserUuid';
 import {sameHskSubmission} from '../utils/hskSubmissionIdentity';
@@ -630,6 +631,7 @@ export async function finishChat(
       onProgress(e);
     });
     assertVisitorScope(owner);
+    applyOwnedContactPrefill(owner,result.contactPrefill);
     trackConfirmedReceipt(advisorAnalyticsReceipt(result,m));
     if(m&&result?.saved===true)trackReceipt("consultation_result",messageId,{entry_point:source,response_time_ms:Date.now()-began});
     if(m)removeDraft(draftSource, messageId, m.conversationId);

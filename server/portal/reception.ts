@@ -1,3 +1,4 @@
+import {receptionReplyIssueIds,markReceptionIssueReplies} from '../../src/utils/receptionIssueReply.ts';
 import {projectReceptionHelp,receptionLegacyEvidence} from './receptionWork.ts';
 import {receptionIssues,receptionOpenIssues,type ReceptionIssue} from '../../src/utils/receptionWork.ts';
 import {receptionServicePolicy,receptionServiceState,receptionReplyDelivered,type ReceptionAutomation,type ReceptionPauseKind,type ReceptionHelpCategory} from '../../src/utils/receptionService.ts';
@@ -170,7 +171,9 @@ export async function markReceptionDelivery(db:any,channel:ReceptionChannel,id:s
   let appliesToHelp=false;
   if(row.data.help&&receptionReplyDelivered(state)){
     row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]));
-    const ids=channel==='whatsapp'?(await db.query("SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",[waEnvironment(),id,messageId])).rows[0]?.data?.receptionReplyTo??[]:(await db.query("SELECT metadata FROM messages WHERE conversation_id=:p1 AND id=:p2",[id,messageId])).rows[0]?.metadata?.receptionReplyTo??[];
+    const deliveredMessage=channel==='whatsapp'?(await db.query("SELECT body,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",[waEnvironment(),id,messageId])).rows[0]:(await db.query("SELECT content,metadata FROM messages WHERE conversation_id=:p1 AND id=:p2",[id,messageId])).rows[0];
+    const deliveryData=deliveredMessage?.data??deliveredMessage?.metadata??{},ids=deliveryData.receptionReplyTo??[];
+    markReceptionIssueReplies(row.data.help,deliveryData.receptionIssueIds??[],state,{helpId:deliveryData.receptionHelpId,messageId,actor,at:now.toISOString(),text:deliveredMessage?.body??deliveredMessage?.content??''});
     for(const issue of receptionOpenIssues(row.data.help))if(['human_requested','customer_message'].includes(issue.category)&&issue.evidenceId&&(issue.evidenceIds??[issue.evidenceId]).every(id=>ids.includes(id)))issue.status='responded';
   }
   if(row.data.help&&row.data.help.state!=='resolved'){
@@ -197,14 +200,16 @@ export async function markReceptionDelivery(db:any,channel:ReceptionChannel,id:s
 }
 export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,id:string,body:any){
   const a=await receptionAccess(db,e,channel,id,true),row=a.row??(await receptionThread(db,channel,id,true,true))!;
+  if(row.data.help)row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]));
   if(channel==='whatsapp')return operation(db,e.id,body,{leadId:a.source.lead_id,kind:'reception.reply:'+channel+':'+id,authorize:async()=>{await receptionAccess(db,e,channel,id);}},async()=>{
     if(!a.canReply)invalid('reception_forbidden',403);
     if(body.revision!==row.revision)invalid('reception_changed',409);
     if(body.kind!=='note'&&(row.owner_id!==e.id||row.mode==='auto'))invalid('reception_claim_required',409);
     if(body.kind!=='note'&&row.data.automation?.paused?.kind==='contact_stopped')invalid('reception_contact_stopped',409);
+    const issueIds=body.kind==='note'?[]:receptionReplyIssueIds(row.data.help,body.issueIds);
     const replyTo=body.kind==='note'?[]:await validateReceptionReplyIds(db,id,body.inReplyTo);
     const result=await whatsappReply(db,e,id,{...body,requestId:'reception:'+createHash('sha256').update(String(body.requestId)+':'+id).digest('hex'),revision:a.source.revision});
-    if(body.kind!=='note'){await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.receptionReplyTo',CAST(:p4 AS JSON)) WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",[waEnvironment(),id,result.messageId,JSON.stringify(replyTo)]);await markReceptionMessageCoverage(db,id,result.messageId,replyTo,'pending',true);}
+    if(body.kind!=='note'){await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.receptionReplyTo',CAST(:p4 AS JSON),'$.receptionIssueIds',CAST(:p5 AS JSON),'$.receptionHelpId',:p6) WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",[waEnvironment(),id,result.messageId,JSON.stringify(replyTo),JSON.stringify(issueIds),row.data.help?.id??null]);await markReceptionMessageCoverage(db,id,result.messageId,replyTo,'pending',true);}
     await receptionActivity(db,row,e.id,body.kind==='note'?'note.saved':'message.submitted','submit:'+result.messageId,{messageId:result.messageId,helpId:row.data.help?.id,employeeName:e.displayName??e.id,replyMode:row.mode,aiDraftAvailable:!!row.data.draft},a.source.lead_id);
     if(body.kind!=='note'){row.data.draft='';delete row.data.draftFor;if(row.data.help&&row.data.help.state!=='resolved')row.data.help.response={messageId:result.messageId,actor:e.id,state:'pending',at:new Date().toISOString()};await saveReception(db,row);}
     return result;
@@ -214,9 +219,10 @@ export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,
     if(body.revision!==row.revision)invalid('reception_changed',409);
     if(body.kind!=='note'&&(row.owner_id!==e.id||row.mode==='auto'))invalid('reception_claim_required',409);
     if(typeof body.text!=='string'||!body.text.trim()||body.text.length>4000)invalid('reception_text_required');
+    const issueIds=body.kind==='note'?[]:receptionReplyIssueIds(row.data.help,body.issueIds);
     const mid=randomUUID(),replyTo=body.kind==='note'?[]:await webReceptionReplyIds(db,id,body.inReplyTo);
     if(body.kind!=='note'){
-      await db.query("INSERT INTO messages(id,conversation_id,request_id,role,content,status,metadata) VALUES(:p1,:p2,:p3,'assistant',:p4,'completed',:p5)",[mid,id,'human:'+body.requestId,body.text.trim(),{humanService:true,receptionReplyTo:replyTo}]);
+      await db.query("INSERT INTO messages(id,conversation_id,request_id,role,content,status,metadata) VALUES(:p1,:p2,:p3,'assistant',:p4,'completed',:p5)",[mid,id,'human:'+body.requestId,body.text.trim(),{humanService:true,receptionReplyTo:replyTo,receptionIssueIds:issueIds,receptionHelpId:row.data.help?.id}]);
       await markWebReceptionCoverage(db,id,replyTo,mid,'saved',true);
       await db.query('UPDATE conversations SET updated_at=UTC_TIMESTAMP(6) WHERE id=:p1',[id]);
     }
@@ -257,7 +263,7 @@ export async function receptionInbound(db:any,channel:ReceptionChannel,id:string
  const message=channel==='whatsapp'?(await db.query("SELECT body FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",[waEnvironment(),id,evidenceId])).rows[0]:(await db.query("SELECT content AS body FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='user'",[id,evidenceId])).rows[0];
  const reason=String(message?.body??'').slice(0,500),old=row.data.help,priorId=old?.id;
  const issue:ReceptionIssue={id:evidenceId+':customer_message',evidenceId,reason,category:'customer_message',createdAt:now.toISOString(),status:'open'};
- if(!old||old.state==='resolved'||old.response&&receptionReplyDelivered(old.response.state)){
+ if(!old||old.state==='resolved'||old.response&&receptionReplyDelivered(old.response.state)&&!receptionOpenIssues(old).length){
   const cfg=(await db.query('SELECT value FROM portal_settings WHERE id=:p1',['reception_v1:'+waEnvironment()])).rows[0]?.value??{};
   const seconds=(n:any,f:number)=>Number.isSafeInteger(n)&&n>0?n:f;
   row.data.help={id:randomUUID(),reason,evidenceId,createdAt:now.toISOString(),state:row.owner_id?'claimed':'waiting',claimSeconds:old?.claimSeconds??seconds(cfg.claimSeconds,60),replySeconds:old?.replySeconds??seconds(channel==='web'?cfg.webReplySeconds:cfg.whatsappReplySeconds,channel==='web'?120:180),issues:[...receptionOpenIssues(old).filter(i=>!['human_requested','customer_message'].includes(i.category)),issue],...(row.owner_id?{owner:row.owner_id,claimedAt:now.toISOString()}:{})};

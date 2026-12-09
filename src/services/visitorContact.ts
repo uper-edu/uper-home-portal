@@ -1,6 +1,6 @@
 import {visitorScope} from './visitorScope';
 
-export type VisitorContact = Partial<{fullName:string;email:string;whatsapp:string}>;
+export type VisitorContact = Partial<{fullName:string;email:string;whatsapp:string;forAnother:boolean;prefillAt:number;prefillRevision:string}>;
 const lifetime = 24 * 60 * 60 * 1000;
 const contactKey = 'uper_visitor_contact';
 const formKey = 'uper_enrollment_draft';

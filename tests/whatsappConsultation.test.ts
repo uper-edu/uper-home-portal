@@ -41,3 +41,9 @@ test('malformed structured responses fail with safe field codes rather than inci
   assert.equal(error?.message,'whatsapp_ai_unavailable');assert.ok(error.failures[0].issues?.length,'A diagnostic must identify a failed contract field');
  }
 });
+
+test('a valid class action with missing decision is repaired once by the model rather than silently dropped',async()=>{
+ let calls=0;const local={providers,classes:[{id:'class-a'}]};
+ const r=await whatsappConsultation(local,messages,async()=>response(++calls===1?valid({classIds:['class-a']}):valid({classIds:['class-a'],courseDecision:{purpose:'recommend',repeat:'none'}})),{currentMessageIds:['new']});
+ assert.deepEqual(r.classIds,['class-a']);assert.equal(r.courseDecision?.purpose,'recommend');assert.deepEqual(r.usage?.map(c=>c.purpose),['consultation','course_contract']);assert.equal(r.failures?.length,0);
+});

@@ -10,7 +10,7 @@ export function receptionTiming(help:ReceptionHelp,now=Date.now()){
   const at=crmInstant(help.createdAt)?.getTime()??now;
   const responded=help.response&&receptionReplyDelivered(help.response.state);
   const done=!receptionNeedsAttention(help);
-  const end=crmInstant(help.resolvedAt??(responded?help.response!.at:done?help.firstReplyAt:undefined))?.getTime()??now;
+  const end=done?(crmInstant(help.resolvedAt??(responded?help.response!.at:help.firstReplyAt))?.getTime()??now):now;
   const elapsed=Math.max(0,Math.floor((end-at)/1000));
   const waiting=help.state==='waiting';
   const target=waiting?help.claimSeconds:help.replySeconds;

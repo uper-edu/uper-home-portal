@@ -1,6 +1,7 @@
 import {markReceptionMessageCoverage,releaseReceptionReplyCoverage} from './receptionPending.ts';
 import {enrollmentNoticeTransport} from '../../src/utils/enrollmentWhatsAppNotifications.ts';
 import {readWhatsAppEnrollmentBrowse} from '../../src/utils/whatsappInteractive.ts';
+import {waContextHash} from './whatsappEnrollment.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {markReceptionDelivery,raiseReceptionHelp} from './reception.ts';
 import {customerWindow,waRecipient,whatsAppTemplateText} from '../../src/utils/whatsapp.ts';
@@ -20,6 +21,8 @@ export function whatsAppNativeContent(settings:any,message:any){
     if(url.pathname==='/enrollment'){
       if(!browse||browse.messageId!==message.id||!message.data.enrollmentBrowseContext||
         !readWhatsAppEnrollmentBrowse({...(url.searchParams.has('level')?{levels:url.searchParams.get('level')!.split(',')}:{}),...(url.searchParams.has('format')?{format:url.searchParams.get('format')}:{}),...(url.searchParams.has('period')?{period:url.searchParams.get('period')}:{})}))throw Error('whatsapp_interactive_invalid');
+    }else if(url.pathname==='/enrollment/interest'){
+      if(!browse||browse.messageId!==message.id||message.data.enrollmentPreference!==true||message.data.enrollmentBrowseContext?.destinationHash!==waContextHash(url.href))throw Error('whatsapp_interactive_invalid');
     }else if(!/^\/enrollment\/[0-9a-f-]{36}$/.test(url.pathname)||!/^[A-Za-z0-9_-]{43}$/.test(token??''))throw Error('whatsapp_interactive_invalid');
   }
   return interactive;

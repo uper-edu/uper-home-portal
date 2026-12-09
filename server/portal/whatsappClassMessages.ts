@@ -1,4 +1,5 @@
-import {createWhatsAppEnrollmentContext,createWhatsAppBrowseContext} from './whatsappEnrollment.ts';
+import {createWhatsAppEnrollmentContext,createWhatsAppBrowseContext,createWhatsAppPreferenceContext} from './whatsappEnrollment.ts';
+import {whatsAppNoMatchPreference,whatsAppPreferenceLabel,whatsAppPreferenceReply} from '../../src/utils/whatsappPreference.ts';
 import {waEnvironment,readWhatsAppSettings} from './whatsappSettings.ts';
 import type {WhatsAppConsultation} from './whatsappConsultation.ts';
 import {enrollmentClassStart,enrollmentClassStartLabel,enrollmentCourseTitle,enrollmentScheduleLabel,type PublicEnrollmentClass} from '../../src/utils/enrollmentCatalog.ts';
@@ -9,7 +10,7 @@ import {normalizeEnrollmentIntent,enrollmentClassMatchesTiming,enrollmentFirstDa
 type ClassRead=typeof import('./enrollmentCatalog.ts').readPublicEnrollmentClasses;
 const readPublicEnrollmentClasses:ClassRead=(...args)=>import('./enrollmentCatalog.ts').then(c=>c.readPublicEnrollmentClasses(...args));
 type ContextCreate=typeof createWhatsAppEnrollmentContext;
-export type WhatsAppClassMessage={kind:'text'|'interactive';body:string;data:{language:WhatsAppLanguage;interactive?:WhatsAppInteractive;classChoices?:{rowId:string;classId:string}[];selectedClassId?:string;enrollmentBrowseContext?:{tokenHash:string;expiresAt:string;source:any};enrollmentBrowseSelection?:unknown;courseActionFingerprint?:string;courseDecision?:CourseDecision;classCriteria?:Record<string,unknown>;policyVersion?:string}};
+export type WhatsAppClassMessage={kind:'text'|'interactive';body:string;data:{language:WhatsAppLanguage;interactive?:WhatsAppInteractive;classChoices?:{rowId:string;classId:string}[];selectedClassId?:string;enrollmentBrowseContext?:{tokenHash:string;expiresAt:string;source:any;destinationHash?:string};enrollmentBrowseSelection?:unknown;enrollmentPreference?:boolean;courseActionFingerprint?:string;courseDecision?:CourseDecision;classCriteria?:Record<string,unknown>;policyVersion?:string}};
 const money=(row:PublicEnrollmentClass)=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(row.price);
 const clip=(text:string,max:number)=>[...text].length>max?[...text].slice(0,max-1).join('')+'…':text;
 function classDate(row:PublicEnrollmentClass){
@@ -30,6 +31,18 @@ export async function prepareWhatsAppClassMessage(db:any,conversation:any,result
   const base={language,courseDecision:result.courseDecision,policyVersion:consultationPolicyVersion,classCriteria:result.classCriteria};
   const plain=():WhatsAppClassMessage=>({kind:'text',body:result.reply,data:base});
   const previous=[...history].reverse().find(m=>m.direction==='out'&&m.data?.courseActionFingerprint)?.data.courseActionFingerprint;
+  if(result.enrollmentPreference){
+    const settings=await readWhatsAppSettings(db);
+    const action=whatsAppNoMatchPreference(result.classCriteria,await readClasses(db,{summaryOnly:true}));
+    if(!action||result.classIds.length||result.enrollmentBrowse)throw Error('whatsapp_preference_invalid');
+    const fingerprint=JSON.stringify(['preference',action]);
+    if(!courseOfferAllowed('browse',fingerprint,previous,result.courseDecision,currentText,explicitSelection))return plain();
+    const {url,context}=createWhatsAppPreferenceContext(conversation,messageId,action,language,settings.enrollmentOrigin,clock);
+    const body=whatsAppPreferenceReply(action,language,result.reply);
+    const interactive=readWhatsAppInteractive({type:'cta_url',body:{text:body},action:{name:'cta_url',parameters:{display_text:whatsAppPreferenceLabel(language),url}}});
+    if(!interactive)throw Error('whatsapp_preference_invalid');
+    return {kind:'interactive',body,data:{...base,interactive,enrollmentBrowseContext:context,enrollmentPreference:true,courseActionFingerprint:fingerprint}};
+  }
   if(result.enrollmentBrowse){
     const browse=readWhatsAppEnrollmentBrowse(result.enrollmentBrowse);if(!browse||result.classIds.length)throw Error('whatsapp_browse_invalid');
     const fingerprint=JSON.stringify(['browse',browse.level?[browse.level]:browse.levels??[],browse.format??'',browse.period??'']);

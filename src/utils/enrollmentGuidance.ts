@@ -39,6 +39,8 @@ export type EnrollmentGuideAction={
   detailFields?:string[];
   question?:ConsultationQuestion;
   maximumTotal?:number;
+  earliestDate?:string;
+  latestDate?:string;
   intakePaused?:boolean;
   readinessReasons?:string[];
   recordsAvailable?:boolean;
@@ -106,6 +108,9 @@ export function enrollmentGuideHref(action:EnrollmentGuideAction,lang:Enrollment
   if(kind==='demand'){
     path+='/interest';
     if(action.preferredSchedule?.length)query.set('schedule',JSON.stringify(action.preferredSchedule));
+    if(action.maximumTotal)query.set('maximumTotal',String(action.maximumTotal));
+    if(action.earliestDate)query.set('earliestDate',action.earliestDate);
+    if(action.latestDate)query.set('latestDate',action.latestDate);
     const requested=unlistedLevel(action.requestedLevel);
     if(level==='other'&&requested)query.set('requestedLevel',requested);
   }
@@ -129,12 +134,19 @@ export function enrollmentDemandPrefill(params:URLSearchParams,lang:EnrollmentGu
   let schedule:unknown;
   if(raw&&raw.length<=650)try{schedule=JSON.parse(raw);}catch{/* An invalid URL has no schedule prefill. */}
   const windows=normalizeEnrollmentIntent({kind:'demand',windows:schedule})?.windows;
+  const constraints=normalizeEnrollmentIntent({kind:'demand',maximumTotal:params.has('maximumTotal')?Number(params.get('maximumTotal')):undefined,earliestDate:params.get('earliestDate')??undefined,latestDate:params.get('latestDate')??undefined});
+  const t=(zh:string,en:string,id:string)=>enrollmentGuideText(lang,zh,en,id);
+  const constraintsText=constraints&&!constraints.needsReview?[
+    constraints.maximumTotal?t('整门课程预算上限','Whole-course budget limit','Batas anggaran seluruh kursus')+': '+new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(constraints.maximumTotal):'',
+    constraints.earliestDate?t('最早开课日期','Earliest start date','Tanggal mulai paling awal')+': '+constraints.earliestDate:'',
+    constraints.latestDate?t('最晚开课日期','Latest start date','Tanggal mulai paling akhir')+': '+constraints.latestDate:'',
+  ]:[];
   const requested=level==='other'?unlistedLevel(params.get('requestedLevel')):undefined;
   return {
     level:level==='1'?'HSK 1':level==='2'?'HSK 2':level==='3'?'HSK 3':level==='4'?'HSK 4':level==='other'?'other':'unsure',
     period:period==='weekend'||period==='weekday-evening'||period==='weekday-day'||period==='mixed'?period:'any',
     format:format==='standard'||format==='small'||format==='one-on-one'?format:'any',
-    notes:[requested,enrollmentPreferenceScheduleText(windows,lang)].filter(Boolean).join('\n'),phone:'',
+    notes:[requested,enrollmentPreferenceScheduleText(windows,lang),...constraintsText].filter(Boolean).join('\n'),phone:'',
   } as const;
 }
 
@@ -402,7 +414,7 @@ export function matchEnrollmentGuidance(intent:EnrollmentIntent,classes:PublicEn
   const preferredSchedule=intent.needsReview?undefined:windows??days?.map(day=>({day,earliest,latestStart:latest,latestEnd}));
   const includesWeekdays=preferredSchedule?.some(window=>window.day<=5);
   const includesWeekend=preferredSchedule?.some(window=>window.day>=6);
-  const demandFilters={...filters,preferredSchedule,format:format??(intent.quoteFormats.length===1?intent.quoteFormats[0]:undefined),period:
+  const demandFilters={...filters,preferredSchedule,maximumTotal,earliestDate,latestDate,format:format??(intent.quoteFormats.length===1?intent.quoteFormats[0]:undefined),period:
     includesWeekend?(includesWeekdays?period??'mixed':'weekend'):
     preferredSchedule?.length&&preferredSchedule.every(window=>window.day<=5&&window.latestEnd&&window.latestEnd<='18:00')?'weekday-day':
     period};
