@@ -14,9 +14,9 @@ import {AdminListPagination,AdminListState,AdminListTable} from './admin/AdminLi
 import {AdminStatus} from './AdminStatus';
 import {AdminRowAction} from './admin/AdminListControl';
 import {LARK_DEFAULT_LANGUAGE,LARK_DEFAULT_MAX_PER_HOUR} from '../utils/larkNotificationDefaults';
-import {allowsLarkGroup, allowsLarkPersonal, LARK_GROUP, LARK_PERSONAL, MAX_NOTIFICATION_GROUPS, notificationGroupIds, policyDeliveryChannels} from '../utils/notificationGroupTargets';
+import {allowsInApp, allowsLarkGroup, allowsLarkPersonal, LARK_GROUP, LARK_PERSONAL, MAX_NOTIFICATION_GROUPS, notificationGroupIds, policyDeliveryChannels} from '../utils/notificationGroupTargets';
 import {LEAD_ASSIGNED_EVENT} from '../utils/leadAssignmentNotification';
-import {enrollmentNotificationKinds,enrollmentNotificationTitle,enrollmentNotificationHelp,isEnrollmentNotification} from '../utils/enrollmentNotification';
+import {enrollmentNotificationKinds,enrollmentNotificationTitle,enrollmentNotificationHelp,isEnrollmentNotification,isEnrollmentOwnerNotice} from '../utils/enrollmentNotification';
 import {larkNotificationColor} from '../utils/larkNotificationColors';
 import {dailyDigestPreview,dailyDigestSample} from '../utils/larkDailyDigest';
 import {larkNotificationSample} from '../utils/larkNotificationSamples';
@@ -145,6 +145,9 @@ const initialRule: Rule = {
   template: "{{event}} · {{name}} · {{owner}} · {{due}}",
   language: LARK_DEFAULT_LANGUAGE,
 };
+/** Channels preselected when a policy switches to an enrollment event. A group is kept only when one is already chosen. */
+const enrollmentEventChannels = (event: string, hasGroup: boolean) =>
+  isEnrollmentOwnerNotice(event) ? ["inapp", ...(hasGroup ? [LARK_GROUP] : []), LARK_PERSONAL] : [LARK_GROUP];
 const editorTriggerId = (kind: "rule" | "channel", id: string) => `notification-${kind}-edit-${id}`;
 const eventNames: Record<string, [string, string]> = {
   ...Object.fromEntries(enrollmentNotificationKinds.map(kind=>[kind,[enrollmentNotificationTitle(kind,'zh'),enrollmentNotificationTitle(kind,'en')] as [string,string]])),
@@ -593,7 +596,8 @@ export default function NotificationCenter({
   const usesPersonal = rule.channels.includes(LARK_PERSONAL);
   const usesLark = usesGroup || usesPersonal;
   const enrollmentRule=isEnrollmentNotification(rule.event);
-  const channelOptions = [...(enrollmentRule?[]:["inapp"]), ...(allowsLarkGroup(rule.event) ? [LARK_GROUP] : []),
+  const ownerNotice=isEnrollmentOwnerNotice(rule.event);
+  const channelOptions = [...(allowsInApp(rule.event) ? ["inapp"] : []), ...(allowsLarkGroup(rule.event) ? [LARK_GROUP] : []),
     ...(allowsLarkPersonal(rule.event) ? [LARK_PERSONAL] : [])];
   const timed = usesLark || rule.event === "daily.digest";
   const field = (title: string, child: React.ReactNode, hint?: string, required?:boolean) => (
@@ -1169,7 +1173,7 @@ export default function NotificationCenter({
                                   (channel !== LARK_GROUP || allowsLarkGroup(event)) &&
                                   (channel !== LARK_PERSONAL || allowsLarkPersonal(event))),
                                 ...(!allowsLarkGroup(event) ? { group: "", groupIds: [] } : {}),
-                                ...(isEnrollmentNotification(event)?{channels:[LARK_GROUP],sources:[],tiers:[],states:[],dedupeMinutes:0,recipient:'managers'}:{}),
+                                ...(isEnrollmentNotification(event)?{channels:enrollmentEventChannels(event,selectedGroupIds.length>0),sources:[],tiers:[],states:[],dedupeMinutes:0,recipient:isEnrollmentOwnerNotice(event)?'owner':'managers'}:{}),
                               });
                             }}
                             zh={zh}
@@ -1270,7 +1274,9 @@ export default function NotificationCenter({
                         <>
                           <p className="sm:col-span-2 lg:col-span-3">
                             {enrollmentRule
-                              ?(lang==='zh'?'按所选 Lark 群分别通知；按钮仍按现有 CRM／财务权限查看记录。':lang==='id'?'Dikirim ke grup Lark yang dipilih; tombol tetap mengikuti hak akses CRM/Keuangan.':'Delivered to the selected Lark groups; linked records retain existing CRM/Finance permissions.')
+                              ? ownerNotice
+                              ? (lang==='zh'?'运营通知发往所选 Lark 群；订单客户的负责人同时收到站内通知和已绑定账号的 Lark 私信，可打开关联商机。未分配时沿用全局路由至有权处理的 CRM 管理者。':lang==='id'?'Grup Lark terpilih menerima kartu operasional; penanggung jawab pelanggan juga menerima notifikasi dalam aplikasi dan pesan pribadi Lark dengan akun tertaut untuk membuka peluang terkait. Jika belum ditugaskan, rute Manajer CRM yang berwenang berlaku.':'Selected Lark groups receive the operational card. The customer\'s owner also gets an in-app notice and a Lark personal message to a linked account, opening the linked opportunity. Unassigned customers follow the existing authorized CRM Manager routing.')
+                              : (lang==='zh'?'按所选 Lark 群分别通知；按钮仍按现有 CRM／财务权限查看记录。':lang==='id'?'Dikirim ke grup Lark yang dipilih; tombol tetap mengikuti hak akses CRM/Keuangan.':'Delivered to the selected Lark groups; linked records retain existing CRM/Finance permissions.')
                               :assignmentRule
                               ? t("仅新负责人收到通知。Lark 私信需已绑定账号。", "Only the new owner is notified. Lark direct messages require a linked account.")
                               : rule.event.includes("failed") || rule.event === "daily.digest"

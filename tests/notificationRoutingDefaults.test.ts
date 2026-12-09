@@ -42,8 +42,13 @@ test('clean defaults retain assignment, enrollment, calendar cadence and operati
  assert.equal(rule('notification.failed').recipient,'managers');
  assert.equal(rule('lead.assigned').recipient,'owner');
  assert.deepEqual(rule('lead.assigned').channels,['inapp','lark_personal']);
- for(const event of ['enrollment.email_verified','enrollment.order_created','enrollment.proof_received']){
+ for(const event of ['enrollment.order_created','enrollment.proof_received']){
+  const r=rule(event);assert.deepEqual(r.channels,['inapp','lark_group','lark_personal']);assert.equal(r.recipient,'owner');assert.equal(r.dedupeMinutes,0);
+  assert.deepEqual(notificationGroupIds(r),['lark-group-default']);
+ }
+ for(const event of ['enrollment.email_verified']){
   assert.deepEqual(rule(event).channels,['lark_group']);
+  assert.equal(rule(event).recipient,'managers');
   assert.deepEqual(notificationGroupIds(rule(event)),['lark-group-default']);
  }
  assert.deepEqual(rule('daily.digest').channels,['inapp','lark_group']);

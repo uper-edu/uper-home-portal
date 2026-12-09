@@ -11,7 +11,10 @@ const reasons: Record<string,[string,string,string]> = {
   tier_mismatch:['Customer group does not match','Kelompok pelanggan tidak sesuai','客户分组不匹配'],
   stage_mismatch:['Sales stage does not match','Tahap penjualan tidak sesuai','销售阶段不匹配'],
   routing_unresolved:['No eligible recipient','Tidak ada penerima yang memenuhi syarat','无符合权限的接收对象'],
-  business_record_already_planned:['This business record already has a notification for this group','Catatan ini sudah memiliki notifikasi untuk grup ini','该业务记录已为此群生成通知，不重复规划'],
+  business_record_already_planned:['This business record already has a notification for this recipient','Catatan ini sudah memiliki notifikasi untuk penerima ini','该业务记录已为此接收方生成通知，不重复规划'],
+  enrollment_source_missing:['Order or proof record is unavailable','Catatan pesanan atau bukti tidak tersedia','订单或凭证记录不可用'],
+  enrollment_customer_unavailable:['Order has no customer record for owner routing','Pesanan belum memiliki catatan pelanggan untuk rute penanggung jawab','订单尚未关联可通知的客户'],
+  identity_pending:['Customer identity review is pending','Tinjauan identitas pelanggan belum selesai','客户身份待核对'],
   appointment_before_activation:['Appointment predates rule activation','Janji sebelum aktivasi aturan','约定时间早于规则启用'],
 };
 export function notificationPlanningSummary(data: any, lang: Language) {

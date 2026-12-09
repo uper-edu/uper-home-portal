@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {enrollmentClassTitle} from '../../src/utils/enrollmentCatalog.ts';
-import {enrollmentOrderStatus} from '../../src/utils/enrollmentOrderStatus.ts';
+import {enrollmentOrderStatus,enrollmentStatuses} from '../../src/utils/enrollmentOrderStatus.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
 import {isEnrollmentNotification, type EnrollmentNotificationKind, type EnrollmentNotificationSource} from '../../src/utils/enrollmentNotification.ts';
 
@@ -9,6 +9,14 @@ const environment = () => process.env.PORTAL_ENV || 'dev';
 const stamp = (value: unknown) => value instanceof Date ? value.toISOString() : typeof value === 'string' ? crmInstant(value)?.toISOString() : undefined;
 const classIdentity = (data: any) => ({level:data?.level,format:data?.format,firstLesson:data?.firstLesson,timeZone:data?.timeZone});
 export const enrollmentNoticeId = (kind: EnrollmentNotificationKind, key: string) => 'enrollment-notice:' + createHash('sha256').update(JSON.stringify([environment(), kind, key])).digest('hex');
+
+/** One inbox line for the owner: the current enrollment state, then the class, in the policy language. */
+export function enrollmentNoticeDetail(source: EnrollmentNotificationSource, language: 'zh' | 'en' | 'id') {
+  const index = language === 'zh' ? 0 : language === 'id' ? 2 : 1;
+  const status = source.state ? enrollmentStatuses[source.state]?.[index] : undefined;
+  const classTitle = (source.classIdentity ? enrollmentClassTitle(source.classIdentity, language) : '') || source.classTitle;
+  return [status, classTitle].filter(Boolean).join(' · ');
+}
 
 /** Call inside the business transaction, after its actual state transition. No sends here. */
 export async function queueEnrollmentNotification(c: Client, kind: EnrollmentNotificationKind, key: string, source: {intentId?: string; assistanceId?: string; orderId?: string; proofDigest?: string}) {

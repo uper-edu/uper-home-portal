@@ -94,7 +94,7 @@ import { normalizeCrmMessage } from "../../src/utils/crmMessageTime.ts";
 import { safeHskResult } from "../../src/data/hskReportHistory.ts";
 import type { Express, Request, Response } from "express";
 import {LARK_GROUP,notificationGroupIds} from "../../src/utils/notificationGroupTargets.ts";
-import {isEnrollmentNotification} from '../../src/utils/enrollmentNotification.ts';
+import {isEnrollmentNotification,isEnrollmentOwnerNotice} from '../../src/utils/enrollmentNotification.ts';
 import {deleteNotificationGroupChannel, lockNotificationGroupChannels, notificationGroupPolicyReferences} from "./notificationGroupChannels.ts";
 import {deleteNotificationPolicy} from "./notificationPolicyDeletion.ts";
 import {isSystemLarkGroup, readSystemLarkGroupIds, systemLarkGroupName} from "./larkSystemChannels.ts";
@@ -1374,7 +1374,8 @@ export async function mountPortal(app: Express) {
         fail(400, "This notification event has been retired.");
       if(config.teams?.length)fail(400,"Retired team filters require explicit review");
       delete config.team;delete config.teams;
-      config.recipient=isEnrollmentNotification(config.event)||config.event.includes("failed") || config.event==="daily.digest"?"managers":"owner";
+      // Order and proof notices also follow the customer's owner; other enrollment records stay with managers.
+      config.recipient=isEnrollmentOwnerNotice(config.event)?"owner":isEnrollmentNotification(config.event)||config.event.includes("failed") || config.event==="daily.digest"?"managers":"owner";
       const calendar = (
         await pool.query("SELECT value FROM portal_settings WHERE id='sla'")
       ).rows[0]?.value;
