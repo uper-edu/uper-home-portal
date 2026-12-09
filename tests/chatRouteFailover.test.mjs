@@ -22,6 +22,12 @@ const database = `
   export const initialize = () => {throw Error('Unexpected database startup');};
 `;
 const modules = new Map([
+  ['/server/portal/consultationRecognition.ts',`export const recognizeConsultation=async({value})=>({decision:value,issues:[],repair:'not_needed'});`],
+  // These tests exercise provider orchestration. Consultation persistence and
+  // acquisition are verified separately against the approved real MySQL fixture.
+  ['/server/portal/consultationRecords.ts',`export const readConsultationRecord=async()=>undefined;export const consultationModelContext=async()=>({availableServices:[]});export const recordConsultationDecision=async()=>({duplicate:false,issues:['consultation_missing']});`],
+  ['/server/portal/consultationAcquisition.ts',`export const recordConsultationAcquisition=async()=>{throw Error('Missing consultation evidence must never claim acquisition');};`],
+  ['/server/portal/consultationServices.ts',`export const consultationServiceView=async()=>{throw Error('Unexpected service route');};export const actOnConsultationService=consultationServiceView;export const confirmConsultationSubscription=consultationServiceView;`],
   ['/cloud/mysql/runtime.mjs',database],
   ['/server/portal/runtime.ts',`
     export const wrap = handler => handler;
@@ -74,6 +80,7 @@ function mountFixture(t, bothFail = false, providers) {
   const fixture = {
     reception:new Map(),events,logs,providers,released:0,checkouts:0,sequence:0,referenceReads:[],poolReads:[],enrollmentEnabled:true,
     async query(sql,args = []) {
+      if(sql.startsWith('SELECT GET_LOCK')&&args[0]==='crm-identity-registry-v1')return {rows:[{locked:1}]};
       if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:fixture.enrollmentEnabled}}]};
       if(sql.startsWith('INSERT INTO reception_threads')){if(!fixture.reception.has(args[2]))fixture.reception.set(args[2],{environment:args[0],channel:args[1],conversation_id:args[2],mode:'auto',owner_id:null,revision:0,data:{}});return {rows:[]};}
       if(sql.startsWith('SELECT * FROM reception_threads'))return {rows:fixture.reception.has(args[2])?[fixture.reception.get(args[2])]:[]};
@@ -188,7 +195,7 @@ function mountFixture(t, bothFail = false, providers) {
     return response(recommendation,'deepseek-v4-pro-version');
   });
   let handle;
-  mountChat({post(path,handler){assert.equal(path,'/api/chat');handle=handler;}});
+  mountChat({get(){},post(path,handler){if(path==='/api/chat')handle=handler;}});
   async function send({stream = true,streamReply,content = question,enrollmentContext,fixtureConversation,resumeReception, messageId = 'learner-turn', response = new EventEmitter()} = {}) {
     const packets = [];
     let reply, ended = false;

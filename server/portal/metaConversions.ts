@@ -142,10 +142,10 @@ function withCourse(contact:Record<string,string>,course:unknown){
   const {courseContext:_previous,...matching}=contact,selected=metaCourseContext(course);
   return {...matching,...(Object.keys(selected).length?{courseContext:JSON.stringify(selected)}:{})};
 }
-export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string}={}){
+export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string;anonymousConsultation?:boolean}={}){
   if(event==='Lead'&&key.startsWith('lead:')){
     await db.query('SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE',[key.slice(5)]);
-    if(await claimedMetaLead(db,metaEnvironment(),key.slice(5),'website'))return;
+    if(await claimedMetaLead(db,metaEnvironment(),key.slice(5),'either'))return;
   }
   const config=await installed(db);if(!config)return;
   const {env,settings}=config,at=options.occurredAt??new Date(),id=metaEventId(env,event,key);
@@ -156,7 +156,7 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
     let contact:Record<string,string>={},browser:Record<string,string>={};
     try{contact=openMetaData(env,touch.id,touch.payload);browser=contact;}catch{reason='matching_unavailable';}
     if(contact.capturedAt&&at.getTime()-Date.parse(contact.capturedAt)>metaRetentionMs)reason='matching_expired';
-    else if(!contact.em&&!contact.ph&&event!=='SubmitApplication'&&!(contact.unresolvedIdentity==='true'&&['InitiateCheckout','Purchase'].includes(event)&&(options.actionSource??'website')==='website'&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp))))reason='no_contact';
+    else if(!contact.em&&!contact.ph&&event!=='SubmitApplication'&&!(options.anonymousConsultation&&event==='Lead'&&key.startsWith('consultation:')&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp)))&&!(contact.unresolvedIdentity==='true'&&['InitiateCheckout','Purchase'].includes(event)&&(options.actionSource??'website')==='website'&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp))))reason='no_contact';
     else if(event==='SubmitApplication'&&!usableMetaIdentifier(browser.fbc,'fbc',at.getTime())&&!usableMetaIdentifier(browser.fbp,'fbp',at.getTime())&&!metaClientIp(browser.clientIp))reason='browser_context_missing';
     else if((options.actionSource??'website')==='website'&&!browser.userAgent)reason='browser_context_missing';
     else {
@@ -180,6 +180,23 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
   await db.query(`INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)
     VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11,:p12,:p13,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
     ON DUPLICATE KEY UPDATE id=id`,[env,id,event,key,touch?.id??null,null,settings.generation,settings.datasetId,settings.mode,at,reason?'suppressed':'pending',reason,payload]);
+}
+/** Only called after the shared model evidence has been committed to a locked
+ * consultation record. Contact proposals are deliberately excluded from matching.
+ */
+export async function recordMetaConsultationLead(db:MetaDb,record:import('./consultationRecords.ts').ConsultationRecord,conversation:any,key:string,clock=new Date()){
+ const config=await installed(db),req=context.getStore();if(!config||!req?.publicRequest)return;
+ const customer=record.lead_id?await (await import('./identityConsolidation.ts')).canonicalIdentity(db,record.lead_id):undefined;
+ if(customer?.profile.identityLifecycle==='pending'||typeof customer?.profile.age==='number'&&customer.profile.age<18)return;
+ const {ownedBrowserJourney}=await import('./conversionJourney.ts');
+ const journal=req.visitorToken?await ownedBrowserJourney(db,req.visitorToken,customer?.id):undefined;
+ const contact=customer?metaContact({email:customer.profile.email,phone:customer.profile.whatsapp,age:customer.profile.age}):{};
+ const browser={...anonymousRequestMatching()};
+ for(const identifier of ['fbc','fbp'] as const)if(!usableMetaIdentifier(browser[identifier],identifier)&&journal?.matching[identifier])browser[identifier]=journal.matching[identifier];
+ const source=await verifyMetaSource(db,config.env,hasMetaSource(req.source)?req.source:journal?.last??metaSource(conversation.source??'','chat'));
+ const touch=await writeTouch(db,'consultation',record.id,customer?.id??null,source,null,{...contact,...browser},config.env,journal?.first,journal?.projection);
+ await queueMetaEvent(db,'Lead',key,touch,{occurredAt:clock,actionSource:'website',anonymousConsultation:!customer});
+ return metaEventId(config.env,'Lead',key);
 }
 async function linkedWhatsAppSource(db:MetaDb,env:MetaEnvironment,source:MetaSource,linked:Awaited<ReturnType<typeof readWhatsAppConversionAttribution>>){
  if(linked){
@@ -212,6 +229,12 @@ export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unkno
   const req=context.getStore();if(!req?.publicRequest)return;
   const contact=metaContact({...input,age:profile?.age??input.age}),source=await verifyMetaSource(db,config.env,req.source),consent=null;
   const pending=input.pending||profile?.identityLifecycle==='pending';
+  if(!pending&&req.visitorToken){
+    // A valid visitor cookie locates only its own records. Linking still checks the
+    // proposed contact against the customer and grants no history/order access.
+    const visitor=(await db.query('SELECT id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6)',[req.visitorToken])).rows[0];
+    if(visitor)await (await import('./consultationRecords.ts')).linkConsultationCustomer(db,visitor.id,id);
+  }
   const history=await conversionHistory(db,id,contact,!pending);
   const linked=await readWhatsAppConversionAttribution(db,{query:req.sourceQuery,leadId:id,phoneHash:contact.ph})
     ??(!pending&&!input.intentId?await readWhatsAppCustomerAttribution(db,id,contact.ph):null);
@@ -239,6 +262,7 @@ export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unkno
 export async function releaseMetaCustomer(db:MetaDb,id:string){
   const config=await installed(db);if(!config)return;
   if(customerAwaitingEmailQualification((await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[id])).rows[0]?.profile))return;
+  await (await import('./consultationRecords.ts')).reconcileConsultationCustomer(db,id);
   // Only a previously captured website registration is eligible; existing CRM records are not backfilled.
   const touch=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,id])).rows[0];
   if(!touch)return;

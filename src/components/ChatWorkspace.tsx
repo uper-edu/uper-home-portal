@@ -1,4 +1,5 @@
 import {createBrowserUuid} from '../utils/browserUuid';
+import {ConsultationServices} from './ConsultationServices';
 import {chatWorkspaceEntry,type ChatWorkspaceEntry} from '../utils/chatWorkspaceAction';
 import {ChatComposer,ChatFollowups,ChatMessage as ChatBubble,ChatTyping} from './ChatConversation';
 import type {EnrollmentGuideAction} from '../utils/enrollmentGuidance';
@@ -854,6 +855,7 @@ export default function ChatWorkspace({
 
           {consultationError&&<p role="alert" className="text-sm">{t('咨询暂不可用，测评结果已保存。','Consultation is temporarily unavailable; your results are saved.','Konsultasi belum tersedia; hasil tes tersimpan.')} <button className="underline min-h-11" onClick={()=>void beginAssessmentConsultation(consultationError)}>{t('重试咨询','Retry consultation','Coba konsultasi lagi')}</button></p>}
           {profileConsultationError&&<p role="alert" className="text-sm">{t('咨询暂不可用，请重试。','Consultation is temporarily unavailable. Please retry.','Konsultasi belum tersedia. Silakan coba lagi.')} <button className="underline min-h-11" onClick={()=>void beginProfileConsultation()}>{t('重试咨询','Retry consultation','Coba konsultasi lagi')}</button></p>}
+          {!isTyping&&<ConsultationServices key={owner+':'+thread.conversationId} conversationId={thread.conversationId} language={lang} refreshKey={String(messages.at(-1)?.id??'')}/>}
           {isTyping&&<ChatTyping language={lang}/>}
           {!isTyping&&!replyPending&&!chatFailed&&readbackFailed&&messages.some(message=>message.delivery==='unknown')&&
             <p role="status" className="text-sm text-slate-600">{replyCheckFailure}</p>}

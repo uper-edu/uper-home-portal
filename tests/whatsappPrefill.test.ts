@@ -1,5 +1,5 @@
 import test,{before,after} from 'node:test';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
-import {prepareWhatsAppPrefill,confirmWhatsAppPrefill,readWhatsAppPrefill} from '../server/portal/whatsappPrefill.ts';
+import {prepareWhatsAppPrefill,confirmWhatsAppPrefill,readWhatsAppPrefill,confirmedWhatsAppEnrollmentCustomer} from '../server/portal/whatsappPrefill.ts';
 import {sealCredential,openCredential} from '../server/portal/integrationCredentialCrypto.ts';
 import {whatsAppPrefillText} from '../src/utils/whatsappPrefill.ts';
 const old=process.env.PORTAL_ENV;before(()=>{process.env.PORTAL_ENV='dev';});after(()=>{if(old===undefined)delete process.env.PORTAL_ENV;else process.env.PORTAL_ENV=old;});
@@ -7,6 +7,26 @@ const ring={active:'synthetic',keys:new Map([['synthetic',Buffer.alloc(32,7)]])}
 const codec={seal:(_env:string,id:string,value:Record<string,string>)=>sealCredential(ring,scope,id,'v1',value),open:(_env:string,id:string,value:string)=>openCredential(ring,scope,id,'v1',value)};
 const clock=new Date('2026-12-07T20:00:00Z'),nonce='n'.repeat(32),context='t'.repeat(43),visitor='a'.repeat(64);
 const sender={key:'ID.synthetic',bsuid:'ID.synthetic',waId:'628000001234'};
+test('platform international numbers reuse only the confirmed browser/contact, including non-Indonesian numbers',async()=>{
+ for(const phone of ['+12025550124','+16725550124','+6281234000099']){
+  const waId=phone.slice(1),id='confirmed-entry',profile={fullName:'Synthetic Contact',email:'contact@example.invalid',whatsapp:phone,identityLifecycle:'independent'};
+  const entry={id,used_by:waId,expires_at:new Date(clock.getTime()+60000),source:{conversationId:'thread',encryptedContact:codec.seal('dev',id,{phone,email:profile.email})}};
+  let conflicts=false;
+  const db={query:async(sql:string)=>{
+   if(sql.includes('FROM whatsapp_enrollment_contexts'))return {rows:[{conversation_id:'thread'}]};
+   if(sql.includes('FROM whatsapp_entries'))return {rows:[entry]};
+   if(sql.includes('JOIN whatsapp_identities'))return {rows:[{lead_id:'customer',external_id:waId,data:{waId}}]};
+   if(sql==='SELECT id,profile FROM portal_leads WHERE id=:p1')return {rows:[{id:'customer',profile}]};
+   if(sql.includes('FROM identity_candidates'))return {rows:conflicts?[{lead_id:'customer'}]:[]};
+   throw Error('Unexpected identity query '+sql);
+  }};
+  const input={name:profile.fullName,email:profile.email,phone,forAnother:false},source='?wa_context='+context;
+  assert.equal((await confirmedWhatsAppEnrollmentCustomer(db,visitor,input,source,clock,codec))?.id,'customer',phone);
+  assert.equal(await confirmedWhatsAppEnrollmentCustomer(db,visitor,{...input,email:'foreign@example.invalid'},source,clock,codec),null);
+  assert.equal(await confirmedWhatsAppEnrollmentCustomer(db,visitor,{...input,phone:'+12025550125'},source,clock,codec),null);
+  conflicts=true;assert.equal(await confirmedWhatsAppEnrollmentCustomer(db,visitor,input,source,clock,codec),null);
+ }
+});
 function fixture(){
  const state={entries:new Map<string,any>(),messages:[] as any[],queries:[] as string[],throwOnInsert:false,observations:[{data:{contactObservation:{subject:'contact',email:'parent@example.invalid',name:'Parent'}}}]};
  const db={query:async(sql:string,args:any[]=[])=>{state.queries.push(sql);assert.doesNotMatch(sql,/portal_leads|enrollment_orders|crm_opportunities|email_sessions|guest_order_access|meta_conversion|whatsapp_jobs|notification_/,'Prefill must not create business records, event queues or order authority');

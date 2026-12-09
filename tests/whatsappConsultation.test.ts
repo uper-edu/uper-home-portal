@@ -10,7 +10,7 @@ const hooks=stubModules(new Map([
 const {whatsappConsultation}=await import('../server/portal/whatsappConsultation.ts');hooks.deregister();
 const providers=[{provider:'openai',model:'test-primary',url:'https://primary.invalid',key:'PRIVATE-primary'},{provider:'openai',model:'test-fallback',url:'https://fallback.invalid',key:'PRIVATE-fallback'}];
 const db={providers},messages=[{id:'old',direction:'in',body:'SYNTHETIC please connect a person',kind:'text'},{id:'new',direction:'in',body:'SYNTHETIC what is the class schedule?',kind:'text'}];
-const valid=(extra:Record<string,unknown>={})=>({reply:'The published classes are live online.',language:'en',humanRequested:false,courseEnquiry:false,stopContact:false,contact:{},classIds:[],evidenceMessageIds:['new'],...extra});
+const valid=(extra:Record<string,unknown>={})=>({reply:'The published classes are live online.',consultation:{version:'consultation-v3',qualification:'qualified',subject:'contact',subjectChanged:false,summary:'Class schedule enquiry',evidence:[{messageId:'new',quote:messages[1].body}],facts:[],nextAction:'continue',contactInvitation:'none'},language:'en',humanRequested:false,courseEnquiry:false,stopContact:false,contact:{},classIds:[],evidenceMessageIds:['new'],...extra});
 const response=(content:unknown)=>Response.json({choices:[{message:{content:JSON.stringify(content)},finish_reason:'stop'}]});
 test('fallback success retains primary HTTP failure, roles, purpose and per-call state without secrets',async()=>{
  const r=await whatsappConsultation(db,messages,async(url)=>String(url).startsWith('https://primary')?new Response('PRIVATE-provider-body',{status:429}):response(valid()),{currentMessageIds:['new']});

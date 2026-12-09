@@ -85,7 +85,11 @@ export async function confirmedWhatsAppEnrollmentCustomer(db:Db,visitorId:string
     if(!alive(entry,clock)||entry.source?.conversationId!==context.conversation_id||!entry.source.encryptedContact||entry.used_by!==conversation.external_id)continue;
     let contact:Record<string,string>;try{contact=await encryption.open(env,entry.id,entry.source.encryptedContact);}catch{continue;}
     const phone=normalizeContactPhone(input.phone);
-    if(!phone||phone!==normalizeContactPhone(contact.phone)||phone!==normalizeContactPhone(conversation.data?.waId)||contact.email&&contact.email.trim().toLowerCase()!==input.email)continue;
+    // Meta's wa_id is already an international number without a plus sign.
+    // Only this platform identifier gets the prefix; free-text input keeps its
+    // existing country/format validation and cannot gain identity authority.
+    const platformPhone=typeof conversation.data?.waId==='string'&&/^\d{6,20}$/.test(conversation.data.waId)?normalizeContactPhone('+'+conversation.data.waId):'';
+    if(!phone||phone!==normalizeContactPhone(contact.phone)||phone!==platformPhone||contact.email&&contact.email.trim().toLowerCase()!==input.email)continue;
     const lead=await canonicalIdentity(db,conversation.lead_id),p=lead?.profile;
     if(!p||p.identityLifecycle==='pending'||p.email?.trim().toLowerCase()!==input.email||normalizeContactPhone(p.whatsapp)!==phone||enrollmentLearnerNameKey(p.fullName??'')!==enrollmentLearnerNameKey(name))continue;
     const conflicts=(await db.query("SELECT lead_id,candidate_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared') FOR UPDATE",[lead.id])).rows;

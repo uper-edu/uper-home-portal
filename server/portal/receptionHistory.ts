@@ -14,8 +14,14 @@ export function receptionHistoryCursor(channel:string,id:string,value:unknown){
 /** Authorised thread only; stable keyset includes private notes without leaking them to public chat. */
 export async function readReceptionHistory(db:Db,channel:'web'|'whatsapp',id:string,before?:unknown){
  const cursor=receptionHistoryCursor(channel,id,before);
+ // Older open pages may still hold a UUID-only web cursor. Resolve it within
+ // this authorised conversation before comparing with sequence-based keys.
+ if(channel==='web'&&cursor&&/^m:[a-f0-9-]{36}$/.test(cursor.key)){
+  const prior=(await db.query("SELECT CONCAT('m:',LPAD(CAST(sequence AS CHAR),20,'0'),':',id) AS sort_key FROM messages WHERE conversation_id=:p1 AND id=:p2",[id,cursor.key.slice(2)])).rows[0];
+  if(!prior)invalid('reception_history_cursor_invalid');cursor.key=prior.sort_key;
+ }
  const source=channel==='whatsapp'?`SELECT id,provider_id,request_id,NULL AS role,NULL AS error,direction,actor,kind,body,state,data,created_at,CONCAT('m:',id) AS sort_key FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2`:
- `SELECT id,NULL AS provider_id,request_id,role,error,IF(role='user','in','out') AS direction,IF(role='user','user',IF(role='system','system','ai')) AS actor,'text' AS kind,content AS body,status AS state,metadata AS data,created_at,CONCAT('m:',id) AS sort_key FROM messages WHERE conversation_id=:p2 AND status<>'generating'
+ `SELECT id,NULL AS provider_id,request_id,role,error,IF(role='user','in','out') AS direction,IF(role='user','user',IF(role='system','system','ai')) AS actor,'text' AS kind,content AS body,status AS state,metadata AS data,created_at,CONCAT('m:',LPAD(CAST(sequence AS CHAR),20,'0'),':',id) AS sort_key FROM messages WHERE conversation_id=:p2 AND status<>'generating'
  UNION ALL SELECT COALESCE(data->>'$.messageId',id),NULL,NULL,NULL,NULL,'note',actor,'text',data->>'$.text','saved',JSON_OBJECT('employeeName',COALESCE(data->>'$.employeeName',actor)),created_at,CONCAT('n:',id) FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind='note.saved' AND JSON_TYPE(data->'$.text')='STRING'`;
  const rows=(await db.query(`SELECT h.*,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS cursor_at FROM (${source}) h
  WHERE (:p3 IS NULL OR created_at<STR_TO_DATE(:p3,'%Y-%m-%dT%H:%i:%s.%fZ') OR (created_at=STR_TO_DATE(:p3,'%Y-%m-%dT%H:%i:%s.%fZ') AND sort_key<:p4))

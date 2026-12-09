@@ -18,7 +18,11 @@ import {prepareWhatsAppClassMessage,resolveWhatsAppClassSelection} from './whats
 import {fact} from './trustWorkflow.ts';
 import {assertIdentitySalesAllowed,canonicalIdentity,lockIdentityRegistry} from './identityConsolidation.ts';
 import {discoverIdentity} from './identityReview.ts';
-import {queueWhatsAppLead,dispatchWhatsAppConversions} from './whatsappConversions.ts';
+import {dispatchWhatsAppConversions} from './whatsappConversions.ts';
+import {recordConsultationAcquisition} from './consultationAcquisition.ts';
+import {applyWhatsAppConsultationService} from './consultationServices.ts';
+import {consultationModelContext,readConsultationRecord,recordConsultationDecision,type ConsultationRecord} from './consultationRecords.ts';
+import type {ConsultationDecision} from '../../src/utils/consultationRecord.ts';
 type Transaction=<T>(work:(db:any)=>Promise<T>)=>Promise<T>;
 export async function processWhatsApp({transaction,consult=whatsappConsultation,clock=new Date(),conversationId}:{transaction:Transaction;consult?:typeof whatsappConsultation;clock?:Date;conversationId?:string}){
   const env=waEnvironment();
@@ -53,7 +57,8 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     if(missing.length){const extra=(await db.query("SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) ORDER BY created_at,id",[env,row.id,JSON.stringify(missing)])).rows;messages.push(...extra);messages.sort((a:any,b:any)=>(crmInstant(a.created_at)?.getTime()??0)-(crmInstant(b.created_at)?.getTime()??0)||a.id.localeCompare(b.id));}
     const latest=messages.filter((m:any)=>m.direction==='in').at(-1);
     const selection=latest&&jobs.some((j:any)=>j.message_id===latest.id)?await resolveWhatsAppClassSelection(db,row,latest):null;
-    return {conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:jobs.map((j:any)=>j.message_id),messages,selection,verifiedContext:receptionVerifiedContext(reception),settingsRevision:(await readWhatsAppSettings(db)).revision};
+    const selectionSubject=selection?.courseEnquiry?(await readConsultationRecord(db,'whatsapp',row.id))?.data?.subject??'contact':undefined;
+    return {conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:jobs.map((j:any)=>j.message_id),messages,selection,selectionSubject,verifiedContext:receptionVerifiedContext(reception),settingsRevision:(await readWhatsAppSettings(db)).revision};
   });
   if(!job)return;
   let result:Awaited<ReturnType<typeof whatsappConsultation>>|undefined;
@@ -67,12 +72,19 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     else if(attachments.length&&!written.length){
       const language=whatsAppLanguage([...job.messages].reverse().find((m:any)=>m.direction==='out'&&m.data?.language)?.data.language);
       result={reply:attachmentUnsupportedNotice(language),language,humanRequested:false,courseEnquiry:false,stopContact:false,classIds:[],evidenceMessageIds:attachments.map((m:any)=>m.id)};
-    }else result=await transaction(db=>consult(db,job.messages,undefined,{currentMessageIds:job.pendingMessageIds,verifiedContext:job.verifiedContext}));
+    }else result=await transaction(async db=>consult(db,job.messages,undefined,{currentMessageIds:job.pendingMessageIds,verifiedContext:job.verifiedContext,
+      consultationContext:await consultationModelContext(db,'whatsapp',job.conversation.id)}));
     if(result&&attachments.length&&written.length)result.reply=attachmentUnsupportedNotice(result.language??'id',true)+'\n\n'+result.reply;
   }catch(error){failureUsage=(error as any).usage??[];failures=(error as any).failures??[{code:receptionFailureCode(error)}];/* Keep a visible human queue state; never guess intent. */}
   if(result)failures=result.failures??[];
+  // A verified menu action is an explicit product choice, not free-text inference.
+  // Preserve the learner already discussed; do not derive demographics or a new contact.
+  const selectedMessage=job.selection?.courseEnquiry?current.filter((m:any)=>m.direction==='in'&&m.body?.trim()).at(-1):undefined;
+  if(result&&selectedMessage)result.consultation={version:'consultation-v3',qualification:'qualified',subject:job.selectionSubject,subjectChanged:false,
+    summary:selectedMessage.body.slice(0,600),evidence:[{messageId:selectedMessage.id,quote:selectedMessage.body.slice(0,2000)}],facts:[],nextAction:'compare',contactInvitation:'none'};
+  let serviceInput:{record:ConsultationRecord;decision:ConsultationDecision;messageId:string;language:string}|undefined;
   const outcome=await transaction(async db=>{
-    if(result?.courseEnquiry)await lockIdentityRegistry(db);
+    if(result?.consultation?.qualification==='qualified')await lockIdentityRegistry(db);
     const row=(await db.query('SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,job.conversation.id])).rows[0];
     const reception=await receptionThread(db,'whatsapp',job.conversation.id,false,true);
     if(!row)return {state:'superseded'};
@@ -89,7 +101,38 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
       await db.query("UPDATE whatsapp_conversations SET control='waiting',revision=revision+1 WHERE environment=:p1 AND id=:p2",[env,row.id]);
       return {state:'configuration_changed'};
     }
+    const consultationResult=result&&coveredIds.length?await recordConsultationDecision(db,{channel:'whatsapp',conversationId:row.id,currentMessageIds:coveredIds,value:result.consultation,
+      model:result.usage?.filter(u=>u.status==='received').at(-1)?.model},clock):undefined;
+    const lead=await canonicalIdentity(db,row.lead_id);
+    if(lead&&result?.consultation?.qualification==='qualified'){
+      try{
+        const current=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1 FOR UPDATE',[lead.id])).rows[0]?.profile;
+        if(current)lead.profile=current;
+        if(result.contact?.email&&!lead.profile.email){
+          lead.profile={...lead.profile,email:result.contact.email.toLowerCase()};
+          await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,lead.profile]);
+          if(await discoverIdentity(db,row.identity_id,lead.id,lead.profile)){
+            lead.profile={...lead.profile,identityLifecycle:'pending'};
+            await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,lead.profile]);
+          }
+        }
+        lead.profile={...lead.profile,whatsappEnquiryEvidence:{conversationId:row.id,messageIds:result.evidenceMessageIds,at:clock.toISOString()},
+          ...(lead.profile.identityLifecycle==='pending'?{whatsappQualification:'pending_identity'}:{})};
+        await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,lead.profile]);
+        await assertIdentitySalesAllowed(db,lead.id);
+        const profile={...lead.profile,whatsappQualification:'qualified',whatsappQualifiedAt:lead.profile.whatsappQualifiedAt??clock.toISOString()};
+        // Model extraction is an attributed proposal; it never overwrites a human-entered contact field.
+        await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,profile]);
+        await fact(db,lead.id,'whatsapp.course_enquiry','ai',{conversationId:row.id,evidenceMessageIds:result.evidenceMessageIds,proposedContact:result.contact});
+        if(consultationResult?.record)await recordConsultationAcquisition(db,consultationResult.record,row,clock);
+      }catch(e){if((e as any).status!==409)throw e;}
+    }
+
     const paused=!result||result.humanRequested||result.stopContact||result.receptionHelp?.needed&&result.receptionHelp.category==='human_requested';
+    if(!paused&&consultationResult?.decision?.offer?.requested&&!consultationResult.duplicate)
+      serviceInput={record:consultationResult.record,decision:consultationResult.decision,messageId:coveredIds.at(-1)!,language:result!.language??'id'};
+    if(result&&coveredIds.length&&!result.consultation)await raiseReceptionHelp(db,'whatsapp',row.id,
+      {zh:'本条咨询需求整理未完成，请核对用户的具体问题。',en:'The enquiry record is incomplete. Review this customer question.',id:'Catatan konsultasi belum lengkap. Periksa pertanyaan pelanggan ini.'}[result.language??'id'],coveredIds.at(-1),row.lead_id,clock,{category:'knowledge_gap',blocking:false,evidenceIds:coveredIds});
     if(!result||result.humanRequested||result.receptionHelp?.needed||result.stopContact){
       const category=!result?'ai_failure':result.stopContact?'human_requested':result.humanRequested?'human_requested':result.receptionHelp?.category??'knowledge_gap';
       const pauseKind=!result?'ai_failure':result.stopContact?'contact_stopped':'human_requested';
@@ -112,30 +155,6 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     }
     if(!result)return {state:'waiting'};
     for(const id of job.jobs)await db.query("UPDATE whatsapp_jobs SET state='done' WHERE environment=:p1 AND id=:p2 AND state='processing'",[env,id]);
-    const lead=await canonicalIdentity(db,row.lead_id);
-    if(lead&&result.courseEnquiry){
-      try{
-        const current=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1 FOR UPDATE',[lead.id])).rows[0]?.profile;
-        if(current)lead.profile=current;
-        if(result.contact?.email&&!lead.profile.email){
-          lead.profile={...lead.profile,email:result.contact.email.toLowerCase()};
-          await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,lead.profile]);
-          if(await discoverIdentity(db,row.identity_id,lead.id,lead.profile)){
-            lead.profile={...lead.profile,identityLifecycle:'pending'};
-            await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,lead.profile]);
-          }
-        }
-        lead.profile={...lead.profile,whatsappEnquiryEvidence:{conversationId:row.id,messageIds:result.evidenceMessageIds,at:clock.toISOString()},
-          ...(lead.profile.identityLifecycle==='pending'?{whatsappQualification:'pending_identity'}:{})};
-        await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,lead.profile]);
-        await assertIdentitySalesAllowed(db,lead.id);
-        const profile={...lead.profile,whatsappQualification:'qualified',whatsappQualifiedAt:lead.profile.whatsappQualifiedAt??clock.toISOString()};
-        // Model extraction is an attributed proposal; it never overwrites a human-entered contact field.
-        await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,profile]);
-        await fact(db,lead.id,'whatsapp.course_enquiry','ai',{conversationId:row.id,evidenceMessageIds:result.evidenceMessageIds,proposedContact:result.contact});
-        if(lead.profile.whatsappQualification!=='qualified')await queueWhatsAppLead(db,lead.id,row,clock);
-      }catch(e){if((e as any).status!==409)throw e;}
-    }
     const messageId=randomUUID();
     const prepared=await prepareWhatsAppClassMessage(db,row,result,messageId,clock,{history:job.messages,currentText:job.messages.filter((m:any)=>job.pendingMessageIds.includes(m.id)).map((m:any)=>m.body).join('\n'),explicitSelection:!!job.selection});
     const contactObservation=statedWhatsAppContact(result.contact,result.evidenceMessageIds,job.messages.filter((m:any)=>job.pendingMessageIds.includes(m.id)));
@@ -147,6 +166,32 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     if(acknowledged.length)await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.handling.state','acknowledged','$.handling.code','attachment_unsupported','$.handling.replyMessageId',:p4) WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",[env,row.id,JSON.stringify(acknowledged),messageId]);
     return {state:'queued'};
   });
+  // A service request is optional work after the durable reply/coverage commit.
+  // A failed service cannot roll that reply back or leave its generation job
+  // processing. Re-check ownership and the current turn before any permission
+  // write; do not retry a saved service or replay an old reply on failure.
+  if(outcome?.state==='queued'&&serviceInput){
+    const input=serviceInput;
+    try{await transaction(async db=>{
+      const row=(await db.query('SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,job.conversation.id])).rows[0];
+      const reception=await receptionThread(db,'whatsapp',job.conversation.id,false,true);
+      if(!row||row.revision!==job.conversation.revision||row.control!=='ai'||row.owner_id||reception?.mode==='manual')return;
+      const record=await readConsultationRecord(db,'whatsapp',row.id,true);
+      if(!record||record.revision!==input.record.revision||record.latest_message_id!==input.record.latest_message_id)return;
+      const applied=await applyWhatsAppConsultationService(db,record,input.decision,input.messageId,input.language,clock);
+      if(applied&&'reason' in applied)throw Object.assign(Error(applied.reason),{status:409});
+    });}catch(error){
+      await transaction(async db=>{
+        const row=(await db.query('SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,job.conversation.id])).rows[0];
+        const record=await readConsultationRecord(db,'whatsapp',job.conversation.id,true);
+        if(!row||!record||record.revision!==input.record.revision||record.latest_message_id!==input.record.latest_message_id)return;
+        const code=typeof (error as any)?.status==='number'&&/^consultation_[a-z_]+$/.test((error as Error).message)?(error as Error).message:'consultation_service_unavailable';
+        await db.query('UPDATE consultation_records SET data=:p3 WHERE environment=:p1 AND id=:p2',[env,record.id,{...record.data,lastServiceIssues:[code],lastServiceFailedAt:clock.toISOString()}]);
+        await raiseReceptionHelp(db,'whatsapp',row.id,
+          {zh:'用户申请的咨询资料服务未完成，请核对本条请求；正常咨询仍可继续。',en:'The requested enquiry service did not complete. Review this request; automatic replies continue.',id:'Layanan konsultasi yang diminta belum selesai. Periksa permintaan ini; balasan otomatis tetap berjalan.'}[input.language==='zh'?'zh':input.language==='en'?'en':'id'],input.messageId,row.lead_id,clock,{category:'knowledge_gap',blocking:false,evidenceIds:[input.messageId]});
+      });
+    }
+  }
   publishReceptionChange('whatsapp',job.conversation.id);return outcome;
 }
 let lastPrivacyCheck=0;

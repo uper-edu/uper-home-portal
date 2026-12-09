@@ -40,10 +40,38 @@ import { assessedBeginnerNextStep, assessmentIntroOpening, assessmentScopeNote, 
 import { enrollmentConsultationPolicy } from "./enrollmentConsultationPolicy.ts";
 import { log } from "../logger.ts";
 import { chatFollowupPrompts } from "../../src/utils/chatReplyMetadata.ts";
+import {unifiedConsultationInstruction} from './consultationInstruction.ts';
+import {consultationModelContext,recordConsultationDecision} from './consultationRecords.ts';
+import {recordConsultationAcquisition} from './consultationAcquisition.ts';
+import {lockIdentityRegistry} from './identityConsolidation.ts';
+import {consultationServiceView,actOnConsultationService,confirmConsultationSubscription} from './consultationServices.ts';
+import {validMutationOrigin} from './accessTransport.ts';
+import {tx} from './store.ts';
+import {consultationSubscriptionCopy} from '../../src/utils/consultationSubscription.ts';
+import {recognizeConsultation} from './consultationRecognition.ts';
 
 const admitChat = chatAdmission(mysqlConnectionLimit-1);
 
 export function mountChat(app: Express) {
+  app.get('/consultation/subscription/:action/:token',wrap(async(req,res)=>{
+    if(!['confirm','unsubscribe'].includes(String(req.params.action))||!/^[a-f0-9]{64}$/.test(String(req.params.token)))fail(404,'consultation_confirmation_invalid');
+    const copy=consultationSubscriptionCopy(req.query.lang,req.params.action==='confirm');
+    res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; form-action 'self'; style-src 'unsafe-inline'; base-uri 'none'"}).type('html').send('<!doctype html><html lang="'+copy.lang+'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+copy.title+'</title><main style="font:16px/1.6 system-ui;max-width:560px;margin:12vh auto;padding:24px"><h1>'+copy.title+'</h1><p>'+copy.notice+'</p><form method="post"><button style="font:inherit;padding:12px 20px" type="submit">'+copy.action+'</button></form></main></html>');
+  }));
+  app.post('/consultation/subscription/:action/:token',wrap(async(req,res)=>{
+    if(!validMutationOrigin(req)||!['confirm','unsubscribe'].includes(String(req.params.action)))fail(403,'consultation_origin_forbidden');
+    const result=await tx(db=>confirmConsultationSubscription(db,req.params.token,req.params.action as 'confirm'|'unsubscribe'));
+    res.set('Cache-Control','no-store').type('text').send(consultationSubscriptionCopy(req.query.lang,result.state==='confirmed').result);
+  }));
+  app.get('/api/portal/conversations/:id/consultation',wrap(async(req,res)=>{
+    const conv=await own(req,res);res.set('Cache-Control','no-store').json(await consultationServiceView(pool,'web',conv.id));
+  }));
+  app.post('/api/portal/conversations/:id/consultation/:offerId',wrap(async(req,res)=>{
+    if(!validMutationOrigin(req))fail(403,'consultation_origin_forbidden');
+    const conv=await own(req,res);
+    const result=await tx(db=>actOnConsultationService(db,'web',conv.id,String(req.params.offerId),req.body));
+    publishReceptionChange('web',conv.id);res.json(result);
+  }));
   app.post(
     "/api/chat",
     wrap(async (req, res) => {
@@ -325,9 +353,13 @@ export function mountChat(app: Express) {
         let suggestedPrompts: string[] = [];
         let workspaceEntry:ChatWorkspaceEntry|undefined;
         let helpProposal:ReturnType<typeof receptionHelpProposal>;
+        let consultationValue:unknown;
+        let consultationModelUsed:string|undefined;
+        const consultationContext=introduction?undefined:await consultationModelContext(db,'web',conv.id);
         let reply = "", modelUsed: string | null = null;
         const chineseInput = !introduction && chineseChatInput(content);
-        await runChatProviderAttempts(await runtimeProviders(db), async attempt => {
+        const providers=await runtimeProviders(db);
+        await runChatProviderAttempts(providers, async attempt => {
             const {provider} = attempt;
             const history = provider.provider === 'deepseek' || provider.model === 'MiniMax-M3.1-Flash' ? formattedHistory : rawHistory;
             const consultationMessages = [
@@ -335,6 +367,7 @@ export function mountChat(app: Express) {
                     role: "system",
                     content:
                       chatConsultationCore + receptionInstruction + receptionVerifiedContext(receptionStart) +
+                      (introduction?'':unifiedConsultationInstruction+'\n'+JSON.stringify({currentMessageIds:[userEvidenceId],currentCustomerEvidence:[{id:userEvidenceId,text:content}],consultationContext})) +
                       "\n" + chatEnrollmentInstruction + enrollmentConsultationPolicy + chatCourseContentInstruction +
                       "\nGive one useful, tailored piece of advice after answering the current question if it helps the learner decide. Ask at most one question and only when the missing answer changes the recommendation. A beginner with usable weekly availability and a group preference can be matched at HSK 1 now. When a learner asks for a specific recommendation with a known level and a first-session date window, use recommend now even if weekly availability is unknown. For one option per class type, put both types in formats, not a single format. Use recommend with verified facts and fields for this request, rather than a generic directory. When asked about a shown class’s tuition and periods, use inspect with price and duration; a request for useful next steps is not consent to apply. When there is a whole-course budget plus schedule, use recommend with maximumTotal and exact timing; the server finds and explains matching options. When a learner who finished HSK 1 switches in as the subject with exact availability, check HSK 2 as a tentative starting point this turn; do not persist that as their confirmed level. Only set classCriteria.level when the new learner clearly chose a target level. Weekday evenings with specific days are enough for a first check against the published WIB schedule. Use the weekday-evening period and the complete allowed days, and leave needsReview false; check the catalogue before asking for exact hours. If the result needs exact hours to distinguish plausible options, ask one question. Explicitly foreign or unknown timezones still require the existing clarification." +
                       (introduction?'':`\nAnswer in the language the learner used in their current message, regardless of the interface language, unless the learner explicitly requests a different reply language. An explicit request takes priority. With mixed-language input prefer the main language of the question, not isolated course names, borrowed words or quoted text. If the current message has no clear language, use the latest clear learner language, or the interface language (${lang}) if none. In the JSON response, include "replyLanguage": "zh", "en", or "id" matching the selected response language so the server can localize verified class facts and links. For other languages write the conversational reply in the requested language and omit replyLanguage. If the learner explicitly asks for a different supported language, also include replyLanguageOverride with the exact words of that request.`) +
@@ -605,6 +638,7 @@ export function mountChat(app: Express) {
                 .filter(prompt=>replyLang!=='zh'||chineseChatInput(prompt));
             }
             helpProposal=receptionHelpProposal((parsed as any).receptionHelp);
+            consultationValue=(parsed as any).consultation;
             modelUsed = attempt.actualModel;
             await db.query(
               "INSERT INTO ai_attempts(message_id,model,content) VALUES(:p1,:p2,:p3)",
@@ -636,7 +670,20 @@ export function mountChat(app: Express) {
             );
           },
         });
+        if(!introduction&&modelUsed){
+          const recognized=await recognizeConsultation({value:consultationValue,messages:[{id:userEvidenceId,text:content}],currentMessageIds:[userEvidenceId],history:rawHistory,context:consultationContext,providers,
+            onCall:({provider,role},purpose,call)=>log.info('chat.token_usage',{conversationId:conv.id,messageId:assistantId,provider:provider.provider,configuredModel:provider.model,role,purpose,...call}),
+            onFailure:failure=>log.warn('chat.consultation_record_failed',{conversationId:conv.id,messageId:assistantId,...failure}),
+          });
+          consultationValue=recognized.decision;consultationModelUsed=recognized.model;
+          if(recognized.repair==='failed'&&!helpProposal?.needed)helpProposal={needed:true,blocking:false,category:'knowledge_gap',reason:{zh:'本条咨询需求整理未完成，请核对用户的具体问题。',en:'The enquiry record is incomplete. Review this customer question.',id:'Catatan konsultasi belum lengkap. Periksa pertanyaan pelanggan ini.'}[lang]};
+        }
         await transaction(async (c) => {
+          if(!introduction){
+            await lockIdentityRegistry(c);
+            const saved=await recordConsultationDecision(c,{channel:'web',conversationId:conv.id,currentMessageIds:[userEvidenceId],value:modelUsed?consultationValue:undefined,model:consultationModelUsed??modelUsed??undefined});
+            if(saved.decision?.qualification==='qualified'&&!saved.duplicate)await recordConsultationAcquisition(c,saved.record,conv);
+          }
           let currentReception=await receptionThread(c,'web',conv.id,false,true);
           if(!modelUsed||helpProposal?.needed){
             const pause=!modelUsed?'ai_failure':helpProposal?.category==='human_requested'?'human_requested':undefined;

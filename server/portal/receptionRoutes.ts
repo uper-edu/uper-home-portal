@@ -19,6 +19,7 @@ import {canWhatsAppReply} from './whatsappConversations.ts';
 import {own} from './runtime.ts';
 import {receptionAccess,receptionAction,receptionReply,receptionThread,receptionVisitorSeen,receptionEscalate,storeReceptionDraft,raiseReceptionHelp} from './reception.ts';
 import {whatsappConsultation} from './whatsappConsultation.ts';
+import {readConsultationContext} from './consultationRead.ts';
 import type {ReceptionChannel} from '../../src/utils/reception.ts';
 const wrap=(fn:(q:Request,r:Response)=>Promise<any>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>r.status(e.status??503).json({error:e.status?e.message:'reception_unavailable'}));
 async function actor(q:Request){const e=await platform.authenticate(q);if(!e||e.active===false)invalid('login_required',401);if(!e.permissions.includes('crm.read'))invalid('reception_forbidden',403);if(q.method!=='GET'&&!validMutationOrigin(q))invalid('reception_origin_forbidden',403);return e;}
@@ -33,11 +34,16 @@ export async function receptionDetail(db:any,e:Employee,ch:ReceptionChannel,id:s
   const projected=peers.find((p:any)=>p.channel===ch&&p.id===id);
   const help=projected?.help??projectReceptionHelp(row?.data.help,activities);
   const pending=ch==='whatsapp'?await pendingReceptionMessages(db,id):(await db.query("SELECT id,metadata->>'$.handling.state' AS handling_state FROM messages WHERE conversation_id=:p1 AND role='user' AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested','queued') ORDER BY sequence LIMIT 100",[id,receptionServicePolicy])).rows;
-  return {...history,diagnostics:await readReceptionDiagnostics(db,ch,id),conversions:await readReceptionConversions(db,customerId),pending,thread:{pendingCount:projected?.pendingCount??0,pendingSince:projected?.pendingSince,lastActivityAt:projected?.lastActivityAt,control:a.source.control,service:receptionServiceState({channel:ch,control:a.source.control,mode:row?.mode,ownerId:row?.owner_id,help,automation:row?.data.automation}),automation:row?.data.automation,channel:ch,id,leadId:a.source.lead_id,name:a.profile.fullName??'Anonymous visitor',profile:a.profile,source:ch==='web'?a.source.attribution:whatsAppPublicSource(a.source.source),mode:row?.mode??'auto',ownerId:row?.owner_id??null,revision:row?.revision??0,help,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at},messages,peers,orders,customerProgress,customerId,activities,draft:row?.data.draft??'',draftFor:row?.data.draftFor,canReply:a.canReply,actorId:e.id};
+  const consultation=await readConsultationContext(db,ch,id);
+  return {...history,consultation,diagnostics:await readReceptionDiagnostics(db,ch,id),conversions:await readReceptionConversions(db,customerId,{channel:ch,id}),pending,thread:{pendingCount:projected?.pendingCount??0,pendingSince:projected?.pendingSince,lastActivityAt:projected?.lastActivityAt,control:a.source.control,service:receptionServiceState({channel:ch,control:a.source.control,mode:row?.mode,ownerId:row?.owner_id,help,automation:row?.data.automation}),automation:row?.data.automation,channel:ch,id,leadId:a.source.lead_id,name:a.profile.fullName??'Anonymous visitor',profile:a.profile,source:ch==='web'?a.source.attribution:whatsAppPublicSource(a.source.source),mode:row?.mode??'auto',ownerId:row?.owner_id??null,revision:row?.revision??0,help,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at,freeEntryWindow:row?.data.whatsappWindowV1},messages,peers,orders,customerProgress,customerId,activities,draft:row?.data.draft??'',draftFor:row?.data.draftFor,canReply:a.canReply,actorId:e.id};
 }
 export function mountReceptionRoutes(app:Express){
   const base='/api/crm/reception';
   const customerBase='/api/crm/leads/:leadId/conversation-history';
+  app.get(base+'/consultation-summary',wrap(async(q,r)=>{
+    const e=await actor(q);const result=await listReception(pool,e,{...q.query,filter:'all'});
+    r.set('Cache-Control','no-store').json({counts:result.consultationCounts,asOf:result.serverTime,timeZone:'Asia/Jakarta'});
+  }));
   app.get(customerBase,wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await readCustomerConversations(pool,e,String(q.params.leadId)));}));
   app.get(customerBase+'/:channel/:conversationId',wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await readCustomerConversationHistory(pool,e,String(q.params.leadId),q.params.channel as ReceptionChannel,String(q.params.conversationId),q.query.before));}));
   app.get(base,wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await listReception(pool,e,q.query));}));

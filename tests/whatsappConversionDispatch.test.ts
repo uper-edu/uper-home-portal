@@ -36,6 +36,7 @@ function fixture(){
   else if(sql.startsWith('SELECT value FROM portal_settings'))rows=[{value:settings}];
   else if(sql.startsWith('SELECT state FROM integration_credentials'))rows=[{state:credential}];
   else if(sql.startsWith('SELECT profile FROM portal_leads'))rows=[lead];
+  else if(sql.startsWith('SELECT e.id FROM consultation_acquisitions'))rows=[];
   else if(sql.includes('JOIN portal_leads l ON e.business_key'))rows=[];
   else if(sql.startsWith("SELECT data->>'$.referral.ctwa_clid'"))rows=[];
   else if(sql.startsWith('INSERT INTO meta_conversion_events')){

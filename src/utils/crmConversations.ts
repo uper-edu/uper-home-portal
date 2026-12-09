@@ -8,6 +8,8 @@ export type ConversationMessage = Omit<ChatTranscriptMessage,'metadata'> & {
   actor?: string;
   direction?: string;
   kind?: string;
+  historyKey?:string;
+  historyAt?:string;
   conversation_id?: string;
   request_id?: string;
 };
@@ -57,8 +59,9 @@ export function conversationGroups(
       const dated = original.filter((message) => crmMessageTimestamp(message));
       dated.sort(
         (a, b) =>
-          Date.parse(crmMessageTimestamp(a)!) -
-          Date.parse(crmMessageTimestamp(b)!),
+          Date.parse(crmMessageTimestamp(a)!) - Date.parse(crmMessageTimestamp(b)!) ||
+          (a.historyAt&&b.historyAt?a.historyAt.localeCompare(b.historyAt):0) ||
+          (a.historyKey&&b.historyKey?a.historyKey.localeCompare(b.historyKey):0),
       );
       let index = 0;
       const ordered = original.map((message) =>

@@ -7,6 +7,7 @@ import {checkNotificationSettingsVersion,notificationGroupSettingsVersion,readNo
 import {isAiAdministrator} from '../../src/utils/aiServicePolicy.ts';
 import {operationContext} from './operationContext.ts';
 import {metaRequestContext,mountMetaPublic,recordMetaCustomer,attachMetaCustomerSource} from './metaConversions.ts';
+import {linkConsultationCustomer} from './consultationRecords.ts';
 import {mountIntegrationCredentials} from './integrationCredentialAdmin.ts';
 import {groupCredential,larkApplication} from './integrationCredentialTargets.ts';
 import {mountEnrollmentMail} from './enrollmentMail.ts';
@@ -688,6 +689,7 @@ export async function mountPortal(app: Express) {
           sla: snapshot,
         });
       }
+      await linkConsultationCustomer(c,locked.id,leadId);
       await recordMetaCustomer(c,leadId,{email,phone,age:b.age,isNew:!locked.lead_id,pending:profile.identityLifecycle==='pending',selection:b.enrollmentContext});
       // Anonymous follow-up messages are already saved; link them without copying messages.
       const pending = (

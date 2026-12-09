@@ -8,6 +8,13 @@ import {CrmConversationTimeline} from '../src/components/crm/CrmConversationTime
 const web={id:'web/same',conversationId:'same',channel:'web' as const,source:'standalone_chat',latestAt:'2026-12-08T00:00:00Z'};
 const wa={...web,id:'whatsapp/same',channel:'whatsapp' as const,source:'whatsapp'};
 const incoming={id:'one',request_id:'request-one',direction:'in',actor:'user',kind:'text',body:'Original 原文 😀',state:'received',created_at:'2026-12-08T00:00:00Z',data:{}};
+test('equal-time messages loaded from different pages retain the server sequence instead of UUID or page arrival order',()=>{
+ const at='2026-12-08T00:00:00.000000Z';
+ const user=customerConversationMessage({...incoming,id:'z-user',historyAt:at,historyKey:'m:00000000000000000001:z-user'},web);
+ const answer=customerConversationMessage({...incoming,id:'a-answer',direction:'out',actor:'ai',historyAt:at,historyKey:'m:00000000000000000002:a-answer'},web);
+ const combined=mergeCustomerConversationMessages([answer],[user]);
+ assert.deepEqual(conversationGroups(combined,[web])[0].messages.map(m=>m.id),['z-user','a-answer']);
+});
 test('cross-channel identical IDs remain separate; repeated refresh updates status without merging identical text',()=>{
  const first=customerConversationMessage(incoming,web),second=customerConversationMessage(incoming,wa);
  const merged=mergeCustomerConversationMessages([first,second],[{...second,status:'read'}]);

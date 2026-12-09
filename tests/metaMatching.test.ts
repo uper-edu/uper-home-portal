@@ -17,6 +17,8 @@ else if(sql==='SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE')rows=[{id:p[
 else if(sql.includes("event_name='LeadSubmitted'"))rows=[...events.values()].filter(e=>e.event==='LeadSubmitted'&&e.key==='lead:'+p[1]);
 else if(sql==='SELECT profile FROM portal_leads WHERE id=:p1')rows=[{profile}];
 else if(sql==='SELECT id,profile FROM portal_leads WHERE id=:p1')rows=[{id:p[0],profile}];
+else if(sql.startsWith('SELECT DISTINCT v.id FROM visitor_sessions')||sql.startsWith('SELECT e.id FROM consultation_acquisitions'))rows=[];
+else if(sql.startsWith('UPDATE consultation_acquisitions')||sql.startsWith('UPDATE consultation_records')){}
 else if(sql.startsWith('SELECT lead_id,candidate_id FROM identity_candidates'))rows=channel.conflict?[{lead_id:p[0]}]:[];
 else if(sql.startsWith('SELECT c.id,c.lead_id,c.source,i.data FROM whatsapp_conversations'))rows=channel.source?[{id:'conversation',lead_id:p[1],source:channel.source,data:{waId:phone.slice(1)}}]:[];
 else if(sql.startsWith('SELECT c.lead_id,i.data FROM whatsapp_conversations'))rows=[{lead_id:'lead',data:{waId:phone.slice(1)}}];

@@ -9,7 +9,7 @@ export function customerConversationSelection(records:ConversationRecord[],conte
 export function customerConversationMessage(row:any,record:ConversationRecord):ConversationMessage{
  const note=row.direction==='note',system=['service','system','enrollment'].includes(row.actor)||row.role==='system';
  return normalizeCrmMessage({id:row.id,conversation_id:record.conversationId,conversation_key:record.id,channel:record.channel,request_id:row.request_id,
-  direction:row.direction,actor:row.actor,kind:row.kind,role:row.direction==='in'?'user':note||system?'system':'assistant',content:row.body??'',status:row.state,error:row.error,source:record.source,metadata:{...row.data,internalNote:note},created_at:row.created_at,timestamp:row.created_at});
+  direction:row.direction,actor:row.actor,kind:row.kind,historyKey:row.historyKey,historyAt:row.historyAt,role:row.direction==='in'?'user':note||system?'system':'assistant',content:row.body??'',status:row.state,error:row.error,source:record.source,metadata:{...row.data,internalNote:note},created_at:row.created_at,timestamp:row.created_at});
 }
 export function mergeCustomerConversationMessages(previous:ConversationMessage[],next:ConversationMessage[]){
  const rows=new Map(previous.map(m=>[m.channel+':'+m.direction+':'+m.id,m]));for(const row of next)rows.set(row.channel+':'+row.direction+':'+row.id,row);return [...rows.values()];

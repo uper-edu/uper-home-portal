@@ -28,6 +28,7 @@ function fixture(){
     queries.push(sql);let rows:any[]=[];
     if(sql.startsWith('SELECT t.lead_id,l.profile')||sql.startsWith('SELECT l.id lead_id'))rows=[{lead_id:'contact',profile:identity.profile,canonical_profile:identity.profile,conflict:identity.conflict}];
     else if(sql==='SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE')rows=[{id:p[0]}];
+    else if(sql.startsWith('SELECT e.id FROM consultation_acquisitions'))rows=[];
     else if(sql.includes("JOIN portal_leads l ON e.business_key"))rows=[...events.values()].filter(e=>e.event_name==='LeadSubmitted'&&e.business_key==='lead:'+p[1]&&['pending','sending','accepted','unknown'].includes(e.state));
     else if(sql.startsWith('SELECT id FROM meta_conversion_consents'))rows=[];
     else if(sql.startsWith('INSERT INTO portal_settings')){Object.assign(settings,p[1]);}

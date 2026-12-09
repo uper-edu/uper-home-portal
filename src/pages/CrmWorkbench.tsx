@@ -1,3 +1,4 @@
+import {ConsultationOverview} from '../components/crm/ConsultationOverview';
 import {Headset} from 'lucide-react';
 import {CrmReception} from '../components/crm/CrmReception';
 import {CrmWhatsAppInbox} from '../components/crm/CrmWhatsAppInbox';
@@ -1536,6 +1537,7 @@ function CrmWorkspace({
         ) : crmModule==='leads'&&intentArea ? <CrmEnrollmentIntents lang={lang} isLight={isLight}/> : (
           <>
             {leadAnalysis && !leadPanel && leadFilterControls}
+            {!leadPanel&&!leadAnalysis&&<ConsultationOverview lang={lang}/>}
             {!leadPanel && <CrmProcessOverview mode={leadAnalysis ? "analysis" : "summary"} metrics={processOverview} error={Boolean(refreshProblem&&!processOverview)} lang={lang} isLight={isLight} timezone={filterTimezone} leader={canAssign} employees={employees} selectedMetrics={filters.overview||[]} selectedCommunication={filters.communication} onMetric={key=>{setFilters(f=>({...f,overview:key?(f.overview?.includes(key)?f.overview.filter(v=>v!==key):[...(f.overview||[]),key]):undefined}));if(leadAnalysis)navigateLeadAnalysis(false);}} onCommunication={key=>{setFilters(f=>({...f,communication:key?(f.communication.includes(key)?[]:[key]):[]}));if(leadAnalysis)navigateLeadAnalysis(false);}}/>}
             {retainedDraft&&<section className="crm-workflow-form" role="region" aria-label={lang==='zh'?'保留的未保存草稿':lang==='id'?'Draf belum tersimpan':'Retained unsaved draft'}><p role="alert">{lang==='zh'?'客户访问权限已变化，未保存草稿已保留；重新获得权限后打开客户可继续。':lang==='id'?'Akses pelanggan berubah. Draf disimpan di halaman ini; buka pelanggan setelah akses dipulihkan.':'Customer access changed. Your draft is retained on this page; reopen after access is restored.'}</p><textarea readOnly aria-label={lang==='zh'?'草稿内容':lang==='id'?'Isi draf':'Draft content'} value={[retainedDraft.summary,retainedDraft.action,retainedDraft.purpose,retainedDraft.date,retainedDraft.arrangementReason,retainedDraft.reviewDate].filter(Boolean).join('\n')}/><button type="button" className="crm-work-button" onClick={()=>{delete draftCache.current[retainedDraft.id];delete attendanceCache.current[retainedDraft.id];setRetainedDraft(null);}}>{lang==='zh'?'丢弃草稿':lang==='id'?'Buang draf':'Discard draft'}</button></section>}
             {queueComplete&&<p role="status">{lang==='zh'?'已到当前列表末尾，请核对剩余待办':lang==='id'?'Akhir daftar tercapai; periksa tugas yang masih terbuka':'End of current list; review remaining tasks'}</p>}

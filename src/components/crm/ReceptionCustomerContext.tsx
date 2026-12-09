@@ -6,17 +6,18 @@ import {crmValue,type CrmLanguage} from '../../utils/crmLanguage';
 import type {EnrollmentBusinessProgress} from '../../utils/crmEnrollmentProgress';
 
 /** Read-only facts. Empty fields never stand in for a customer's next action. */
-export function ReceptionCustomerContext({thread,customerId,progress,lang,sourceLabel}:{
- thread:any;customerId?:string|null;progress?:EnrollmentBusinessProgress|null;lang:CrmLanguage;sourceLabel:string;
+export function ReceptionCustomerContext({thread,customerId,progress,lang,sourceLabel,consultation}:{
+ thread:any;customerId?:string|null;progress?:EnrollmentBusinessProgress|null;lang:CrmLanguage;sourceLabel:string;consultation?:any;
 }){
  const t=(zh:string,en:string,id:string)=>lang==='zh'?zh:lang==='id'?id:en;
  const profile=thread.profile??{};
- const contact=[
+ const contact=(consultation?[]:[
   {label:t('邮箱','Email','Email'),value:profile.email},
   {label:t('电话','Phone','Telepon'),value:profile.whatsapp},
- ].filter(row=>typeof row.value==='string'&&row.value.trim());
- const needs=listLearningNeeds(profile,lang);
- const level=typeof profile.targetHskLevel==='string'&&profile.targetHskLevel.trim();
+ ]).filter(row=>typeof row.value==='string'&&row.value.trim());
+ const hasSharedFacts=Object.keys(consultation?.facts?.current??{}).length>0;
+ const needs=hasSharedFacts?[]:listLearningNeeds(profile,lang);
+ const level=!hasSharedFacts&&typeof profile.targetHskLevel==='string'&&profile.targetHskLevel.trim();
  const hasProgress=!!progress&&(progress.recordCount>0||progress.opportunityCount>0);
  const source=thread.source?.first??thread.source;
  const hasSource=source&&typeof source==='object'&&Object.keys(source).length>0;
@@ -30,7 +31,7 @@ export function ReceptionCustomerContext({thread,customerId,progress,lang,source
    {profile.owner&&<dl><div><dt>{t('客户负责人','Customer owner','Pemilik pelanggan')}</dt><dd>{profile.owner}</dd></div></dl>}
    <a href={customerLink} target="_blank" rel="noopener noreferrer">{t('打开客户档案','Open customer record','Buka profil pelanggan')} <ExternalLink size={14}/></a>
   </section>}
-  {!contact.length&&!needs.length&&!level&&!hasProgress&&<p className="reception-context-hint">{t('继续了解课程需求，并在合适时确认联系方式。','Clarify the learning needs and confirm contact details when appropriate.','Pahami kebutuhan belajar dan konfirmasikan kontak pada saat yang tepat.')}</p>}
+  {!consultation&&!contact.length&&!needs.length&&!level&&!hasProgress&&<p className="reception-context-hint">{t('继续了解课程需求，并在合适时确认联系方式。','Clarify the learning needs and confirm contact details when appropriate.','Pahami kebutuhan belajar dan konfirmasikan kontak pada saat yang tepat.')}</p>}
   {hasSource&&<section className="reception-context-section"><h3>{t('进入来源','Entry source','Sumber masuk')}</h3><p>{sourceLabel}</p><AdminDisclosure heading={t('查看来源依据','View source evidence','Lihat bukti sumber')} density="compact"><pre>{JSON.stringify(thread.source,null,2)}</pre></AdminDisclosure></section>}
   {thread.channel==='whatsapp'&&<a href={'/crm?tab=whatsapp&legacy=1&conversation='+encodeURIComponent(thread.id)} target="_blank" rel="noopener noreferrer">{t('WhatsApp模板与许可','WhatsApp templates and permissions','Templat dan izin WhatsApp')} <ExternalLink size={14}/></a>}
  </>;

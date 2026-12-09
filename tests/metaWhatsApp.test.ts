@@ -30,6 +30,7 @@ function fixture(){
   else if(sql.startsWith('SELECT id,profile FROM portal_leads'))rows=a[0]===lead.id?[lead]:state.other?.id===a[0]?[state.other]:[];
   else if(sql.startsWith('SELECT profile FROM portal_leads'))rows=[{profile:lead.profile}];
   else if(sql.startsWith('SELECT id FROM portal_leads'))rows=[{id:a[0]}];
+  else if(sql.startsWith('SELECT e.id FROM consultation_acquisitions'))rows=[];
   else if(sql.includes('FROM identity_candidates'))rows=state.conflicts;
   else if(sql.includes('JOIN portal_leads l ON e.business_key'))rows=[...state.events.values()].filter(e=>e.business_key==='lead:'+a[1]&&['Lead','LeadSubmitted'].includes(e.event_name)&&['pending','sending','accepted','unknown'].includes(e.state)&&(a[2]==='either'||a[2]==='website'&&e.event_name==='LeadSubmitted'||a[2]==='whatsapp'&&e.event_name==='Lead'));
   else if(sql.startsWith('SELECT * FROM meta_conversion_touches'))rows=state.touches.has(a[1]+':'+a[2])?[state.touches.get(a[1]+':'+a[2])]:[];

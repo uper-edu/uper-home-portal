@@ -10,10 +10,12 @@ import {invalid,operation} from './trustWorkflow.ts';
 import {waEnvironment} from './whatsappSettings.ts';
 import {waConversationAccess,canWhatsAppReply,whatsappReply} from './whatsappConversations.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
+import {readConsultationRecord} from './consultationRecords.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
+import type {WhatsAppFreeEntryWindow} from '../../src/utils/whatsappWindow.ts';
 import type {ReceptionChannel,ReceptionHelp,ReceptionMode} from '../../src/utils/reception.ts';
 import {receptionResponseAccepted} from '../../src/utils/reception.ts';
-export type ReceptionThread={environment:string;channel:ReceptionChannel;conversation_id:string;mode:ReceptionMode;owner_id:string|null;revision:number;data:{automation?:ReceptionAutomation;help?:ReceptionHelp;draft?:string;draftFor?:string;lastSeenAt?:string;reads?:Record<string,string>;verifiedNotes?:{issueId:string;text:string;actor:string;at:string}[]};created_at:Date;updated_at:Date};
+export type ReceptionThread={environment:string;channel:ReceptionChannel;conversation_id:string;mode:ReceptionMode;owner_id:string|null;revision:number;data:{whatsappWindowV1?:WhatsAppFreeEntryWindow;automation?:ReceptionAutomation;help?:ReceptionHelp;draft?:string;draftFor?:string;lastSeenAt?:string;reads?:Record<string,string>;verifiedNotes?:{issueId:string;text:string;actor:string;at:string}[]};created_at:Date;updated_at:Date};
 export async function receptionThread(db:any,channel:ReceptionChannel,id:string,create=false,lock=false):Promise<ReceptionThread|undefined>{
   if(create)await db.query("INSERT INTO reception_threads(environment,channel,conversation_id,mode,owner_id,revision,data,created_at,updated_at) VALUES(:p1,:p2,:p3,'auto',NULL,0,:p4,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE conversation_id=conversation_id",[waEnvironment(),channel,id,{}]);
   return (await db.query('SELECT * FROM reception_threads WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3'+(lock?' FOR UPDATE':''),[waEnvironment(),channel,id])).rows[0];
@@ -54,6 +56,17 @@ export async function receptionAccess(db:any,e:Employee,channel:ReceptionChannel
   if(channel==='whatsapp')source=await waConversationAccess(db,e,id,lock);
   else{
     source=(await db.query('SELECT c.*,l.profile FROM conversations c LEFT JOIN portal_leads l ON l.id=c.lead_id WHERE c.id=:p1'+(lock?' FOR UPDATE':''),[id])).rows[0];
+    // A confirmed association must NARROW the former anonymous staff scope.
+    // Enforce the associated customer's existing ACL before returning any data;
+    // no raw conversation ownership or visitor/order authorisation is changed.
+    if(source&&!source.lead_id){
+      const association=await readConsultationRecord(db,'web',id);
+      if(association?.lead_id){
+        const customer=await canonicalIdentity(db,association.lead_id);
+        if(!customer||!allowed(e,customer.profile))invalid('reception_not_found',404);
+        source={...source,lead_id:customer.id,profile:customer.profile};
+      }
+    }
     if(source?.lead_id&&source.profile?.identityMergedInto)source.profile=(await canonicalIdentity(db,source.lead_id))?.profile;
     if(!source||!allowed(e,source.profile??{owner:null,team:'sales'}))invalid('reception_not_found',404);
   }

@@ -393,6 +393,7 @@ export function mountTrustRoutes(
               ...resolution,
             });
             const remaining=await pendingIdentity(c,subjectId);
+            if(!remaining.length)await (await import('./consultationRecords.ts')).reconcileConsultationCustomer(c,resolution.canonicalLeadId);
             if(b.decision!=='same'&&!remaining.length){
               const released={...subject,identityLifecycle:'independent',identityDecidedAt:new Date().toISOString()};
               await c.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[subjectId,released]);

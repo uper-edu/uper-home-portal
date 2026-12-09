@@ -14,6 +14,7 @@ import {readWhatsAppSettings,whatsAppCredential,waEnvironment} from './whatsappS
 import {advanceDelivery,type WhatsAppDelivery} from '../../src/utils/whatsapp.ts';
 import {lockIdentityRegistry} from './identityConsolidation.ts';
 import {discoverIdentity} from './identityReview.ts';
+import {recordWhatsAppWindow} from './whatsappWindow.ts';
 export {validWhatsAppSignature,waMessageIdentity} from './whatsappProtocol.ts';
 import {validWhatsAppSignature,waMessageIdentity} from './whatsappProtocol.ts';
 /** Called inside the same transaction as the durable webhook receipt. */
@@ -35,12 +36,13 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
       for(const status of value.statuses??[]){
         if(!['sent','delivered','read','failed'].includes(status.status)||typeof status.id!=='string')continue;
         const callback=typeof status.biz_opaque_callback_data==='string'?status.biz_opaque_callback_data:'';
-        if(settings.enrollmentNotices?.enabled||callback.startsWith('enrollment:')){const notice=await receiveEnrollmentWhatsAppNoticeStatus(db,status,now);if(notice?.handled){if(notice.conversationId)changes.add(notice.conversationId);continue;}}
+        if(settings.enrollmentNotices?.enabled||callback.startsWith('enrollment:')){const notice=await receiveEnrollmentWhatsAppNoticeStatus(db,status,now);if(notice?.handled){if(notice.conversationId){await recordWhatsAppWindow(db,notice.conversationId,status,now);changes.add(notice.conversationId);}continue;}}
         const row=(await db.query("SELECT * FROM whatsapp_messages WHERE environment=:p1 AND direction='out' AND (provider_id=:p2 OR (id=:p3 AND provider_id IS NULL)) FOR UPDATE",[env,status.id,callback])).rows[0];
         if(row){
+          await recordWhatsAppWindow(db,row.conversation_id,status,now);
           const next=advanceDelivery(row.state,status.status as WhatsAppDelivery);
           await markReceptionDelivery(db,'whatsapp',row.conversation_id,row.id,row.actor,next,now);changes.add(row.conversation_id);
-          await db.query('UPDATE whatsapp_messages SET state=:p3,provider_id=:p5,data=JSON_SET(data,\'$.receipt\',CAST(:p4 AS JSON)) WHERE environment=:p1 AND id=:p2',[env,row.id,next,JSON.stringify({at:status.timestamp,errors:status.errors?.map((e:any)=>({code:e.code})),pricing:status.pricing}),status.id]);
+          await db.query('UPDATE whatsapp_messages SET state=:p3,provider_id=:p5,data=JSON_SET(data,\'$.receipt\',CAST(:p4 AS JSON)) WHERE environment=:p1 AND id=:p2',[env,row.id,next,JSON.stringify({at:status.timestamp,errors:status.errors?.map((e:any)=>({code:e.code})),pricing:status.pricing,conversation:status.conversation}),status.id]);
           if(row.actor==='ai')await markReceptionMessageCoverage(db,row.conversation_id,row.id,row.data?.receptionReplyTo??[],next);
           if(next==='failed'){
             await raiseReceptionHelp(db,'whatsapp',row.conversation_id,'Message delivery needs verification',row.id,undefined,now,{category:'delivery_failure',...(row.actor==='ai'?{pause:'delivery_failure' as const,code:'provider_delivery_failed',recoverOnInbound:true}:{})});

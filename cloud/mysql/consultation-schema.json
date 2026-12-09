@@ -1,0 +1,444 @@
+{
+  "tables": {
+    "consultation_records": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "channel": [
+          "varchar(12)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "conversation_id": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "visitor_scope": [
+          "char(64)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "lead_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "qualification": [
+          "varchar(16)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "first_qualified_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "latest_message_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "revision": [
+          "int unsigned",
+          "NO",
+          null,
+          null
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "updated_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "consultation_thread": [
+          0,
+          "environment,channel,conversation_id"
+        ],
+        "consultation_customer": [
+          1,
+          "environment,lead_id,updated_at"
+        ],
+        "consultation_visitor": [
+          1,
+          "environment,visitor_scope,updated_at"
+        ],
+        "consultation_qualification": [
+          1,
+          "environment,qualification,updated_at"
+        ]
+      }
+    },
+    "consultation_decisions": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "record_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "source_message_id": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "state": [
+          "varchar(16)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "consultation_decision_source": [
+          0,
+          "environment,record_id,source_message_id"
+        ],
+        "consultation_decision_record": [
+          1,
+          "environment,record_id,created_at"
+        ]
+      }
+    },
+    "consultation_acquisitions": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "subject_key": [
+          "char(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "record_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "lead_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "event_id": [
+          "char(64)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "occurred_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "consultation_acquisition_subject": [
+          0,
+          "environment,subject_key"
+        ],
+        "consultation_acquisition_customer": [
+          1,
+          "environment,lead_id,created_at"
+        ],
+        "consultation_acquisition_event": [
+          1,
+          "environment,event_id"
+        ]
+      }
+    },
+    "consultation_service_requests": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "record_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "opportunity_key": [
+          "char(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "kind": [
+          "varchar(20)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "state": [
+          "varchar(20)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "request_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "delivery_channel": [
+          "varchar(12)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "recipient": [
+          "varchar(254)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "requested_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "attempted_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "provider_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "updated_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "consultation_opportunity": [
+          0,
+          "environment,opportunity_key"
+        ],
+        "consultation_service_record": [
+          1,
+          "environment,record_id,created_at"
+        ],
+        "consultation_service_queue": [
+          1,
+          "environment,state,updated_at"
+        ]
+      }
+    },
+    "consultation_subscriptions": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "record_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "contact_hash": [
+          "char(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "recipient": [
+          "varchar(254)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "state": [
+          "varchar(16)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "confirmation_digest": [
+          "char(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "unsubscribe_digest": [
+          "char(64)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "confirmed_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "updated_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "consultation_subscription_contact": [
+          0,
+          "environment,contact_hash"
+        ],
+        "consultation_subscription_confirmation": [
+          0,
+          "environment,confirmation_digest"
+        ],
+        "consultation_subscription_unsubscribe": [
+          0,
+          "environment,unsubscribe_digest"
+        ]
+      }
+    }
+  }
+}

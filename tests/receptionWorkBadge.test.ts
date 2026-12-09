@@ -15,7 +15,8 @@ test('compact reply indicators retain the robot beside support, and remove it wh
 });
 test('an authorised waiting action replaces the passive headset without duplicating it or the timer',()=>{
  const waitingAction=createElement('button',{'aria-label':'接手并回复：测试'},createElement(Headset));const waiting=html('waiting_human',{waitingAction});assert.equal((waiting.match(/<button/g)||[]).length,1);assert.equal((waiting.match(/lucide-headset/g)||[]).length,1);assert.equal((waiting.match(/<time/g)||[]).length,1);assert.match(waiting,/10:00/);
- assert.doesNotMatch(html('automatic',{waitingAction}),/<button/);
+ assert.doesNotMatch(html('automatic',{waitingAction}),/aria-label="接手并回复/);
+ assert.match(html('automatic',{waitingAction}),/class="reception-hint-icon/);
 });
 test('full badges retain their text while compact icons have translated accessible meanings',()=>{
  assert.match(html('assistance',{compact:false}),/>自动·待协助<\/span>/);

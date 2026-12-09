@@ -122,3 +122,12 @@ v20261206101950 additional source-entry increment v20261206103631_whatsapp_entry
 v20261206101950 additional encrypted attachment archive v20261206104632_whatsapp_media.sql; existing keyring, no credential/config seed, manual execution only.
 
 | `releases/v20261207042502/{dev,test,prod}/sql/increments/v20261207042502_reception.sql` | 20261207042502 UTC | 2 reception tables | shared help, modes, factual activities; no backfill | Manual after environment/schema gates | Rerun zero-change; retain tables on application rollback |
+
+## v20261209091002 — Unified consultation V3
+
+Created 20261209091002; targets dev/test/prod. Five empty additive tables for shared consultation evidence, acquisition deduplication, service requests and explicit subscriptions; no historical customer/message migration.
+
+- Files: releases/v20261209091002/{dev,test,prod}/sql/increments/v20261209091002_unified_consultation.sql; each full.sql is the exact concatenation of its increment.
+- Manual execution only after exact database/environment approval and backup; startup never executes SQL.
+- Gate: baseline prerequisites, target table columns/indexes and environment match. Verify all five table structures, one schema audit and idempotent rerun.
+- Rollback: restore prior application; preserve new data. Local3000 was separately approved, backed up and manually upgraded; disposable native-MySQL acceptance and idempotent reruns passed. Company test and production have not applied this version; each still requires its own approval and manual execution.

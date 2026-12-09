@@ -18,6 +18,7 @@ const prefix = 'crm-guide-marketing-playbook-consultation-';
 const anchors = new Set();
 const headings = [];
 const localLinks = new Map([
+  ['unified-consultation-v3.md', '#crm-guide-marketing-playbook-consultation-unified-leads'],
   ['../operations/whatsapp-cloud-api.md', '#crm-guide-marketing-playbook-sec-13'],
   ['whatsapp-multichannel-attribution-plan.html#paths', '#crm-guide-marketing-playbook-sec-7'],
   ['../crm/marketing-crm-playbook.md', '#crm-guide-marketing-playbook'],
