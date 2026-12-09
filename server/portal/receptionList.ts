@@ -1,0 +1,81 @@
+import {allowed,type Employee} from './identity.ts';
+import {canonicalIdentity} from './identityConsolidation.ts';
+import {waEnvironment} from './whatsappSettings.ts';
+import {canWhatsAppReply} from './whatsappConversations.ts';
+import {canClaimRecord} from '../../src/utils/accessControl.ts';
+import {receptionServiceState} from '../../src/utils/receptionService.ts';
+import {compareReceptionWork,receptionMatchesQueue} from '../../src/utils/receptionWork.ts';
+import {receptionFollowTarget} from '../../src/utils/reception.ts';
+import {projectReceptionHelp,receptionLegacyEvidence,receptionQueueFacts} from './receptionWork.ts';
+import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
+type Db={query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
+/** Read a compact index in bounded DB batches; hydrate no transcripts or attribution payloads.
+ * Exact permission and work projections stay shared with detail/mutation code. Full-cohort
+ * counts and ranking must not be inferred from the current page. No process cache of ACLs.
+ */
+export async function* receptionIndex(db:Db,e:Employee,customerId?:string){
+ const env=waEnvironment();
+ for(const channel of ['web','whatsapp'] as const){
+  let after='';
+  for(;;){
+   const wa=channel==='whatsapp',table=wa?'whatsapp_conversations':'conversations';
+   const source=wa?'whatsapp_messages':'messages',scope=wa?'m.environment=c.environment AND ':'';
+   const body=wa?'body':'content',incoming=wa?"direction='in'":"role='user'",auto=wa?"actor='ai' AND direction='out' AND state IN ('accepted','sent','delivered','read','simulated')":"role='assistant' AND model IS NOT NULL AND status='completed'";
+   const rows=(await db.query(`SELECT c.id,c.lead_id,c.updated_at,${wa?'c.control':'NULL AS control'},${wa?'NULL AS source':'c.source'},
+    JSON_OBJECT('owner',l.profile->'$.owner','fullName',l.profile->'$.fullName','email',l.profile->'$.email','whatsapp',l.profile->'$.whatsapp','identityMergedInto',l.profile->'$.identityMergedInto') AS profile,
+    (SELECT SUBSTRING(m.${body},1,240) FROM ${source} m WHERE ${scope}m.conversation_id=c.id ${wa?"AND m.direction<>'note' AND m.kind<>'reaction'":''} ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS preview,
+    (SELECT MAX(m.created_at) FROM ${source} m WHERE ${scope}m.conversation_id=c.id AND m.${incoming}) AS last_inbound_at,
+    (SELECT m.id FROM ${source} m WHERE ${scope}m.conversation_id=c.id AND m.${auto} ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS auto_reply_id,
+    (SELECT m.created_at FROM ${source} m WHERE ${scope}m.conversation_id=c.id AND m.${auto} ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS auto_reply_at
+    FROM ${table} c LEFT JOIN portal_leads l ON l.id=c.lead_id
+    WHERE ${wa?'c.environment=:p1 AND ':''}c.id>:p2
+     AND (:p3 IS NULL OR c.lead_id=:p3 OR l.profile->>'$.identityMergedInto'=:p3)
+     ${wa?'':"AND EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id)"}
+    ORDER BY c.id LIMIT 200`,[env,after,customerId??null])).rows;
+   if(!rows.length)break;after=rows.at(-1).id;
+   const ids=rows.map(r=>r.id),states=(await db.query("SELECT * FROM reception_threads WHERE environment=:p1 AND channel=:p2 AND conversation_id IN (SELECT id FROM JSON_TABLE(:p3,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked)",[env,channel,JSON.stringify(ids)])).rows;
+   const map=new Map(states.map(s=>[s.conversation_id,s]));
+   const evidence=await receptionLegacyEvidence(db,states.filter(s=>s.data?.help&&!Array.isArray(s.data.help.issues)).map(s=>s.data.help.id));
+   const facts=await receptionQueueFacts(db,channel,ids);
+   for(const item of rows){
+    if(item.profile?.identityMergedInto){const root=await canonicalIdentity(db,item.lead_id);if(!root)continue;item.profile=root.profile;item.lead_id=root.id;}
+    const p=item.profile??{owner:null,team:'sales'};if(!allowed(e,p))continue;
+    const state:any=map.get(item.id),help=projectReceptionHelp(state?.data?.help,evidence),queue:any=facts.get(item.id)??{};
+    yield {...queue,automation:state?.data?.automation,control:item.control,channel,id:item.id,leadId:item.lead_id,customerKey:item.lead_id??'visitor:'+item.id,
+     source:channel==='web'?item.source:'whatsapp',name:p.fullName??'Anonymous visitor',email:p.email,phone:p.whatsapp,preview:String(item.preview??''),updatedAt:queue.lastActivityAt??item.updated_at,lastInboundAt:item.last_inbound_at,
+     mode:state?.mode??'auto',ownerId:state?.owner_id??null,help,revision:state?.revision??0,
+     service:receptionServiceState({channel,mode:state?.mode,ownerId:state?.owner_id,control:item.control,help,automation:state?.data?.automation}),
+     canReply:canWhatsAppReply(e,p)||canClaimRecord(e,p),lastSeenAt:state?.data?.lastSeenAt,lastAutoReplyId:item.auto_reply_id??null,lastAutoReplyAt:item.auto_reply_at??null,
+     unread:!!item.last_inbound_at&&(!state?.data?.reads?.[e.id]||(crmInstant(item.last_inbound_at)?.getTime()??0)>(crmInstant(state.data.reads[e.id])?.getTime()??0))};
+   }
+   if(rows.length<200)break;
+  }
+ }
+}
+export async function listReception(db:Db,e:Employee,query:any={}){
+ const now=Date.now(),sort=query.sort==='recent'?'recent':'priority',pageSize=30;
+ const pageRequested=Math.max(1,Math.min(100000,Math.floor(Number(query.page)||1))),groups=new Map<string,any>(),counts={waiting:0,mine:0,assistance:0};
+ const queueGroups={waiting:new Set<string>(),mine:new Set<string>(),assistance:new Set<string>()};
+ const search=String(query.search??'').toLowerCase().trim().slice(0,191),filter=String(query.filter??'all');
+ let followTarget:any;
+ for await(const item of receptionIndex(db,e)){
+  const target=receptionFollowTarget([item]);if(target&&(!followTarget||(crmInstant(target.lastAutoReplyAt)?.getTime()??0)>(crmInstant(followTarget.lastAutoReplyAt)?.getTime()??0)))followTarget=target;
+  if(query.channel&&query.channel!==item.channel)continue;
+  if(search&&![item.name,item.email,item.phone,item.preview,...(item.help?.issues??[]).map((i:any)=>i.reason)].some(v=>String(v??'').toLowerCase().includes(search)))continue;
+  for(const [key,queue]of [['waiting','urgent'],['mine','mine'],['assistance','assistance']] as const)if(receptionMatchesQueue(item,e.id,queue,now))queueGroups[key].add(item.customerKey);
+  if(!receptionMatchesQueue(item,e.id,filter,now))continue;
+  const previous=groups.get(item.customerKey);
+  if(previous){previous.threads.push(item);if(compareReceptionWork(item,previous,e.id,sort,now)<0)groups.set(item.customerKey,{...item,threads:previous.threads});}
+  else groups.set(item.customerKey,{...item,threads:[item]});
+ }
+ for(const key of ['waiting','mine','assistance'] as const)counts[key]=queueGroups[key].size;
+ const total=groups.size,page=Math.min(pageRequested,Math.max(1,Math.ceil(total/pageSize)));
+ const safe=(r:any)=>{const {email,phone,threads,...row}=r;return row;};
+ const items=[...groups.values()].sort((a,b)=>compareReceptionWork(a,b,e.id,sort,now)).slice((page-1)*pageSize,page*pageSize).map(r=>({...safe(r),threads:r.threads.map(safe)}));
+ return {items,total,page,pageSize,totalPages:Math.max(1,Math.ceil(total/pageSize)),counts,followTarget:followTarget?safe(followTarget):null,serverTime:new Date(now).toISOString()};
+}
+export async function receptionPeers(db:Db,e:Employee,customerId:string|null,channel:string,id:string){
+ if(!customerId)return [];
+ const rows=[];for await(const item of receptionIndex(db,e,customerId))rows.push(item);
+ return rows.sort((a,b)=>compareReceptionWork(a,b,e.id));
+}

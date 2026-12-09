@@ -1,74 +1,45 @@
-import {projectReceptionHelp,receptionLegacyEvidence,receptionQueueFacts} from './receptionWork.ts';
-import {compareReceptionWork,receptionWork} from '../../src/utils/receptionWork.ts';
+import {readCustomerConversations,readCustomerConversationHistory} from './customerConversations.ts';
+import {listReception,receptionPeers} from './receptionList.ts';
+export {listReception} from './receptionList.ts';
+import {readReceptionHistory} from './receptionHistory.ts';
+import {readReceptionConversions,readReceptionDiagnostics} from './receptionDiagnostics.ts';
+import {projectReceptionHelp} from './receptionWork.ts';
 import {receptionServiceState,receptionServicePolicy} from '../../src/utils/receptionService.ts';
 import {pendingReceptionMessages,webReceptionContinuation} from './receptionPending.ts';
-import {whatsAppPublicSource,whatsAppMessageProjection} from './whatsappAttribution.ts';
+import {whatsAppPublicSource} from './whatsappAttribution.ts';
 import {readReceptionCustomerProgress} from './enrollmentCrm.ts';
 import {publishReceptionChange,subscribeReceptionChanges,trackReceptionStream} from './receptionEvents.ts';
 import type {Express,Request,Response} from 'express';
-import {platform,allowed,type Employee} from './identity.ts';
+import {platform,type Employee} from './identity.ts';
 import {validMutationOrigin} from './accessTransport.ts';
 import {pool,tx} from './store.ts';
 import {invalid} from './trustWorkflow.ts';
 import {waEnvironment} from './whatsappSettings.ts';
-import {canonicalIdentity} from './identityConsolidation.ts';
 import {canWhatsAppReply} from './whatsappConversations.ts';
-import {canClaimRecord} from '../../src/utils/accessControl.ts';
 import {own} from './runtime.ts';
 import {receptionAccess,receptionAction,receptionReply,receptionThread,receptionVisitorSeen,receptionEscalate,storeReceptionDraft,raiseReceptionHelp} from './reception.ts';
 import {whatsappConsultation} from './whatsappConsultation.ts';
-import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
 import type {ReceptionChannel} from '../../src/utils/reception.ts';
-import {receptionNeedsAttention} from '../../src/utils/reception.ts';
 const wrap=(fn:(q:Request,r:Response)=>Promise<any>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>r.status(e.status??503).json({error:e.status?e.message:'reception_unavailable'}));
 async function actor(q:Request){const e=await platform.authenticate(q);if(!e||e.active===false)invalid('login_required',401);if(!e.permissions.includes('crm.read'))invalid('reception_forbidden',403);if(q.method!=='GET'&&!validMutationOrigin(q))invalid('reception_origin_forbidden',403);return e;}
-export async function listReception(db:any,e:Employee,query:any={}){
-  const wa=(await db.query("SELECT 'whatsapp' AS channel,c.id,c.control,c.lead_id,c.updated_at,c.last_inbound_at,l.profile,c.source,(SELECT m.body FROM whatsapp_messages m WHERE m.environment=c.environment AND m.conversation_id=c.id AND m.direction<>'note' AND m.kind<>'reaction' ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS preview,(SELECT m.id FROM whatsapp_messages m WHERE m.environment=c.environment AND m.conversation_id=c.id AND m.actor='ai' AND m.direction='out' AND m.state IN ('accepted','sent','delivered','read','simulated') ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS auto_reply_id,(SELECT m.created_at FROM whatsapp_messages m WHERE m.environment=c.environment AND m.conversation_id=c.id AND m.actor='ai' AND m.direction='out' AND m.state IN ('accepted','sent','delivered','read','simulated') ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS auto_reply_at FROM whatsapp_conversations c JOIN portal_leads l ON l.id=c.lead_id WHERE c.environment=:p1",[waEnvironment()])).rows;
-  const web=(await db.query("SELECT 'web' AS channel,c.id,c.lead_id,c.updated_at,c.attribution AS source,l.profile,(SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id=c.id AND m.role='user') AS last_inbound_at,(SELECT m.content FROM messages m WHERE m.conversation_id=c.id ORDER BY m.sequence DESC LIMIT 1) AS preview,(SELECT m.id FROM messages m WHERE m.conversation_id=c.id AND m.role='assistant' AND m.model IS NOT NULL AND m.status='completed' ORDER BY m.sequence DESC LIMIT 1) AS auto_reply_id,(SELECT m.created_at FROM messages m WHERE m.conversation_id=c.id AND m.role='assistant' AND m.model IS NOT NULL AND m.status='completed' ORDER BY m.sequence DESC LIMIT 1) AS auto_reply_at FROM conversations c LEFT JOIN portal_leads l ON l.id=c.lead_id WHERE EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id)")).rows;
-  const states=(await db.query('SELECT * FROM reception_threads WHERE environment=:p1',[waEnvironment()])).rows;
-  const map=new Map(states.map((s:any)=>[s.channel+':'+s.conversation_id,s]));
-  const evidence=await receptionLegacyEvidence(db,states.filter((s:any)=>s.data?.help&&!Array.isArray(s.data.help.issues)).map((s:any)=>s.data.help.id));
-  const [waFacts,webFacts]=await Promise.all([receptionQueueFacts(db,'whatsapp'),receptionQueueFacts(db,'web')]);
-  const visible=[];
-  for(const item of [...web,...wa]){
-    if(item.profile?.identityMergedInto){const root=await canonicalIdentity(db,item.lead_id);if(!root)continue;item.profile=root.profile;item.lead_id=root.id;}
-    const p=item.profile??{owner:null,team:'sales'};if(!allowed(e,p))continue;
-    const state:any=map.get(item.channel+':'+item.id);
-    const help=projectReceptionHelp(state?.data?.help,evidence);
-    const facts:any=(item.channel==='whatsapp'?waFacts:webFacts).get(item.id)??{};
-    const search=String(query.search??'').toLowerCase().trim().slice(0,191);
-    if(search&&![p.fullName,p.email,p.whatsapp,item.preview].some(v=>String(v??'').toLowerCase().includes(search)))continue;
-    if(query.channel&&query.channel!==item.channel)continue;
-    if(query.filter==='urgent'&&!receptionNeedsAttention(help)||query.filter==='mine'&&state?.owner_id!==e.id)continue;
-    visible.push({...facts,automation:state?.data?.automation,control:item.control,channel:item.channel,id:item.id,leadId:item.lead_id,customerKey:item.lead_id??'visitor:'+item.id,name:p.fullName??'Anonymous visitor',preview:String(item.preview??'').slice(0,240),source:item.channel==='whatsapp'?whatsAppPublicSource(item.source):item.source,updatedAt:facts.lastActivityAt??item.updated_at,lastInboundAt:item.last_inbound_at,mode:state?.mode??'auto',ownerId:state?.owner_id??null,help,revision:state?.revision??0,service:receptionServiceState({channel:item.channel,mode:state?.mode,ownerId:state?.owner_id,control:item.control,help,automation:state?.data?.automation}),canReply:canWhatsAppReply(e,p)||canClaimRecord(e,p),lastSeenAt:state?.data?.lastSeenAt,lastAutoReplyId:item.auto_reply_id??null,lastAutoReplyAt:item.auto_reply_at??null,unread:!!item.last_inbound_at&&(!state?.data?.reads?.[e.id]||(crmInstant(item.last_inbound_at)?.getTime()??0)>(crmInstant(state.data.reads[e.id])?.getTime()??0))});
-  }
-  visible.sort((a,b)=>compareReceptionWork(a,b,e.id,query.sort==='recent'?'recent':'priority'));
-  return {items:visible,total:visible.length,serverTime:new Date().toISOString()};
-}
 export async function receptionDetail(db:any,e:Employee,ch:ReceptionChannel,id:string){
   const a=await receptionAccess(db,e,ch,id),row=a.row;
-  const messages=ch==='web'?(await db.query("SELECT id,role AS actor,IF(role='user','in','out') AS direction,content AS body,status AS state,created_at,metadata AS data FROM messages WHERE conversation_id=:p1 AND status<>'generating' ORDER BY sequence DESC LIMIT 100",[id])).rows.reverse():
-    (await db.query('SELECT id,provider_id,direction,actor,kind,body,state,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 ORDER BY created_at DESC,id DESC LIMIT 100',[waEnvironment(),id])).rows.reverse();
-  const peers=(await listReception(db,e)).items.filter(t=>a.source.lead_id?t.leadId===(a.profile.id??a.source.lead_id):t.channel===ch&&t.id===id);
+  const history=await readReceptionHistory(db,ch,id),messages=history.messages;
   const customerId=a.source.lead_id?(a.profile.id??a.source.lead_id):null;
+  const peers=await receptionPeers(db,e,customerId,ch,id);
   const customerProgress=customerId?await readReceptionCustomerProgress(db,{...a.profile,id:customerId}):{records:[],opportunities:[],summary:null};
   const orders=customerProgress.records.filter(record=>record.kind==='order').map(record=>({...record,class_id:record.class?.id,student:record.learnerName,opportunity_id:record.opportunityId,created_at:record.createdAt}));
   const activities=(await db.query('SELECT * FROM reception_activities WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3 ORDER BY created_at DESC,id DESC LIMIT 200',[waEnvironment(),ch,id])).rows;
-  for(const message of messages){const origin=activities.find((a:any)=>['message.submitted','note.saved'].includes(a.kind)&&a.data.messageId===message.id);if(ch==='web'&&message.direction==='out'){message.actor=origin?.actor??'ai';if(origin&&activities.some((a:any)=>a.kind==='message.delivered'&&a.data.messageId===message.id))message.state='delivered';}if(origin)message.data={...message.data,employeeName:origin.data.employeeName??origin.actor,replyMode:origin.data.replyMode};}
-  // Website notes stay out of public chat messages. Only this authorised CRM
-  // transcript combines the existing private activity with customer messages.
-  if(ch==='web'){
-    for(const note of activities.filter((a:any)=>a.kind==='note.saved'&&typeof a.data.text==='string'))messages.push({id:note.data.messageId??note.id,actor:note.actor,direction:'note',body:note.data.text,state:'saved',created_at:note.created_at,data:{employeeName:note.data.employeeName??note.actor}});
-    messages.sort((a:any,b:any)=>(crmInstant(a.created_at)?.getTime()??0)-(crmInstant(b.created_at)?.getTime()??0));
-    if(messages.length>100)messages.splice(0,messages.length-100);
-  }
   const projected=peers.find((p:any)=>p.channel===ch&&p.id===id);
   const help=projected?.help??projectReceptionHelp(row?.data.help,activities);
   const pending=ch==='whatsapp'?await pendingReceptionMessages(db,id):(await db.query("SELECT id,metadata->>'$.handling.state' AS handling_state FROM messages WHERE conversation_id=:p1 AND role='user' AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested','queued') ORDER BY sequence LIMIT 100",[id,receptionServicePolicy])).rows;
-  return {pending,thread:{pendingCount:projected?.pendingCount??0,pendingSince:projected?.pendingSince,lastActivityAt:projected?.lastActivityAt,control:a.source.control,service:receptionServiceState({channel:ch,control:a.source.control,mode:row?.mode,ownerId:row?.owner_id,help,automation:row?.data.automation}),automation:row?.data.automation,channel:ch,id,leadId:a.source.lead_id,name:a.profile.fullName??'Anonymous visitor',profile:a.profile,source:ch==='web'?a.source.attribution:whatsAppPublicSource(a.source.source),mode:row?.mode??'auto',ownerId:row?.owner_id??null,revision:row?.revision??0,help,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at},messages:ch==='whatsapp'?messages.map(whatsAppMessageProjection):messages,peers,orders,customerProgress,customerId,activities,draft:row?.data.draft??'',draftFor:row?.data.draftFor,canReply:a.canReply,actorId:e.id};
+  return {...history,diagnostics:await readReceptionDiagnostics(db,ch,id),conversions:await readReceptionConversions(db,customerId),pending,thread:{pendingCount:projected?.pendingCount??0,pendingSince:projected?.pendingSince,lastActivityAt:projected?.lastActivityAt,control:a.source.control,service:receptionServiceState({channel:ch,control:a.source.control,mode:row?.mode,ownerId:row?.owner_id,help,automation:row?.data.automation}),automation:row?.data.automation,channel:ch,id,leadId:a.source.lead_id,name:a.profile.fullName??'Anonymous visitor',profile:a.profile,source:ch==='web'?a.source.attribution:whatsAppPublicSource(a.source.source),mode:row?.mode??'auto',ownerId:row?.owner_id??null,revision:row?.revision??0,help,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at},messages,peers,orders,customerProgress,customerId,activities,draft:row?.data.draft??'',draftFor:row?.data.draftFor,canReply:a.canReply,actorId:e.id};
 }
 export function mountReceptionRoutes(app:Express){
   const base='/api/crm/reception';
+  const customerBase='/api/crm/leads/:leadId/conversation-history';
+  app.get(customerBase,wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await readCustomerConversations(pool,e,String(q.params.leadId)));}));
+  app.get(customerBase+'/:channel/:conversationId',wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await readCustomerConversationHistory(pool,e,String(q.params.leadId),q.params.channel as ReceptionChannel,String(q.params.conversationId),q.query.before));}));
   app.get(base,wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await listReception(pool,e,q.query));}));
   app.get(base+'/events',wrap(async(q,r)=>{
     await actor(q);
@@ -95,6 +66,7 @@ export function mountReceptionRoutes(app:Express){
     const heartbeat=setInterval(()=>{if(!closed){if(r.writableLength>65536)r.end();else r.write(': heartbeat\n\n');}},20000);heartbeat.unref();
     r.on('close',()=>{closed=true;unsubscribe();untrack();clearInterval(heartbeat);if(batch)clearTimeout(batch);pending.clear();});
   }));
+  app.get(base+'/:channel/:id/history',wrap(async(q,r)=>{const e=await actor(q),ch=q.params.channel as ReceptionChannel,id=String(q.params.id);await receptionAccess(pool,e,ch,id);r.set('Cache-Control','no-store').json(await readReceptionHistory(pool,ch,id,q.query.before));}));
   app.get(base+'/:channel/:id',wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await receptionDetail(pool,e,q.params.channel as ReceptionChannel,String(q.params.id)));}));
   app.post(base+'/:channel/:id/read',wrap(async(q,r)=>{const e=await actor(q);await tx(async db=>{const a=await receptionAccess(db,e,q.params.channel as ReceptionChannel,String(q.params.id),true);const state=a.row??(await receptionThread(db,q.params.channel as ReceptionChannel,String(q.params.id),true,true))!;const at=String(a.source.last_inbound_at instanceof Date?a.source.last_inbound_at.toISOString():a.source.updated_at instanceof Date?a.source.updated_at.toISOString():a.source.updated_at);if(state.data.reads?.[e.id]!==at){state.data.reads={...state.data.reads,[e.id]:at};await db.query('UPDATE reception_threads SET data=:p4 WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3',[waEnvironment(),state.channel,state.conversation_id,state.data]);}});r.json({saved:true});}));
   app.post(base+'/:channel/:id/actions',wrap(async(q,r)=>{const e=await actor(q);const result=await tx(db=>receptionAction(db,e,q.params.channel as ReceptionChannel,String(q.params.id),q.body));publishReceptionChange(q.params.channel as ReceptionChannel,String(q.params.id));r.json(result);}));

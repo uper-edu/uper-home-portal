@@ -17,9 +17,18 @@ export async function receptionLegacyEvidence(db:any,helpIds:string[]){
  if(!helpIds.length)return [];
  return (await db.query("SELECT channel,conversation_id,kind,data,created_at FROM reception_activities WHERE environment=:p1 AND kind IN ('help.identified','help.evidence','help.followup') AND JSON_CONTAINS(:p2,JSON_QUOTE(data->>'$.helpId')) ORDER BY created_at,id",[waEnvironment(),JSON.stringify(helpIds)])).rows;
 }
-export async function receptionQueueFacts(db:any,channel:'web'|'whatsapp'){
- const rows=channel==='whatsapp'?(await db.query("SELECT conversation_id,SUM(is_pending) AS pending_count,DATE_FORMAT(MIN(IF(is_pending,created_at,NULL)),'%Y-%m-%dT%H:%i:%s.%fZ') AS pending_since,DATE_FORMAT(MAX(activity_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS last_activity FROM (SELECT conversation_id,created_at,(direction='in' AND kind<>'reaction' AND data->>'$.handling.version'=:p2 AND data->>'$.handling.state' IN ('pending','deferred','queued','delivery_unknown','delivery_failed')) AS is_pending,CASE WHEN direction='in' OR (direction='out' AND state IN ('accepted','sent','delivered','read','simulated')) THEN COALESCE(claimed_at,created_at) END AS activity_at FROM whatsapp_messages WHERE environment=:p1) q GROUP BY conversation_id",[waEnvironment(),receptionServicePolicy])).rows:
- (await db.query("SELECT conversation_id,SUM(is_pending) AS pending_count,DATE_FORMAT(MIN(IF(is_pending,created_at,NULL)),'%Y-%m-%dT%H:%i:%s.%fZ') AS pending_since,DATE_FORMAT(MAX(activity_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS last_activity FROM (SELECT conversation_id,created_at,(role='user' AND metadata->>'$.handling.version'=:p1 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested','queued')) AS is_pending,CASE WHEN role='user' OR status='completed' THEN created_at END AS activity_at FROM messages) q GROUP BY conversation_id",[receptionServicePolicy])).rows;
+export async function receptionQueueFacts(db:any,channel:'web'|'whatsapp',ids?:string[]){
+ if(ids&&!ids.length)return new Map();
+ const wa=channel==='whatsapp',idParam=wa?':p3':':p2';
+ const cohort=ids?` JOIN JSON_TABLE(${idParam},'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked ON picked.id=m.conversation_id`:'';
+ const pending=wa?"m.direction='in' AND m.kind<>'reaction' AND m.data->>'$.handling.version'=:p2 AND m.data->>'$.handling.state' IN ('pending','deferred','queued','delivery_unknown','delivery_failed')":"m.role='user' AND m.metadata->>'$.handling.version'=:p1 AND m.metadata->>'$.handling.state' IN ('pending','deferred','resume_requested','queued')";
+ const activity=wa?"CASE WHEN m.direction='in' OR (m.direction='out' AND m.state IN ('accepted','sent','delivered','read','simulated')) THEN COALESCE(m.claimed_at,m.created_at) END":"CASE WHEN m.role='user' OR m.status='completed' THEN m.created_at END";
+ const rows=(await db.query(`SELECT conversation_id,SUM(is_pending) AS pending_count,
+ DATE_FORMAT(MIN(IF(is_pending,created_at,NULL)),'%Y-%m-%dT%H:%i:%s.%fZ') AS pending_since,
+ DATE_FORMAT(MAX(activity_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS last_activity FROM (
+ SELECT m.conversation_id,m.created_at,(${pending}) AS is_pending,${activity} AS activity_at
+ FROM ${wa?'whatsapp_messages':'messages'} m${cohort}${wa?' WHERE m.environment=:p1':''}) q GROUP BY conversation_id`,
+ wa?[waEnvironment(),receptionServicePolicy,ids?JSON.stringify(ids):null]:[receptionServicePolicy,ids?JSON.stringify(ids):null])).rows;
  return new Map(rows.map((r:any)=>[r.conversation_id,{pendingCount:Number(r.pending_count??0),pendingSince:r.pending_since,lastActivityAt:r.last_activity}]));
 }
 export function receptionVerifiedContext(row:any){

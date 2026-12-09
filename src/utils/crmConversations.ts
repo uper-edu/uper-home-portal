@@ -1,13 +1,22 @@
 import type { ChatTranscriptMessage } from "../types/crmLead";
 import { crmMessageTimestamp } from "./crmMessageTime";
 
-export type ConversationMessage = ChatTranscriptMessage & {
+export type ConversationMessage = Omit<ChatTranscriptMessage,'metadata'> & {
+  metadata?: ChatTranscriptMessage['metadata'] & Record<string, any>;
+  conversation_key?: string;
+  channel?: 'web' | 'whatsapp';
+  actor?: string;
+  direction?: string;
+  kind?: string;
   conversation_id?: string;
   request_id?: string;
 };
 export type ConversationRecord = {
   id: string;
   source: string;
+  channel?: 'web' | 'whatsapp';
+  conversationId?: string;
+  latestAt?: string|null;
   started_at?: string;
   created_at?: string;
 };
@@ -38,12 +47,12 @@ export function conversationGroups(
   records: ConversationRecord[],
 ) {
   const ids = [
-    ...new Set(messages.map((message) => message.conversation_id || "legacy")),
+    ...new Set([...records.filter(record=>record.channel).map(record=>record.id),...messages.map((message) => message.conversation_key || message.conversation_id || "legacy")]),
   ];
   return ids
     .map((id) => {
       const original = messages.filter(
-        (message) => (message.conversation_id || "legacy") === id,
+        (message) => (message.conversation_key || message.conversation_id || "legacy") === id,
       );
       const dated = original.filter((message) => crmMessageTimestamp(message));
       dated.sort(
@@ -55,15 +64,17 @@ export function conversationGroups(
       const ordered = original.map((message) =>
         crmMessageTimestamp(message) ? dated[index++] : message,
       );
+      const record=records.find(record=>record.id===id);
       return {
         id,
+        channel:record?.channel,
         source:
-          records.find((record) => record.id === id)?.source ||
+          record?.source ||
           original[0]?.source ||
           "legacy_unknown",
         messages: ordered,
         latest: Math.max(
-          0,
+          Date.parse(record?.latestAt||'')||0,
           ...dated.map((message) => Date.parse(crmMessageTimestamp(message)!)),
         ),
       };

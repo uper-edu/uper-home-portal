@@ -20,8 +20,8 @@ export function receptionTiming(help:ReceptionHelp,now=Date.now()){
 export function receptionDuration(seconds:number){const s=Math.max(0,Math.floor(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
 export function receptionMessageLink(value:string){try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)?{href:url.href,label:url.hostname}:undefined;}catch{return undefined;}}
 /** Without a baseline, explicitly starting follow opens the latest eligible reply. */
-export function receptionFollowTarget(items:{channel:string;id:string;mode:string;ownerId?:string|null;help?:ReceptionHelp;lastAutoReplyId?:string|null;lastAutoReplyAt?:string|null;service?:{canGenerate:boolean}}[],previous?:Map<string,string>){
-  return items.filter(r=>r.mode==='auto'&&!r.ownerId&&(r.service?r.service.canGenerate:!r.help||r.help.state==='resolved')&&r.lastAutoReplyId&&previous?.get(r.channel+'/'+r.id)!==r.lastAutoReplyId&&!!crmInstant(r.lastAutoReplyAt??''))
+export function receptionFollowTarget(items:{channel:string;id:string;mode:string;ownerId?:string|null;help?:ReceptionHelp;lastAutoReplyId?:string|null;lastAutoReplyAt?:string|null;service?:{canGenerate:boolean}}[],previous?:Map<string,string>,after?:number){
+  return items.filter(r=>r.mode==='auto'&&!r.ownerId&&(r.service?r.service.canGenerate:!r.help||r.help.state==='resolved')&&r.lastAutoReplyId&&previous?.get(r.channel+'/'+r.id)!==r.lastAutoReplyId&&!!crmInstant(r.lastAutoReplyAt??'')&&(after===undefined||(crmInstant(r.lastAutoReplyAt??'')?.getTime()??0)>after))
     .sort((a,b)=>(crmInstant(b.lastAutoReplyAt!)?.getTime()??0)-(crmInstant(a.lastAutoReplyAt!)?.getTime()??0))[0];
 }
 /** Evidence is accepted only from the provider's structured semantic result. */

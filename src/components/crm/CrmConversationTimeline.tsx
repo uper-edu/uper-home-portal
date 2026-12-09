@@ -1,7 +1,16 @@
 import {targetUnavailable} from '../../utils/crmNotificationTarget';
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import {AdminStatus} from '../AdminStatus';
+import {AdminPageAction} from '../admin/AdminPageAction';
+import {customerConversationAuthor,customerConversationChannel} from '../../utils/customerConversations';
+import {receptionDeliveryLabel} from './ReceptionDiagnostics';
+import {WhatsAppInteractiveMessage} from './WhatsAppInteractiveMessage';
 import {
   ArrowDown,
+  History,
+  RefreshCw,
+  UserRound,
+  LockKeyhole,
   Bot,
   MessageCircle,
   Workflow,
@@ -38,7 +47,9 @@ export function CrmConversationTimeline({
   isLight,
   onOpenTask,
   conversationContext,
+  history,
 }: {
+  history?: {selectedId:string;onSelect:(id:string)=>void;loading:boolean;hasOlder:boolean;olderBusy:boolean;onLoadOlder:()=>void;onRefresh:()=>void;error?:string};
   lead: CrmLeadRecord;
   messages: ConversationMessage[];
   conversations: ConversationRecord[];
@@ -64,30 +75,33 @@ export function CrmConversationTimeline({
     if (conversationContext?.conversationId)
       setSelected(conversationContext.conversationId);
   }, [conversationContext]);
+  const selectedKey=history?.selectedId??selected;
+  const focusedContext=useRef('');
   const activeGroup =
-    groups.find((value) => value.id === selected) || (conversationContext?.conversationId?undefined:groups[0]);
+    groups.find((value) => value.id === selectedKey) || (conversationContext?.conversationId?undefined:groups[0]);
   useEffect(() => {
     if (!activeGroup || !conversationContext) return;
+    const focusKey=JSON.stringify([activeGroup.id,conversationContext]);
+    if(focusedContext.current===focusKey)return;
     const message = activeGroup.messages.find((value) =>
       conversationContext.messageId
         ? value.id === conversationContext.messageId
         : value.role === "user" &&
           value.request_id === conversationContext.requestId,
     );
-    if (!message && conversationContext.messageId) return;
+    if (!message && (conversationContext.messageId||conversationContext.requestId)) return;
     const frame = requestAnimationFrame(() => {
       const node = document.getElementById(message ? "crm-message-" + message.id : "crm-conversation-"+activeGroup.id);
       node?.scrollIntoView({ block: "center" });
       node?.focus({ preventScroll: true });
+      if(node)focusedContext.current=focusKey;
     });
     return () => cancelAnimationFrame(frame);
-  }, [activeGroup?.id, conversationContext]);
-  const group = groups.find((value) => value.id === selected) || (conversationContext?.conversationId?undefined:groups[0]);
+  }, [activeGroup?.id, activeGroup?.messages.length, conversationContext]);
+  const group = groups.find((value) => value.id === selectedKey) || (conversationContext?.conversationId?undefined:groups[0]);
   if (!group)
     return (
-      <p className="crm-work-muted">
-        {conversationContext?.conversationId?targetUnavailable(lang):t("No conversations recorded", "暂无对话记录")}
-      </p>
+      <div className="crm-conversation-empty" role="status"><MessageCircle size={24} aria-hidden="true"/><p>{conversationContext?.conversationId?targetUnavailable(lang):t("No conversations recorded", "暂无对话记录")}</p></div>
     );
   const fullTime = (message: ConversationMessage) =>
     crmMessageTimeLabel(message, lang, (value) =>
@@ -131,12 +145,13 @@ export function CrmConversationTimeline({
       : message.status === "interrupted"
         ? t("Reply interrupted", "回复已中断")
         : t("Reply pending", "等待回复");
-  const roleLabel = (message: ConversationMessage) =>
-    conversationRole(message) === "user"
-      ? t("Customer", "客户")
-      : conversationRole(message) === "system"
-        ? t("UPER system", "UPER 系统")
-        : t("UPER AI advisor", "UPER AI 顾问");
+  const roleLabel = (message: ConversationMessage) => customerConversationAuthor(message,lang);
+  const stateLabel=(message:ConversationMessage)=>{
+    const special:Record<string,[string,string,string]>={legacy:['历史记录','Historical record','Catatan historis'],interrupted:['回复已中断','Reply interrupted','Balasan terputus'],generating:['生成中','Generating','Membuat'],delivery_unknown:['发送结果未知','Delivery unknown','Pengiriman belum pasti'],delivery_failed:['发送失败','Delivery failed','Pengiriman gagal']};
+    if(special[message.status??''])return special[message.status!][lang==='zh'?0:lang==='id'?2:1];
+    return message.role==='user'&&['saved','completed','received'].includes(message.status??'')?(lang==='zh'?'已接收':lang==='id'?'Diterima':'Received'):receptionDeliveryLabel(message.status==='completed'&&message.actor&&message.actor!=='ai'?'saved':message.status??'',lang);
+  };
+  const statusTone=(state?:string)=>['failed','interrupted','rejected'].includes(state??'')?'danger':['unknown','delivery_unknown'].includes(state??'')?'warning':['read','delivered','sent'].includes(state??'')?'success':'neutral';
   const eventLabel = (message: ConversationMessage) => {
     switch (message.metadata?.followupAction) {
       case "handoff":
@@ -191,7 +206,7 @@ export function CrmConversationTimeline({
         <div className="crm-conversation-heading">
           <MessageCircle size={18} aria-hidden="true" />
           <div>
-            <h3>{crmValue(group.source, lang)}</h3>
+            <h3>{group.channel?customerConversationChannel(group,lang):crmValue(group.source, lang)}</h3>
             <p className="crm-work-muted">
               {group.latest
                 ? formatCrmOperatingTime(
@@ -200,7 +215,7 @@ export function CrmConversationTimeline({
                   )
                 : t("Unknown time", "未知时间")}
               <span aria-hidden="true"> · </span>
-              {group.messages.length}{" "}
+              {history?(lang==='zh'?'已加载 ':lang==='id'?'Dimuat ':'Loaded '):''}{group.messages.length}{" "}
               {t(
                 group.messages.length === 1 ? "message" : "messages",
                 "条消息",
@@ -214,12 +229,12 @@ export function CrmConversationTimeline({
             label={t("Conversation history", "历史对话")}
             displayValue={`${t("Conversation history", "历史对话")} (${groups.length})`}
             value={group.id}
-            onChange={setSelected}
+            onChange={history?.onSelect??setSelected}
             lang={lang}
             isLight={isLight}
             options={groups.map((value) => ({
               value: value.id,
-              label: `${value.latest ? formatCrmOperatingTime(new Date(value.latest).toISOString(), timezone) : t("Unknown time", "未知时间")} · ${crmValue(value.source, lang)} · ${value.messages.length} ${t(value.messages.length === 1 ? "message" : "messages", "条消息")}`,
+              label: `${value.channel?customerConversationChannel(value,lang):crmValue(value.source, lang)} · ${value.latest ? formatCrmOperatingTime(new Date(value.latest).toISOString(), timezone) : t("Unknown time", "未知时间")}`,
             }))}
           />
         )}
@@ -239,8 +254,13 @@ export function CrmConversationTimeline({
             {t("Latest customer message", "最新客户消息")}
           </button>
         )}
+        {history&&<><AdminPageAction icon={ArrowUpRight} label={lang==='zh'?'打开客户会话':lang==='id'?'Buka percakapan pelanggan':'Open conversation'} href={'/crm?tab=whatsapp&thread='+encodeURIComponent(group.id)}/><AdminPageAction icon={RefreshCw} label={lang==='zh'?'刷新':lang==='id'?'Muat ulang':'Refresh'} iconOnly loading={history.loading} onClick={history.onRefresh}/></>}
       </header>
-
+      {history?.error&&<div role="alert">{history.error} <AdminPageAction icon={RefreshCw} label={lang==='zh'?'重试':lang==='id'?'Coba lagi':'Retry'} onClick={history.onRefresh}/></div>}
+      {history?.loading&&<p className="crm-work-muted" role="status">{lang==='zh'?'正在更新消息…':lang==='id'?'Memperbarui pesan…':'Updating messages…'}</p>}
+      {history?.hasOlder&&<div className="crm-conversation-history-action"><AdminPageAction icon={History} label={lang==='zh'?'加载更早消息':lang==='id'?'Muat pesan sebelumnya':'Load earlier messages'} loading={history.olderBusy} disabled={history.loading} onClick={history.onLoadOlder}/></div>}
+      {!group.messages.length&&!history?.loading&&!history?.error&&<p className="crm-work-muted">{lang==='zh'?'此会话暂无消息记录。':lang==='id'?'Belum ada pesan dalam percakapan ini.':'No messages recorded in this conversation.'}</p>}
+      {!history?.loading&&conversationContext?.messageId&&!group.messages.some(m=>m.id===conversationContext.messageId)&&<p role="status">{targetUnavailable(lang)}</p>}
       <ol
         className="crm-conversation-stream"
         aria-label={t("Message history", "消息记录")}
@@ -249,13 +269,13 @@ export function CrmConversationTimeline({
           const role = conversationRole(message),
             timestamp = crmMessageTimestamp(message);
           const Icon =
-            role === "assistant"
-              ? Bot
+            message.metadata?.internalNote?LockKeyhole:role === "assistant"
+              ? message.actor&&message.actor!=='ai'?UserRound:Bot
               : role === "system"
                 ? Workflow
                 : MessageCircle;
           return (
-            <React.Fragment key={message.id || index}>
+            <React.Fragment key={(message.direction||role)+':'+(message.id || index)}>
               {(index === 0 ||
                 day(message) !== day(group.messages[index - 1])) && (
                 <li className="crm-conversation-date">
@@ -269,6 +289,7 @@ export function CrmConversationTimeline({
                   tabIndex={-1}
                   className="crm-conversation-message"
                   data-role={role}
+                  data-internal={message.metadata?.internalNote||undefined}
                   aria-label={`${roleLabel(message)} · ${fullTime(message)}`}
                 >
                   <div className="crm-conversation-meta">
@@ -276,6 +297,9 @@ export function CrmConversationTimeline({
                       <Icon size={14} aria-hidden="true" />
                       {roleLabel(message)}
                     </span>
+                    {message.metadata?.internalNote&&<AdminStatus tone="warning" showDot={false}>{lang==='zh'?'内部备注':lang==='id'?'Catatan internal':'Internal note'}</AdminStatus>}
+                    {message.channel&&<span className="crm-conversation-channel">{customerConversationChannel({channel:message.channel,source:message.source??''},lang)}</span>}
+                    {message.status&&<span className="crm-conversation-message-state" data-state={message.status}><AdminStatus tone={statusTone(message.status)} showDot={false}>{stateLabel(message)}</AdminStatus></span>}
                     <time
                       dateTime={timestamp || undefined}
                       title={fullTime(message)}
@@ -296,7 +320,10 @@ export function CrmConversationTimeline({
                       {message.content}
                     </p>
                   ) : null}
-                  {["failed", "interrupted", "pending", "generating"].includes(
+                  {message.kind&&['image','audio','video','document','sticker','unsupported'].includes(message.kind)&&<p className="crm-work-muted">{lang==='zh'?'附件':lang==='id'?'Lampiran':'Attachment'} · {message.metadata?.media?.filename||message.kind}{message.metadata?.media?.mime?' · '+message.metadata.media.mime:''}</p>}
+                  {message.direction==='out'&&message.kind==='interactive'&&<WhatsAppInteractiveMessage value={message.metadata?.interactive}/>}
+                  {message.kind==='reaction'&&message.metadata?.reaction?.emoji&&<p>{message.metadata.reaction.emoji}</p>}
+                  {!message.channel&&["failed", "interrupted", "pending", "generating"].includes(
                     message.status || "",
                   ) && (
                     <div

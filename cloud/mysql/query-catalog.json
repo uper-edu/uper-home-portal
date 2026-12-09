@@ -1484,18 +1484,6 @@
       "server/portal/enrollmentNotices.ts"
     ]
   },
-  "SELECT 'web' AS channel,c.id,c.lead_id,c.updated_at,c.attribution AS source,l.profile,(SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id=c.id AND m.role='user') AS last_inbound_at,(SELECT m.content FROM messages m WHERE m.conversation_id=c.id ORDER BY m.sequence DESC LIMIT 1) AS preview,(SELECT m.id FROM messages m WHERE m.conversation_id=c.id AND m.role='assistant' AND m.model IS NOT NULL AND m.status='completed' ORDER BY m.sequence DESC LIMIT 1) AS auto_reply_id,(SELECT m.created_at FROM messages m WHERE m.conversation_id=c.id AND m.role='assistant' AND m.model IS NOT NULL AND m.status='completed' ORDER BY m.sequence DESC LIMIT 1) AS auto_reply_at FROM conversations c LEFT JOIN portal_leads l ON l.id=c.lead_id WHERE EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id)": {
-    "sql": "SELECT 'web' AS channel,c.id,c.lead_id,c.updated_at,c.attribution AS source,l.profile,(SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id=c.id AND m.role='user') AS last_inbound_at,(SELECT m.content FROM messages m WHERE m.conversation_id=c.id ORDER BY m.sequence DESC LIMIT 1) AS preview,(SELECT m.id FROM messages m WHERE m.conversation_id=c.id AND m.role='assistant' AND m.model IS NOT NULL AND m.status='completed' ORDER BY m.sequence DESC LIMIT 1) AS auto_reply_id,(SELECT m.created_at FROM messages m WHERE m.conversation_id=c.id AND m.role='assistant' AND m.model IS NOT NULL AND m.status='completed' ORDER BY m.sequence DESC LIMIT 1) AS auto_reply_at FROM conversations c LEFT JOIN portal_leads l ON l.id=c.lead_id WHERE EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id)",
-    "sources": [
-      "server/portal/receptionRoutes.ts"
-    ]
-  },
-  "SELECT 'whatsapp' AS channel,c.id,c.control,c.lead_id,c.updated_at,c.last_inbound_at,l.profile,c.source,(SELECT m.body FROM whatsapp_messages m WHERE m.environment=c.environment AND m.conversation_id=c.id AND m.direction<>'note' AND m.kind<>'reaction' ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS preview,(SELECT m.id FROM whatsapp_messages m WHERE m.environment=c.environment AND m.conversation_id=c.id AND m.actor='ai' AND m.direction='out' AND m.state IN ('accepted','sent','delivered','read','simulated') ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS auto_reply_id,(SELECT m.created_at FROM whatsapp_messages m WHERE m.environment=c.environment AND m.conversation_id=c.id AND m.actor='ai' AND m.direction='out' AND m.state IN ('accepted','sent','delivered','read','simulated') ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS auto_reply_at FROM whatsapp_conversations c JOIN portal_leads l ON l.id=c.lead_id WHERE c.environment=:p1": {
-    "sql": "SELECT 'whatsapp' AS channel,c.id,c.control,c.lead_id,c.updated_at,c.last_inbound_at,l.profile,c.source,(SELECT m.body FROM whatsapp_messages m WHERE m.environment=c.environment AND m.conversation_id=c.id AND m.direction<>'note' AND m.kind<>'reaction' ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS preview,(SELECT m.id FROM whatsapp_messages m WHERE m.environment=c.environment AND m.conversation_id=c.id AND m.actor='ai' AND m.direction='out' AND m.state IN ('accepted','sent','delivered','read','simulated') ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS auto_reply_id,(SELECT m.created_at FROM whatsapp_messages m WHERE m.environment=c.environment AND m.conversation_id=c.id AND m.actor='ai' AND m.direction='out' AND m.state IN ('accepted','sent','delivered','read','simulated') ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS auto_reply_at FROM whatsapp_conversations c JOIN portal_leads l ON l.id=c.lead_id WHERE c.environment=:p1",
-    "sources": [
-      "server/portal/receptionRoutes.ts"
-    ]
-  },
   "SELECT (SELECT COUNT(*) FROM enrollment_orders WHERE class_id=:p1 AND state NOT IN ('expired','ended','refunding','refunded'))\n    + (SELECT COUNT(*) FROM enrollment_transfer_invitations i JOIN enrollment_classes e ON e.id=i.target_class_id\n      WHERE i.target_class_id=:p1 AND i.state='offered'\n        AND LEAST(i.expires_at, TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))>UTC_TIMESTAMP(6)) AS count": {
     "sql": "SELECT (SELECT COUNT(*) FROM enrollment_orders WHERE class_id=:p1 AND state NOT IN ('expired','ended','refunding','refunded'))\n    + (SELECT COUNT(*) FROM enrollment_transfer_invitations i JOIN enrollment_classes e ON e.id=i.target_class_id\n      WHERE i.target_class_id=:p1 AND i.state='offered'\n        AND LEAST(i.expires_at, TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))>UTC_TIMESTAMP(6)) AS count",
     "sources": [
@@ -2094,10 +2082,10 @@
       "server/portal/receptionRoutes.ts"
     ]
   },
-  "SELECT * FROM reception_threads WHERE environment=:p1": {
-    "sql": "SELECT * FROM reception_threads WHERE environment=:p1",
+  "SELECT * FROM reception_threads WHERE environment=:p1 AND channel=:p2 AND conversation_id IN (SELECT id FROM JSON_TABLE(:p3,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked)": {
+    "sql": "SELECT * FROM reception_threads WHERE environment=:p1 AND channel=:p2 AND conversation_id IN (SELECT id FROM JSON_TABLE(:p3,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked)",
     "sources": [
-      "server/portal/receptionRoutes.ts"
+      "server/portal/receptionList.ts"
     ]
   },
   "SELECT * FROM reception_threads WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3": {
@@ -2309,6 +2297,12 @@
     "sql": "SELECT actor,data,created_at FROM portal_audit WHERE action='campaign.promotion.review' AND JSON_CONTAINS(:p1,JSON_QUOTE(JSON_UNQUOTE(JSON_EXTRACT(data,'$.leadId')))) ORDER BY id DESC",
     "sources": [
       "server/portal/promotionReviews.ts"
+    ]
+  },
+  "SELECT actor,kind,data FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind IN ('message.submitted','message.delivered') AND JSON_CONTAINS(:p3,JSON_QUOTE(data->>'$.messageId'))": {
+    "sql": "SELECT actor,kind,data FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind IN ('message.submitted','message.delivered') AND JSON_CONTAINS(:p3,JSON_QUOTE(data->>'$.messageId'))",
+    "sources": [
+      "server/portal/receptionHistory.ts"
     ]
   },
   "SELECT amount,settled_at AS settledAt FROM enrollment_receipts\n        WHERE order_id=:p1 ORDER BY settled_at,reference": {
@@ -2633,18 +2627,6 @@
       "server/portal/whatsappEnrollment.ts"
     ]
   },
-  "SELECT conversation_id,SUM(is_pending) AS pending_count,DATE_FORMAT(MIN(IF(is_pending,created_at,NULL)),'%Y-%m-%dT%H:%i:%s.%fZ') AS pending_since,DATE_FORMAT(MAX(activity_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS last_activity FROM (SELECT conversation_id,created_at,(direction='in' AND kind<>'reaction' AND data->>'$.handling.version'=:p2 AND data->>'$.handling.state' IN ('pending','deferred','queued','delivery_unknown','delivery_failed')) AS is_pending,CASE WHEN direction='in' OR (direction='out' AND state IN ('accepted','sent','delivered','read','simulated')) THEN COALESCE(claimed_at,created_at) END AS activity_at FROM whatsapp_messages WHERE environment=:p1) q GROUP BY conversation_id": {
-    "sql": "SELECT conversation_id,SUM(is_pending) AS pending_count,DATE_FORMAT(MIN(IF(is_pending,created_at,NULL)),'%Y-%m-%dT%H:%i:%s.%fZ') AS pending_since,DATE_FORMAT(MAX(activity_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS last_activity FROM (SELECT conversation_id,created_at,(direction='in' AND kind<>'reaction' AND data->>'$.handling.version'=:p2 AND data->>'$.handling.state' IN ('pending','deferred','queued','delivery_unknown','delivery_failed')) AS is_pending,CASE WHEN direction='in' OR (direction='out' AND state IN ('accepted','sent','delivered','read','simulated')) THEN COALESCE(claimed_at,created_at) END AS activity_at FROM whatsapp_messages WHERE environment=:p1) q GROUP BY conversation_id",
-    "sources": [
-      "server/portal/receptionWork.ts"
-    ]
-  },
-  "SELECT conversation_id,SUM(is_pending) AS pending_count,DATE_FORMAT(MIN(IF(is_pending,created_at,NULL)),'%Y-%m-%dT%H:%i:%s.%fZ') AS pending_since,DATE_FORMAT(MAX(activity_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS last_activity FROM (SELECT conversation_id,created_at,(role='user' AND metadata->>'$.handling.version'=:p1 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested','queued')) AS is_pending,CASE WHEN role='user' OR status='completed' THEN created_at END AS activity_at FROM messages) q GROUP BY conversation_id": {
-    "sql": "SELECT conversation_id,SUM(is_pending) AS pending_count,DATE_FORMAT(MIN(IF(is_pending,created_at,NULL)),'%Y-%m-%dT%H:%i:%s.%fZ') AS pending_since,DATE_FORMAT(MAX(activity_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS last_activity FROM (SELECT conversation_id,created_at,(role='user' AND metadata->>'$.handling.version'=:p1 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested','queued')) AS is_pending,CASE WHEN role='user' OR status='completed' THEN created_at END AS activity_at FROM messages) q GROUP BY conversation_id",
-    "sources": [
-      "server/portal/receptionWork.ts"
-    ]
-  },
   "SELECT COUNT(*) AS count FROM enrollment_application_intents\n  WHERE environment=:p1 AND visitor_id=:p2 AND created_at>=TIMESTAMPADD(HOUR,-1,UTC_TIMESTAMP(6))": {
     "sql": "SELECT COUNT(*) AS count FROM enrollment_application_intents\n  WHERE environment=:p1 AND visitor_id=:p2 AND created_at>=TIMESTAMPADD(HOUR,-1,UTC_TIMESTAMP(6))",
     "sources": [
@@ -2688,6 +2670,18 @@
       "server/portal/enrollmentWhatsAppConsent.ts",
       "server/portal/whatsappEntry.ts",
       "server/portal/whatsappPrefill.ts"
+    ]
+  },
+  "SELECT COUNT(*) AS n,MIN(created_at) AS oldest FROM messages WHERE conversation_id=:p1 AND role='user' AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested','queued')": {
+    "sql": "SELECT COUNT(*) AS n,MIN(created_at) AS oldest FROM messages WHERE conversation_id=:p1 AND role='user' AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested','queued')",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
+    ]
+  },
+  "SELECT COUNT(*) AS n,MIN(created_at) AS oldest FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' AND data->>'$.handling.version'=:p3 AND data->>'$.handling.state' IN ('pending','deferred','queued','delivery_unknown','delivery_failed')": {
+    "sql": "SELECT COUNT(*) AS n,MIN(created_at) AS oldest FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' AND data->>'$.handling.version'=:p3 AND data->>'$.handling.state' IN ('pending','deferred','queued','delivery_unknown','delivery_failed')",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
     ]
   },
   "SELECT COUNT(*) AS open,\n    COALESCE(SUM(t.due_at<UTC_TIMESTAMP(6)),0) AS overdue\n    FROM followup_tasks t JOIN portal_leads l ON l.id=t.lead_id\n    WHERE t.kind='consultation' AND t.status='open' AND COALESCE(l.profile->>'$.identityLifecycle','')<>'pending'\n      AND l.profile->>'$.identityMergedInto' IS NULL": {
@@ -3875,6 +3869,18 @@
       "server/portal/whatsappRoutes.ts"
     ]
   },
+  "SELECT id,created_at,data->'$.handling' AS handling FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1": {
+    "sql": "SELECT id,created_at,data->'$.handling' AS handling FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
+    ]
+  },
+  "SELECT id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1": {
+    "sql": "SELECT id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
+    ]
+  },
   "SELECT id,created_at,transfer_details FROM enrollment_proofs\n      WHERE order_id=:p1 AND digest=:p2 ORDER BY created_at,id LIMIT 1": {
     "sql": "SELECT id,created_at,transfer_details FROM enrollment_proofs\n      WHERE order_id=:p1 AND digest=:p2 ORDER BY created_at,id LIMIT 1",
     "sources": [
@@ -4091,6 +4097,12 @@
       "server/portal/enrollmentApplication.ts"
     ]
   },
+  "SELECT id,NULL AS provider_id,request_id,role,error,IF(role='user','in','out') AS direction,IF(role='user','user',IF(role='system','system','ai')) AS actor,'text' AS kind,content AS body,status AS state,metadata AS data,created_at,CONCAT('m:',id) AS sort_key FROM messages WHERE conversation_id=:p2 AND status<>'generating'\n UNION ALL SELECT COALESCE(data->>'$.messageId',id),NULL,NULL,NULL,NULL,'note',actor,'text',data->>'$.text','saved',JSON_OBJECT('employeeName',COALESCE(data->>'$.employeeName',actor)),created_at,CONCAT('n:',id) FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind='note.saved' AND JSON_TYPE(data->'$.text')='STRING'": {
+    "sql": "SELECT id,NULL AS provider_id,request_id,role,error,IF(role='user','in','out') AS direction,IF(role='user','user',IF(role='system','system','ai')) AS actor,'text' AS kind,content AS body,status AS state,metadata AS data,created_at,CONCAT('m:',id) AS sort_key FROM messages WHERE conversation_id=:p2 AND status<>'generating'\n UNION ALL SELECT COALESCE(data->>'$.messageId',id),NULL,NULL,NULL,NULL,'note',actor,'text',data->>'$.text','saved',JSON_OBJECT('employeeName',COALESCE(data->>'$.employeeName',actor)),created_at,CONCAT('n:',id) FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind='note.saved' AND JSON_TYPE(data->'$.text')='STRING'",
+    "sources": [
+      "server/portal/receptionHistory.ts"
+    ]
+  },
   "SELECT id,payload,created_at FROM site_submissions WHERE id=:p1 AND": {
     "sql": "SELECT id,payload,created_at FROM site_submissions WHERE id=:p1 AND",
     "sources": [
@@ -4235,10 +4247,10 @@
       "server/portal/salesDailyReport.ts"
     ]
   },
-  "SELECT id,provider_id,direction,actor,kind,body,state,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 ORDER BY created_at DESC,id DESC LIMIT 100": {
-    "sql": "SELECT id,provider_id,direction,actor,kind,body,state,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 ORDER BY created_at DESC,id DESC LIMIT 100",
+  "SELECT id,provider_id,request_id,NULL AS role,NULL AS error,direction,actor,kind,body,state,data,created_at,CONCAT('m:',id) AS sort_key FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2": {
+    "sql": "SELECT id,provider_id,request_id,NULL AS role,NULL AS error,direction,actor,kind,body,state,data,created_at,CONCAT('m:',id) AS sort_key FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2",
     "sources": [
-      "server/portal/receptionRoutes.ts"
+      "server/portal/receptionHistory.ts"
     ]
   },
   "SELECT id,provider_id,state,data FROM whatsapp_messages WHERE environment=:p1 AND id=:p2 AND conversation_id=:p3 AND direction='out' AND kind='interactive'": {
@@ -4272,12 +4284,6 @@
       "server/portal/aiExtraction.ts"
     ]
   },
-  "SELECT id,role AS actor,IF(role='user','in','out') AS direction,content AS body,status AS state,created_at,metadata AS data FROM messages WHERE conversation_id=:p1 AND status<>'generating' ORDER BY sequence DESC LIMIT 100": {
-    "sql": "SELECT id,role AS actor,IF(role='user','in','out') AS direction,content AS body,status AS state,created_at,metadata AS data FROM messages WHERE conversation_id=:p1 AND status<>'generating' ORDER BY sequence DESC LIMIT 100",
-    "sources": [
-      "server/portal/receptionRoutes.ts"
-    ]
-  },
   "SELECT id,source FROM conversations WHERE id=:p1 AND (lead_id=:p2 OR lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p2))": {
     "sql": "SELECT id,source FROM conversations WHERE id=:p1 AND (lead_id=:p2 OR lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p2))",
     "sources": [
@@ -4302,10 +4308,22 @@
       "server/portal/trustRoutes.ts"
     ]
   },
+  "SELECT id,state,actor,created_at,claimed_at,NULLIF(data->>'$.reason','null') AS reason,data->'$.failures' AS failures FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='out'": {
+    "sql": "SELECT id,state,actor,created_at,claimed_at,NULLIF(data->>'$.reason','null') AS reason,data->'$.failures' AS failures FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='out'",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
+    ]
+  },
   "SELECT id,state,order_id,\n        DATE_FORMAT(COALESCE(activity_at,created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_waitlist WHERE email=:p1": {
     "sql": "SELECT id,state,order_id,\n        DATE_FORMAT(COALESCE(activity_at,created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_waitlist WHERE email=:p1",
     "sources": [
       "server/portal/enrollmentInterests.ts"
+    ]
+  },
+  "SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'": {
+    "sql": "SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
     ]
   },
   "SELECT id,value FROM crm_courses ORDER BY id": {
@@ -4610,8 +4628,8 @@
       "server/portal/larkNotificationV2.ts"
     ]
   },
-  "SELECT m.conversation_id,\n    SUM(m.direction='out' AND m.state='failed') AS failed,SUM(m.direction='out' AND m.state='unknown') AS unknown_count,\n    SUM(m.direction='out' AND m.state='simulated') AS simulated,\n    SUM(m.data->>'$.receipt.pricing.billable'='true') AS billable,\n    SUM(COALESCE((SELECT SUM(COALESCE(u.input_tokens,0)+COALESCE(u.output_tokens,0)) FROM JSON_TABLE(COALESCE(m.data->'$.usage',JSON_ARRAY()),'$[*]' COLUMNS(input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) u),0)) AS tokens,\n    MIN(IF(m.direction='in',m.created_at,NULL)) AS first_inbound,\n    MIN(IF(m.direction='out' AND m.state IN ('accepted','sent','delivered','read'),COALESCE(m.claimed_at,m.created_at),NULL)) AS first_reply\n    FROM whatsapp_messages m JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=m.conversation_id\n    WHERE m.environment=:p1 GROUP BY m.conversation_id": {
-    "sql": "SELECT m.conversation_id,\n    SUM(m.direction='out' AND m.state='failed') AS failed,SUM(m.direction='out' AND m.state='unknown') AS unknown_count,\n    SUM(m.direction='out' AND m.state='simulated') AS simulated,\n    SUM(m.data->>'$.receipt.pricing.billable'='true') AS billable,\n    SUM(COALESCE((SELECT SUM(COALESCE(u.input_tokens,0)+COALESCE(u.output_tokens,0)) FROM JSON_TABLE(COALESCE(m.data->'$.usage',JSON_ARRAY()),'$[*]' COLUMNS(input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) u),0)) AS tokens,\n    MIN(IF(m.direction='in',m.created_at,NULL)) AS first_inbound,\n    MIN(IF(m.direction='out' AND m.state IN ('accepted','sent','delivered','read'),COALESCE(m.claimed_at,m.created_at),NULL)) AS first_reply\n    FROM whatsapp_messages m JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=m.conversation_id\n    WHERE m.environment=:p1 GROUP BY m.conversation_id",
+  "SELECT m.conversation_id,\n    SUM(m.direction='out' AND m.state='failed') AS failed,SUM(m.direction='out' AND m.state='unknown') AS unknown_count,\n    SUM(m.direction='out' AND m.state='simulated') AS simulated,\n    SUM(m.data->>'$.receipt.pricing.billable'='true') AS billable,\n    SUM(COALESCE((SELECT SUM(COALESCE(u.input_tokens,0)+COALESCE(u.output_tokens,0)) FROM JSON_TABLE(COALESCE(m.data->'$.usage',JSON_ARRAY()),'$[*]' COLUMNS(input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) u),0)) AS tokens,\n    MIN(IF(m.direction='in',m.created_at,NULL)) AS first_inbound,\n    MIN(IF(m.direction='out' AND m.actor NOT IN ('enrollment','service') AND m.state IN ('sent','delivered','read'),COALESCE(m.claimed_at,m.created_at),NULL)) AS first_reply\n    FROM whatsapp_messages m JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=m.conversation_id\n    WHERE m.environment=:p1 GROUP BY m.conversation_id": {
+    "sql": "SELECT m.conversation_id,\n    SUM(m.direction='out' AND m.state='failed') AS failed,SUM(m.direction='out' AND m.state='unknown') AS unknown_count,\n    SUM(m.direction='out' AND m.state='simulated') AS simulated,\n    SUM(m.data->>'$.receipt.pricing.billable'='true') AS billable,\n    SUM(COALESCE((SELECT SUM(COALESCE(u.input_tokens,0)+COALESCE(u.output_tokens,0)) FROM JSON_TABLE(COALESCE(m.data->'$.usage',JSON_ARRAY()),'$[*]' COLUMNS(input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) u),0)) AS tokens,\n    MIN(IF(m.direction='in',m.created_at,NULL)) AS first_inbound,\n    MIN(IF(m.direction='out' AND m.actor NOT IN ('enrollment','service') AND m.state IN ('sent','delivered','read'),COALESCE(m.claimed_at,m.created_at),NULL)) AS first_reply\n    FROM whatsapp_messages m JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=m.conversation_id\n    WHERE m.environment=:p1 GROUP BY m.conversation_id",
     "sources": [
       "server/portal/whatsappMetrics.ts"
     ]
@@ -5353,6 +5371,12 @@
       "server/portal/integrationCredentialAdmin.ts"
     ]
   },
+  "SELECT state,COUNT(*) AS n,MIN(created_at) AS oldest,MIN(claimed_at) AS claimedAt FROM whatsapp_jobs WHERE environment=:p1 AND conversation_id=:p2 AND state IN ('pending','processing','deferred') GROUP BY state": {
+    "sql": "SELECT state,COUNT(*) AS n,MIN(created_at) AS oldest,MIN(claimed_at) AS claimedAt FROM whatsapp_jobs WHERE environment=:p1 AND conversation_id=:p2 AND state IN ('pending','processing','deferred') GROUP BY state",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
+    ]
+  },
   "SELECT state,COUNT(*) AS total FROM enrollment_mail_attempts\n    WHERE environment=:p1 AND state IN ('accepted','rejected','unknown','simulated') GROUP BY state": {
     "sql": "SELECT state,COUNT(*) AS total FROM enrollment_mail_attempts\n    WHERE environment=:p1 AND state IN ('accepted','rejected','unknown','simulated') GROUP BY state",
     "sources": [
@@ -5746,8 +5770,8 @@
       "server/portal/enrollmentGuestInterests.ts"
     ]
   },
-  "SELECT w.*,r.opportunity_id,l.profile,o.state,o.price,o.received,\n    EXISTS(SELECT 1 FROM enrollment_proofs p WHERE p.order_id=o.id) AS has_proof\n    FROM whatsapp_enrollment_links w\n    JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=w.conversation_id\n    JOIN enrollment_customer_records r ON r.kind=w.kind AND r.record_id=w.record_id\n    JOIN portal_leads l ON l.id=r.lead_id LEFT JOIN enrollment_orders o ON w.kind='order' AND o.id=w.record_id\n    WHERE w.environment=:p1 ORDER BY w.created_at DESC": {
-    "sql": "SELECT w.*,r.opportunity_id,l.profile,o.state,o.price,o.received,\n    EXISTS(SELECT 1 FROM enrollment_proofs p WHERE p.order_id=o.id) AS has_proof\n    FROM whatsapp_enrollment_links w\n    JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=w.conversation_id\n    JOIN enrollment_customer_records r ON r.kind=w.kind AND r.record_id=w.record_id\n    JOIN portal_leads l ON l.id=r.lead_id LEFT JOIN enrollment_orders o ON w.kind='order' AND o.id=w.record_id\n    WHERE w.environment=:p1 ORDER BY w.created_at DESC",
+  "SELECT w.*,r.opportunity_id,l.profile,o.state,o.price,o.received,o.data AS order_data,\n    EXISTS(SELECT 1 FROM enrollment_proofs p WHERE p.order_id=o.id) AS has_proof\n    FROM whatsapp_enrollment_links w\n    JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=w.conversation_id\n    JOIN enrollment_customer_records r ON r.kind=w.kind AND r.record_id=w.record_id\n    JOIN portal_leads l ON l.id=r.lead_id LEFT JOIN enrollment_orders o ON w.kind='order' AND o.id=w.record_id\n    WHERE w.environment=:p1 ORDER BY w.created_at DESC": {
+    "sql": "SELECT w.*,r.opportunity_id,l.profile,o.state,o.price,o.received,o.data AS order_data,\n    EXISTS(SELECT 1 FROM enrollment_proofs p WHERE p.order_id=o.id) AS has_proof\n    FROM whatsapp_enrollment_links w\n    JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=w.conversation_id\n    JOIN enrollment_customer_records r ON r.kind=w.kind AND r.record_id=w.record_id\n    JOIN portal_leads l ON l.id=r.lead_id LEFT JOIN enrollment_orders o ON w.kind='order' AND o.id=w.record_id\n    WHERE w.environment=:p1 ORDER BY w.created_at DESC",
     "sources": [
       "server/portal/whatsappMetrics.ts"
     ]

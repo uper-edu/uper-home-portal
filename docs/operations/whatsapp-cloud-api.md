@@ -126,3 +126,13 @@ Meta CTWA直接保存来信referral。Google/TikTok等可使用本环境`/go/wha
 统一导航名为“客户会话／Conversations／Percakapan”。标题队列使用“等待人工接手”“我处理中”“AI在岗 - 需人工支持”。列表第三行左侧为处理图标，等待时间右对齐，图标有简短悬停说明；空态按队列、搜索和读取失败分别呈现。具体控制权、等待和模式含义以[共享规范](../development/consultation-recommendation-policy.md#conversation-ui)为准。
 
 归因、六条成交路径和外部验收见[归因设计v1.2](../development/whatsapp-multichannel-attribution-plan.html)及[Bible](../crm/marketing-crm-playbook.md)。不能把报名邮件、WhatsApp状态通知、AI回复和Meta业务事件混作同一条投递；各自保留权限、窗口、模板、幂等及结果未知保护。本轮文档维护不申请模板、不切实发模式、不修改Meta连接。
+
+
+## 查看会话诊断
+
+1. 销售管理 → 客户会话（`/crm?tab=whatsapp`），按处理范围、渠道或搜索筛选；页脚切换客户组页码。切页不会接手会话或清空草稿。
+2. 选择会话，点击标题区“诊断与回传”。核对来信时刻、待处理总数、任务、当前来信关联的回复及回执，再按提示联系管理员或接手；查看不触发发送。
+3. 右侧“业务与回传”区分CRM客户记录、WhatsApp有效课程咨询及回传汇总。事件详情保留原事件、尝试次数、Dataset和已有错误码；Processed及广告归因仍到Meta单独核验。
+4. 对话顶部“加载更早消息”读取更早的50条；诊断的未处理总数不受已加载消息数量限制。已结束订单和旧凭证不混入当前待处理统计；真实首响、P95及无首响会话在WhatsApp工具的当前筛选统计中查看。
+
+本功能不要求SQL、新环境变量或业务配置变更，不提供历史消息／事件补发操作。

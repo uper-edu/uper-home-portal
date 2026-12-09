@@ -1,0 +1,31 @@
+import {waEnvironment} from './whatsappSettings.ts';
+import {whatsAppMessageProjection} from './whatsappAttribution.ts';
+import {invalid} from './trustWorkflow.ts';
+type Db={query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
+const limit=50;
+export function receptionHistoryCursor(channel:string,id:string,value:unknown){
+ if(value===undefined||value==='')return null;
+ if(typeof value!=='string'||value.length>1500||!/^[A-Za-z0-9_-]+$/.test(value))invalid('reception_history_cursor_invalid');
+ try{const v=JSON.parse(Buffer.from(value as string,'base64url').toString());
+  if(v.channel!==channel||v.thread!==id||typeof v.at!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(v.at)||!Number.isFinite(Date.parse(v.at))||typeof v.key!=='string'||v.key.length>200)throw Error();
+  return v as {channel:string;thread:string;at:string;key:string};
+ }catch{invalid('reception_history_cursor_invalid');}
+}
+/** Authorised thread only; stable keyset includes private notes without leaking them to public chat. */
+export async function readReceptionHistory(db:Db,channel:'web'|'whatsapp',id:string,before?:unknown){
+ const cursor=receptionHistoryCursor(channel,id,before);
+ const source=channel==='whatsapp'?`SELECT id,provider_id,request_id,NULL AS role,NULL AS error,direction,actor,kind,body,state,data,created_at,CONCAT('m:',id) AS sort_key FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2`:
+ `SELECT id,NULL AS provider_id,request_id,role,error,IF(role='user','in','out') AS direction,IF(role='user','user',IF(role='system','system','ai')) AS actor,'text' AS kind,content AS body,status AS state,metadata AS data,created_at,CONCAT('m:',id) AS sort_key FROM messages WHERE conversation_id=:p2 AND status<>'generating'
+ UNION ALL SELECT COALESCE(data->>'$.messageId',id),NULL,NULL,NULL,NULL,'note',actor,'text',data->>'$.text','saved',JSON_OBJECT('employeeName',COALESCE(data->>'$.employeeName',actor)),created_at,CONCAT('n:',id) FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind='note.saved' AND JSON_TYPE(data->'$.text')='STRING'`;
+ const rows=(await db.query(`SELECT h.*,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS cursor_at FROM (${source}) h
+ WHERE (:p3 IS NULL OR created_at<STR_TO_DATE(:p3,'%Y-%m-%dT%H:%i:%s.%fZ') OR (created_at=STR_TO_DATE(:p3,'%Y-%m-%dT%H:%i:%s.%fZ') AND sort_key<:p4))
+ ORDER BY created_at DESC,sort_key DESC LIMIT ${limit+1}`,[waEnvironment(),id,cursor?.at??null,cursor?.key??null])).rows;
+ const hasOlder=rows.length>limit;if(hasOlder)rows.pop();
+ if(channel==='web'&&rows.length){
+  const origins=(await db.query("SELECT actor,kind,data FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind IN ('message.submitted','message.delivered') AND JSON_CONTAINS(:p3,JSON_QUOTE(data->>'$.messageId'))",[waEnvironment(),id,JSON.stringify(rows.map(m=>m.id))])).rows;
+  for(const m of rows){if(m.direction!=='out')continue;const origin=origins.find(a=>a.kind==='message.submitted'&&a.data.messageId===m.id);if(origin){m.actor=origin.actor;m.data={...m.data,employeeName:origin.data.employeeName??origin.actor,replyMode:origin.data.replyMode};if(origins.some(a=>a.kind==='message.delivered'&&a.data.messageId===m.id))m.state='delivered';}}
+ }
+ const oldest=rows.at(-1);
+ const nextBefore=hasOlder&&oldest?Buffer.from(JSON.stringify({channel,thread:id,at:oldest.cursor_at,key:oldest.sort_key})).toString('base64url'):null;
+ return {messages:rows.reverse().map(({sort_key,cursor_at,...m})=>{const row={...m,historyKey:sort_key,historyAt:cursor_at};return channel==='whatsapp'?whatsAppMessageProjection(row):row;}),hasOlder,nextBefore};
+}
