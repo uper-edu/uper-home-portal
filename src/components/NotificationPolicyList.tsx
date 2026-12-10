@@ -33,6 +33,7 @@ import { dailyDigestPreview } from "../utils/larkDailyDigest";
 import { larkNotificationColor } from "../utils/larkNotificationColors";
 import {
   isEnrollmentNotification,
+  isEnrollmentOwnerNotice,
   enrollmentNotificationHelp,
 } from "../utils/enrollmentNotification";
 import { larkDeliveryReason } from "../utils/larkDeliveryDiagnostics";
@@ -194,8 +195,27 @@ export function NotificationPolicyList<T extends PolicyListRow>({
               id = prefix + "-detail-" + row.id,
               techId = prefix + "-technical-" + row.id;
             const enrollment = isEnrollmentNotification(r.event);
+            // Order and proof notices describe each saved owner route; other enrollment records stay group-only.
+            const ownerRoutes = isEnrollmentOwnerNotice(r.event) ? policyDeliveryChannels(r) : [];
             const recipient = enrollment
-              ? t(
+              ? ownerRoutes.some((route) => route !== LARK_GROUP)
+                ? [
+                    ...(ownerRoutes.includes(LARK_GROUP)
+                      ? [t("所选 Lark 群", "Selected Lark groups", "Grup Lark yang dipilih")]
+                      : []),
+                    ...(ownerRoutes.includes("inapp")
+                      ? [t("负责人站内通知", "Owner in-app notice", "Notifikasi penanggung jawab dalam aplikasi")]
+                      : []),
+                    ...(ownerRoutes.includes(LARK_PERSONAL)
+                      ? [t("负责人 Lark 私信（需已绑定账号）", "Owner Lark personal message (linked account required)", "Pesan pribadi Lark penanggung jawab (akun tertaut)")]
+                      : []),
+                  ].join(" + ") +
+                  t(
+                    "。查看记录仍需原有权限。",
+                    ". Linked records retain existing permissions.",
+                    ". Catatan terkait tetap memakai izin yang ada.",
+                  )
+                : t(
                   "仅所选 Lark 群；不发个人私信。查看记录仍需原有权限。",
                   "Selected Lark groups only; no personal messages. Linked records retain existing permissions.",
                   "Hanya grup Lark yang dipilih; tanpa pesan pribadi. Catatan terkait tetap memakai izin yang ada.",

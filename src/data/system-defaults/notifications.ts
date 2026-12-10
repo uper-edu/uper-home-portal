@@ -56,16 +56,16 @@ export default {
     },
     {
       "event": "enrollment.order_created",
-      "channels": ["lark_group"],
+      "channels": ["inapp", "lark_group", "lark_personal"],
       "group": "lark-group-default",
-      "recipient": "managers",
+      "recipient": "owner",
       "dedupeMinutes": 0
     },
     {
       "event": "enrollment.proof_received",
-      "channels": ["lark_group"],
+      "channels": ["inapp", "lark_group", "lark_personal"],
       "group": "lark-group-default",
-      "recipient": "managers",
+      "recipient": "owner",
       "dedupeMinutes": 0
     },
     {
