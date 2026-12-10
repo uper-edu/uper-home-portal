@@ -16,14 +16,23 @@ import {metaConversionSetup,type MetaSetupBlock} from '../utils/metaConversionSe
 
 const endpoint='/api/admin/integration-credentials/meta-conversions';
 const pendingKey='uper-meta-settings-pending';
-type State={actorId:string;environment:string;settings:MetaSettings;counts:{state:string;count:number}[];events:any[];sources:any[]};
+type State={actorId:string;environment:string;settings:MetaSettings;counts:{state:string;count:number}[];events:any[];viewCounts?:{state:string;count:number}[];views?:any[];sources:any[]};
 type Operation={id:string;settings:MetaSettings;actorId:string;environment:string};
+type Text=(en:string,id:string,zh:string)=>string;
+const text=(lang:CrmLanguage):Text=>(en,id,zh)=>lang==='zh'?zh:lang==='id'?id:en;
+function metaStateLabels(t:Text):Record<string,string>{
+  return {
+    suppressed:t('Not eligible','Tidak memenuhi syarat','未满足条件'),pending:t('Pending','Menunggu','待发送'),sending:t('Sending','Mengirim','发送中'),accepted:t('API accepted','Diterima API','API 已接受'),simulated:t('Simulated','Disimulasikan','已模拟'),
+    rejected:t('Rejected','Ditolak','已拒绝'),failed:t('Failed','Gagal','失败'),unknown:t('Outcome unknown','Hasil belum pasti','结果未知'),cancelled:t('Cancelled','Dibatalkan','已取消'),expired:t('Expired','Kedaluwarsa','已过期'),
+  };
+}
+const eventTone=(state:string)=>state==='accepted'||state==='simulated'?'success':state==='unknown'?'warning':['failed','rejected'].includes(state)?'danger':'neutral';
 async function api(path=endpoint,body?:object){
   const response=await fetch(path,{cache:'no-store',method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000)});
   const data=await response.json();if(!response.ok)throw Object.assign(Error(data.error),{status:response.status});return data;
 }
 export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{lang:CrmLanguage;isLight:boolean;onDraftChange:(dirty:boolean)=>void;onBusyChange:(busy:boolean)=>void}){
-  const t=(en:string,id:string,zh:string)=>lang==='zh'?zh:lang==='id'?id:en;
+  const t=text(lang);
   const [data,setData]=useState<State>(),[draft,setDraft]=useState<MetaSettings>(),[loading,setLoading]=useState(true),[failure,setFailure]=useState<'denied'|'error'>();
   const [feedback,setFeedback]=useState<'saved'|'error'|'unknown'>(),[error,setError]=useState(''),[busy,setBusy]=useState(false),[credentialDirty,setCredentialDirty]=useState(false),[credentialBusy,setCredentialBusy]=useState(false);
   const [credential,setCredential]=useState<IntegrationCredentialStatus|null>(null);
@@ -42,10 +51,6 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
     credential_loading:t('Token status is unconfirmed. Refresh to check.','Status token belum terkonfirmasi. Segarkan untuk memeriksa.','尚未确认 Token 状态，请刷新核对。'),
     verify_token:t('Verify a token for the saved website ID, CAPI starts automatically when ready. Pixel does not need this token.','Verifikasi token untuk ID situs tersimpan, CAPI berjalan otomatis saat siap. Pixel tidak memerlukan token ini.','请先核验此网站 ID 的 Token。Pixel 不需要此 Token。'),
   }[reason]):undefined;
-  const stateLabels:Record<string,string>={
-    suppressed:t('Not eligible','Tidak memenuhi syarat','未满足条件'),pending:t('Pending','Menunggu','待发送'),sending:t('Sending','Mengirim','发送中'),accepted:t('API accepted','Diterima API','API 已接受'),simulated:t('Simulated','Disimulasikan','已模拟'),
-    rejected:t('Rejected','Ditolak','已拒绝'),failed:t('Failed','Gagal','失败'),unknown:t('Outcome unknown','Hasil belum pasti','结果未知'),cancelled:t('Cancelled','Dibatalkan','已取消'),expired:t('Expired','Kedaluwarsa','已过期'),
-  };
   async function load(){
     setLoading(true);setFailure(undefined);
     try{
@@ -81,7 +86,6 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
     try{const next:State=await api();setData(next);setDraft(previous=>previous?{...next.settings,datasetId:previous.datasetId,testEventCode:previous.testEventCode}:next.settings);setCredentialRefresh(value=>value+1);setError('');setFeedback(undefined);}
     catch{setFeedback('error');setError('refresh_failed');}finally{setBusy(false);}
   }
-  const diagnostics=t('Delivery records and troubleshooting','Catatan pengiriman dan pemecahan masalah','回传记录与排查');
   return <>
     {!data&&<AdminFormSection title={t('Website conversions','Konversi situs web','网站转化')} variant="card">
       <AdminListState lang={lang} state={failure??'loading'} onRetry={load}/>
@@ -116,9 +120,9 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
           </AdminFormGrid>
           {setup.connectionDirty&&<p>{t('Save settings above before verifying the token.','Simpan pengaturan di atas sebelum memverifikasi token.','请先点击上方“保存配置”，再核验 Token。')}</p>}
         </AdminFormSection>
-        <AdminFormSection title="Pixel" variant="subgroup"><p>{t('Public page and course views are recorded automatically when the website ID is configured.','Kunjungan halaman publik dan kelas dicatat otomatis setelah ID situs dikonfigurasi.','配置网站 ID 后，自动记录公开页面及课程浏览。')}</p></AdminFormSection>
+        <AdminFormSection title="Pixel" variant="subgroup"><p>{t('Public page and course views are recorded automatically when the website ID is configured. The server then sends a copy under the same event ID, so Meta can deduplicate the pair.','Kunjungan halaman publik dan kelas dicatat otomatis setelah ID situs dikonfigurasi. Server lalu mengirim salinannya dengan ID peristiwa yang sama, agar Meta dapat melakukan deduplikasi.','配置网站 ID 后，自动记录公开页面及课程浏览；服务端再按同一事件编号重复上报，供 Meta 去重。')}</p></AdminFormSection>
         <AdminFormSection title={t('3. Server CAPI','3. CAPI server','3. 服务端 CAPI')} variant="subgroup"
-          description={t('Sends eligible Leads, checkouts and fully verified purchases. A verified token is required for real delivery.','Mengirim Lead, checkout, dan pembelian lunas terverifikasi yang memenuhi syarat. Token terverifikasi diperlukan untuk pengiriman nyata.','回传符合条件的客户登记、报名建单及足额核款。实际回传前，先核验 Token。')}>
+          description={t('Sends page and course view copies, plus eligible Leads, checkouts and fully verified purchases. A verified token is required for real delivery.','Mengirim salinan kunjungan halaman dan kelas, serta Lead, checkout, dan pembelian lunas terverifikasi yang memenuhi syarat. Token terverifikasi diperlukan untuk pengiriman nyata.','回传页面及课程浏览的副本，以及符合条件的客户登记、报名建单及足额核款。实际回传前，先核验 Token。')}>
           <div className="integration-setting-row"><div><strong>{t('CAPI token','Token CAPI','CAPI 回传凭证')}</strong>{status}</div>{manage}</div>
           {setup.tokenSetupBlock&&<p>{blockMessage(setup.tokenSetupBlock)}</p>}
           <p>{t('Eligible business events are sent automatically with a verified token. Development and test use test events; production omits the test code.','Peristiwa bisnis yang memenuhi syarat dikirim otomatis dengan token terverifikasi. Pengembangan dan pengujian memakai peristiwa uji; produksi tanpa kode uji.','有效 Token 配置后，符合条件的业务事件自动回传。开发及测试固定使用测试事件，生产不携带测试代码。')}</p>
@@ -131,13 +135,7 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
       </AdminForm>
     </AdminFormSection>
     }/>}
-    {data&&<AdminDisclosure heading={diagnostics} density="panel">
-      <p>{t('Why events were sent or skipped. API acceptance proves receipt only, not user matching, Processed status or ad attribution. Counts cover this environment; the table shows the latest 50 records.','Alasan peristiwa dikirim atau dilewati. Penerimaan API hanya membuktikan penerimaan, bukan pencocokan, status Processed, atau atribusi iklan. Jumlah mencakup lingkungan ini; tabel menampilkan 50 catatan terbaru.','用于查看事件为何发送或未发送。API 接受仅证明接口收到，不代表用户匹配、Processed 或广告归因成功。数量统计当前环境；表格显示最近 50 条记录。')}</p>
-      <div className="admin-form-summary"><dl>{metaEventStates.map(state=><div key={state}><dt>{stateLabels[state]}</dt><dd>{Number(data.counts.find(row=>row.state===state)?.count??0)}</dd></div>)}</dl></div>
-      <AdminListTable label={diagnostics} headers={[t('Event','Peristiwa','事件'),t('Business record','Catatan bisnis','业务记录'),t('Occurred','Terjadi','发生时间'),t('Status','Status','状态'),t('Reason / attempts','Alasan / upaya','原因／尝试数')]}>
-        {data.events.map(event=><tr key={event.id}><td>{event.event_name}</td><td>{event.business_key}</td><td>{formatCrmEventTime(event.occurred_at)}</td><td><AdminStatus tone={event.state==='accepted'||event.state==='simulated'?'success':event.state==='unknown'?'warning':['failed','rejected'].includes(event.state)?'danger':'neutral'}>{stateLabels[event.state]||event.state}</AdminStatus></td><td>{metaDiagnosticLabel(event.reason,lang)} · {event.attempts}</td></tr>)}
-      </AdminListTable>{!data.events.length&&<AdminListState lang={lang} state="empty"/>}
-    </AdminDisclosure>}
+    {data&&<MetaConversionDiagnostics data={data} lang={lang}/>}
     {data&&<AdminFormSection title={t('Recent source evidence','Bukti sumber terbaru','近期来源证据')} variant="card">
       <p>{t('Field presence describes saved contact evidence, not what Meta matched or attributed. No contact hashes or click values are shown.','Kelengkapan kolom menjelaskan bukti kontak tersimpan, bukan hasil pencocokan atau atribusi Meta. Hash kontak dan nilai klik tidak ditampilkan.','这里只显示已保存资料是否齐全，不代表 Meta 已匹配或归因；不展示联系方式摘要或点击标识原值。')}</p>
       <AdminListTable className="meta-source-table" label={t('Source evidence','Bukti sumber','来源证据')} headers={[t('Record','Catatan','记录'),t('First touch','Sentuhan pertama','首次来源'),t('Latest touch','Sentuhan terakhir','最近来源'),t('Verification','Verifikasi','核实状态'),t('Saved matching data','Data pencocokan tersimpan','保存的匹配资料')]}>
@@ -157,4 +155,25 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
       {(['/enrollment','/chat'] as const).map(path=><AdminStaticField key={path} label={path} value={<code style={{overflowWrap:'anywhere'}}>{metaAdLink(path,lang)}</code>}/>)}
     </AdminFormSection>
   </>;
+}
+
+export function MetaConversionDiagnostics({data,lang}:{data:Pick<State,'counts'|'events'|'viewCounts'|'views'>;lang:CrmLanguage}){
+  const t=text(lang),stateLabels=metaStateLabels(t);
+  const business=t('Business events','Peristiwa bisnis','业务事件');
+  const copies=t('Page and course view copies','Salinan kunjungan halaman dan kelas','页面与课程浏览回传');
+  const views=data.views??[];
+  const status=(state:string)=><td><AdminStatus tone={eventTone(state)}>{stateLabels[state]||state}</AdminStatus></td>;
+  const reason=(code:unknown,attempts:number)=><td>{metaDiagnosticLabel(code,lang)} · {attempts}</td>;
+  return <AdminDisclosure heading={t('Delivery records and troubleshooting','Catatan pengiriman dan pemecahan masalah','回传记录与排查')} density="panel">
+    <p>{t('Why events were sent or skipped. API acceptance proves receipt only, not user matching, Processed status or ad attribution. Counts cover this environment; the table shows the latest 50 business events.','Alasan peristiwa dikirim atau dilewati. Penerimaan API hanya membuktikan penerimaan, bukan pencocokan, status Processed, atau atribusi iklan. Jumlah mencakup lingkungan ini; tabel menampilkan 50 peristiwa bisnis terbaru.','用于查看事件为何发送或未发送。API 接受仅证明接口收到，不代表用户匹配、Processed 或广告归因成功。数量统计当前环境；表格显示最近 50 条业务事件。')}</p>
+    <div className="admin-form-summary"><p className="admin-form-summary-title">{business}</p><dl>{metaEventStates.map(state=><div key={state}><dt>{stateLabels[state]}</dt><dd>{Number(data.counts.find(row=>row.state===state)?.count??0)}</dd></div>)}</dl></div>
+    <AdminListTable label={business} headers={[t('Event','Peristiwa','事件'),t('Business record','Catatan bisnis','业务记录'),t('Occurred','Terjadi','发生时间'),t('Status','Status','状态'),t('Reason / attempts','Alasan / upaya','原因／尝试数')]}>
+      {data.events.map(event=><tr key={event.id}><td>{event.event_name}</td><td>{event.business_key}</td><td>{formatCrmEventTime(event.occurred_at)}</td>{status(event.state)}{reason(event.reason,event.attempts)}</tr>)}
+    </AdminListTable>{!data.events.length&&<AdminListState lang={lang} state="empty"/>}
+    <div className="admin-form-summary"><p className="admin-form-summary-title">{copies}</p><dl>{metaEventStates.map(state=><div key={state}><dt>{stateLabels[state]}</dt><dd>{Number(data.viewCounts?.find(row=>row.state===state)?.count??0)}</dd></div>)}</dl></div>
+    <p>{t('Each Pixel PageView / ViewContent is sent again from the server under the same event ID, so Meta can deduplicate the pair. The event ID is the deduplication key in Events Manager; its coverage rate is a 7-day average, so it rises over several days. The table shows the latest 20.','Setiap PageView / ViewContent Pixel dikirim ulang dari server dengan ID peristiwa yang sama, agar Meta dapat melakukan deduplikasi. ID peristiwa adalah kunci deduplikasi di Events Manager; tingkat cakupannya adalah rata-rata 7 hari, sehingga naik dalam beberapa hari. Tabel menampilkan 20 peristiwa terbaru.','每次 Pixel PageView／ViewContent 都由服务端按同一事件编号重复上报，供 Meta 去重。事件编号即事件管理工具中的去重键；覆盖率为 7 天平均值，发布后需数日回升。表格显示最近 20 条。')}</p>
+    <AdminListTable label={copies} headers={[t('Event ID','ID peristiwa','事件编号'),t('Event','Peristiwa','事件'),t('Occurred','Terjadi','发生时间'),t('Status','Status','状态'),t('Reason / attempts','Alasan / upaya','原因／尝试数')]}>
+      {views.map(view=><tr key={view.id}><td><code style={{overflowWrap:'anywhere'}}>{view.id}</code></td><td>{view.event_name}</td><td>{formatCrmEventTime(view.occurred_at)}</td>{status(view.state)}{reason(view.reason,view.attempts)}</tr>)}
+    </AdminListTable>{!views.length&&<AdminListState lang={lang} state="empty"/>}
+  </AdminDisclosure>;
 }

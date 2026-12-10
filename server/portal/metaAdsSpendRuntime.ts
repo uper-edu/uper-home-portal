@@ -1,6 +1,7 @@
 import {isLocalEnrollmentRuntime} from './enrollmentSimulation.ts';
 import {log} from '../logger.ts';
 import {syncMetaSpend} from './metaAdsSpend.ts';
+import {syncMetaPerformance,syncMetaPerformanceToday} from './metaAdsPerformance.ts';
 import {companyConfiguration,productionConfiguration} from '../companyTrial.ts';
 
 export function metaSpendRuntimeTarget(env:NodeJS.ProcessEnv=process.env,platform=process.platform){
@@ -32,13 +33,27 @@ export async function runMetaSpendSync(scheduled=false){
     const lockName='meta-ad-spend:'+environment+':'+database;
     const result=await syncMetaSpend({db:pool,transaction:tx,lock:work=>withLock(nativePool,lockName,work,0)},environment,{scheduled});
     if(!result.skipped)log.info('meta.spend_sync',{environment,scheduled,...result});
+    // A skipped spend slot must not start another closed-range Meta request every minute.
+    if(!result.skipped){
+      const performanceLock='meta-ad-performance:'+environment+':'+database;
+      const performance=await syncMetaPerformance({db:pool,transaction:tx,lock:work=>withLock(nativePool,performanceLock,work,0)},environment).catch(()=>null);
+      if(performance&&'error' in performance&&performance.error)log.info('meta.performance_sync',{environment,scheduled,error:performance.error});
+    }
+    await refreshMetaPerformanceToday(pool,tx,nativePool,environment,database,scheduled);
     return result;
   }catch(error){
+    await refreshMetaPerformanceToday(pool,tx,nativePool,environment,database,scheduled);
     if((error as Error)?.message==='Resource is busy; retry with the same request ID')return {skipped:true,busy:true};
     // Do not log driver or provider messages, which may contain credential material.
     log.warn('meta.spend_sync_failed',{environment,scheduled,error:'sync_unavailable'});
     throw Object.assign(Error('credential_meta_sync_unavailable'),{status:503});
   }
+}
+async function refreshMetaPerformanceToday(pool:any,tx:any,nativePool:any,environment:'dev'|'test'|'prod',database:string,scheduled:boolean){
+  const {withLock}=await import('../../cloud/mysql/database.mjs');
+  const todayLock='meta-ad-performance-today:'+environment+':'+database;
+  const today=await syncMetaPerformanceToday({db:pool,transaction:tx,lock:work=>withLock(nativePool,todayLock,work,0)},environment,{force:!scheduled}).catch(()=>null);
+  if(today&&'error' in today&&today.error)log.info('meta.performance_today',{environment,scheduled,error:today.error});
 }
 export function startMetaSpendSync(){
   if(!metaSyncSupported())return null;

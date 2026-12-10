@@ -16,11 +16,12 @@ import {AdminPageAction} from '../admin/AdminPageAction';
 import {AdminRefreshAction} from '../admin/AdminRefreshAction';
 import {AdminSingleSelect} from '../admin/AdminSingleSelect';
 import {MetaAdsSpendDashboard} from './MetaAdsSpendDashboard';
+import {MetaAdsPerformanceDashboard} from './MetaAdsPerformanceDashboard';
 import {AdminDateField} from '../admin/AdminDateField';
 import {AdminDisclosure} from '../admin/AdminDisclosure';
 import {CrmDashboardKpiList} from './CrmDashboardKpiList';
 import {CrmLanguageSelect} from './CrmLanguageSelect';
-import {canManageDashboardKpi,dashboardAdSpendScale,dashboardChannelKey,dashboardFormats,dashboardKpiMonthProgress,dashboardLandingPages,dashboardLevels,dashboardPath,dashboardPeriods,dashboardScopes,dashboardTopics,readDashboardFilters,
+import {canManageDashboardKpi,dashboardAdSpendScale,dashboardChannelKey,dashboardDate,dashboardFormats,dashboardKpiMonthProgress,dashboardLandingPages,dashboardLevels,dashboardPath,dashboardPeriods,dashboardScopes,dashboardTopics,readDashboardFilters,
   dashboardChannelLeaders,dashboardPaymentSampleIssue,dashboardRateComparisonMinimum,dashboardSupply,
   type DashboardAdSpend,type DashboardCash,type DashboardEconomicsRow,type DashboardEnrollmentFunnel,type DashboardFilters,type DashboardKpiTarget,type DashboardLandingPage,type DashboardMovementPage,
   type EnrollmentFunnelCounts,
@@ -34,6 +35,7 @@ import {crmInstant,formatCrmEventTime,formatCrmOperatingTime} from '../../utils/
 import {formatCurrency} from '../../utils/currency';
 import {promotionKindForMedium} from '../../utils/promotionNavigation';
 import {dashboardLabel,type DashboardWord} from './crmOperationsDashboardText';
+import type {MetaPerformanceView} from '../../utils/metaAdsPerformance';
 import {salesWallboardApi,type SalesWallboardSnapshot,type WallboardClass} from '../../utils/salesWallboard';
 import {readAdminLanguage} from '../../utils/adminLanguagePreference';
 import './crm-language-switch.css';
@@ -49,6 +51,11 @@ const readLocation=()=>{
   const p=new URLSearchParams(window.location.search);
   const topic=dashboardTopics.find(topic=>topic===p.get('dashboardTopic'))??'overview';
   return {topic,filter:readDashboardFilters(p),kpiList:topic==='overview'&&p.get('dashboardKpi')==='plans'};
+};
+const readMetaRange=()=>{
+  const params=new URLSearchParams(window.location.search);
+  const from=params.get('metaFrom')??'',to=params.get('metaTo')??'';
+  return from&&to?{from,to}:null;
 };
 const filterDefaults=readDashboardFilters(new URLSearchParams());
 const periodOptions:DashboardWord[]=['month','week','days','custom'];
@@ -1166,14 +1173,15 @@ function AcquisitionReservations({outcomes,t,lang,isLight}:{outcomes:DashboardSn
   </Panel>;
 }
 
-function Acquisition({data,t,lang,isLight,canManageCampaigns,filtered}:{data:DashboardSnapshot;t:Translate;lang:CrmLanguage;
-  isLight:boolean;canManageCampaigns:boolean;filtered:boolean}){
+function Acquisition({data,t,lang,isLight,canManageCampaigns,filtered,metaToday,metaView,metaLoading,metaFailed,onMetaRange}:{data:DashboardSnapshot;t:Translate;lang:CrmLanguage;
+  isLight:boolean;canManageCampaigns:boolean;filtered:boolean;metaToday:string;metaView:MetaPerformanceView|null;metaLoading:boolean;metaFailed:boolean;onMetaRange?:(from:string,to:string)=>void}){
   const {current}=data;
   const cohorts:[DashboardWord,number][]=[['completedWindow',current.mature],['paidInTime',current.paidWithinWindow],['observing',current.observing]];
   return <>
     <AcquisitionTraffic data={data.traffic} t={t} filtered={filtered}/>
     {data.intentJourney&&<EnrollmentIntentJourney data={data.intentJourney} lang={lang} isLight={isLight}/>}
     <AcquisitionEnrollmentFunnel data={data.enrollmentFunnel} t={t} lang={lang} filtered={filtered}/>
+    {canManageCampaigns&&(metaView||data.metaPerformance)&&<MetaAdsPerformanceDashboard data={metaView??data.metaPerformance!} lang={lang} isLight={isLight} today={metaToday} onRange={onMetaRange} querying={metaLoading} queryFailed={metaFailed}/>}
     {canManageCampaigns&&data.metaAds&&<MetaAdsSpendDashboard data={data.metaAds} lang={lang} isLight={isLight}/>}
     {canManageCampaigns&&(!data.metaAds||data.adSpend)&&<AcquisitionAdSpend data={data.adSpend??null} t={t} lang={lang} filtered={filtered}/>}
     <AcquisitionSources data={data} t={t} lang={lang} canManageCampaigns={canManageCampaigns}/>
@@ -1313,6 +1321,12 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
   const sections=dashboardScopes(actor);
   const [location,setLocation]=useState(readLocation);
   const {topic,filter,kpiList}=location;
+  const [metaRange,setMetaRange]=useState(readMetaRange);
+  const openedMeta=useRef(metaRange);
+  const [metaView,setMetaView]=useState<MetaPerformanceView|null>(null);
+  const [metaLoading,setMetaLoading]=useState(false);
+  const [metaFailed,setMetaFailed]=useState(false);
+  const metaRequest=useRef(0);
   const t:Translate=key=>dashboardLabel(lang,key);
   const [draft,setDraft]=useState(()=>({from:filter.from,to:filter.to}));
   const [revision,setRevision]=useState(0);
@@ -1322,17 +1336,35 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
   const heading=useRef<HTMLHeadingElement>(null);
   const outputTopic=topic==='wallboard';
   const reportTopic=outputTopic||topic==='acquisition'||topic==='teaching'||topic==='economics';
-  const query=dashboardPath(reportTopic?topic:'overview',outputTopic?filterDefaults:filter).split('?')[1];
+  const query=dashboardPath(reportTopic?topic:'overview',outputTopic?filterDefaults:filter).split('?')[1]+(topic==='acquisition'&&openedMeta.current?`&metaFrom=${encodeURIComponent(openedMeta.current.from)}&metaTo=${encodeURIComponent(openedMeta.current.to)}`:'');
   const accessKey=[sections.finance,sections.operations,sections.followup,sections.marketing].join('|');
   const data=useDashboard('/api/crm/operations-dashboard?'+query,accessKey,sections.view&&!kpiList,outputTopic,revision);
   const snapshot=data.snapshot;
+  const queryMeta=async(from:string,to:string,recordHistory=true)=>{
+    const id=++metaRequest.current;
+    setMetaLoading(true);setMetaFailed(false);
+    if(recordHistory){
+      const href=dashboardPath(topic,filter)+`&metaFrom=${encodeURIComponent(from)}&metaTo=${encodeURIComponent(to)}`;
+      window.history.pushState(window.history.state,'',href);
+      onLocation(window.location.href);
+    }
+    setMetaRange({from,to});
+    try{
+      const response=await fetch('/api/crm/operations-dashboard/meta-performance?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to),{cache:'no-store',credentials:'same-origin'});
+      if(!response.ok)throw Error(String(response.status));
+      const body=await response.json() as {metaPerformance:MetaPerformanceView};
+      if(metaRequest.current!==id)return;
+      setMetaView(body.metaPerformance);
+    }catch{if(metaRequest.current===id)setMetaFailed(true);}
+    finally{if(metaRequest.current===id)setMetaLoading(false);}
+  };
   useEffect(()=>{
-    const restore=()=>{const current=readLocation();setLocation(current);setDraft({from:current.filter.from,to:current.filter.to});};
+    const restore=()=>{const current=readLocation();setLocation(current);const range=readMetaRange();setMetaRange(range);setDraft({from:current.filter.from,to:current.filter.to});if(range)void queryMeta(range.from,range.to,false);};
     window.addEventListener('popstate',restore);
     return ()=>window.removeEventListener('popstate',restore);
   },[]);
   const choose=(nextTopic:DashboardTopic,next:DashboardFilters=filter,focusHeading=true,showKpiList=false)=>{
-    const href=dashboardPath(nextTopic,next)+(showKpiList?'&dashboardKpi=plans':'');
+    const href=dashboardPath(nextTopic,next)+(showKpiList?'&dashboardKpi=plans':'')+(nextTopic==='acquisition'&&metaRange?`&metaFrom=${encodeURIComponent(metaRange.from)}&metaTo=${encodeURIComponent(metaRange.to)}`:'');
     window.history.pushState(window.history.state,'',href);
     onLocation(window.location.href);
     setLocation({topic:nextTopic,filter:next,kpiList:showKpiList});
@@ -1397,7 +1429,7 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
 
   function panels(data:DashboardSnapshot){
     if(topic==='acquisition')return <Acquisition data={data} t={t} lang={lang} isLight={isLight} filtered={Boolean(filter.level||filter.format)}
-      canManageCampaigns={sections.marketing}/>;
+      canManageCampaigns={sections.marketing} metaToday={dashboardDate(Date.now())} metaView={metaView} metaLoading={metaLoading} metaFailed={metaFailed} onMetaRange={queryMeta}/>;
     if(topic==='sales')return <><CrmSalesDailyReport query={query} revision={revision} lang={lang}/><AdminDisclosure heading={lang==='zh'?'既有销售与跟进分析':lang==='id'?'Analisis penjualan yang ada':'Existing sales and follow-up analysis'} density="compact"><Sales data={data} t={t}/></AdminDisclosure></>;
     if(topic==='classes')return <Classes data={data} filter={filter} t={t} lang={lang} onNavigate={onNavigate}/>;
     if(topic==='finance')return <Finance key={query} data={data} filter={filter} lang={lang} t={t} onNavigate={onNavigate}/>;

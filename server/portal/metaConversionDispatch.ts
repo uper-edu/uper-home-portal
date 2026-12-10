@@ -46,7 +46,7 @@ export async function dispatchMetaConversions({transaction,request=fetch,clock=n
     }
     if(!settings.datasetId)return;
     const row=(await db.query(`SELECT * FROM meta_conversion_events WHERE environment=:p1 AND event_name<>'LeadSubmitted' AND state='pending' AND next_at<=:p2
-      ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`,[environment,clock])).rows[0];
+      ORDER BY event_name IN ('PageView','ViewContent'),created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`,[environment,clock])).rows[0];
     if(!row)return;
     const identity=await conversionDeliveryIdentity(db,environment,row);
     if(identity){await db.query('UPDATE meta_conversion_events SET reason=:p3,next_at=:p4 WHERE environment=:p1 AND id=:p2',[environment,row.id,identity,new Date(clock.getTime()+60000)]);return;}
@@ -100,7 +100,7 @@ export async function dispatchMetaConversions({transaction,request=fetch,clock=n
       [environment,candidate.id,outcome.state,outcome.reason,new Date(clock.getTime()+delay),outcome.state==='pending'?candidate.payload:null,candidate.attempt_id]);
     await db.query('UPDATE meta_conversion_attempts SET finished_at=:p3,outcome=:p4,http_status=:p5,reason=:p6 WHERE environment=:p1 AND id=:p2',
       [environment,candidate.attempt_id,new Date(),outcome.state,'httpStatus' in outcome?outcome.httpStatus??null:null,outcome.reason]);
-    if('providerReceipt' in outcome&&outcome.providerReceipt)await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',[
+    if('providerReceipt' in outcome&&outcome.providerReceipt&&!['PageView','ViewContent'].includes(candidate.event_name))await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',[
       'system','meta.conversion.receipt',{environment,eventId:candidate.id,eventName:candidate.event_name,
         attemptId:candidate.attempt_id,attempt:candidate.attempts,datasetId:candidate.dataset_id,
         receivedAt:new Date().toISOString(),httpStatus:outcome.httpStatus,outcome:outcome.state,receipt:outcome.providerReceipt},

@@ -219,9 +219,12 @@ export function mountIntegrationCredentials(app: Express, {
   app.get(metaPath,route(async(q,r)=>{
     const actor=await requireAdministrator(q);
     const environment=metaEnvironment(),settings=await readMetaSettings(pool,environment);
-    const counts=(await pool.query('SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state',[environment])).rows;
+    const counts=(await pool.query("SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') GROUP BY state",[environment])).rows;
     const events=(await pool.query(`SELECT id,event_name,business_key,occurred_at,state,reason,attempts,dataset_id,generation,touch_id FROM meta_conversion_events
-      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50`,[environment])).rows;
+      WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 50`,[environment])).rows;
+    const viewCounts=(await pool.query("SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') GROUP BY state",[environment])).rows;
+    const views=(await pool.query(`SELECT id,event_name,occurred_at,state,reason,attempts FROM meta_conversion_events
+      WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 20`,[environment])).rows;
     const sources=(await pool.query(`SELECT id,business_kind,business_id,lead_id,first_source,last_source,payload,created_at,updated_at FROM meta_conversion_touches
       WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30`,[environment])).rows;
     const ids=[...new Set(sources.map(row=>row.lead_id).filter(Boolean))];
@@ -229,7 +232,7 @@ export function mountIntegrationCredentials(app: Express, {
     const readable=new Set(profiles.filter(row=>allowed(actor,row.profile)).map(row=>row.id));
     const records=sources.length?(await pool.query(`SELECT kind,record_id,opportunity_id FROM enrollment_customer_records
       WHERE record_id IN (:p1)`,[sources.map(row=>row.business_id)])).rows:[];
-    r.json({actorId:actor.id,environment,settings,counts,events,sources:sources.map(row=>{
+    r.json({actorId:actor.id,environment,settings,counts,events,viewCounts,views,sources:sources.map(row=>{
       const record=records.find(item=>item.kind===row.business_kind&&item.record_id===row.business_id);
       return {...conversionSourceDiagnostic(environment,row),canOpenCustomer:readable.has(row.lead_id),...(readable.has(row.lead_id)&&record?.opportunity_id?{opportunityId:record.opportunity_id}:{})};
     })});

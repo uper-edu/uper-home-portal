@@ -1259,6 +1259,7 @@
       "server/portal/larkBusinessSettings.ts",
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",
+      "server/portal/metaAdsPerformance.ts",
       "server/portal/metaAdsSpend.ts",
       "server/portal/metaConversionSettings.ts",
       "server/portal/operationsDashboardTeacherSettlements.ts",
@@ -2051,8 +2052,8 @@
       "server/portal/runtime.ts"
     ]
   },
-  "SELECT * FROM meta_conversion_events WHERE environment=:p1 AND event_name<>'LeadSubmitted' AND state='pending' AND next_at<=:p2\n      ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED": {
-    "sql": "SELECT * FROM meta_conversion_events WHERE environment=:p1 AND event_name<>'LeadSubmitted' AND state='pending' AND next_at<=:p2\n      ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
+  "SELECT * FROM meta_conversion_events WHERE environment=:p1 AND event_name<>'LeadSubmitted' AND state='pending' AND next_at<=:p2\n      ORDER BY event_name IN ('PageView','ViewContent'),created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED": {
+    "sql": "SELECT * FROM meta_conversion_events WHERE environment=:p1 AND event_name<>'LeadSubmitted' AND state='pending' AND next_at<=:p2\n      ORDER BY event_name IN ('PageView','ViewContent'),created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
     "sources": [
       "server/portal/metaConversionDispatch.ts"
     ]
@@ -3233,6 +3234,12 @@
       "server/portal/enrollmentCrm.ts"
     ]
   },
+  "SELECT e.id,e.event_name,e.mode,e.state,e.occurred_at,t.first_source\n    FROM meta_conversion_events e LEFT JOIN meta_conversion_touches t ON t.environment=e.environment AND t.id=e.touch_id\n    WHERE e.environment=:p1 AND e.mode='live' AND e.state='accepted' AND e.event_name IN ('Lead','InitiateCheckout','Purchase')\n      AND e.occurred_at>=:p2 AND e.occurred_at<:p3": {
+    "sql": "SELECT e.id,e.event_name,e.mode,e.state,e.occurred_at,t.first_source\n    FROM meta_conversion_events e LEFT JOIN meta_conversion_touches t ON t.environment=e.environment AND t.id=e.touch_id\n    WHERE e.environment=:p1 AND e.mode='live' AND e.state='accepted' AND e.event_name IN ('Lead','InitiateCheckout','Purchase')\n      AND e.occurred_at>=:p2 AND e.occurred_at<:p3",
+    "sources": [
+      "server/portal/metaAdsPerformance.ts"
+    ]
+  },
   "SELECT e.kind,e.interest_id,\n        DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_waitlist w JOIN enrollment_interest_events e ON e.kind='vacancy' AND e.interest_id=w.id\n        WHERE w.email=:p1 GROUP BY e.kind,e.interest_id\n        UNION ALL\n        SELECT e.kind,e.interest_id,DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_demands d JOIN enrollment_interest_events e ON e.kind='match' AND e.interest_id=d.id\n        WHERE d.email=:p1 GROUP BY e.kind,e.interest_id": {
     "sql": "SELECT e.kind,e.interest_id,\n        DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_waitlist w JOIN enrollment_interest_events e ON e.kind='vacancy' AND e.interest_id=w.id\n        WHERE w.email=:p1 GROUP BY e.kind,e.interest_id\n        UNION ALL\n        SELECT e.kind,e.interest_id,DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_demands d JOIN enrollment_interest_events e ON e.kind='match' AND e.interest_id=d.id\n        WHERE d.email=:p1 GROUP BY e.kind,e.interest_id",
     "sources": [
@@ -4288,8 +4295,8 @@
       "server/portal/enrollmentInterests.ts"
     ]
   },
-  "SELECT id,event_name,business_key,occurred_at,state,reason,attempts,dataset_id,generation,touch_id FROM meta_conversion_events\n      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50": {
-    "sql": "SELECT id,event_name,business_key,occurred_at,state,reason,attempts,dataset_id,generation,touch_id FROM meta_conversion_events\n      WHERE environment=:p1 ORDER BY created_at DESC,id DESC LIMIT 50",
+  "SELECT id,event_name,business_key,occurred_at,state,reason,attempts,dataset_id,generation,touch_id FROM meta_conversion_events\n      WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 50": {
+    "sql": "SELECT id,event_name,business_key,occurred_at,state,reason,attempts,dataset_id,generation,touch_id FROM meta_conversion_events\n      WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 50",
     "sources": [
       "server/portal/integrationCredentialAdmin.ts"
     ]
@@ -4298,6 +4305,12 @@
     "sql": "SELECT id,event_name,business_key,state,reason,occurred_at FROM meta_conversion_events\n  WHERE environment=:p1 AND business_key IN (SELECT value FROM JSON_TABLE(:p2,'$[*]' COLUMNS(value VARCHAR(255) PATH '$')) AS event_keys)\n  ORDER BY occurred_at,id",
     "sources": [
       "server/portal/enrollmentIntentReporting.ts"
+    ]
+  },
+  "SELECT id,event_name,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 20": {
+    "sql": "SELECT id,event_name,occurred_at,state,reason,attempts FROM meta_conversion_events\n      WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 20",
+    "sources": [
+      "server/portal/integrationCredentialAdmin.ts"
     ]
   },
   "SELECT id,identity_id,lead_id,source FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2": {
@@ -5780,8 +5793,14 @@
       "server/portal/consultationDelivery.ts"
     ]
   },
-  "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state": {
-    "sql": "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state",
+  "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') GROUP BY state": {
+    "sql": "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') GROUP BY state",
+    "sources": [
+      "server/portal/integrationCredentialAdmin.ts"
+    ]
+  },
+  "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') GROUP BY state": {
+    "sql": "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') GROUP BY state",
     "sources": [
       "server/portal/integrationCredentialAdmin.ts"
     ]
@@ -6041,6 +6060,7 @@
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",
       "server/portal/mailBrandSettings.ts",
+      "server/portal/metaAdsPerformance.ts",
       "server/portal/metaAdsSpend.ts",
       "server/portal/metaConversionSettings.ts",
       "server/portal/operationsDashboardKpi.ts",

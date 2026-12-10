@@ -1,4 +1,4 @@
-import {metaPublicPath} from '../utils/metaConversions';
+import {metaPublicPath,parseMetaBrowserView,type MetaBrowserView} from '../utils/metaConversions';
 import {metaCourseContext,metaCourseData,type MetaCourseContext} from '../utils/metaCourseContext';
 export type Pixel=((...args:unknown[])=>void)&{queue?:unknown[];callMethod?:(...args:unknown[])=>void;loaded?:boolean;push?:Pixel;version?:string;disablePushState?:boolean};
 export type MetaPixelConfig={enabled:boolean;pixelEnabled?:boolean;mode:string;datasetId:string;policyVersion:string;choice:string};
@@ -6,7 +6,7 @@ export function metaPublicLocation(path:string,search:string){
   const params=new URLSearchParams(search);
   return metaPublicPath(path)&&!['order','token','email','proof','request','shared','conversation','thread','session','message','assessment','consult_ref','apply','view','preview'].some(key=>params.has(key));
 }
-type Host={get:()=>Pixel|undefined;set:(pixel:Pixel)=>void;appendScript:(url:string,ready:()=>void)=>void;eventId:()=>string;location?:()=>{path:string;search:string}};
+type Host={get:()=>Pixel|undefined;set:(pixel:Pixel)=>void;appendScript:(url:string,ready:()=>void)=>void;eventId:()=>string;location?:()=>{path:string;search:string};share?:(view:MetaBrowserView)=>void};
 type View=[MetaPixelConfig|undefined,string,string,boolean,MetaCourseContext?];
 /** Explicit events only: no automatic matching, no automatic form/button capture. */
 export function createMetaPixel(host:Host){
@@ -40,10 +40,11 @@ export function createMetaPixel(host:Host){
     // Do not queue public visits inside a not-yet-loaded SDK: it would read the
     // later page URL while draining them, potentially after private navigation.
     if(!ready)return;
-    if(key!==lastView){lastView=key;pixel('trackSingle',config.datasetId,'PageView',{}, {eventID:host.eventId()});}
+    const share=(view:MetaBrowserView)=>{const parsed=parseMetaBrowserView(view);if(parsed)host.share?.(parsed);};
+    if(key!==lastView){lastView=key;const eventId=host.eventId();pixel('trackSingle',config.datasetId,'PageView',{}, {eventID:eventId});share({eventId,event:'PageView',path});}
     const course=metaCourseContext(viewedClass);
     if(course.classId&&course.courseId&&path==='/enrollment/'+course.classId&&key!==lastContent){
-      lastContent=key;pixel('trackSingle',config.datasetId,'ViewContent',metaCourseData(course),{eventID:host.eventId()});
+      lastContent=key;const eventId=host.eventId();pixel('trackSingle',config.datasetId,'ViewContent',metaCourseData(course),{eventID:eventId});share({eventId,event:'ViewContent',path,classId:course.classId});
     }
   };
   return {track,stop};
