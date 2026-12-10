@@ -1,5 +1,5 @@
 import {LEAD_ASSIGNED_EVENT} from "./leadAssignmentNotification.ts";
-import {isEnrollmentNotification} from './enrollmentNotification.ts';
+import {isEnrollmentNotification,isEnrollmentOwnerNotice} from './enrollmentNotification.ts';
 
 export const MAX_NOTIFICATION_GROUPS = 20;
 export const LARK_GROUP = "lark_group";
@@ -10,8 +10,13 @@ export function allowsLarkGroup(event: string) {
   return event !== LEAD_ASSIGNED_EVENT;
 }
 
+/** Operational enrollment records stay group-only unless the owner also follows that milestone. */
+export function allowsInApp(event: string) {
+  return !isEnrollmentNotification(event) || isEnrollmentOwnerNotice(event);
+}
+
 export function allowsLarkPersonal(event: string) {
-  return event !== DAILY_SUMMARY_EVENT && event !== "notification.failed" && !isEnrollmentNotification(event);
+  return event !== DAILY_SUMMARY_EVENT && event !== "notification.failed" && allowsInApp(event);
 }
 
 export function policyDeliveryChannels<T extends string>(rule: {event: string; channels: readonly T[]}) {

@@ -105,14 +105,24 @@ The policy editor and Delivery records now cover three enrollment milestones alo
 | --- | --- | --- |
 | `lead.created` with enrollment verification evidence | A newly eligible customer is first created by successful enrollment email verification. One enriched New lead card; no additional `enrollment.email_verified` for the same transition. Existing new-lead policy selection remains in force. | New lead · enrollment email verified, selected class, exact verification record. Existing source facts remain available. |
 | `enrollment.email_verified` | A real enrollment OTP verifies a previously unverified intent for an existing customer or identity-review case. One event per intent or assisted application. Assisted OTP verification records its committed fact in the same outbox and links the exact existing opportunity; a prepared but unverified offer is not evidence of verification. A reused valid session, login-only code, resend or repeated verification does not notify again. | Selected class and verification result. Identity review is explicitly internal, not a valid new Lead. Opens the exact enrollment intent in CRM. |
-| `enrollment.order_created` | A valid public, assisted or staff-created order is successfully committed. One event per order, including independent orders created in the same minute. | Current order total, verified receipts and current enrollment state. Exact financial order, plus linked opportunity when present. Does not promise payment. |
-| `enrollment.proof_received` | A new proof is committed. One event per order + file digest, regardless of repeat callbacks or identical reuploads. A different proof remains a separate event. | Reported amount is explicitly unverified; current order and receipts are read at send time. Opens the exact financial order. Upload does not establish verified payment. |
+| `enrollment.order_created` | A valid public, assisted or staff-created order is successfully committed. One event per order, including independent orders created in the same minute. | Current order total, verified receipts and current enrollment state. Group card: exact financial order, plus linked opportunity when present. Owner copy: the linked opportunity, otherwise the customer record. Does not promise payment. |
+| `enrollment.proof_received` | A new proof is committed. One event per order + file digest, regardless of repeat callbacks or identical reuploads. A different proof remains a separate event. | Reported amount is explicitly unverified; current order and receipts are read at send time. Group card opens the exact financial order. Owner copy shows that verification is pending and opens the linked opportunity. Upload does not establish verified payment. |
 
-Three new milestones are group-only operational records. Their policy editor hides customer source/Tier/stage filters and per-customer time-window deduplication; server validation enforces this. This prevents unrelated null-customer orders from suppressing one another and lets staff see an identity-review milestone without promoting that identity, assigning ownership or creating a follow-up task. One business event/group is delivered once even when multiple policies select that group. Normal group limits still apply. No personal preference, role or financial visibility is expanded.
+The enrollment milestones are operational records. Order and proof notices additionally reach the customer's owner (see below); the other enrollment records are group-only. Their policy editor hides customer source/Tier/stage filters and per-customer time-window deduplication; server validation enforces this. This prevents unrelated null-customer orders from suppressing one another and lets staff see an identity-review milestone without promoting that identity, assigning ownership or creating a follow-up task. One business event/group is delivered once even when multiple policies select that group, and one business event reaches each owner recipient once across the in-app and Lark channels. Normal group limits still apply. No role or financial visibility is expanded.
 
 Every new event is enqueued in the same transaction as its business change, with a stable environment/event/source ID and database uniqueness. Failure rolls both back. The worker resolves the exact saved verified intent/order/proof; missing source cancels the job. Cards exclude OTPs, full email/phone, bank references and proof files. Buttons carry only opaque record IDs and the destination applies the current user's normal CRM/Finance permissions.
 
 **Management:** CRM → Sales operations → Notifications → Notification policies / Lark channels / Delivery records. New defaults are installed by the manually reviewed environment SQL in [v20261205032613](../../releases/v20261205032613/README.md), never at startup. Review the existing group's members and delivery mode before activation. Learner emails stay in the enrollment mail queue; these group notices use `notification_jobs`. No new historical `enrollment_notification_receipts` Lark simulation is created for payment proofs. Already saved receipts are retained. Class-opening and weekly legacy Lark simulations are unchanged and are not activated or replayed by this release.
+
+### Owner notices for orders and payment proofs
+
+From [v20261209155407](../../releases/v20261209155407/README.md), `enrollment.order_created` and `enrollment.proof_received` also notify the customer's owner, so Sales learns that a customer has entered payment and can answer progress questions while Finance verifies a proof. `enrollment.email_verified` and `enrollment.application_needs_help` stay group-only.
+
+- **Recipients.** The owner copy follows the order's own customer: order → `enrollment_customer_records` → customer. A merged identity uses its surviving record. An assigned customer notifies the current owner; an unassigned customer uses the existing global route to authorized CRM managers. Personal notification preferences, roles, record permissions and the linked-account rule for Lark personal messages apply unchanged.
+- **Channels.** An in-app notice and, when the saved policy selects `lark_personal`, a Lark personal message to a linked account. The group card to operations keeps its financial actions.
+- **Content.** The in-app line shows the customer, the event and the current enrollment state with the class in the policy language, for example `Awaiting payment · HSK1 · Standard · 12 Dec` and `Proof awaiting verification · HSK1 · Standard · 12 Dec`. Opening it goes to the opportunity linked to the order, or to the customer record when no opportunity is linked. The owner's Lark personal card uses its primary button for the same destination.
+- **Skipped owner routes.** A missing order/proof source, an order without a customer record, or a customer whose identity review is pending produces the group record only. The planning audit records `enrollment_source_missing`, `enrollment_customer_unavailable` or `identity_pending`. A staff-inserted order for a new unverified contact therefore stays an operational record until the identity is confirmed.
+- **Unchanged.** No ownership is assigned, no follow-up task is created, nothing is replayed, and Finance keeps the exact financial order as its primary action.
 
 A job marked **simulated** made no external request. **Accepted** means Lark's interface accepted it, not proof that everyone read or received it. **Unknown** must be checked before another attempt; do not replay history. This local release has no authorization to send real group messages or change existing environment configuration.
 
@@ -122,15 +132,16 @@ Notification policies, channels and integration checks share a read-only effecti
 
 | Audience | Existing behavior retained |
 | --- | --- |
-| Three independent enrollment milestones | Selected groups only; no personal jobs or in-app follow-up tasks. |
+| `enrollment.email_verified`, `enrollment.application_needs_help` | Selected groups only; no personal jobs or in-app items. |
+| `enrollment.order_created`, `enrollment.proof_received` | Selected groups, plus the customer's owner in-app and by eligible Lark personal message. An unassigned customer follows the existing global route. |
 | New eligible customer after email verification | One enriched `lead.created`; keep that saved policy's group/personal selection and eligibility checks. |
 | Customer assignment | Eligible new owner only; no manager/group fallback when unbound or unavailable. |
 | Daily summary and notification delivery alerts | No personal direct messages. |
 | Other existing notices | Keep saved channels, preferences, owner routing and current record permissions. |
 
-中文：已保存的实发模式不等于当前会实发。页面分别说明环境业务暂停、隔离模拟、限额等待、群引用缺失及凭证问题，不自动改投、不重放历史。三类独立报名通知只发所选群；新有效客户的验证合并至原新客户策略，沿用该策略的群／个人选择。分配仅通知有资格的新负责人，未绑定不回退给群。配置问题与发送失败分开显示；异常排查按雅加达运营日统计全部明确失败，并跨日期展示所有未知结果。历史详情可游标分页查询，不受最近200条限制。
+中文：已保存的实发模式不等于当前会实发。页面分别说明环境业务暂停、隔离模拟、限额等待、群引用缺失及凭证问题，不自动改投、不重放历史。报名邮箱验证和待协助记录只发所选群；报名订单创建和付款凭证提交另外通知订单客户的负责人（站内，及已绑定账号的 Lark 私信），未分配客户沿用全局路由至有权处理的 CRM 管理者；新有效客户的验证合并至原新客户策略，沿用该策略的群／个人选择。分配仅通知有资格的新负责人，未绑定不回退给群。配置问题与发送失败分开显示；异常排查按雅加达运营日统计全部明确失败，并跨日期展示所有未知结果。历史详情可游标分页查询，不受最近200条限制。
 
-Bahasa Indonesia: Mode langsung yang tersimpan tidak berarti pengiriman nyata sedang aktif. Antarmuka membedakan jeda lingkungan, simulasi terisolasi, batas kanal, referensi grup yang hilang dan masalah kredensial, tanpa pengalihan atau pengiriman ulang otomatis. Tiga notifikasi pendaftaran terpisah hanya ke grup terpilih. Verifikasi pelanggan baru mengikuti kebijakan Pelanggan baru yang tersimpan. Penugasan hanya ke penanggung jawab baru yang memenuhi syarat; akun belum tertaut tidak dialihkan ke grup. Masalah konfigurasi dipisahkan dari kegagalan dalam 200 catatan terakhir.
+Bahasa Indonesia: Mode langsung yang tersimpan tidak berarti pengiriman nyata sedang aktif. Antarmuka membedakan jeda lingkungan, simulasi terisolasi, batas kanal, referensi grup yang hilang dan masalah kredensial, tanpa pengalihan atau pengiriman ulang otomatis. Verifikasi email pendaftaran dan catatan yang perlu bantuan hanya ke grup terpilih. Pesanan pendaftaran dan bukti pembayaran juga memberi tahu penanggung jawab pelanggan melalui notifikasi dalam aplikasi dan pesan pribadi Lark dengan akun tertaut; pelanggan yang belum ditugaskan mengikuti rute global. Verifikasi pelanggan baru mengikuti kebijakan Pelanggan baru yang tersimpan. Penugasan hanya ke penanggung jawab baru yang memenuhi syarat; akun belum tertaut tidak dialihkan ke grup. Masalah konfigurasi dipisahkan dari kegagalan dalam 200 catatan terakhir.
 
 ## Reviewed default routes
 
@@ -142,7 +153,8 @@ These defaults apply to new installations and the separately authorized legacy-r
 | assessment.completed, conversation.reactivated, task.overdue, ai.failed | None | In-app and personal |
 | notification.failed | None | In-app only |
 | conversation.updated | None; remove dormant legacy references | In-app only |
-| enrollment.email_verified, enrollment.order_created, enrollment.proof_received | Existing Lark system group | None |
+| enrollment.email_verified | Existing Lark system group | None |
+| enrollment.order_created, enrollment.proof_received | Existing Lark system group | In-app and personal to the customer's owner; existing global route when unassigned |
 | lead.assigned | None | In-app and personal to the eligible new owner |
 | commitment.due | Existing Lark system group | In-app and personal |
 | daily.digest | Existing Lark system group | In-app |

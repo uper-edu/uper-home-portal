@@ -27,8 +27,9 @@ import {scheduleNotification,digestChannelAllowed,larkEventSource,larkFailureSou
 import {larkKindTitle,standardLarkKinds,type LarkCardInput} from '../../src/utils/larkNotificationPresentation.ts';
 import {notificationDeadlineStatus} from '../../src/utils/larkNotificationContent.ts';
 import {assessmentOccurrence} from './factMilestones.ts';
-import {isEnrollmentNotification} from '../../src/utils/enrollmentNotification.ts';
-import {readEnrollmentNotificationSource} from './enrollmentNotifications.ts';
+import {isEnrollmentNotification,isEnrollmentOwnerNotice} from '../../src/utils/enrollmentNotification.ts';
+import {readEnrollmentNotificationSource,enrollmentNoticeDetail} from './enrollmentNotifications.ts';
+import {readEnrollmentOwnerRoute,type EnrollmentOwnerRoute} from './enrollmentOwnerNotice.ts';
 import {
   recipients,
   priority,
@@ -174,6 +175,10 @@ export async function tick(clock = new Date()) {
       }
       if(ev.payload.taskId)ev.payload={...ev.payload,taskNoticeVersion:ev.payload.taskNoticeVersion||0};
       if(['task.created','task.rescheduled','task.appointment_due'].includes(ev.type)){await c.query('UPDATE outbox SET processed_at=UTC_TIMESTAMP(6) WHERE id=:p1',[ev.id]);continue;}
+      // Enrollment events carry no lead ID. Owner notices route by the order's exact customer, never a latest-customer guess.
+      const ownerNotice = isEnrollmentOwnerNotice(ev.type);
+      let ownerRoute: Promise<EnrollmentOwnerRoute> | undefined;
+      const routeOwner = () => (ownerRoute ??= readEnrollmentOwnerRoute(c, ev.type, ev.payload));
       const rules = (
         await c.query(
           "SELECT * FROM notification_rules WHERE enabled=true AND effective_at<=(SELECT created_at FROM outbox WHERE id=:p1)",
@@ -197,19 +202,30 @@ export async function tick(clock = new Date()) {
           : ev.type!=='daily.digest' && r.states.length && !r.states.includes(lead?.currentStage) ? 'stage_mismatch' : '';
         if(excluded){exclusions.push({ruleId:rule.id,reason:excluded});continue;}
         for (const option of r.channels) {
-          // Operational enrollment records are group notifications, not customer assignment or personal inbox tasks.
-          if(isEnrollmentNotification(ev.type)&&option!==LARK_GROUP)continue;
+          // Verification and assistance records stay group-only. Order and proof notices may also follow the customer's owner.
+          const ownerChannel = ownerNotice && (option === 'inapp' || option === LARK_PERSONAL);
+          if(isEnrollmentNotification(ev.type)&&option!==LARK_GROUP&&!ownerChannel)continue;
           const channel = option === LARK_GROUP || option === LARK_PERSONAL ? "lark" : option;
           if ((option === LARK_GROUP && assignmentNotice) || (option === LARK_PERSONAL && !allowsLarkPersonal(ev.type))) continue;
           if(channel==='lark'&&ev.type==='commitment.due'&&!agreementDueAfterActivation(ev.payload.agreedAt,rule.effective_at,(lead?.commitments||[]).find((v:any)=>v.id===ev.payload.commitmentId)?.timezone||r.timezone)){exclusions.push({ruleId:rule.id,reason:'agreement_before_activation'});continue;}
           if(ev.type==='daily.digest' && !digestChannelAllowed(channel,ev.payload))continue;
+          let routedLead = lead, routedLeadId = ev.lead_id;
+          if (ownerChannel) {
+            const owner = await routeOwner();
+            if (!('customer' in owner)) {
+              exclusions.push({ruleId: rule.id, reason: owner.reason});
+              continue;
+            }
+            routedLead = owner.customer.profile;
+            routedLeadId = owner.customer.id;
+          }
           const route =
             channel === "inapp" || assignmentNotice
-              ? resolveRecipients(r, lead, employees, ev.lead_id)
+              ? resolveRecipients(r, routedLead, employees, routedLeadId)
               : null;
-          const personalOwner = (option === LARK_PERSONAL || option === "lark") && ev.lead_id && lead?.owner
-            && (route ?? resolveRecipients(r,lead,employees,ev.lead_id)).ids.includes(lead.owner)
-            ? lead.owner : undefined;
+          const personalOwner = (option === LARK_PERSONAL || option === "lark") && routedLeadId && routedLead?.owner
+            && (route ?? resolveRecipients(r,routedLead,employees,routedLeadId)).ids.includes(routedLead.owner)
+            ? routedLead.owner : undefined;
           const binding = personalOwner ? (await larkBindings(c))[personalOwner] : undefined;
           const canSendPersonal = !!(personalOwner && binding?.openId && binding.appId === appId &&
             new Date(binding.updatedAt) <= new Date(ev.created_at) &&
@@ -234,8 +250,12 @@ export async function tick(clock = new Date()) {
                 ruleId: rule.id,
               });
           }
+          // One business record reaches each recipient once, whichever policy selected that recipient.
+          const alreadyPlannedSql = ownerNotice
+            ? "SELECT id FROM notification_jobs WHERE event_id=:p1 AND channel IN ('lark','inapp') AND recipient=:p2 LIMIT 1"
+            : "SELECT id FROM notification_jobs WHERE event_id=:p1 AND channel='lark' AND recipient=:p2 LIMIT 1";
           for (const recipient of targets) {
-            if(isEnrollmentNotification(ev.type)&&(await c.query("SELECT id FROM notification_jobs WHERE event_id=:p1 AND channel='lark' AND recipient=:p2 LIMIT 1",[ev.id,recipient])).rows.length){
+            if(isEnrollmentNotification(ev.type)&&(await c.query(alreadyPlannedSql,[ev.id,recipient])).rows.length){
               exclusions.push({ruleId:rule.id,reason:'business_record_already_planned'});continue;
             }
             const key = id();
@@ -261,7 +281,7 @@ export async function tick(clock = new Date()) {
                   rule: r,
                   event: ev.type,
                   eventRecordedAt: new Date(ev.created_at).toISOString(),
-                  leadId: ev.lead_id,
+                  leadId: routedLeadId,
                   payload: ev.payload,
                 },
               ],
@@ -419,6 +439,8 @@ export async function tick(clock = new Date()) {
       await pool.query("UPDATE notification_jobs SET state='cancelled',result='Enrollment source missing or unverified',completed_at=:p2 WHERE id=:p1",[job.id,clock]);return;
     }
     const enrollment=enrollmentSource&&(job.snapshot.event!=='lead.created'||enrollmentSource.leadId===job.snapshot.leadId&&!enrollmentSource.identityPending)?enrollmentSource:null;
+    // Owner copies open the customer's opportunity in CRM and summarize the current state in the inbox.
+    const ownerNotice = isEnrollmentOwnerNotice(job.snapshot.event) && enrollment && (job.channel === "inapp" || !!personalEmployee) ? enrollment : null;
     const internalHandling=!!enrollment?.identityPending||contactPaused(lead,clock.getTime())||(job.snapshot.leadId&&Boolean((await pendingIdentity(pool,job.snapshot.leadId)).length));
     const taskDue=task?requestDeadline(task,await taskRequests(pool,job.snapshot.leadId)):null;
     const deadlineValue=agreement ? agreement.at || undefined : sourceRequest?.data?.dueAt || taskDue;
@@ -428,7 +450,7 @@ export async function tick(clock = new Date()) {
         timingEventLabel(job.snapshot.event,task,Boolean(internalHandling && (task||sourceRequest||agreement)),r.language),
       name: lead.fullName || lead.name || "Anonymous",
       owner: lead.owner || "Unassigned",
-      action: agreement?.action||'',
+      action: agreement?.action || (ownerNotice ? enrollmentNoticeDetail(ownerNotice, r.language) : ''),
       due: agreement ? agreement.at ? new Intl.DateTimeFormat(r.language==='zh'?'zh-CN':r.language==='id'?'id-ID':'en-GB',{timeZone:agreement.timezone,dateStyle:'medium',timeStyle:'short'}).format(new Date(agreement.at)) : agreement.date||'' : sourceRequest?.data?.dueAt ? new Intl.DateTimeFormat(r.language==="zh"?"zh-CN":r.language==="id"?"id-ID":"en-GB",{timeZone:r.timezone,dateStyle:"medium",timeStyle:"short"}).format(new Date(sourceRequest.data.dueAt)) : (job.snapshot.event==="task.rescheduled"||job.snapshot.event==="task.appointment_due")&&executionTime(task) ? new Intl.DateTimeFormat(r.language==="zh"?"zh-CN":r.language==="id"?"id-ID":"en-GB",{timeZone:r.timezone,dateStyle:"medium",timeStyle:"short"}).format(new Date(executionTime(task))) : taskDue
         ? new Intl.DateTimeFormat(
             r.language === "zh"
@@ -590,6 +612,7 @@ export async function tick(clock = new Date()) {
         const standardInput:LarkCardInput={target,agreementAction:agreement?.action,jobId:job.snapshot.event==='notification.failed'?payload.jobId:undefined,kind:job.snapshot.event,language:r.language,name:content.name,owner:(await platform.employees()).find(e=>e.id===lead.owner)?.displayName || (lead.owner ? (r.language==='zh'?'负责人待核对':r.language==='id'?'Periksa penanggung jawab':'Owner needs review') : (r.language==='zh'?'未分配':r.language==='id'?'Belum ditugaskan':'Unassigned')),excerpt:source && 'excerpt' in source ? source.excerpt:undefined,excerptRestricted:source && 'excerptRestricted' in source ? source.excerptRestricted:false,reportedLevel:source && 'reportedLevel' in source ? source.reportedLevel:undefined,mode:source && 'mode' in source ? source.mode:undefined,city:source && 'city' in source ? source.city:undefined,assessmentResult:attempt?.result,time:formatTime(occurrence),recordedAt:formatTime(attempt?.created_at||source?.recordedAt||failureSource?.recordedAt||job.snapshot.eventRecordedAt),goals:source && 'goals' in source ? source.goals as string[] : undefined,internalReview:!!internalHandling,source:attempt?'assessment':source?.source,score:attempt?.result?.score,maxScore:attempt?.result?.maxScore,due:agreement||job.snapshot.event==='task.overdue'||sourceRequest?.data?.dueAt?content.due:undefined,dueAt:deadlineAt,failedEvent:failureSource?.failedEvent,failedChannel:failureSource?.failedChannel,attempts:failureSource?.attempts,failure:failureSource?.failure};
         if(enrollment){
           standardInput.enrollment=enrollment;standardInput.name=enrollment.name;standardInput.source='enrollment';
+          standardInput.ownerNotice=!!ownerNotice;
           const ownerId=enrollment.ownerId;
           standardInput.owner=(await platform.employees()).find(e=>e.id===ownerId)?.displayName||(!ownerId?(r.language==='zh'?'未分配':r.language==='id'?'Belum ditugaskan':'Unassigned'):(r.language==='zh'?'负责人待核对':r.language==='id'?'Periksa penanggung jawab':'Owner needs review'));
         }

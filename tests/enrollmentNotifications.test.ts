@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {queueEnrollmentNotification,readEnrollmentNotificationSource,enrollmentNoticeId} from '../server/portal/enrollmentNotifications.ts';
-import {enrollmentNotificationKinds,enrollmentNotificationPath,enrollmentNotificationHelp} from '../src/utils/enrollmentNotification.ts';
+import {queueEnrollmentNotification,readEnrollmentNotificationSource,enrollmentNoticeId,enrollmentNoticeDetail} from '../server/portal/enrollmentNotifications.ts';
+import {enrollmentNotificationKinds,enrollmentNotificationPath,enrollmentNotificationTitle,enrollmentNotificationHelp,enrollmentOwnerPath,isEnrollmentOwnerNotice} from '../src/utils/enrollmentNotification.ts';
 import {larkNotificationPreview} from '../src/utils/larkNotificationPresentation.ts';
 import {larkNotificationSample} from '../src/utils/larkNotificationSamples.ts';
-import {allowsLarkPersonal,LARK_GROUP} from '../src/utils/notificationGroupTargets.ts';
+import {allowsInApp,allowsLarkPersonal,LARK_GROUP,LARK_PERSONAL} from '../src/utils/notificationGroupTargets.ts';
 import {validate,defaults} from '../server/portal/policy.ts';
 import {standardLarkCard} from '../server/portal/notificationDelivery.ts';
 import {crmDeliveryResult} from '../src/utils/crmLanguage.ts';
 import {notificationPlanningSummary} from '../src/utils/notificationPlanning.ts';
+import {personalNotificationTypes} from '../src/utils/personalNotificationPreferences.ts';
 
 test('stable business notice keys retain separate orders/proofs and repeated enqueue keeps the same event',async()=>{
   const events=new Map<string,unknown>();
@@ -51,13 +52,72 @@ test('proof card reads its own saved proof and current order state; verified pay
   proofExists=false;assert.equal(await readEnrollmentNotificationSource(db,'enrollment.proof_received',{enrollmentNotice:{orderId:'order-a',proofDigest:'a'.repeat(64)}}),null);
 });
 
-test('new enrollment policies use group-only record deduplication; customer filters cannot silently drop operational notices',()=>{
+test('enrollment policies keep record deduplication and empty customer filters; only order and proof notices may reach the owner',()=>{
   for(const event of enrollmentNotificationKinds){
     const rule={...defaults,event,channels:[LARK_GROUP],group:'fixture',sources:[],tiers:[],states:[],dedupeMinutes:0};
-    assert.doesNotThrow(()=>validate(rule));assert.equal(allowsLarkPersonal(event),false);
-    assert.throws(()=>validate({...rule,channels:['inapp']}),/enrollment_notification_policy/);
+    assert.doesNotThrow(()=>validate(rule));
     assert.throws(()=>validate({...rule,dedupeMinutes:15}),/enrollment_notification_policy/);
     assert.throws(()=>validate({...rule,tiers:['Hot']}),/enrollment_notification_policy/);
+    assert.throws(()=>validate({...rule,channels:['lark']}),/enrollment_notification_policy/);
+    assert.throws(()=>validate({...rule,channels:[]}),/enrollment_notification_policy/);
+    assert.equal(allowsInApp(event),isEnrollmentOwnerNotice(event));assert.equal(allowsLarkPersonal(event),isEnrollmentOwnerNotice(event));
+    if(isEnrollmentOwnerNotice(event)){
+      assert.doesNotThrow(()=>validate({...rule,channels:['inapp',LARK_GROUP,LARK_PERSONAL]}));
+      assert.doesNotThrow(()=>validate({...rule,channels:['inapp'],group:''}));
+      assert.doesNotThrow(()=>validate({...rule,channels:[LARK_PERSONAL],group:''}));
+    }else{
+      assert.throws(()=>validate({...rule,channels:['inapp']}),/enrollment_notification_policy/);
+      assert.throws(()=>validate({...rule,channels:[LARK_PERSONAL]}),/enrollment_notification_policy/);
+    }
+  }
+});
+
+test('owner notices open the linked opportunity, then the customer; operational cards keep the finance order',async()=>{
+  assert.equal(enrollmentOwnerPath({opportunityId:'opp-a',leadId:'lead-a',orderId:'order-a'}),'/crm?tab=opportunities&opportunity=opp-a');
+  assert.equal(enrollmentOwnerPath({leadId:'lead-a',orderId:'order-a'}),'/crm?tab=leads&lead=lead-a');
+  assert.equal(enrollmentOwnerPath({orderId:'order-a'}),'/finance?enrollmentOrder=order-a');
+  assert.equal(enrollmentOwnerPath({}),undefined);
+  let leadId:string|null='lead-a',opportunityId:string|null='opp-a';
+  const db={async query(sql:string,p:any[]=[]){
+    if(sql.includes('FROM enrollment_orders o'))return {rows:[{id:'order-a',state:'proof_review',price:1000000,received:0,data:{name:'Fixture learner'},created_at:'2030-01-06T07:00:00Z',class_data:{level:'HSK 1',format:'small'},class_state:'published',lead_id:leadId,opportunity_id:opportunityId}]};
+    return {rows:[{id:'proof-a',created_at:'2030-01-06T07:05:00Z',transfer_details:{amount:1000000}}]};
+  }};
+  const payload={enrollmentNotice:{orderId:'order-a',proofDigest:'a'.repeat(64)}};
+    const source=(await readEnrollmentNotificationSource(db,'enrollment.proof_received',payload))!;
+    const now=new Date('2030-01-06T07:06:00Z'),base={kind:'enrollment.proof_received' as const,language:'zh' as const,name:source.name};
+    const owner=standardLarkCard({...base,enrollment:source,ownerNotice:true},'lead-a',undefined,now);
+    assert.equal(owner.card.elements[1].actions.length,1);
+    assert.equal(owner.card.elements[1].actions[0].url,'http://localhost:3000/crm?tab=opportunities&opportunity=opp-a');
+    assert.equal(owner.card.elements[1].actions[0].text.content,'查看关联商机');
+    const customer=standardLarkCard({...base,enrollment:{...source,opportunityId:undefined},ownerNotice:true},'lead-a',undefined,now);
+    assert.equal(customer.card.elements[1].actions.length,1);
+    assert.equal(customer.card.elements[1].actions[0].url,'http://localhost:3000/crm?tab=leads&lead=lead-a');
+    assert.equal(customer.card.elements[1].actions[0].text.content,'查看客户');
+    const group=standardLarkCard({...base,enrollment:source},undefined,undefined,now);
+    assert.equal(group.card.elements[1].actions.length,1);
+    assert.match(group.card.elements[1].actions[0].url,/\/finance\?enrollmentOrder=order-a$/);
+    assert.equal(group.card.elements[1].actions[0].text.content,'查看报名核款记录');
+    leadId=null;opportunityId=null;
+  const unlinked=(await readEnrollmentNotificationSource(db,'enrollment.proof_received',payload))!;
+  assert.equal(unlinked.leadId??null,null);
+  const unlinkedOwner=standardLarkCard({kind:'enrollment.proof_received',language:'en',name:unlinked.name,enrollment:unlinked,ownerNotice:true},undefined,undefined,new Date('2030-01-06T07:06:00Z'));
+  assert.match(unlinkedOwner.card.elements[1].actions[0].url,/\/finance\?enrollmentOrder=order-a$/);
+});
+
+test('the inbox line names the current enrollment state and class in the policy language',()=>{
+  const source={kind:'enrollment.proof_received' as const,name:'Fixture learner',classTitle:'HSK 1 · Small Group',occurredAt:'2030-01-06T07:05:00.000Z',state:'proof_review',orderId:'order-a'};
+  assert.equal(enrollmentNoticeDetail(source,'zh'),'凭证待财务核实 · HSK 1 · Small Group');
+  assert.equal(enrollmentNoticeDetail(source,'en'),'Proof awaiting verification · HSK 1 · Small Group');
+  assert.equal(enrollmentNoticeDetail({...source,state:'awaiting_payment'},'id'),'Menunggu pembayaran · HSK 1 · Small Group');
+ const identified=enrollmentNoticeDetail({...source,classIdentity:{level:'HSK 1',format:'small',firstLesson:'2030-01-08T19:00',timeZone:'Asia/Jakarta'}},'en');
+ assert.match(identified,/^Proof awaiting verification · HSK1 · /);
+  assert.equal(enrollmentNoticeDetail({...source,state:undefined,classTitle:''},'en'),'');
+});
+
+test('personal preference labels match the owner notice titles and stay optional',()=>{
+  for(const kind of ['enrollment.order_created','enrollment.proof_received'] as const){
+    const entry=personalNotificationTypes.find(([key])=>key===kind);
+    assert.deepEqual(entry?.slice(1),['zh','en','id'].map(language=>enrollmentNotificationTitle(kind,language)));
   }
 });
 

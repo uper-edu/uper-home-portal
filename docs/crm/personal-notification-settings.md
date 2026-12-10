@@ -7,12 +7,12 @@ Account menu → Notification settings is the shared employee entry in CRM, CMS 
 |Category|Types|Personal control|
 |---|---|---|
 |System reminders|Advisor, booking and enrollment requests; customer agreement reminders; first-contact overdue; AI reply failures where existing routing applies|Read-only; cannot be disabled|
-|Optional updates|New customer, customer updates, consultation reopened, assessment completed|Selectable only while available|
+|Optional updates|New customer, customer updates, consultation reopened, assessment completed, enrollment order created, payment proof submitted (from [v20261209155407](../../releases/v20261209155407/README.md))|Selectable only while available|
 |Currently unavailable|Relevant types without an effective enabled Lark rule|Collapsed by default; disabled, with a reason|
 
 Role relevance uses the existing recipient resolver with an own-customer preview; it does not invent a separate role list or broaden access. Employees without business-notification responsibilities do not see those choices. Global delivery faults are generated without a customer and currently go to the operational group; they are not offered as personal choices even for managers. Their group rules are unchanged. Daily summaries also remain group notifications.
 
-A personal type is not a promise of delivery. Existing ownership, customer access, rule filters, source checks, schedules and duplicate prevention still apply. The personal settings cannot grant access or create a notification rule. No task, Tier, deadline, customer assignment or group/in-app behavior is changed.
+The two enrollment types switch off only the Lark personal copy of the owner notice. The in-app notice in CRM and the operational group card are not controlled here. A personal type is not a promise of delivery. Existing ownership, customer access, rule filters, source checks, schedules and duplicate prevention still apply. The personal settings cannot grant access or create a notification rule. No task, Tier, deadline, customer assignment or group/in-app behavior is changed.
 
 ## Editing prerequisites and enforcement
 

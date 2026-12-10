@@ -111,3 +111,12 @@ mysql --host=<主机> --port=<端口> --user=<账号> -p --batch --default-chara
 ## v20261205072931 · Guest enrollment V2
 
 Manual increments: `releases/v20261205072931/{dev,test,prod}/sql/increments/v20261205091107_guest_enrollment.sql`, created 2026-12-05 09:11:07 UTC. Prerequisite: ready v20 and enrollment intents. Adds order-scoped guest authorization and code-free email diagnostics tables, plus nullable intent opportunity / opportunity learner columns; no customers, accounts, configuration, money or historical events are changed. Re-running is a no-op including audit. Execute after environment/database confirmation and backup. Keep the additive schema on rollback; guest data requires compatible application rollback.
+
+## v20261209155407 · 报名订单与付款凭证的负责人通知
+
+- 创建时间：2026-12-09 15:54:07（UTC+8）；前置：MySQL 8、v20 为 `ready`，且库里已有 `enrollment.order_created`、`enrollment.proof_received` 两条策略。
+- 三环境交付：[releases/v20261209155407](../releases/v20261209155407/README.md)。增量 `v20261209155407_enrollment_owner_notices.sql` 只含 DML，各环境 `full.sql` 与同目录增量一致。
+- 作用：把仍为仅 Lark 群的两条策略改为通知订单客户的负责人。test、prod 增加「站内消息」和「Lark 个人通知」；dev 只增加「站内消息」，不新增 Lark 路由。版本加 1、生效时间取执行时刻、旧配置写入 `rule_versions`，并留下一条 `configuration.enrollment_owner_notices_v1` 审计。
+- 不变：启停、所选群、排期、语言、其他策略、凭证、已排队任务和历史发送。不补发历史事件。
+- 执行：手工执行，启动不执行。环境、库名、结构、策略身份、待路由复核和版本历史任一不符即报错并保持零变更；已被人工改过渠道或已删除的策略不覆盖也不新建。重跑零变更，审计仍为 1 条。
+- 验证与回退见版本 README。本地 dev 已执行并重跑确认；公司 test 和生产尚无本轮执行记录。

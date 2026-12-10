@@ -10,6 +10,8 @@ export const personalNotificationTypes = [
  ['conversation.updated','客户动态更新','Customer updates','Pembaruan pelanggan'],
  ['conversation.reactivated','重新打开咨询','Consultation reopened','Konsultasi dibuka kembali'],
  ['assessment.completed','测评完成','Assessment completed','Asesmen selesai'],
+ ['enrollment.order_created','报名订单已创建','Enrollment order created','Pesanan pendaftaran dibuat'],
+ ['enrollment.proof_received','付款凭证已提交','Payment proof submitted','Bukti pembayaran dikirim'],
  ['commitment.due','客户约定提醒','Customer agreement reminder','Pengingat kesepakatan'],
  ['task.overdue','首次联系逾期','First contact overdue','Kontak pertama terlambat'],
  ['ai.failed','AI回复失败','AI reply failed','Balasan AI gagal'],

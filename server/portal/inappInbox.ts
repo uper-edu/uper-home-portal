@@ -1,4 +1,5 @@
 import {projectEmployee} from '../../src/utils/accessControl.ts';
+import {enrollmentOwnerPath,isEnrollmentOwnerNotice} from '../../src/utils/enrollmentNotification.ts';
 import {allowed} from './identity.ts';
 import {notificationDestination,type NotificationTargetKind} from '../../src/utils/crmNotificationTarget.ts';
 import {resolveNotificationTarget} from './notificationTarget.ts';
@@ -30,9 +31,14 @@ async function visible(c:any,employee:any,id?:string){
  }
  return result.sort((a,b)=>b.deliveredAt.localeCompare(a.deliveredAt)||b.id.localeCompare(a.id));
 }
-async function destination(c:any,row:any){
+export async function inboxDestination(c:any,row:any){
  const event=row.snapshot?.event,p=row.snapshot?.payload||{};
  if(!row.leadId){const url=new URL('/crm','http://localhost');if(event==='daily.digest'){url.searchParams.set('tab','leads');url.searchParams.set('digestJob',row.id)}else if(event==='notification.failed'&&ref(p.jobId)){url.searchParams.set('tab','policy');url.searchParams.set('policyTopic','notification-jobs');url.searchParams.set('job',p.jobId)}else return null;return url.pathname+url.search;}
+ // The owner opens the opportunity currently linked to this order, or the customer record when none is linked yet.
+ if(isEnrollmentOwnerNotice(event)&&ref(row.leadId)){
+  const link=ref(p.enrollmentNotice?.orderId)?(await c.query("SELECT opportunity_id FROM enrollment_customer_records WHERE kind='order' AND record_id=:p1 AND (lead_id=:p2 OR lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p2))",[p.enrollmentNotice.orderId,row.leadId])).rows[0]:undefined;
+  return enrollmentOwnerPath({opportunityId:link?.opportunity_id,leadId:row.leadId})??null;
+ }
  const target=inboxTarget(row.snapshot);if(!target)return null;
  const resolved=await resolveNotificationTarget(c,row.leadId,target.kind,target.id);if(!resolved)return null;
  const url=notificationDestination('http://localhost',row.leadId,target);url.searchParams.set('leadView',resolved.tab);return url.pathname+url.search;
@@ -42,12 +48,12 @@ export async function listInbox(c:any,actor:any,cursor?:string,summary=false){
  if(summary)return {unreadCount};
  let after:any;if(cursor){try{after=JSON.parse(Buffer.from(cursor,'base64url').toString());if(typeof after.at!=='string'||typeof after.id!=='string'||cursor.length>1000)throw Error()}catch{fail(400,'inbox_cursor_invalid')}}
  const filtered=after?rows.filter(r=>r.deliveredAt<after.at||r.deliveredAt===after.at&&r.id<after.id):rows;const page=filtered.slice(0,50),items=[];
- for(const r of page){const url=await destination(c,r);items.push({id:r.id,event:r.snapshot.event,name:r.profile?.fullName||r.profile?.name||'',detail:typeof r.content?.action==='string'?Array.from(r.content.action).slice(0,160).join(''):'',deliveredAt:r.deliveredAt,read:r.read,canOpen:!!url,...(url?{url}:{})});}
+ for(const r of page){const url=await inboxDestination(c,r);items.push({id:r.id,event:r.snapshot.event,name:r.profile?.fullName||r.profile?.name||'',detail:typeof r.content?.action==='string'?Array.from(r.content.action).slice(0,160).join(''):'',deliveredAt:r.deliveredAt,read:r.read,canOpen:!!url,...(url?{url}:{})});}
  const last=page.at(-1);return {items,unreadCount,nextCursor:filtered.length>page.length&&last?Buffer.from(JSON.stringify({at:last.deliveredAt,id:last.id})).toString('base64url'):null};
 }
 export async function readInbox(c:any,actor:any,id:string,open=false){
  if(!ref(id))fail(400,'inbox_record_invalid');const employee=await currentEmployee(c,actor.id);const row=(await visible(c,employee,id))[0];if(!row)fail(404,'inbox_record_unavailable');
- const url=open?await destination(c,row):null;if(open&&!url)fail(404,'inbox_target_unavailable');
+ const url=open?await inboxDestination(c,row):null;if(open&&!url)fail(404,'inbox_target_unavailable');
  await c.query("UPDATE notification_inbox SET content=JSON_SET(content,'$.inboxReadAt',:p3) WHERE id=:p1 AND employee_id=:p2 AND (JSON_EXTRACT(content,'$.inboxReadAt') IS NULL OR JSON_TYPE(JSON_EXTRACT(content,'$.inboxReadAt'))='NULL')",[id,employee.id,new Date().toISOString()]);
  return {read:true,...(url?{url}:{})};
 }

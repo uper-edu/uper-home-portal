@@ -4,7 +4,7 @@ import {notificationDestination,type NotificationTargetKind} from '../../src/uti
 import {LEAD_ASSIGNED_EVENT} from '../../src/utils/leadAssignmentNotification.ts';
 import {dailyDigestPreview,type DailyDigestInput} from '../../src/utils/larkDailyDigest.ts';
 import {larkNotificationPreview,type LarkCardInput} from '../../src/utils/larkNotificationPresentation.ts';
-import {enrollmentNotificationPath} from '../../src/utils/enrollmentNotification.ts';
+import {enrollmentNotificationPath,enrollmentOwnerPath} from '../../src/utils/enrollmentNotification.ts';
 import { permittedRecord } from "../../src/utils/accessControl.ts";
 import { allowed, type Employee } from "./identity.ts";
 import type { Rule } from "./policy.ts";
@@ -205,12 +205,18 @@ export function standardLarkCard(input:LarkCardInput,leadId:string|undefined,sec
   }
   if(input.enrollment){
     const action=body.card.elements[1].actions[0];
-    action.url=new URL(enrollmentNotificationPath(input.enrollment),process.env.APP_URL||'http://localhost:3000').toString();
     const zh=input.language==='zh',id=input.language==='id';
-    action.text.content=input.enrollment.assistanceId?(zh?'查看关联商机':id?'Lihat peluang terkait':'View linked opportunity'):['enrollment.email_verified','enrollment.application_needs_help'].includes(input.enrollment.kind)?(zh?'查看报名验证记录':id?'Lihat verifikasi pendaftaran':'View enrollment verification'):(zh?'查看报名核款记录':id?'Lihat catatan pembayaran':'View enrollment payment');
+    const opportunityLabel=zh?'查看关联商机':id?'Lihat peluang terkait':'View linked opportunity';
+    // The owner works in CRM. Finance and operations keep the exact financial order as the primary action.
+    const ownerPath=input.ownerNotice?enrollmentOwnerPath({opportunityId:input.enrollment.opportunityId,leadId,orderId:input.enrollment.orderId}):undefined;
+    action.url=new URL(ownerPath??enrollmentNotificationPath(input.enrollment),process.env.APP_URL||'http://localhost:3000').toString();
+    action.text.content=input.enrollment.assistanceId?opportunityLabel
+      :ownerPath?(input.enrollment.opportunityId?opportunityLabel:zh?'查看客户':id?'Lihat pelanggan':'View customer')
+      :['enrollment.email_verified','enrollment.application_needs_help'].includes(input.enrollment.kind)?(zh?'查看报名验证记录':id?'Lihat verifikasi pendaftaran':'View enrollment verification'):(zh?'查看报名核款记录':id?'Lihat catatan pembayaran':'View enrollment payment');
+    if(input.ownerNotice)return body;
     if(input.enrollment.kind==='enrollment.order_created'&&input.enrollment.opportunityId){
       const url=new URL('/crm',action.url);url.searchParams.set('tab','opportunities');url.searchParams.set('opportunity',input.enrollment.opportunityId);
-      body.card.elements[1].actions.push({tag:'button',type:'default',url:url.toString(),text:{tag:'plain_text',content:zh?'查看关联商机':id?'Lihat peluang terkait':'View linked opportunity'}});
+      body.card.elements[1].actions.push({tag:'button',type:'default',url:url.toString(),text:{tag:'plain_text',content:opportunityLabel}});
     }
   }
   return body;
