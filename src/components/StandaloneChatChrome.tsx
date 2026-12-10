@@ -1,3 +1,4 @@
+import {publicWhatsAppEntryUrl,currentPublicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import {memo,useEffect,useId,useState,type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
 import {ArrowLeft,ArrowRight,ArrowUpRight,CalendarDays,ChevronRight,ClipboardCheck,ClipboardList,Maximize2,Minimize2,X,type LucideIcon} from 'lucide-react';
@@ -237,10 +238,10 @@ export function ChatAdvisorLink({lang,followingUp,source,asButton=false}:{
   </div>;
 }
 
-export function ChatWelcomeSocials({lang,includeWhatsApp=true}:{lang:HskLanguage;includeWhatsApp?:boolean}) {
+export function ChatWelcomeSocials({lang,includeWhatsApp=true,source}:{lang:HskLanguage;includeWhatsApp?:boolean;source?:URLSearchParams}) {
   return <nav className="chat-welcome-socials" aria-label={chooseText(lang,'UPER 官方社交账号','UPER social media','Media sosial UPER')}>
     {socialProfileOrder.filter(platform=>includeWhatsApp||platform!=='whatsapp').map(platform=><a
-      key={platform} href={socialProfiles[platform].url} aria-label={socialProfiles[platform].name}
+      key={platform} href={platform==='whatsapp'?(source?publicWhatsAppEntryUrl('',source.toString(),'/chat',lang):currentPublicWhatsAppEntryUrl('','/chat',lang)):socialProfiles[platform].url} aria-label={socialProfiles[platform].name}
       target="_blank" rel="noopener noreferrer"><SocialProfileIcon platform={platform}/></a>)}
   </nav>;
 }

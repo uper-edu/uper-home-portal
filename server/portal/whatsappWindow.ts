@@ -8,6 +8,6 @@ export async function recordWhatsAppWindow(db:any,conversationId:string,status:u
  const next=readWhatsAppFreeEntryWindow(status,clock);if(!next)return;
  const row=await receptionThread(db,'whatsapp',conversationId,true,true);if(!row)return;
  const selected=mergeWhatsAppFreeEntryWindow(row.data.whatsappWindowV1,next);
- if(selected!==next)return;
+ if(selected===row.data.whatsappWindowV1)return;
  await db.query("UPDATE reception_threads SET data=JSON_SET(data,'$.whatsappWindowV1',CAST(:p3 AS JSON)) WHERE environment=:p1 AND channel='whatsapp' AND conversation_id=:p2",[waEnvironment(),conversationId,JSON.stringify(selected)]);
 }

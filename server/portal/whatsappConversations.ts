@@ -1,3 +1,6 @@
+import {contactServiceReplyAllowed,templateContactBasis,contactPurposes} from '../../src/utils/contactPreferences.ts';
+import {renderWhatsAppTemplate} from '../../src/utils/whatsappTemplate.ts';
+import {assertContactReply,currentContact,claimContactRequest,applyContactDecision} from './contactPreferences.ts';
 import {receptionServicePolicy} from '../../src/utils/receptionService.ts';
 import {releaseReceptionReplyCoverage} from './receptionPending.ts';
 import {randomUUID} from 'node:crypto';
@@ -33,6 +36,10 @@ export async function whatsappAction(db:any,employee:Employee,id:string,body:any
       if(!evidence)invalid('whatsapp_permission_evidence_required');
       const lead=await canonicalIdentity(db,row.lead_id);
       if(!lead)invalid('whatsapp_conversation_unavailable',404);
+      if(body.allowed===false){
+        const quote=(await db.query("SELECT body FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",[waEnvironment(),id,body.evidenceId])).rows[0]?.body??'';
+        await applyContactDecision(db,{channel:'whatsapp',id,leadId:lead.id,actor:employee.id,at:new Date(),decision:{stop:'whatsapp',service:false,followup:'none',evidence:[{messageId:body.evidenceId,quote}]}});
+      }else if((await import('../../src/utils/contactPreferences.ts')).contactStop(lead.profile))invalid('reception_contact_stopped',409);
       await db.query("UPDATE portal_leads SET profile=JSON_SET(profile,'$.whatsappFollowupAllowed',CAST(:p2 AS JSON)) WHERE id=:p1",[lead.id,JSON.stringify(body.allowed)]);
       await db.query('UPDATE whatsapp_conversations SET revision=revision+1 WHERE environment=:p1 AND id=:p2',[waEnvironment(),id]);
       await fact(db,lead.id,'whatsapp.followup_permission',employee.id,{conversationId:id,allowed:body.allowed,evidenceMessageId:body.evidenceId});
@@ -47,7 +54,7 @@ export async function whatsappAction(db:any,employee:Employee,id:string,body:any
       row.control='human';row.owner_id=employee.id;
     }else{
       if(row.owner_id!==employee.id&&!manager)invalid('whatsapp_control_forbidden',403);
-      if(body.action==='resume_ai'){if(reception?.data.automation?.paused?.kind==='contact_stopped'||row.profile.whatsappContactStoppedAt&&row.profile.whatsappFollowupAllowed===false)invalid('reception_contact_stopped',409);row.control='ai';row.owner_id=null;if(reception)reception.data.automation={version:receptionServicePolicy,resumedAt:new Date().toISOString(),resumedBy:employee.id};}
+      if(body.action==='resume_ai'){if(reception?.data.automation?.paused?.kind==='contact_stopped'||!contactServiceReplyAllowed(row.profile,reception?.data.contactServiceReturn?.messageIds??[],reception?.data.contactServiceReturn))invalid('reception_contact_stopped',409);row.control='ai';row.owner_id=null;if(reception)reception.data.automation={version:receptionServicePolicy,resumedAt:new Date().toISOString(),resumedBy:employee.id};}
       else if(body.action==='close')row.control='closed';
       else if(body.action==='assign'){
         if(!manager||typeof body.ownerId!=='string')invalid('whatsapp_assignment_forbidden',403);
@@ -73,22 +80,28 @@ export async function whatsappReply(db:any,employee:Employee,id:string,body:any,
     if(body.revision!==row.revision)invalid('whatsapp_revision_conflict',409);
     if(body.kind!=='note'&&(row.control!=='human'||row.owner_id!==employee.id))invalid('whatsapp_claim_required',409);
     if(typeof body.text!=='string'||!body.text.trim()||body.text.length>4000)invalid('whatsapp_message_invalid');
-    const template=body.template;
+    const template=body.kind==='note'?undefined:body.template;
+    const mid=randomUUID();
+    const incoming=body.kind==='note'?[]:(await db.query("SELECT id FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1",[waEnvironment(),id])).rows;
+    const replyIds=incoming.map((m:any)=>m.id);
+    const contact=body.kind==='note'?undefined:(template?{customer:await currentContact(db,row.lead_id)}:await assertContactReply(db,id,row.lead_id,replyIds));
     if(body.kind!=='note'&&!template&&!customerWindow(row.last_inbound_at,now.getTime()))invalid('whatsapp_template_required',409);
     let approved;
     if(template){
       approved=(await db.query("SELECT * FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED'",[waEnvironment(),template.name,template.language])).rows[0];
-      if(!approved||approved.category!=='UTILITY'||!Array.isArray(template.parameters)||template.parameters.some((p:any)=>typeof p!=='string'||!p.trim()||p.length>500))invalid('whatsapp_template_unavailable');
-      const rendered=whatsAppTemplateText(approved.data,template.parameters);
+      if(!approved||template.name==='hello_world'||!['UTILITY','MARKETING'].includes(approved.category)||!contactPurposes.includes(template.purpose)||!Array.isArray(template.parameters)||template.parameters.some((p:any)=>typeof p!=='string'||!p.trim()||p.length>500))invalid('whatsapp_template_unavailable');
+      const rendered=renderWhatsAppTemplate(approved.data,template);
       if(rendered===null)invalid('whatsapp_template_parameters_invalid');
-      // Permission to reply to an incoming message is not consent to subsequent outbound contact.
-      if(row.profile.whatsappFollowupAllowed!==true)invalid('whatsapp_followup_permission_required',409);
-      if(body.text!==rendered)invalid('whatsapp_template_changed',409);
-      if(rendered.length>4000)invalid('whatsapp_message_invalid');
+      const basis=templateContactBasis(contact?.customer?.profile,approved.category,template.purpose);
+      if(!basis.allowed)invalid(basis.reason??'customer_request_required',409);
+      template.basisId=basis.basisId;
+      await claimContactRequest(db,contact!.customer,template.purpose,basis.basisId!,mid);
+      if(body.text!==rendered.text)invalid('whatsapp_template_changed',409);
+      if(rendered.text.length>4000)invalid('whatsapp_message_invalid');
     }
-    const settings=await readWhatsAppSettings(db),mid=randomUUID();
+    const settings=await readWhatsAppSettings(db);
     await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11)",
-      [waEnvironment(),mid,id,body.requestId,body.kind==='note'?'note':'out',employee.id,template?'template':'text',body.text.trim(),body.kind==='note'?'received':'pending',{revision:row.revision,mode:settings.mode,settingsRevision:settings.revision,...(template?{template}:{}),employeeName:employee.displayName??employee.id},now]);
+      [waEnvironment(),mid,id,body.requestId,body.kind==='note'?'note':'out',employee.id,template?'template':'text',body.text.trim(),body.kind==='note'?'received':'pending',{revision:row.revision,mode:settings.mode,settingsRevision:settings.revision,...(template?{template}:{}),contactReplyTo:replyIds,employeeName:employee.displayName??employee.id},now]);
     await db.query('UPDATE whatsapp_conversations SET updated_at=:p3 WHERE environment=:p1 AND id=:p2',[waEnvironment(),id,now]);
     await fact(db,row.lead_id,body.kind==='note'?'whatsapp.note':'whatsapp.reply.queued',employee.id,{messageId:mid,conversationId:id});
     return {messageId:mid,conversationId:id};

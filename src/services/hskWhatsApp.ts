@@ -65,6 +65,7 @@ export function hskWhatsAppDraft(
   profile: Partial<LeadProfile> | null,
   rawResult: unknown,
   lang: HskLanguage,
+  source=typeof window==='undefined'?'':window.location.search,
 ) {
   const t = (zh: string, en: string, id: string) =>
     chooseText(lang, zh, en, id);
@@ -178,7 +179,7 @@ export function hskWhatsAppDraft(
   const message = lines.join("\n");
   return {
     message,
-    url: new URL(publicWhatsAppEntryUrl(message,typeof window==='undefined'?'':window.location.search,'/chat',lang),typeof window==='undefined'?'https://uperedu.com':window.location.origin).href,
+    url: new URL(publicWhatsAppEntryUrl(message,source,'/chat',lang),typeof window==='undefined'?'https://uperedu.com':window.location.origin).href,
     includesResult: !!result,
   };
 }

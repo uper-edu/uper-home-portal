@@ -17,7 +17,7 @@ export async function resendOrderConfirmation(c:Client,order:any,requestId:unkno
  if((await c.query('SELECT event_key FROM enrollment_notification_receipts WHERE event_key=:p1',[key])).rows.length)return orderConfirmationMail(c,order);
  const latest=await orderConfirmationMail(c,order);
  if(!latest.canResend||latest.attemptId!==previousAttempt)invalid('enrollment_order_mail_check_required',409);
- await orderNotice(c,'seat_reserved',order.id,'resend-'+requestId,{price:Math.max(0,Number(order.price)-Number(order.received))});
+ await orderNotice(c,'seat_reserved',order.id,'resend-'+requestId,{price:Math.max(0,Number(order.price)-Number(order.received)),explicitOrderResend:true});
  await c.query("INSERT INTO portal_audit(actor,action,data) VALUES('visitor','enrollment.order_mail.requested',:p1)",[{orderId:order.id,requestId}]);
  return orderConfirmationMail(c,order);
 }

@@ -1,3 +1,4 @@
+import {currentPublicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
@@ -625,7 +626,7 @@ export default function FAQ() {
             </p>
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
               <a 
-                href="https://wa.me/6281116612062" 
+                href={currentPublicWhatsAppEntryUrl('','/faq',i18n.language)}
                 target="_blank" 
                 rel="noopener noreferrer" 
                 className={`w-full sm:w-auto px-6 py-3 text-white font-extrabold rounded-full active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer ${

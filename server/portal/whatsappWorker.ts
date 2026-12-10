@@ -1,3 +1,7 @@
+import {contactServiceReplyAllowed} from '../../src/utils/contactPreferences.ts';
+import {currentContact} from './contactPreferences.ts';
+import {reviewContactInstructions} from './contactUnderstanding.ts';
+import {applyContactDecision} from './contactPreferences.ts';
 import {receptionVerifiedContext} from './receptionWork.ts';
 import {isReceptionAttachment,attachmentUnsupportedNotice} from '../../src/utils/receptionWork.ts';
 import {receptionServicePolicy,receptionServiceState,receptionFailureCode,receptionReplyDelivered} from '../../src/utils/receptionService.ts';
@@ -24,7 +28,7 @@ import {applyWhatsAppConsultationService} from './consultationServices.ts';
 import {consultationModelContext,readConsultationRecord,recordConsultationDecision,type ConsultationRecord} from './consultationRecords.ts';
 import type {ConsultationDecision} from '../../src/utils/consultationRecord.ts';
 type Transaction=<T>(work:(db:any)=>Promise<T>)=>Promise<T>;
-export async function processWhatsApp({transaction,consult=whatsappConsultation,clock=new Date(),conversationId}:{transaction:Transaction;consult?:typeof whatsappConsultation;clock?:Date;conversationId?:string}){
+export async function processWhatsApp({transaction,consult=whatsappConsultation,contactReview=reviewContactInstructions,clock=new Date(),conversationId}:{transaction:Transaction;consult?:typeof whatsappConsultation;contactReview?:typeof reviewContactInstructions;clock?:Date;conversationId?:string}){
   const env=waEnvironment();
   const job:any=await transaction(async db=>{
     // AI generation is safe to retry, but a previously queued reply is not regenerated.
@@ -48,6 +52,16 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
         await db.query("UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2",[env,row.id]);row.control='ai';row.revision++;
       }
     }
+    if(reception?.data.contactReviewVersion===1){
+      const current=(await db.query("SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) ORDER BY created_at,id",[env,row.id,JSON.stringify(jobs.map((j:any)=>j.message_id))])).rows;
+      const unreviewed=current.filter((m:any)=>m.data?.contactReview?.state==='pending');
+      if(unreviewed.length){
+        for(const j of jobs)await db.query("UPDATE whatsapp_jobs SET state='processing',claimed_at=:p3 WHERE environment=:p1 AND id=:p2",[env,j.id,clock]);
+        const history=(await db.query("SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 30",[env,row.id])).rows.reverse();
+        return {contactReviewOnly:true,conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:unreviewed.map((m:any)=>m.id),allMessageIds:jobs.map((j:any)=>j.message_id),messages:[...history,...unreviewed.filter((m:any)=>!history.some((h:any)=>h.id===m.id))]};
+      }
+    }
+    if(reception?.data.contactReviewVersion===1){const contact=await currentContact(db,row.lead_id);if(!contactServiceReplyAllowed(contact?.profile,jobs.map((j:any)=>j.message_id),reception.data.contactServiceReturn)){await deferReceptionMessages(db,row.id,jobs.map((j:any)=>j.message_id),'contact_stopped');return;}}
     const service=receptionServiceState({channel:'whatsapp',control:row.control,mode:reception?.mode,ownerId:row.owner_id??reception?.owner_id,help:reception?.data.help,automation:reception?.data.automation});
     if(!service.canGenerate){await deferReceptionMessages(db,row.id,jobs.map((j:any)=>j.message_id),service.code??'manual');return;}
     for(const j of jobs)await db.query("UPDATE whatsapp_jobs SET state='processing',claimed_at=:p3 WHERE environment=:p1 AND id=:p2",[env,j.id,clock]);
@@ -58,9 +72,30 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     const latest=messages.filter((m:any)=>m.direction==='in').at(-1);
     const selection=latest&&jobs.some((j:any)=>j.message_id===latest.id)?await resolveWhatsAppClassSelection(db,row,latest):null;
     const selectionSubject=selection?.courseEnquiry?(await readConsultationRecord(db,'whatsapp',row.id))?.data?.subject??'contact':undefined;
-    return {conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:jobs.map((j:any)=>j.message_id),messages,selection,selectionSubject,verifiedContext:receptionVerifiedContext(reception),settingsRevision:(await readWhatsAppSettings(db)).revision};
+    return {conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:jobs.map((j:any)=>j.message_id),messages,selection,selectionSubject,verifiedContext:receptionVerifiedContext(reception),settingsRevision:(await readWhatsAppSettings(db)).revision,contactPolicyReviewed:reception?.data.contactReviewVersion===1};
   });
   if(!job)return;
+  if(job.contactReviewOnly){
+    let decision:Awaited<ReturnType<typeof reviewContactInstructions>>|undefined;
+    let reviewFailure:any;
+    try{decision=await transaction(db=>contactReview(db,job.messages,job.pendingMessageIds));}catch(error){reviewFailure=error;/* Visible review, never a guessed permission. */}
+    const outcome=await transaction(async db=>{
+      const row=(await db.query('SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,job.conversation.id])).rows[0];
+      if(!row)return {state:'superseded'};
+      if(row.revision!==job.conversation.revision){for(const id of job.jobs)await db.query("UPDATE whatsapp_jobs SET state='pending',claimed_at=NULL WHERE environment=:p1 AND id=:p2 AND state='processing'",[env,id]);return {state:'superseded'};}
+      const audit={usage:decision?.reviewUsage??reviewFailure?.reviewUsage??[],failures:decision?.reviewFailures??reviewFailure?.reviewFailures??[],at:clock.toISOString()};
+      await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.diagnostics',CAST(:p4 AS JSON)) WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",[env,row.id,JSON.stringify(job.pendingMessageIds),audit]);
+      if(!decision){
+        await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.state','needs_review') WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",[env,row.id,JSON.stringify(job.pendingMessageIds)]);
+        await raiseReceptionHelp(db,'whatsapp',row.id,'Please review whether the customer wants to stop contact or continue this enquiry.',job.pendingMessageIds.at(-1),row.lead_id,clock,{category:'business_action',pause:'ai_failure',code:'contact_review_required',recoverOnInbound:false,blocking:true,evidenceIds:job.pendingMessageIds});
+        await deferReceptionMessages(db,row.id,job.allMessageIds,'contact_review_required');return {state:'contact_review_required'};
+      }
+      await applyContactDecision(db,{channel:'whatsapp',id:row.id,leadId:row.lead_id,decision,actor:'ai',at:clock});
+      await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.state','reviewed') WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",[env,row.id,JSON.stringify(job.pendingMessageIds)]);
+      if(!['whatsapp','all'].includes(decision.stop))for(const id of job.jobs)await db.query("UPDATE whatsapp_jobs SET state='pending',claimed_at=NULL WHERE environment=:p1 AND id=:p2 AND state='processing'",[env,id]);
+      return {state:'contact_reviewed'};
+    });publishReceptionChange('whatsapp',job.conversation.id);return outcome;
+  }
   let result:Awaited<ReturnType<typeof whatsappConsultation>>|undefined;
   let failures:{provider?:string;model?:string;code:string}[]=[];
   let failureUsage:NonNullable<Awaited<ReturnType<typeof whatsappConsultation>>['usage']>=[];
@@ -76,7 +111,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
       consultationContext:await consultationModelContext(db,'whatsapp',job.conversation.id)}));
     if(result&&attachments.length&&written.length)result.reply=attachmentUnsupportedNotice(result.language??'id',true)+'\n\n'+result.reply;
   }catch(error){failureUsage=(error as any).usage??[];failures=(error as any).failures??[{code:receptionFailureCode(error)}];/* Keep a visible human queue state; never guess intent. */}
-  if(result)failures=result.failures??[];
+  if(result){failures=result.failures??[];if(job.contactPolicyReviewed)result.stopContact=false;}
   // A verified menu action is an explicit product choice, not free-text inference.
   // Preserve the learner already discussed; do not derive demographics or a new contact.
   const selectedMessage=job.selection?.courseEnquiry?current.filter((m:any)=>m.direction==='in'&&m.body?.trim()).at(-1):undefined;

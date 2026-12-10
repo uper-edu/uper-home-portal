@@ -1,3 +1,4 @@
+import {PublicContentLink} from '../components/PublicContentLink';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { client } from '../cmsClient';
@@ -100,7 +101,7 @@ export default function CampaignDetail() {
   const { isApple } = useDesignStyle();
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [campaign, setCampaign] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [metadataUnavailable, setMetadataUnavailable] = useState(false);
@@ -214,7 +215,7 @@ export default function CampaignDetail() {
 
           <div className="prose prose-lg prose-slate max-w-none">
             {campaign.content ? (
-              <PortableText value={campaign.content} components={ptComponents} />
+              <PortableText value={campaign.content} components={{...ptComponents,marks:{link:({value,children}:any)=><PublicContentLink href={value?.href} source={window.location.search} language={i18n.language} surface="/campaign">{children}</PublicContentLink>}}} />
             ) : (
               <p className="text-lg text-slate-600">{t("details.moreDetailsSoon")}</p>
             )}
@@ -222,8 +223,8 @@ export default function CampaignDetail() {
 
           {campaign.buttonLink && (
             <div className="mt-12 pt-12 border-t border-slate-100 text-center">
-              <a
-                href={campaign.buttonLink}
+              <PublicContentLink
+                href={campaign.buttonLink} source={window.location.search} language={i18n.language} surface="/campaign"
                 target="_blank"
                 rel="noopener noreferrer"
                 className={`inline-flex items-center justify-center gap-2 text-white px-10 py-4 rounded-full font-bold transition-all text-lg ${
@@ -233,7 +234,7 @@ export default function CampaignDetail() {
                 }`}
               >
                 {campaign.buttonText || t("details.participateNow")}
-              </a>
+              </PublicContentLink>
             </div>
           )}
         </motion.div>

@@ -19,7 +19,7 @@ test('enrollment notices enqueue with one consistent mail configuration read',as
   const receipts:unknown[][]=[];
   const events:unknown[][]=[];
   const client={query:async(sql:string,args:unknown[] = [])=>{
-    if(sql.startsWith('SELECT value FROM portal_settings'))return {rows:[]};
+    if(sql.startsWith('SELECT value FROM portal_settings')||sql.includes('FROM consultation_subscriptions'))return {rows:[]};
     if(sql.includes('enrollment_mail_configuration')){
       reads++;
       return {rows:[{revision,config:{accounts:[],delivery:{mode,generation:'fixture-generation'}}}]};
@@ -65,7 +65,7 @@ test('a simulated enrollment receipt uses WAT for class facts and the payment de
   const cohort={id:'wat-fixture-class',data:{level:'HSK 1',timeZone:'Africa/Lagos',firstLesson:'2026-11-27T19:00',
     weeklySchedule:{days:[5],start:'19:00',lessons:1},minutes:45,minimumPaid:5,capacity:10}};
   const client={query:async(sql:string,args:unknown[] = [])=>{
-    if(sql.startsWith('SELECT value FROM portal_settings'))return {rows:[]};
+    if(sql.startsWith('SELECT value FROM portal_settings')||sql.includes('FROM consultation_subscriptions'))return {rows:[]};
     if(sql.includes('enrollment_mail_configuration'))return {rows:[]};
     if(sql.includes('INSERT INTO enrollment_notification_receipts')){
       assert.equal(args[5],'simulated');
@@ -75,7 +75,7 @@ test('a simulated enrollment receipt uses WAT for class facts and the payment de
     if(sql.includes('AS cutoff'))return {rows:[{cutoff:'2026-11-26 19:00:00.000000',paid:5,received:5,waiting:0}]};
     if(sql.includes('JOIN enrollment_proofs'))return {rows:[]};
     if(sql.includes('FROM enrollment_orders'))return {rows:[{
-      email:'wat-fixture@example.invalid',data:{name:'Fixture'},attribution:{lang:'zh'},
+      email:'wat-fixture@example.invalid',data:{name:'Fixture',notificationLanguage:'en'},attribution:{lang:'zh'},
       class_data:cohort.data,
       deadline:'2026-11-26T17:30:00Z',
     }]};
@@ -129,71 +129,36 @@ test('Saturday 08:00 WIB switches to the prior Monday-to-Monday period',()=>{
   for(const value of ['2026-11-01','2026-11-32','2026-02-30','2026-11-02T00:00:00Z']) assert.equal(enrollmentWeekOf(value),null);
 });
 
-test('each email template renders localized HTML and plain text and escapes saved names',()=>{
-  for(const kind of Object.keys(enrollmentEmailSubjects) as EnrollmentEmailKind[]) {
-    for(const language of ['zh','en','id']){
-      const email=renderEnrollmentEmail(kind,{language,salutation:'<Santi> & Co',code:'123456',class:'HSK 1',format:'standard',period:'weekend',
-        firstLesson:'2026-12-19T15:00',schedule:'Sat & Sun',deadline:'2026-11-15T01:00:00Z',price:575000,
-        received:575000,orderId:'QA-123',url:'/enrollment/mine?lang='+language,refunded:100000,installment:50000});
-      assert.match(email.subject,/\bUPER\b/);
-      assert.doesNotMatch(email.html,/<h1\b/);
-      assert.ok(!email.text.startsWith(email.subject));
-      assert.match(email.html,new RegExp('<html lang="'+language+'">'));
-      assert.match(email.html,/&lt;Santi&gt; &amp; Co/);
-      assert.match(email.text,/<Santi> & Co/);
-      const contactLink=email.text.split('\n\n').at(-1)!.split(' ').at(-1)!;
-      const contact=new URL(contactLink);
-      assert.equal(contact.pathname,enrollmentEmailWhatsAppPath);
-      const supportMessage=contact.searchParams.get('text')!;
-      assert.ok(supportMessage.includes('UPER'));
-      assert.ok(email.html.includes(contactLink));
-      assert.doesNotMatch(supportMessage,/123456|Santi/);
-      const otp=kind==='otp_apply'||kind==='otp_mine';
-      const index=['zh','en','id'].indexOf(language);
-      const hasSchedule=!otp&&!['payment_confirmed','refund_accepted','refund_recorded'].includes(kind);
-      const opening=email.text.split('\n\n')[1];
-      assert.ok(opening);
-      assert.doesNotMatch(opening,/HSK 1|123456|WIB/);
-      const openingPosition=email.html.indexOf(opening.replaceAll('&','&amp;').replaceAll("'",'&#39;'));
-      assert.ok(openingPosition>=0&&openingPosition<email.html.indexOf(otp?'123456':'HSK1'));
-      assert.equal(supportMessage.includes('QA-123'),!otp);
-      assert.equal(supportMessage.includes('HSK1'),!otp);
-      assert.equal(email.html.includes('123456'),otp);
-      assert.equal(email.html.includes('/enrollment/mine?lang='),!otp);
-      assert.equal(email.html.includes('HSK1'),!otp);
-      assert.equal(email.text.includes('Sat & Sun'),hasSchedule);
-      assert.equal(email.text.split('Best regards,')[0].split('Salam hormat,')[0].split('谢谢！')[0].includes('WIB'),hasSchedule);
-      assert.ok(email.text.includes(['谢谢！','Best regards,','Salam hormat,'][index]+'\n'));
-      assert.ok(email.html.includes(['标准班','Standard','Standar'][index])===!otp);
-    }
-  }
+test('each enrollment email uses the shared brand and language, escapes names and keeps secrets out of the footer',()=>{
+ for(const language of ['zh','en','id'])for(const kind of Object.keys(enrollmentEmailSubjects) as EnrollmentEmailKind[]){
+  const email=renderEnrollmentEmail(kind,{language,salutation:'<Santi> & Co',code:'123456',class:'HSK 1',format:'standard',period:'weekend',
+   firstLesson:'2027-01-09T15:00',orderId:'QA-123',url:'/enrollment/payment?order=QA-123',received:920000,price:920000});
+  assert.equal(email.language,language);assert.match(email.html,/<h1\b/);assert.match(email.html,/alt="UPER"/);
+  assert.ok(email.html.includes('&lt;Santi&gt; &amp; Co'));assert.ok(email.text.includes('<Santi> & Co'));
+  const footer=email.html.slice(email.html.indexOf('data-email-footer="standard"'));
+  assert.doesNotMatch(footer,/123456|QA-123|Santi/);assert.match(footer,/uperedu\.com/);
+  assert.match(footer,/\/enrollment\/mine\?lang=/);assert.match(footer,/\/privacy\?lang=/);
+  assert.doesNotMatch(footer,/unsubscribe|Unsubscribe|退订|Berhenti berlangganan/);
+  const otp=kind==='otp_apply'||kind==='otp_mine';assert.equal(email.html.includes('123456'),otp);
+  assert.equal(email.text.includes('QA-123'),!otp);
+  const body=email.html.slice(email.html.indexOf('<body'));
+  const opening=email.text.split('\n\n')[1];assert.ok(opening&&body.includes(opening.replaceAll('&','&amp;').replaceAll("'",'&#39;')));
+ }
 });
 
-test('enrollment email footer follows the current public origin and puts Chat third in HTML and text',()=>{
-  for(const [environment,origin] of [
-    ['dev','http://localhost:3000'],
-    ['test','https://home.prototype.uperedu.com'],
-    ['prod','https://uperedu.com'],
-  ]){
-    for(const language of ['zh','en','id']){
-      const env={PORTAL_ENV:environment,PORTAL_PUBLIC_ORIGIN:origin};
-      const email=renderEnrollmentEmail('seat_reserved',{language,url:'/enrollment/payment?order=qa'},env);
-      const hrefs=[...email.html.matchAll(/href="([^"]+)"/g)].map(match=>new URL(match[1]));
-      assert.ok(hrefs.every(link=>link.origin===origin));
-      assert.deepEqual(hrefs.map(link=>link.pathname),[
-        '/enrollment/payment','/','/enrollment','/chat','/enrollment/mine',enrollmentEmailWhatsAppPath,
-      ]);
-      assert.ok(hrefs.slice(1,4).every(link=>link.searchParams.get('lang')===language));
-      const foot=email.text.split('\n\n').slice(-5).map(line=>new URL(line.split(' ').at(-1)!));
-      assert.deepEqual(foot.map(String),hrefs.slice(1).map(String));
-      const target=new URL(enrollmentEmailWhatsAppDestination(foot[4].searchParams.get('text')));
-      assert.equal(target.origin,'https://wa.me');
-      assert.equal(target.pathname,'/6281116612062');
-      assert.equal(target.searchParams.get('text'),foot[4].searchParams.get('text'));
-    }
-  }
-  const misconfigured=renderEnrollmentEmail('otp_apply',{language:'zh',code:'123456'},{PORTAL_ENV:'test'});
-  assert.doesNotMatch(misconfigured.html,/href=|localhost|uperedu\.com/);
+test('fixed official footer links stay separate from protected order and environment links',()=>{
+ for(const [environment,origin]of [['dev','http://localhost:3000'],['test','https://home.prototype.uperedu.com'],['prod','https://uperedu.com']])for(const language of ['zh','en','id']){
+  const email=renderEnrollmentEmail('seat_reserved',{language,url:'/enrollment/payment?order=qa'},{PORTAL_ENV:environment,PORTAL_PUBLIC_ORIGIN:origin});
+  const footer=email.html.slice(email.html.indexOf('data-email-footer="standard"'));
+  const hrefs=[...footer.matchAll(/href="([^"]+)"/g)].map(m=>new URL(m[1].replaceAll('&amp;','&')));
+  assert.deepEqual(hrefs.map(u=>u.pathname),['/','/enrollment','/enrollment/mine',enrollmentEmailWhatsAppPath,'/privacy']);
+  assert.ok(hrefs.every(u=>u.searchParams.get('lang')===language));
+  assert.equal(hrefs[0].origin,'https://uperedu.com');assert.equal(hrefs[4].origin,'https://uperedu.com');
+  assert.ok(hrefs.slice(1,4).every(u=>u.origin===origin));assert.doesNotMatch(footer,/order=qa/);
+ }
+ const missing=renderEnrollmentEmail('otp_apply',{language:'en',code:'123456'},{PORTAL_ENV:'test'});
+ assert.doesNotMatch(missing.html,/localhost|\/enrollment\/mine|\/api\/enrollment/);
+ assert.match(missing.html,/https:\/\/uperedu\.com/);
 });
 
 test('payment confirmation leaves class arrangements to staff and has no separate opening email',()=>{
@@ -294,7 +259,7 @@ test('assistance mail retries only the latest failed attempt and creates one sim
   let queued=0;
   const client={query:async(sql:string,args:unknown[] = [])=>{
     if(sql.includes('FROM enrollment_notification_receipts'))return {rows:latest?[latest]:[]};
-    if(sql.startsWith('SELECT value FROM portal_settings'))return {rows:[]};
+    if(sql.startsWith('SELECT value FROM portal_settings')||sql.includes('FROM consultation_subscriptions'))return {rows:[]};
     if(sql.includes('enrollment_mail_configuration'))return {rows:[{revision:1,config:{
       accounts:[],delivery:{mode:'smtp',generation:'fixture-generation'},
     }}]};

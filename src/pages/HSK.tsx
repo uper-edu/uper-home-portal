@@ -1,3 +1,4 @@
+import {publicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import {PublicCourseLinks} from '../components/PublicCourseContent';
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -268,7 +269,7 @@ export default function HSK() {
             <p className="text-xl text-slate-300 leading-relaxed mb-10">
               {t("hsk.benefits.desc")}
             </p>
-            <a href="https://wa.me/6281116612062" target="_blank" rel="noopener noreferrer" className={`inline-flex items-center justify-center text-white px-8 py-4 rounded-full font-medium transition-all text-lg ${
+            <a href={publicWhatsAppEntryUrl('',params.toString(),'/hsk',i18n.language)} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center justify-center text-white px-8 py-4 rounded-full font-medium transition-all text-lg ${
               isApple 
                 ? 'bg-white/15 hover:bg-white/25 border border-white/10 shadow-none' 
                 : 'bg-primary-600 hover:bg-primary-700 shadow-lg shadow-primary-500/30'

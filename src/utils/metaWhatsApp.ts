@@ -16,7 +16,7 @@ export function whatsAppMetaSource(raw:any):MetaSource{
  const observed=(source:MetaSource)=>{const at=Date.parse(raw?.observedAt??'');return Number.isFinite(at)?{...source,observedAt:new Date(at).toISOString()}:source;};
  if(raw?.kind==='first_party_entry'){
   const params=new URLSearchParams();for(const [key,value] of Object.entries(raw.parameters??{}))if(typeof value==='string')params.set(key,value);
-  const source=metaSource(params,'/enrollment');if(raw.status==='conflict'||raw.conflicts?.length){source.status='conflict';source.conflicts=[...new Set([...source.conflicts,...(raw.conflicts??[])])];}return observed(source);
+  const source=metaSource(params,raw.landingPath??'/enrollment');if(raw.status==='conflict'||raw.conflicts?.length){source.status='conflict';source.conflicts=[...new Set([...source.conflicts,...(raw.conflicts??[])])];}return observed(source);
  }
  if(raw?.source_type==='ad'&&/^\d{1,32}$/.test(raw.source_id??''))return observed(metaSource(new URLSearchParams({utm_source:'meta',utm_medium:'paid_social',meta_ad_id:raw.source_id}),'/enrollment'));
  return metaSource('','/enrollment');

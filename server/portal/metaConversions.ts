@@ -96,9 +96,15 @@ export function consultationObservationKey(){
  const req=context.getStore();if(!req?.publicRequest)return undefined;
  return digest(JSON.stringify([usableMetaIdentifier(req.fbc,'fbc')?req.fbc:'',req.source.observedAt??'']));
 }
-export async function recordMetaConsultationSource(db:MetaDb,reference:string,visitor:string,query:unknown,surface:string){
+export function consultationObservedSource(query:unknown,surface:string){
+ const req=context.getStore(),declared=metaSource(typeof query==='string'?query:'',surface);
+ const same=req&&JSON.stringify(declared.parameters)===JSON.stringify(req.source.parameters)&&JSON.stringify(declared.conflicts)===JSON.stringify(req.source.conflicts);
+ return {...declared,...(same&&req.source.observedAt?{observedAt:req.source.observedAt}:{})};
+}
+export async function recordMetaConsultationSource(db:MetaDb,reference:string,visitor:string,query:unknown,surface:string,observedSource?:MetaSource){
  const config=await installed(db),req=context.getStore();if(!config||!req?.publicRequest)return;
- const source=hasMetaSource(req.source)?req.source:metaSource(typeof query==='string'?query:'',surface);
+ const declared=consultationObservedSource(query,surface);
+ const source=observedSource??(hasMetaSource(declared)?declared:req.source);
  const {captureBrowserJourney}=await import('./conversionJourney.ts');
  await captureBrowserJourney(db,visitor,{captureId:reference,source:(await import('../../src/utils/metaConversions.ts')).metaSourceHeader({...source,observedAt:source.observedAt??new Date().toISOString()})},anonymousRequestMatching());
 }

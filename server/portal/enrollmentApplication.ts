@@ -55,6 +55,7 @@ import { applyEnrollmentPaymentCredits, lockEnrollmentFunds, updateEnrollmentPay
 import { mountEnrollmentCardTargets } from './enrollmentCardTargets.ts';
 import { mountEnrollmentClassActions } from './enrollmentClassActions.ts';
 import { enrollmentAssistanceLink, enrollmentEmailWhatsAppDestination, enrollmentEmailWhatsAppPath, renderEnrollmentEmail } from './enrollmentEmail.ts';
+import {readMailBrandSettings,resolveMailLanguage} from './mailBrandSettings.ts';
 import { lockEnrollmentEmail } from './enrollmentEmailAccess.ts';
 import { hasConfiguredEnrollmentBank,mountEnrollmentBank,readEnrollmentBank,readEnrollmentReceivingAccounts } from './enrollmentBank.ts';
 import {enrollmentReceivingAccountMaxLength} from '../../src/utils/enrollmentBank.ts';
@@ -382,7 +383,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   });
   post(base+'/consultation',async(q,r)=>{
     const owner=await visitor(q,r);
-    const result=await enrollTx(c=>publicWhatsAppDestination(c,owner.id,q.body));
+    const result=await enrollTx(c=>publicWhatsAppDestination(c,owner.id,q.body,q));
     r.json(result);
   });
   mountGuestEnrollmentInterests(app,{wrap,post,transact:enrollTx,visitor,lockClass,expireSeats,requireNewEnrollment});
@@ -461,7 +462,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       [id, otpHash(id, code), email,emailCodeMinutes,emailResendSeconds]);
       const resendDeadline=performance.now()+emailResendSeconds*1000;
       const message=renderEnrollmentEmail(!assisted&&q.body.purpose==='mine'?'otp_mine':'otp_apply',{
-        language:q.body.language,code,codeMinutes:emailCodeMinutes,
+        brand:(await readMailBrandSettings(c)).settings,language:(await resolveMailLanguage(c,{explicit:q.body.emailLanguage,context:q.body.language,allowChinese:true})).language,code,codeMinutes:emailCodeMinutes,
       });
       if(intent!==undefined)await beginEnrollmentIntentMail(c,intent,intentVisitor!.id,email,id);
       await emailAttemptDelivery(c,id,email,'unknown');

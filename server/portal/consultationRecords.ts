@@ -37,7 +37,7 @@ export async function consultationModelContext(db:ConsultationDb,channel:Consult
  const record=await readConsultationRecord(db,channel,id),settings=await readConsultationSettings(db);
  const offers=record?(await db.query("SELECT id,kind,state,data FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 ORDER BY created_at DESC,id LIMIT 12",[waEnvironment(),record.id])).rows:[];
  const source=await consultationSource(db,channel,id);
- const invitation=await scopedConsultationInvitation(db,record??{id:'',lead_id:source?.lead_id??null,visitor_scope:source?.visitor_id?consultationHash(['consultation-visitor-v3',waEnvironment(),source.visitor_id]):null} as ConsultationRecord);
+ const invitation=await scopedConsultationInvitation(db,record??{id:'',channel,lead_id:source?.lead_id??null,visitor_scope:source?.visitor_id?consultationHash(['consultation-visitor-v3',waEnvironment(),source.visitor_id]):null} as ConsultationRecord);
  return {availableServices:settings.services,channel,knownChannelRoute:channel==='whatsapp',
   entryCue:consultationEntryCue(channel,source.source,source.attribution),
   currentFacts:record?.data?.facts?.current??{},recommendations:record?.data?.facts?.recommendations??{},
@@ -45,13 +45,13 @@ export async function consultationModelContext(db:ConsultationDb,channel:Consult
   existingOffers:offers.map(o=>({id:o.id,kind:o.kind,state:o.state,subjectRevision:o.data?.subjectRevision??0})),
   deliveryClaimsAllowed:false};
 }
-/** Refusal crosses this browser's tabs and safely confirmed customer channels.
- * Only the invitation state is shared here, never another conversation's content.
+/** Invitation preferences cross this browser's tabs only within the same channel.
+ * Global contact stops are checked separately, never inferred from an invitation.
  */
-export async function scopedConsultationInvitation(db:ConsultationDb,record:Pick<ConsultationRecord,'id'|'lead_id'|'visitor_scope'>){
- const row=(await db.query(`SELECT data->'$.invitation' AS invitation FROM consultation_records WHERE environment=:p1
+export async function scopedConsultationInvitation(db:ConsultationDb,record:Pick<ConsultationRecord,'id'|'lead_id'|'visitor_scope'|'channel'>){
+ const row=(await db.query(`SELECT data->'$.invitation' AS invitation FROM consultation_records WHERE environment=:p1 AND channel=:p5
   AND (id=:p2 OR (:p3 IS NOT NULL AND visitor_scope=:p3) OR (:p4 IS NOT NULL AND lead_id=:p4))
-  AND data->>'$.invitation.state' IN ('declined','stopped','requested') ORDER BY data->>'$.invitation.at' DESC,id LIMIT 1`,[waEnvironment(),record.id,record.visitor_scope,record.lead_id])).rows[0];
+  AND data->>'$.invitation.state' IN ('declined','stopped','requested') ORDER BY data->>'$.invitation.at' DESC,id LIMIT 1`,[waEnvironment(),record.id,record.visitor_scope,record.lead_id,record.channel])).rows[0];
  return row?.invitation??{state:'none'};
 }
 async function currentMessages(db:ConsultationDb,channel:ConsultationChannel,id:string,ids:string[]){
@@ -98,6 +98,7 @@ export async function recordConsultationDecision(db:ConsultationDb,input:{channe
  if(already.length){if(already.length===messages.length)return {record,duplicate:true,issues:[] as string[]};invalid('consultation_turn_changed',409);}
  const parsed=readConsultationDecision(input.value,messages,input.currentMessageIds),at=crmInstant(messages.at(-1)?.created_at)??clock;
  const decision=parsed.decision;
+ if(input.channel==='web'&&decision?.contactControl)await (await import('./contactPreferences.ts')).applyContactDecision(db,{channel:'web',id:input.conversationId,leadId:source.lead_id,decision:decision.contactControl,actor:'ai',at:clock});
  for(const message of messages)await db.query(`INSERT INTO consultation_decisions(environment,id,record_id,source_message_id,state,data,created_at)
   VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7)`,[env,consultationHash(['consultation-decision-v3',env,record.id,message.id]),record.id,message.id,decision?'applied':'invalid',
     {version:'consultation-v3',...(decision?{decision}:{issues:parsed.issues}),...(input.model?{model:input.model}:{})},clock]);
@@ -115,6 +116,9 @@ export async function recordConsultationDecision(db:ConsultationDb,input:{channe
     const matches=(await db.query("SELECT id FROM portal_leads WHERE id<>COALESCE(:p1,'') AND (:p1 IS NULL OR COALESCE(profile->>'$.identityMergedInto','')<>:p1) AND ((:p2 IS NOT NULL AND LOWER(profile->>'$.email')=:p2) OR (:p3 IS NOT NULL AND profile->>'$.whatsapp'=:p3)) LIMIT 1",[record.lead_id,email??null,phone??null])).rows;
     if(matches.length)data.identityReview={state:'pending',reason:'unverified_contact_matches_existing',at:clock.toISOString()};
    }
+   if(decision.contact?.replace)delete data.communication;
+   if(data.communication&&decision.contact&&Object.hasOwn(decision.contact,'email'))data.communication={...data.communication,ownerEmail:data.contact?.email??null};
+   if(decision.communication&&(decision.communication.explicit||!data.communication?.explicit||data.communication?.language===null))data.communication={...decision.communication,at:at.toISOString(),ownerEmail:data.contact?.email??null};
    record.qualification=decision.qualification==='qualified'?'qualified':decision.qualification==='withdrawn'?'withdrawn':!record.first_qualified_at?decision.qualification:record.qualification;
    if(decision.qualification==='qualified'&&!record.first_qualified_at)record.first_qualified_at=at;
    record.data=data;record.latest_message_id=messages.at(-1).id;

@@ -1,3 +1,5 @@
+import {useWebsiteWhatsAppContact} from '../services/websiteWhatsAppContact';
+import {currentPublicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import {validContactPhone, contactPhoneText, CONTACT_PHONE_ERROR} from "../utils/contactPhone";
 import React, { useState, useRef, useEffect } from 'react';
 import {contactInquiry,INQUIRY_IDENTITY_CHANGED,INQUIRY_IDENTITY_CANCELLED} from '../services/portalChat';
@@ -25,6 +27,7 @@ export default function Contact({sendInquiry}:{sendInquiry?:(payload:Record<stri
   const phoneRef=useRef<HTMLInputElement>(null);
   const [phoneTouched,setPhoneTouched]=useState(false);
   const { t, i18n } = useTranslation();
+  const whatsappContact=useWebsiteWhatsAppContact();
   const localeText=(en:string,id:string,zh:string)=>i18n.language.startsWith('zh')?zh:i18n.language.startsWith('id')?id:en;
   const { isApple } = useDesignStyle();
   const focusRingClass = isApple ? 'focus:ring-[#0071e3]' : 'focus:ring-primary-500';
@@ -271,15 +274,13 @@ export default function Contact({sendInquiry}:{sendInquiry?:(payload:Record<stri
                 <MessageCircle className="w-6 h-6" />
               </div>
               <div className="flex-1">
-                <h3 className="text-base font-bold mb-1 text-slate-900">{t("contactPage.whatsappPhone", "WhatsApp & Phone")}</h3>
-                <p className="text-slate-600 text-sm mb-3">
-                  +62 811-1661-2062
-                </p>
+                <h3 className="text-base font-bold mb-1 text-slate-900">WhatsApp</h3>
+                {whatsappContact&&<p className="text-slate-600 text-sm mb-3">{whatsappContact}</p>}
                 <a 
-                  href="https://wa.me/6281116612062" 
+                  href={currentPublicWhatsAppEntryUrl('','/contact',i18n.language)}
                   target="_blank" 
                   rel="noopener noreferrer" 
-                  onClick={() => trackConsultationClick('whatsapp', '+62 811-1661-2062')}
+                  onClick={() => trackConsultationClick('whatsapp', 'website')}
                   className="inline-flex items-center gap-2 text-sm text-[#25D366] font-semibold hover:text-[#1da851] transition-colors"
                 >
                   {t("contactPage.freeConsultNow", "Free consult with us NOW!")} &rarr;

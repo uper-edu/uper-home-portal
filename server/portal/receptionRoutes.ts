@@ -1,3 +1,4 @@
+import {contactReviewSource} from './contactPreferences.ts';
 import {readCustomerConversations,readCustomerConversationHistory} from './customerConversations.ts';
 import {listReception,receptionPeers} from './receptionList.ts';
 export {listReception} from './receptionList.ts';
@@ -20,6 +21,9 @@ import {own} from './runtime.ts';
 import {receptionAccess,receptionAction,receptionReply,receptionThread,receptionVisitorSeen,receptionEscalate,storeReceptionDraft,raiseReceptionHelp} from './reception.ts';
 import {whatsappConsultation} from './whatsappConsultation.ts';
 import {readConsultationContext} from './consultationRead.ts';
+import {readConsultationRecord,readConsultationSettings} from './consultationRecords.ts';
+import {readPublicEnrollmentClasses} from './enrollmentCatalog.ts';
+import {prepareCourseUpdate} from './courseUpdateMail.ts';
 import type {ReceptionChannel} from '../../src/utils/reception.ts';
 const wrap=(fn:(q:Request,r:Response)=>Promise<any>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>r.status(e.status??503).json({error:e.status?e.message:'reception_unavailable'}));
 async function actor(q:Request){const e=await platform.authenticate(q);if(!e||e.active===false)invalid('login_required',401);if(!e.permissions.includes('crm.read'))invalid('reception_forbidden',403);if(q.method!=='GET'&&!validMutationOrigin(q))invalid('reception_origin_forbidden',403);return e;}
@@ -35,7 +39,10 @@ export async function receptionDetail(db:any,e:Employee,ch:ReceptionChannel,id:s
   const help=projected?.help??projectReceptionHelp(row?.data.help,activities);
   const pending=ch==='whatsapp'?await pendingReceptionMessages(db,id):(await db.query("SELECT id,metadata->>'$.handling.state' AS handling_state FROM messages WHERE conversation_id=:p1 AND role='user' AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested','queued') ORDER BY sequence LIMIT 100",[id,receptionServicePolicy])).rows;
   const consultation=await readConsultationContext(db,ch,id);
-  return {...history,consultation,diagnostics:await readReceptionDiagnostics(db,ch,id),conversions:await readReceptionConversions(db,customerId,{channel:ch,id}),pending,thread:{pendingCount:projected?.pendingCount??0,pendingSince:projected?.pendingSince,lastActivityAt:projected?.lastActivityAt,control:a.source.control,service:receptionServiceState({channel:ch,control:a.source.control,mode:row?.mode,ownerId:row?.owner_id,help,automation:row?.data.automation}),automation:row?.data.automation,channel:ch,id,leadId:a.source.lead_id,name:a.profile.fullName??'Anonymous visitor',profile:a.profile,source:ch==='web'?a.source.attribution:whatsAppPublicSource(a.source.source),mode:row?.mode??'auto',ownerId:row?.owner_id??null,revision:row?.revision??0,help,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at,freeEntryWindow:row?.data.whatsappWindowV1},messages,peers,orders,customerProgress,customerId,activities,draft:row?.data.draft??'',draftFor:row?.data.draftFor,canReply:a.canReply,actorId:e.id};
+  const templates=ch==='whatsapp'?(await db.query("SELECT name,language,status,category,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED'",[waEnvironment()])).rows:[];
+  const review=ch==='whatsapp'&&row?.data.contactReviewVersion===1?await contactReviewSource(db,id):undefined;
+  const reviewing=!!review,reviewRequired=review?.review_state==='needs_review';
+  return {...history,canRecordContact:canWhatsAppReply(e,a.profile),templates,consultation,diagnostics:await readReceptionDiagnostics(db,ch,id),conversions:await readReceptionConversions(db,customerId,{channel:ch,id}),pending,thread:{contactReviewPending:reviewing,contactReviewRequired:reviewRequired,contactReviewSourceId:review?.conversation_id,contactServiceReturn:row?.data.contactServiceReturn,pendingCount:projected?.pendingCount??0,pendingSince:projected?.pendingSince,lastActivityAt:projected?.lastActivityAt,control:a.source.control,service:receptionServiceState({channel:ch,control:a.source.control,mode:row?.mode,ownerId:row?.owner_id,help,automation:row?.data.automation}),automation:row?.data.automation,channel:ch,id,leadId:a.source.lead_id,name:a.profile.fullName??'Anonymous visitor',profile:{...a.profile,...(!a.profile.contactPreferences&&row?.data.contactPreferences?{contactPreferences:row.data.contactPreferences}:{})},source:ch==='web'?a.source.attribution:whatsAppPublicSource(a.source.source),mode:row?.mode??'auto',ownerId:row?.owner_id??null,revision:row?.revision??0,help,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at,freeEntryWindow:row?.data.whatsappWindowV1},messages,peers,orders,customerProgress,customerId,activities,draft:row?.data.draft??'',draftFor:row?.data.draftFor,canReply:a.canReply,actorId:e.id};
 }
 export function mountReceptionRoutes(app:Express){
   const base='/api/crm/reception';
@@ -73,6 +80,23 @@ export function mountReceptionRoutes(app:Express){
     r.on('close',()=>{closed=true;unsubscribe();untrack();clearInterval(heartbeat);if(batch)clearTimeout(batch);pending.clear();});
   }));
   app.get(base+'/:channel/:id/history',wrap(async(q,r)=>{const e=await actor(q),ch=q.params.channel as ReceptionChannel,id=String(q.params.id);await receptionAccess(pool,e,ch,id);r.set('Cache-Control','no-store').json(await readReceptionHistory(pool,ch,id,q.query.before));}));
+  app.get(base+'/:channel/:id/course-email',wrap(async(q,r)=>{
+    const e=await actor(q),a=await receptionAccess(pool,e,q.params.channel as ReceptionChannel,String(q.params.id));if(!a.canReply)invalid('reception_forbidden',403);
+    const record=await readConsultationRecord(pool,q.params.channel as ReceptionChannel,String(q.params.id));if(!record)invalid('consultation_unavailable',404);
+    const subscription=(await pool.query("SELECT state,recipient,data FROM consultation_subscriptions WHERE environment=:p1 AND record_id=:p2 AND state='confirmed' ORDER BY confirmed_at DESC,id LIMIT 1",[waEnvironment(),record.id])).rows[0];
+    if(!subscription)invalid('consultation_subscription_required',409);
+    return r.set('Cache-Control','no-store').json({recipient:subscription.recipient,language:subscription.data?.language==='en'?'en':'id',mode:(await readConsultationSettings(pool)).deliveryMode,classes:await readPublicEnrollmentClasses(pool,{summaryOnly:true})});
+  }));
+  app.post(base+'/:channel/:id/course-email',wrap(async(q,r)=>{
+    const e=await actor(q);const result=await tx(async db=>{const a=await receptionAccess(db,e,q.params.channel as ReceptionChannel,String(q.params.id),true);if(!a.canReply)invalid('reception_forbidden',403);
+      const record=await readConsultationRecord(db,q.params.channel as ReceptionChannel,String(q.params.id),true);if(!record)invalid('consultation_unavailable',404);
+      return prepareCourseUpdate(db,record,e.id,q.body);});publishReceptionChange(q.params.channel as ReceptionChannel,String(q.params.id));return r.set('Cache-Control','no-store').json(result);
+  }));
+  app.get(base+'/:channel/:id/course-email/results/:requestId',wrap(async(q,r)=>{
+    const e=await actor(q),a=await receptionAccess(pool,e,q.params.channel as ReceptionChannel,String(q.params.id));if(!a.canReply)invalid('reception_forbidden',403);
+    const record=await readConsultationRecord(pool,q.params.channel as ReceptionChannel,String(q.params.id));if(!record)invalid('consultation_unavailable',404);
+    const saved=(await pool.query("SELECT id,state FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND kind='course_update' AND ((request_id=:p3 AND data->>'$.actor'=:p4) OR JSON_CONTAINS(COALESCE(data->'$.requestAliases',JSON_ARRAY()),:p5))",[waEnvironment(),record.id,q.params.requestId,e.id,JSON.stringify({actor:e.id,requestId:q.params.requestId})])).rows[0];return r.set('Cache-Control','no-store').json(saved??{state:'unconfirmed'});
+  }));
   app.get(base+'/:channel/:id',wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await receptionDetail(pool,e,q.params.channel as ReceptionChannel,String(q.params.id)));}));
   app.post(base+'/:channel/:id/read',wrap(async(q,r)=>{const e=await actor(q);await tx(async db=>{const a=await receptionAccess(db,e,q.params.channel as ReceptionChannel,String(q.params.id),true);const state=a.row??(await receptionThread(db,q.params.channel as ReceptionChannel,String(q.params.id),true,true))!;const at=String(a.source.last_inbound_at instanceof Date?a.source.last_inbound_at.toISOString():a.source.updated_at instanceof Date?a.source.updated_at.toISOString():a.source.updated_at);if(state.data.reads?.[e.id]!==at){state.data.reads={...state.data.reads,[e.id]:at};await db.query('UPDATE reception_threads SET data=:p4 WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3',[waEnvironment(),state.channel,state.conversation_id,state.data]);}});r.json({saved:true});}));
   app.post(base+'/:channel/:id/actions',wrap(async(q,r)=>{const e=await actor(q);const result=await tx(db=>receptionAction(db,e,q.params.channel as ReceptionChannel,String(q.params.id),q.body));publishReceptionChange(q.params.channel as ReceptionChannel,String(q.params.id));r.json(result);}));

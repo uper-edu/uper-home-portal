@@ -160,3 +160,14 @@ body:has(.reception-workspace[data-standalone]) .admin-header,body:has(.receptio
 .reception-needs-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 0}
 
 .reception-chat-subtitle .reception-question-link{display:inline-flex;align-items:center;gap:4px;min-width:0;min-height:18px;max-width:360px;padding:0;border:0;background:none;color:var(--admin-action);font-size:12px}.reception-question-link svg{flex:none}.reception-question-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.reception-reply-issues{display:flex;flex-wrap:wrap;gap:4px;padding:4px 2px;font-size:12px}.reception-reply-issues>span{display:inline-flex;align-items:center;gap:4px;max-width:100%;color:var(--admin-action)}.reception-reply-issues>span>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.reception-reply-issues button{border:0;background:none;color:inherit;display:inline-flex;align-items:center;padding:4px}.reception-chat-subtitle .reception-question-link:focus-visible,.reception-reply-issues button:focus-visible{outline:2px solid var(--admin-action);outline-offset:2px}
+
+.reception-contact-restriction{display:flex;align-items:center;gap:6px;color:var(--admin-danger);font-size:13px}
+.reception-contact-form,.reception-template-composer{display:grid;gap:10px}
+.reception-contact-form label,.reception-template-composer label{display:grid;gap:4px;font-size:13px}
+.reception-contact-form textarea{min-height:70px;resize:vertical}
+.reception-template-title,.reception-template-fields{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.reception-template-title{justify-content:space-between;font-size:13px}
+.reception-template-title a{display:inline-flex;align-items:center;gap:4px}
+.reception-template-preview{border:1px solid var(--admin-border);border-radius:8px;padding:10px;white-space:pre-wrap;font-size:13px}
+.reception-template-preview p{margin:0}
+.reception-template-preview-button{display:inline-block;margin-top:8px;padding:4px 10px;border:1px solid var(--admin-border);border-radius:6px}

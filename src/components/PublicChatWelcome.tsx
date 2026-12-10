@@ -140,7 +140,7 @@ export function PublicChatWelcome({
               {discoveryText("choose", lang)}
             </a>
           </section>
-          <ChatWelcomeSocials lang={lang} />
+          <ChatWelcomeSocials lang={lang} source={source} />
         </div>
       </main>
     </div>

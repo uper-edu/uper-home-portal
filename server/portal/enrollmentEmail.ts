@@ -4,6 +4,7 @@ import { enrollmentRuleDefaults } from '../../src/utils/enrollmentRules.ts';
 import { formatCurrency } from '../../src/utils/currency.ts';
 import { enrollmentAssistancePath, enrollmentPreviewOrigin } from '../../src/utils/enrollmentAssistance.ts';
 import {localAcceptanceConfiguration} from '../localAcceptance.mjs';
+import {emailLanguageChoice,renderBrandEmail,type MailBrand} from '../../src/utils/mailBrand.ts';
 export { enrollmentPreviewOrigin };
 
 export function portalPublicOrigin(env=process.env){
@@ -35,6 +36,8 @@ export const enrollmentEmailSubjects = {
   seat_reserved:['已为您暂留席位','Your seat is reserved','Kursi Anda telah direservasi sementara'],
   assistance_confirmation:['请确认报名申请','Confirm your enrollment application','Konfirmasi pengajuan pendaftaran'],
   proof_received:['转账凭证已收到','Proof of transfer received','Bukti transfer diterima'],
+  payment_partial:['部分收款已核实','Partial payment verified','Pembayaran sebagian terverifikasi'],
+  order_cancelled:['报名已取消','Enrollment cancelled','Pendaftaran dibatalkan'],
   payment_confirmed:['报名成功','Enrollment confirmed','Pendaftaran dikonfirmasi'],
   class_cancelled:['班次无法如期开课','Your class will not start as scheduled','Kelas tidak dapat dimulai sesuai jadwal'],
   transfer_invitation:['请查看转班邀请','Class transfer invitation','Undangan pindah kelas'],
@@ -51,9 +54,9 @@ export function enrollmentOrderEmailPath(kind:EnrollmentEmailKind,language:strin
     query.set('target',invitationId);
   }
   if(kind==='refund_accepted'||kind==='refund_recorded')query.set('view','refund');
-  return (kind==='seat_reserved'?'/enrollment/payment':'/enrollment/mine')+'?'+query;
+  return (kind==='seat_reserved'||kind==='payment_partial'?'/enrollment/payment':'/enrollment/mine')+'?'+query;
 }
-type Facts = {language:unknown; salutation?:string; class?:string; firstLesson?:string; schedule?:string; code?:string; codeMinutes?:number;
+type Facts = {language:unknown;brand?:MailBrand;languageSource?:string;salutation?:string; class?:string; firstLesson?:string; schedule?:string; code?:string; codeMinutes?:number;
   deadline?:string; url?:string; orderDetailsUrl?:string; recoveryLink?:boolean; recoveryHours?:number; assistanceId?:string; orderId?:string; price?:number; received?:number; expected?:number; refunded?:number;
   teacherType?:'local'|'foreign';sessions?:number;targetTeacherType?:'local'|'foreign';targetSessions?:number;
   format?:string; period?:string; installment?:number; targetClass?:string; targetFirstLesson?:string;
@@ -61,7 +64,6 @@ type Facts = {language:unknown; salutation?:string; class?:string; firstLesson?:
   timeZone?:EnrollmentClassTimeZone; targetTimeZone?:EnrollmentClassTimeZone;
   targetWeeklySchedule?:EnrollmentWeeklySchedule; targetMinutes?:number;
   targetFormat?:string; targetPeriod?:string; targetSchedule?:string; replyBy?:string; sendBy?:string; orderState?:string};
-const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const supportWhatsApp='https://wa.me/6281116612062';
 export const enrollmentEmailWhatsAppPath='/api/enrollment/support/whatsapp';
 
@@ -72,7 +74,8 @@ export function enrollmentEmailWhatsAppDestination(text:unknown) {
 }
 
 export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=process.env) {
-  const language=facts.language==='zh'||facts.language==='id'?facts.language:'en';
+  const languageChoice=emailLanguageChoice({explicit:facts.language,allowChinese:true,fallback:facts.brand?.defaultLanguage});
+  const language=languageChoice.language;
   const tr=(copy:Copy)=>copy[language==='zh'?0:language==='id'?2:1];
   const amount=(value?:number)=>value===undefined?'':formatCurrency(value,language);
   const when=(value?:string,timeZone=facts.timeZone??enrollmentTimeZone)=>{
@@ -90,6 +93,7 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
   const greeting=name?tr([name+'，您好！','Dear '+name+',','Halo '+name+',']):tr(['您好！','Hello,','Halo,']);
   const actions:Partial<Record<EnrollmentEmailKind,Copy>>={
     assistance_confirmation:['确认报名申请','Confirm application','Konfirmasi pengajuan'],
+    payment_partial:['查看剩余款项和付款方式','Review the balance and payment details','Lihat sisa pembayaran dan cara membayar'],
     seat_reserved:['查看付款方式并提交凭证','View payment details and submit proof','Lihat cara pembayaran dan kirim bukti'],
     transfer_invitation:['查看转班邀请','Review class transfer invitation','Lihat undangan pindah kelas'],
     refund_accepted:['查看退款进度','Track refund','Lihat status pengembalian dana'],
@@ -137,6 +141,8 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
     proof_received:['我们已收到您的转账凭证，接下来由财务核实到账。',
       'We have received your proof of transfer. Our finance team will now verify the payment.',
       'Bukti transfer Anda sudah kami terima. Tim keuangan akan memverifikasi pembayaran Anda.'],
+    payment_partial:['我们已核实部分到账。报名尚未确认，请查看剩余金额及付款状态。','We have verified part of your payment. Enrollment is not yet confirmed. Please check the remaining balance and payment status.','Sebagian pembayaran Anda telah diverifikasi. Pendaftaran belum dikonfirmasi. Silakan periksa sisa pembayaran dan statusnya.'],
+    order_cancelled:['这笔未付款报名已按您的要求取消，请不要再向这笔订单付款。','Your unpaid enrollment has been cancelled as requested. Please do not make a payment for this order.','Pendaftaran yang belum dibayar ini telah dibatalkan sesuai permintaan Anda. Jangan melakukan pembayaran untuk pesanan ini.'],
     payment_confirmed:['财务已核实足额到账，您的报名已成功。',
       'We have verified your full payment and confirmed your enrollment.',
       'Pembayaran penuh Anda telah diverifikasi dan pendaftaran Anda telah dikonfirmasi.'],
@@ -186,6 +192,8 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
       tr(['您可以在「我的报名」查看进度，暂时无需重复上传同一份凭证。',
         'You can track the status in My Enrollments. You do not need to upload the same proof again.',
         'Periksa statusnya di Pendaftaran Saya. Anda tidak perlu mengunggah bukti yang sama lagi.'])],
+    payment_partial:[detail(['已核实到账','Verified payment','Pembayaran terverifikasi'],amount(facts.received)),detail(['剩余款项','Remaining balance','Sisa pembayaran'],amount(facts.price)),...classDetails],
+    order_cancelled:[...classDetails],
     payment_confirmed:[
       detail(['已核实到账','Verified payment','Pembayaran terverifikasi'],amount(facts.received)),
       detail(['班次','Class','Kelas'],className),
@@ -234,24 +242,7 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
   };
   const closing=tr(['谢谢！','Best regards,','Salam hormat,']);
   const signing=tr(['UPER Education 课程报名团队','UPER Education Enrollment Team','Tim Pendaftaran UPER Education']);
-  const supportMessage=[
-    tr(['您好，我想咨询 UPER 的课程报名。','Hello, I’d like help with UPER enrollment.','Halo, saya ingin bertanya tentang pendaftaran UPER.']),
-    detail(['邮件事项','Email topic','Topik email'],topic),
-    ...(!otp?[
-      detail(['班次','Class','Kelas'],className),
-      kind==='payment_confirmed'?'':detail(['首课时间','First session','Pertemuan pertama'],when(facts.firstLesson)),
-      detail(['报名编号','Enrollment reference','Kode pendaftaran'],facts.orderId),
-    ]:[]),
-  ].filter(Boolean).join('\n');
   const origin=enrollmentEmailOrigin(env);
-  const foot=origin?[
-    [tr(['官网','Website','Situs web']),origin+'/?lang='+language],
-    [tr(['课程报名','Course enrollment','Pendaftaran kelas']),origin+'/enrollment?lang='+language],
-    [tr(['课程咨询','Course advice','Konsultasi kelas']),origin+'/chat?lang='+language],
-    ...(!otp?[[tr(['我的报名','My enrollments','Pendaftaran saya']),origin+'/enrollment/mine?lang='+language]]:[]),
-    [tr(['WhatsApp 联系我们','Contact us on WhatsApp','Hubungi kami via WhatsApp']),
-      origin+enrollmentEmailWhatsAppPath+'?'+new URLSearchParams({text:supportMessage})],
-  ]:[];
   const url=kind==='assistance_confirmation'&&facts.assistanceId
     ?enrollmentAssistanceLink(facts.assistanceId,language,env)
     :origin&&!otp&&facts.url?.startsWith('/')&&!facts.url.startsWith('//')?origin+facts.url:undefined;
@@ -266,13 +257,14 @@ export function renderEnrollmentEmail(kind:EnrollmentEmailKind,facts:Facts,env=p
   const detailsAction=tr(['查看报名详情','View enrollment details','Lihat detail pendaftaran']);
   const code=otp?facts.code:undefined;
   const opening=tr(intro[kind]);
-  const text=[greeting,opening,code,...paragraphs,url? action+' '+url:'',detailsUrl?detailsAction+' '+detailsUrl:'',closing+'\n'+signing,...foot.map(([label,link])=>label+' '+link)].filter(Boolean).join('\n\n');
-  const footer=foot.length?`<p style="border-top:1px solid #dbe7e3;padding-top:12px;font-size:13px">${foot.map(([label,link])=>`<a style="color:#08776a" href="${escape(link)}">${escape(label)}</a>`).join(' &nbsp;·&nbsp; ')}</p>`:'';
   const foreignTeacherRows=new Set([
     facts.teacherType==='foreign'&&detail(['授课教师','Teacher','Pengajar'],enrollmentTeacherLabel('foreign',language)),
     facts.teacherType==='foreign'&&detail(['原班教师','Original teacher','Pengajar kelas asal'],enrollmentTeacherLabel('foreign',language)),
     facts.targetTeacherType==='foreign'&&detail(['新班教师','New class teacher','Pengajar kelas baru'],enrollmentTeacherLabel('foreign',language)),
   ].filter(Boolean));
-  const html=`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;background:#f2f7f6;color:#17263d;font:16px/1.55 Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 12px"><table role="presentation" width="100%" style="max-width:580px;background:#fff;border:1px solid #dbe7e3;border-radius:16px"><tr><td style="padding:26px"><p style="color:#08776a;font-size:20px;font-weight:bold;margin:0">UPER Education</p><p style="margin:20px 0 14px">${escape(greeting)}</p><p>${escape(opening)}</p>${code?`<p style="font-size:30px;letter-spacing:5px;font-weight:bold">${escape(code)}</p>`:''}${paragraphs.map(p=>`<p${foreignTeacherRows.has(p)?' style="color:#8c3a13;background:#fff0e5;border:1px solid #c25a25;border-radius:5px;padding:4px 8px"':''}>${escape(p)}</p>`).join('')}${url?`<p style="margin:26px 0"><a href="${escape(url)}" style="display:inline-block;padding:11px 18px;background:#08776a;color:#fff;border-radius:8px;text-decoration:none">${escape(action)}</a>${detailsUrl?`<br><a href="${escape(detailsUrl)}" style="display:inline-block;margin-top:12px;color:#08776a">${escape(detailsAction)}</a>`:''}</p>`:''}<p>${escape(closing)}<br>${escape(signing)}</p>${footer}</td></tr></table></td></tr></table></body></html>`;
-  return {subject,html,text,language};
+  return {...renderBrandEmail({subject,title:topic,language,brand:facts.brand,origin,greeting,intro:opening,
+    paragraphs:[...paragraphs,closing+'\n'+signing],code,
+    primary:url?{label:action,url}:undefined,secondary:detailsUrl?{label:detailsAction,url:detailsUrl}:undefined,
+    highlight:[...foreignTeacherRows] as string[],
+    reason:otp?tr(['您收到此邮件，是因为有人申请了此邮箱的验证码。','You received this email because a verification code was requested for this address.','Anda menerima email ini karena ada permintaan kode verifikasi untuk alamat ini.']):tr(['此邮件用于通知您这笔报名的状态。','This email provides an update about your enrollment.','Email ini berisi pembaruan mengenai pendaftaran Anda.'])}),languageSource:facts.languageSource??languageChoice.source};
 }

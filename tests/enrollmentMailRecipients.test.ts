@@ -28,6 +28,7 @@ test('local and test SMTP route a new email to the learner address and skip olde
     try{
       let queuedPayload:unknown;
       const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args?:unknown[])=>{
+        if(sql.startsWith('SELECT o.state,o.price,o.received'))return {rows:[{state:'paid',price:100,received:100,class_state:'published'}]};
         if(sql.includes('SELECT revision,config'))return {rows:[{revision:1,config}]};
         if(sql.includes('FROM enrollment_orders o JOIN'))return {rows:[{
           email:learner,data:{name:'Learner'},state:'paid',class_data:{level:'HSK 1',format:'standard',period:'weekend'},

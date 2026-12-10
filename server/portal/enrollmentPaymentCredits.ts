@@ -36,6 +36,7 @@ export async function updateEnrollmentPayment(c:Client,{order,cohort}:LockedOrde
     }
     await orderNotice(c,'payment_confirmed',order.id,undefined,{received});
   }
+  if(state==='partial'&&received>Number(order.received)&&received<Number(order.price))await orderNotice(c,'payment_partial',order.id,'received-'+received,{received,price:Number(order.price)-received});
   if(opened&&!openedBefore)await classOpeningNotices(c,cohort);
   return {paidCount:paid,opened};
 }

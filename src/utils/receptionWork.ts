@@ -2,7 +2,7 @@ import {crmInstant} from './crmOperatingTime';
 import {receptionReplyDelivered} from './receptionService';
 import type {ReceptionHelp} from './reception';
 import type {ReceptionHelpCategory} from './receptionService';
-export type ReceptionIssue={id:string;evidenceId?:string;evidenceIds?:string[];reason:string;category:ReceptionHelpCategory|'customer_message';createdAt:string;status:'open'|'verified'|'responded';blocking?:boolean;resolution?:{text:string;actor:string;at:string;messageId?:string}};
+export type ReceptionIssue={id:string;code?:string;evidenceId?:string;evidenceIds?:string[];reason:string;category:ReceptionHelpCategory|'customer_message';createdAt:string;status:'open'|'verified'|'responded';blocking?:boolean;resolution?:{text:string;actor:string;at:string;messageId?:string}};
 export function receptionIssues(help?:ReceptionHelp):ReceptionIssue[]{
  if(!help)return [];
  if(Array.isArray(help.issues))return help.issues;

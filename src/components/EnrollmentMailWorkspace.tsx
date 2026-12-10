@@ -25,6 +25,10 @@ import {contactEmailText,validContactEmail} from '../utils/contactEmail';
 import type {CrmLanguage} from '../utils/crmLanguage';
 import {admissionsMailPath,systemMailView} from '../utils/enrollmentMailNavigation';
 import './enrollment-mail-workspace.css';
+import {EmailBrandWorkspace} from './EmailBrandWorkspace';
+export function EnrollmentMailWorkspace(props:Parameters<typeof ExistingEnrollmentMailWorkspace>[0]){
+  return props.view==='brand'?<EmailBrandWorkspace {...props}/>:<ExistingEnrollmentMailWorkspace {...props}/>;
+}
 
 type Usage={daily:number;external:number;monthly:number};
 type MailEditorTarget='new-pool'|'reassign'|number|{pool:MailPool};
@@ -44,6 +48,7 @@ const stateWords:Record<string,[string,string,string]>={
   queued:['待发送／等待额度','Queued / waiting for quota','Dalam antrean / menunggu kuota'],
   cancelled:['已取消','Cancelled','Dibatalkan'],
   interest_no_longer_available:['班次或登记状态已变更','Class or request no longer eligible','Kelas atau permintaan tidak lagi memenuhi syarat'],
+  notice_no_longer_current:['报名状态已变更，无需发送旧通知','Enrollment changed; old notice cancelled','Pendaftaran berubah; pemberitahuan lama dibatalkan'],
   paused:['发信池暂停','Pool paused','Pool dijeda'],recipient_blocked:['收件人被拒绝','Recipient rejected','Penerima ditolak'],
   invalid_recipient:['收件邮箱格式无效','Invalid recipient address','Alamat penerima tidak valid'],
   shared_window:['共享频率已满','Shared rate reached','Batas frekuensi tercapai'],binding_pending:['首次路由待确认','Initial routing pending','Perutean awal tertunda'],
@@ -71,7 +76,7 @@ const readinessWords:Record<string,[string,string,string]>={
   mail_sender_required:['发信池没有可用的发件账号及凭证','The pool has no usable sender with credentials','Pool tidak memiliki akun pengirim dengan kredensial yang dapat digunakan'],
 };
 
-export function EnrollmentMailWorkspace({lang,isLight,canManageInfrastructure,canManageAdmissions,canManageCredentials=false,view='accounts',recordId='',returnPoolId='',onNavigate=noop,onDraft=noop,onBusy=noop}:{
+function ExistingEnrollmentMailWorkspace({lang,isLight,canManageInfrastructure,canManageAdmissions,canManageCredentials=false,view='accounts',recordId='',returnPoolId='',onNavigate=noop,onDraft=noop,onBusy=noop}:{
   lang:CrmLanguage;isLight:boolean;canManageInfrastructure:boolean;canManageAdmissions:boolean;canManageCredentials?:boolean;
   view?:ReturnType<typeof systemMailView>;recordId?:string;returnPoolId?:string;onNavigate?:(href:string)=>void;
   onDraft?:(dirty:boolean)=>void;onBusy?:(busy:boolean)=>void;
@@ -439,6 +444,7 @@ export function EnrollmentMailWorkspace({lang,isLight,canManageInfrastructure,ca
     {!isDetail&&allowed&&failure!=='denied'&&canManageInfrastructure&&<AdminContentNav label={heading} items={[
       {href:accountListHref,label:t('发件账号','Sending accounts','Akun pengirim'),current:view==='accounts'},
       {href:poolListHref,label:t('发信池','Sending pool','Pool pengiriman'),current:view==='pool'},
+      {href:'/system?tab=mail&mailView=brand',label:t('品牌与模板','Brand and templates','Merek dan templat'),current:view==='brand'},
       ...(canManageAdmissions?[{href:admissionsMailPath,label:admissionsLabel,current:view==='admissions'}]:[]),
     ]} onNavigate={onNavigate}/>}
     {!admin&&allowed&&<AdminTopicHeader title={admissionsLabel} isLight={isLight}

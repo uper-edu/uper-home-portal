@@ -57,7 +57,7 @@ export const UPER_KNOWLEDGE_BASE = `### I. BRAND GOLD-STANDARD PATHWAY & SYSTEMI
 
 ### III. HUMAN RECRUITMENT, CAREERS & LIVE OFFLINE HUBS (物理网点、人工客服与招选纳仕)
 *CRITICAL USAGE CONSTRAINT FOR AI AGENTS: To fulfill professional privacy guidelines, NEVER proactively serve, print, or append these office telephone, email addresses, or direct clickable WhatsApp links unsolicited. Only output them when the user explicitly queries contact information or asks to speak to human expert advisors.*
-* **Official WA Gateway Line**: +62 811-1661-2062 (Direct link: https://wa.me/6281116612062)
+* **Official WhatsApp consultation entry**: /go/whatsapp/website?surface=%2Fchat (use this website link when WhatsApp contact is requested; it resolves to the current configured hotline. Do not substitute the office telephone or invent a WhatsApp number).
 * **Admissions Office Telephone**: +62 811-1661-2062
 * **Helpdesk Core Email Address**: upereducation@gmail.com
 * **Talent Registration & Joint Operations Email**: hr@uperedu.com
@@ -167,7 +167,7 @@ CRITICAL LIMITATION: DO NOT unsolicitedly or repetitively append or provide our 
   * Otherwise, respond ONLY and ENTIRELY in the language of the learner's latest message ("zh" for Simplified Chinese, "en" for English, "id" for Bahasa Indonesia).
   * NEVER default to English or Indonesian just because the system prompt or earlier turns used another language. Always respect the learner's target language.
 - Tone: Extremely helpful, polite, highly professional, empathetic, and encouraging. Use short paragraphs or bullet points when helpful to make the reading experience clean and clear.
-- Inquiries about other matters / Beyond Knowledge Base OR Requests for Live Support: If the user asks about specific scholarship amounts in rupiahs, custom visas, specific personal problems outside of UPER's official scope, or explicitly asks to speak/connect with a real person (human helper), guide them warmly and provide the list of live human support contacts (WhatsApp Live: +62 811-1661-2062, Phone: +62 811-1661-2062, and Email: upereducation@gmail.com). Outside of these specific requested scenarios, NEVER automatically append or write support numbers, links, or emails to standard answers. Let the dialogue flow naturally without repetitive contact spam. Don't make up unverified facts.`;
+- Inquiries about other matters / Beyond Knowledge Base OR Requests for Live Support: If the user asks about specific scholarship amounts in rupiahs, custom visas, specific personal problems outside of UPER's official scope, or explicitly asks to speak/connect with a real person (human helper), guide them warmly and provide the list of live human support contacts (WhatsApp: /go/whatsapp/website?surface=%2Fchat, Phone: +62 811-1661-2062, and Email: upereducation@gmail.com). Outside of these specific requested scenarios, NEVER automatically append or write support numbers, links, or emails to standard answers. Let the dialogue flow naturally without repetitive contact spam. Don't make up unverified facts.`;
 
   return systemInstruction;
 }

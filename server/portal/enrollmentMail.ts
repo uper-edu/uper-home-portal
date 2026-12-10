@@ -24,9 +24,13 @@ import type {Employee} from './identity.ts';
 import {portalWorkerEnabled} from '../environment.mjs';
 import {localAcceptanceConfiguration} from '../localAcceptance.mjs';
 import {log} from '../logger.ts';
+import {readMailBrandSettings,mailBrandSettingsKey} from './mailBrandSettings.ts';
+import {readMailBrand,validBrandUrl} from '../../src/utils/mailBrand.ts';
+import {mailBrandPreview} from './mailBrandPreview.ts';
+import {enrollmentMailStillCurrent} from './enrollmentMailEligibility.ts';
 
 type Client={query:(sql:string,args?:unknown[])=>Promise<{rows:any[]}>};
-type RouteReason='paused'|'invalid_recipient'|'shared_window'|'pool_daily_limit'|'pool_daily_recipient_limit'|'binding_pending'|'bound_account'|'no_capacity'|MailPoolStrategy|'existing'|'interest_no_longer_available';
+type RouteReason='paused'|'invalid_recipient'|'shared_window'|'pool_daily_limit'|'pool_daily_recipient_limit'|'binding_pending'|'bound_account'|'no_capacity'|MailPoolStrategy|'existing'|'interest_no_longer_available'|'notice_no_longer_current';
 type State='accepted'|'simulated'|'rejected'|'unknown'|'waiting'|'cancelled';
 type Mail={subject:string;text:string;html:string;language:string};
 const environment=()=>process.env.PORTAL_ENV||'unconfigured';
@@ -204,6 +208,7 @@ async function reserve(event:string,recipient:string,urgent:boolean,excluded:Set
       if(prior.state==='reserved'&&Date.now()-Number(prior.started_ms)<120_000)return {reason:'binding_pending'} as const;
       return {prior:prior.state==='reserved'?'unknown':prior.state,previousAccount:prior.account} as const;
     }
+    if(queued&&!await enrollmentMailStillCurrent(c,queued))return {reason:'notice_no_longer_current'} as const;
     if(queued&&['waitlist_vacancy','demand_match'].includes(queued.kind)){
       const policy=enrollmentServicePolicy(process.env,delivery.mode);
       if(!policy.servicing||!policy.simulation&&!hasConfiguredEnrollmentBank(await readEnrollmentBank(c)))return {reason:'paused'} as const;
@@ -264,8 +269,9 @@ async function reserve(event:string,recipient:string,urgent:boolean,excluded:Set
   });
 }
 
-async function deliver(account:StoredMailAccount,id:string,recipient:string,mail:Mail,delivery:EnrollmentMailDelivery,code?:string):Promise<State|'address_rejected'>{
+async function deliver(account:StoredMailAccount,id:string,recipient:string,mail:Mail,delivery:EnrollmentMailDelivery,code?:string,queueKey?:string):Promise<State|'address_rejected'>{
   if(!matchesEnrollmentMailDelivery(delivery,await enrollmentMailDelivery()))return 'rejected';
+  if(queueKey){const notice=(await pool.query('SELECT kind,subject_id,payload FROM enrollment_notification_receipts WHERE event_key=:p1',[queueKey])).rows[0];if(!notice||!await enrollmentMailStillCurrent(pool,notice))return 'cancelled';}
   const local=enrollmentMailbox(delivery.mode);
   if(local){
     try{
@@ -374,7 +380,7 @@ export async function dispatchEnrollmentMail(event:string,recipient:string,mail:
   for(;;){
     const plan=await reserve(event,recipient,code!==undefined,excluded,queueKey,expected);
     if(!('id' in plan)&&'reason' in plan){
-      if(plan.reason==='interest_no_longer_available'){
+      if(plan.reason==='interest_no_longer_available'||plan.reason==='notice_no_longer_current'){
         boundAccountAlerts.settled(environment(),event,'cancelled');
         return {state:'cancelled',reason:plan.reason};
       }
@@ -389,7 +395,7 @@ export async function dispatchEnrollmentMail(event:string,recipient:string,mail:
     }
     const {id,account,delivery,bound,sticky,reason}=plan;
     expected=delivery;
-    const outcome=await deliver(account,deliveryId,recipient,mail,delivery,code);
+    const outcome=await deliver(account,deliveryId,recipient,mail,delivery,code,queueKey);
     const state=outcome==='address_rejected'?'rejected':outcome;
     await transact(async c=>{
       await configuration(c,true);
@@ -485,6 +491,31 @@ export function mountEnrollmentMail(app:Express,{wrap,staff}:{wrap:(handler:(q:R
       managedCredentials:!!process.env.PORTAL_CREDENTIAL_KEYRING_FILE,
       configured:await Promise.all(config.accounts.map(async a=>({address:a.address,configured:!!await smtpPassword(a,pool)})))};
   };
+  app.get(path+'/brand',wrap(async(q,r)=>{await authorize(q);return r.set('Cache-Control','no-store').json(await readMailBrandSettings(pool));}));
+  app.post(path+'/brand/preview',wrap(async(q,r)=>{
+    await authorize(q);if(!validMutationOrigin(q))invalid('enrollment_origin_rejected',403);
+    const settings=readMailBrand(q.body?.settings??(await readMailBrandSettings(pool)).settings);
+    return r.set('Cache-Control','no-store').json(await mailBrandPreview(q.body?.kind,q.body?.language,settings));
+  }));
+  app.put(path+'/brand',wrap(async(q,r)=>{
+    const actor=await authorize(q);if(!validMutationOrigin(q))invalid('enrollment_origin_rejected',403);
+    const value=q.body?.settings;
+    if(!value||!['en','id'].includes(value.defaultLanguage)||!validBrandUrl(value.websiteUrl,true)||!validBrandUrl(value.logoUrl)||Object.keys(value).some(k=>!['defaultLanguage','websiteUrl','logoUrl'].includes(k)))invalid('mail_brand_invalid');
+    mailOperationId(q.body?.requestId);
+    const settings=readMailBrand(value);
+    const result=await transact(async c=>{
+      await c.query('INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE id=id',[mailBrandSettingsKey(),{revision:0,settings:readMailBrand(null)}]);
+      await c.query('SELECT value FROM portal_settings WHERE id=:p1 FOR UPDATE',[mailBrandSettingsKey()]);
+      return mailOperation(c,actor.id,q.body.requestId,'access.mail_brand.configured',[q.body.revision,settings],async()=>{
+        const before=await readMailBrandSettings(c);if(before.revision!==q.body.revision)invalid('mail_brand_conflict',409);
+        const next={revision:before.revision+1,settings};
+        await c.query('UPDATE portal_settings SET value=:p2 WHERE id=:p1',[mailBrandSettingsKey(),next]);
+        await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'access.mail_brand.configured',:p2)",[actor.id,{environment:environment(),...next}]);
+        return next;
+      });
+    });return r.json(result);
+  }));
+  app.get('/api/crm/enrollment/mail/brand',wrap(async(q,r)=>{await staff(q,'crm.operations.manage');return r.set('Cache-Control','no-store').json(await readMailBrandSettings(pool));}));
   app.get(path,wrap(async(q,r)=>{
     await authorize(q);
     return r.set('Cache-Control','no-store').json(await view());

@@ -27,7 +27,7 @@ const modules = new Map([
   // acquisition are verified separately against the approved real MySQL fixture.
   ['/server/portal/consultationRecords.ts',`export const readConsultationRecord=async()=>undefined;export const consultationModelContext=async()=>({availableServices:[]});export const recordConsultationDecision=async()=>({duplicate:false,issues:['consultation_missing']});`],
   ['/server/portal/consultationAcquisition.ts',`export const recordConsultationAcquisition=async()=>{throw Error('Missing consultation evidence must never claim acquisition');};`],
-  ['/server/portal/consultationServices.ts',`export const consultationServiceView=async()=>{throw Error('Unexpected service route');};export const actOnConsultationService=consultationServiceView;export const confirmConsultationSubscription=consultationServiceView;`],
+  ['/server/portal/consultationServices.ts',`export const consultationServiceView=async()=>{throw Error('Unexpected service route');};export const actOnConsultationService=consultationServiceView;export const confirmConsultationSubscription=consultationServiceView;export const consultationSubscriptionPreferences=consultationServiceView;`],
   ['/cloud/mysql/runtime.mjs',database],
   ['/server/portal/runtime.ts',`
     export const wrap = handler => handler;
@@ -186,7 +186,7 @@ function mountFixture(t, bothFail = false, providers) {
       return new Response(events.map(event=>`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''),
         {headers:{'Content-Type':'text/event-stream'}});
     }
-    if (purpose === 'answer') {fixture.modelHistory=body.messages.slice(1);fixture.modelInstruction=instruction;}
+    if (purpose === 'answer') {fixture.modelHistory=body.messages.slice(1);fixture.modelInstruction=instruction;fixture.onAnswer?.();}
     if (purpose === 'language') return response({current:'en',requested:null},body.model);
     if (purpose === 'schedule') return response({basis:'wib',basisEvidence:null},body.model);
     if (target === 'primary.invalid') return sse('incomplete primary answer',false);
@@ -449,4 +449,19 @@ test('website manual pause retains the original turn and only staff-authorised r
  for(const message of messages)message.metadata={...message.metadata,handling:{version:receptionServicePolicy,state:'resume_requested'}};
  const result=await send({stream:false,resumeReception:true});assert.ok(result.reply.modelUsed);assert.equal(messages.length,2);assert.equal(messages[0].metadata.handling.state,'answered');const n=calls.length;
  await send({stream:false,resumeReception:true});assert.equal(calls.length,n);assert.equal(messages.length,2);
+});
+
+
+test('a WhatsApp-only stop does not prevent the website Chat reply',async t=>{
+ const {fixture,send}=mountFixture(t);fixture.reception.set('chat-fixture',{channel:'web',conversation_id:'chat-fixture',mode:'auto',owner_id:null,revision:1,data:{contactPreferences:{version:1,stops:{whatsapp:{channel:'whatsapp',conversationId:'wa',at:'2026-12-09T00:00:00Z',quote:'WhatsApp only',actor:'ai'}},requests:{}}}});
+ const {reply}=await send({stream:false});assert.equal(reply.modelUsed,'deepseek-v4-pro');assert.match(reply.reply,/HSK1/);
+});
+test('a website-only marketing stop still allows the current website question',async t=>{
+ const {fixture,send}=mountFixture(t);fixture.reception.set('chat-fixture',{channel:'web',conversation_id:'chat-fixture',mode:'auto',owner_id:null,revision:1,data:{contactPreferences:{version:1,stops:{web_marketing:{channel:'web',conversationId:'chat-fixture',at:'2026-12-09T00:00:00Z',quote:'No website promotions',actor:'ai'}},requests:{}}}});
+ const {reply}=await send({stream:false});assert.equal(reply.modelUsed,'deepseek-v4-pro');assert.match(reply.reply,/HSK1/);
+});
+test('a new website stop arriving during generation suppresses the stale reply',async t=>{
+ const {fixture,send,messages}=mountFixture(t);const row={channel:'web',conversation_id:'chat-fixture',mode:'auto',owner_id:null,revision:1,data:{}};fixture.reception.set('chat-fixture',row);
+ fixture.onAnswer=()=>{row.data.contactPreferences={version:1,stops:{web:{channel:'web',conversationId:'chat-fixture',at:new Date().toISOString(),quote:'Stop website contact',actor:'customer'}},requests:{}};};
+ const {reply}=await send({stream:false});assert.match(reply.reply,/Thanks, I have your message/);assert.equal(reply.enrollment,undefined);assert.doesNotMatch(messages.at(-1).content,/875,000/);
 });

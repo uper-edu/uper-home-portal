@@ -91,7 +91,7 @@ export async function ownedBrowserJourney(db:MetaDb,visitor:string,leadId?:strin
   for(const key of ['fbc','fbp'] as const)if(!matching[key]&&usableMetaIdentifier(data[key],key,clock.getTime()))matching[key]=data[key];
  }
  const withSource=eligible.filter(row=>hasMetaSource(row.last_source));
- return {matching,last:withSource[0]?.last_source,first:withSource.at(-1)?.first_source,projection:conversionSourceProjection(eligible)};
+ return {matching,last:withSource[0]?.last_source,first:withSource.at(-1)?.first_source,owner,journeyIds:eligible.map(row=>row.id),projection:conversionSourceProjection(eligible)};
 }
 
 /** Every closing adapter reads the same canonical customer's source evidence.
@@ -119,4 +119,25 @@ export async function customerConversionHistory(db:MetaDb,leadId:string,contact:
  const first=eligible.filter(e=>hasMetaSource(e.row.first_source)).sort((a,b)=>time(a.row.first_source,a.row)-time(b.row.first_source,b.row))[0]?.row.first_source;
  const last=eligible.filter(e=>hasMetaSource(e.row.last_source)).sort((a,b)=>time(b.row.last_source,b.row)-time(a.row.last_source,a.row))[0]?.row.last_source;
  return {rows:eligible.map(e=>e.row),matching,first,last,projection:conversionSourceProjection(eligible.map(e=>e.row))};
+}
+
+/** An opaque WhatsApp link alone cannot release browser matching identifiers.
+ * Its original browser observation must already belong to this same contact. */
+export async function confirmedBrowserHandoff(db:MetaDb,packet:Record<string,string>,leadId:string,contact:Record<string,string>,clock=new Date()){
+ const matching:Record<string,string>={};
+ if(!/^[a-f0-9]{64}$/.test(packet.browserOwner??'')||(!contact.em&&!contact.ph))return matching;
+ let ids:unknown;try{ids=JSON.parse(packet.journeyIds);}catch{return matching;}
+ if(!Array.isArray(ids)||ids.length>64||!ids.every(id=>typeof id==='string'&&captureId.test(id)))return matching;
+ const {canonicalIdentity}=await import('./identityConsolidation.ts');
+ const customer=await canonicalIdentity(db,leadId);
+ if(!customer||customer.profile.identityLifecycle==='pending'||typeof customer.profile.age==='number'&&customer.profile.age<18)return matching;
+ for(const id of new Set(ids as string[])){
+  const row=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND id=:p2 AND business_kind='visitor_source'",[metaEnvironment(),id])).rows[0];
+  if(!row?.lead_id||!row.business_id?.startsWith(packet.browserOwner+':'))continue;
+  const owner=await canonicalIdentity(db,row.lead_id);if(owner?.id!==customer.id)continue;
+  let data:Record<string,string>;try{data=openMetaData(metaEnvironment(),row.id,row.payload);}catch{continue;}
+  if(data.visitorDigest!==packet.browserOwner||!freshConversionMatching(data,clock.getTime())||!sameConversionContact(contact,data))continue;
+  for(const key of ['fbc','fbp'] as const)if(!matching[key]&&usableMetaIdentifier(data[key],key,clock.getTime()))matching[key]=data[key];
+ }
+ return matching;
 }

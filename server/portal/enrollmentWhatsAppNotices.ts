@@ -3,6 +3,7 @@ import {readWhatsAppSettings,whatsAppCredential,waEnvironment} from './whatsappS
 import {enrollmentNoticeOrder,enrollmentNoticePhone,enrollmentNoticeHash} from './enrollmentWhatsAppConsent.ts';
 import {readCredentialKeyring,sealCredential,openCredential} from './integrationCredentialCrypto.ts';
 import {createOrderRecoveryToken,orderRecoveryPath} from './enrollmentOrderRecovery.ts';
+import {contactStop} from '../../src/utils/contactPreferences.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
 import {readEnrollmentRules} from './enrollmentRules.ts';
 import {enrollmentClassTitle} from '../../src/utils/enrollmentCatalog.ts';
@@ -27,7 +28,7 @@ export async function enrollmentNoticePermissionReason(db:Db,order:any,settings:
  if(p.phoneHash!==enrollmentNoticeHash(enrollmentNoticePhone(order.data.phone))||p.recipient?.waId!==enrollmentNoticePhone(order.data.phone)||p.phoneNumberId!==settings.phoneNumberId||p.wabaId!==settings.wabaId)return 'contact_changed';
  const lead=order.lead_id?await canonicalIdentity(db,order.lead_id):null;
  if(!lead)return 'contact_changed';
- const stopped=crmInstant(lead.profile.whatsappContactStoppedAt)?.getTime(),confirmed=crmInstant(p.confirmedAt)?.getTime();
+ const stopped=crmInstant(contactStop(lead.profile)?.at)?.getTime(),confirmed=crmInstant(p.confirmedAt)?.getTime();
  if(stopped&&(!confirmed||stopped>=confirmed))return 'contact_stopped';
  const permission=(await db.query("SELECT data,created_at FROM crm_facts WHERE kind='whatsapp.followup_permission' AND (lead_id=:p1 OR lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p1)) ORDER BY created_at DESC,id DESC LIMIT 1",[lead.id])).rows[0];
  if(permission?.data?.allowed===false&&(!confirmed||(crmInstant(permission.created_at)?.getTime()??Infinity)>=confirmed))return 'contact_stopped';

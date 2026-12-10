@@ -33,6 +33,6 @@ export function ReceptionCustomerContext({thread,customerId,progress,lang,source
   </section>}
   {!consultation&&!contact.length&&!needs.length&&!level&&!hasProgress&&<p className="reception-context-hint">{t('继续了解课程需求，并在合适时确认联系方式。','Clarify the learning needs and confirm contact details when appropriate.','Pahami kebutuhan belajar dan konfirmasikan kontak pada saat yang tepat.')}</p>}
   {hasSource&&<section className="reception-context-section"><h3>{t('进入来源','Entry source','Sumber masuk')}</h3><p>{sourceLabel}</p><AdminDisclosure heading={t('查看来源依据','View source evidence','Lihat bukti sumber')} density="compact"><pre>{JSON.stringify(thread.source,null,2)}</pre></AdminDisclosure></section>}
-  {thread.channel==='whatsapp'&&<a href={'/crm?tab=whatsapp&legacy=1&conversation='+encodeURIComponent(thread.id)} target="_blank" rel="noopener noreferrer">{t('WhatsApp模板与许可','WhatsApp templates and permissions','Templat dan izin WhatsApp')} <ExternalLink size={14}/></a>}
+
  </>;
 }

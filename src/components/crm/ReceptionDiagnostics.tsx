@@ -7,7 +7,7 @@ export function receptionDeliveryLabel(state:string,lang:CrmLanguage){
  const service:Record<string,[string,string,string]>={offered:['已提供选项','Offered','Ditawarkan'],requested:['按请求跟进','Follow up as requested','Tindak lanjut sesuai permintaan'],confirm_pending:['待确认订阅','Awaiting subscription confirmation','Menunggu konfirmasi langganan'],confirmed:['已确认订阅','Subscription confirmed','Langganan dikonfirmasi'],declined:['暂时不用','Declined','Ditolak'],stopped:['已停止联系','Contact stopped','Kontak dihentikan']};
  return (labels[state]??service[state])?.[lang==='zh'?0:lang==='id'?2:1]??state;
 }
-const tone=(state:string)=>['rejected','failed'].includes(state)?'danger':['unknown','suppressed','expired'].includes(state)?'warning':['accepted','delivered','read','sent','completed'].includes(state)?'success':'neutral';
+const tone=(state:string)=>['rejected','failed'].includes(state)?'danger':state==='accepted'?'info':['unknown','suppressed','expired'].includes(state)?'warning':['accepted','delivered','read','sent','completed'].includes(state)?'success':'neutral';
 function reasonLabel(code:string,lang:CrmLanguage){
  const matching:Record<string,[string,string,string]>={no_contact:['缺少可用的匹配资料','Usable matching details are missing','Data pencocokan yang dapat digunakan belum ada'],browser_context_missing:['缺少访问匹配资料','Browser matching details are missing','Data pencocokan kunjungan belum ada'],matching_expired:['匹配资料已过有效期','Matching details have expired','Data pencocokan kedaluwarsa'],identity_unconfirmed:['身份尚未确认','Identity is unconfirmed','Identitas belum dikonfirmasi'],identity_conflict:['身份资料需要核对','Identity details need review','Data identitas perlu diperiksa']};
  if(matching[code])return matching[code][lang==='zh'?0:lang==='id'?2:1];
@@ -20,7 +20,7 @@ export function ReceptionConversionSummary({conversions,thread,lang}:{conversion
  const counts=new Map<string,number>(Object.entries(conversions?.counts??{}));
  return <section className="reception-context-section reception-conversions"><h3>{t('业务与回传','Business & CAPI','Bisnis & CAPI')}</h3><dl>
  <div><dt>{t('客户记录','Customer record','Catatan pelanggan')}</dt><dd>{thread.leadId?t('已建立','Saved','Tersimpan'):t('匿名会话','Anonymous','Anonim')}</dd></div>
- {thread.channel==='whatsapp'&&<div><dt>{t('有效课程咨询','Valid course enquiry','Konsultasi kursus valid')}</dt><dd>{thread.profile?.whatsappQualification==='qualified'?t('已确认','Confirmed','Dikonfirmasi'):thread.profile?.whatsappQualification==='pending_identity'?t('身份待核对','Identity review','Periksa identitas'):t('尚未确认','Not yet confirmed','Belum dikonfirmasi')}</dd></div>}
+
  <div><dt>{t('Meta回传','Meta delivery','Pengiriman Meta')}</dt><dd>{counts.size?[...counts].map(([state,count])=><span key={state}><Status state={state} lang={lang}/> {count} </span>):t('暂无事件记录','No event record','Belum ada catatan peristiwa')}</dd></div>
  </dl><small>{t('Processed及广告归因需在Meta单独核验。','Verify Processed and ad attribution separately in Meta.','Periksa Processed dan atribusi iklan secara terpisah di Meta.')}</small></section>;
 }

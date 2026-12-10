@@ -136,7 +136,7 @@ function assistedAttribution(assisted:{reference:string;source:ConsultationSourc
   const {expiresAt,salesLinks,...source}=assisted.source;
   const refs=params.getAll(enrollmentSalesReferenceParameter);
   const link=kind==='order'&&refs.length===1?salesLinks?.find(link=>link.reference===refs[0]):undefined;
-  return {...source,via:'whatsapp',consultationReference:assisted.reference,
+  return {...source,via:source.via??'whatsapp',consultationReference:assisted.reference,
     ...(link&&{salesAssistance:{employeeId:link.employeeId,displayName:link.displayName}})};
 }
 

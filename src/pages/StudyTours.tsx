@@ -1,3 +1,4 @@
+import {currentPublicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import React from 'react';
 import { motion } from 'motion/react';
 import { Plane, Shield, BookOpen, Users, MapPin, ArrowRight, Bot, Heart, Globe2 } from 'lucide-react';
@@ -11,7 +12,7 @@ import translations from '../i18n/locales/routes/tours.json';
 addRouteTranslations('tours', translations);
 
 export default function StudyTours() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { isApple } = useDesignStyle();
 
   const featuresTranslation = t('tours.features', { returnObjects: true });
@@ -196,7 +197,7 @@ export default function StudyTours() {
                   {tour.desc}
                 </p>
                 <div className="mt-auto">
-                  <a href="https://wa.me/6281116612062" target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-2 font-semibold transition-colors group/btn ${
+                  <a href={currentPublicWhatsAppEntryUrl('','/tours',i18n.language)} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-2 font-semibold transition-colors group/btn ${
                     isApple ? 'text-[#0071e3] hover:text-[#0077ed]' : 'text-primary-600 hover:text-primary-700'
                   }`}>
                     {t("tours.requestItinerary", "Request Itinerary")} <ArrowRight className="w-5 h-5 group-hover/btn:translate-x-1 transition-transform" />

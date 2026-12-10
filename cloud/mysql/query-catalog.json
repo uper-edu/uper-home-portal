@@ -258,6 +258,12 @@
       "server/portal/consultationRecords.ts"
     ]
   },
+  "INSERT INTO consultation_service_requests(environment,id,record_id,opportunity_key,kind,state,request_id,delivery_channel,recipient,data,requested_at,created_at,updated_at)\n  VALUES(:p1,:p2,:p3,:p4,'course_update',:p5,:p6,'email',:p7,:p8,:p9,:p9,:p9)": {
+    "sql": "INSERT INTO consultation_service_requests(environment,id,record_id,opportunity_key,kind,state,request_id,delivery_channel,recipient,data,requested_at,created_at,updated_at)\n  VALUES(:p1,:p2,:p3,:p4,'course_update',:p5,:p6,'email',:p7,:p8,:p9,:p9,:p9)",
+    "sources": [
+      "server/portal/courseUpdateMail.ts"
+    ]
+  },
   "INSERT INTO consultation_subscriptions(environment,id,record_id,contact_hash,recipient,state,confirmation_digest,unsubscribe_digest,data,created_at,updated_at)\n   VALUES(:p1,:p2,:p3,:p4,:p5,'pending',:p6,:p7,:p8,:p9,:p9) ON DUPLICATE KEY UPDATE id=id": {
     "sql": "INSERT INTO consultation_subscriptions(environment,id,record_id,contact_hash,recipient,state,confirmation_digest,unsubscribe_digest,data,created_at,updated_at)\n   VALUES(:p1,:p2,:p3,:p4,:p5,'pending',:p6,:p7,:p8,:p9,:p9) ON DUPLICATE KEY UPDATE id=id",
     "sources": [
@@ -884,6 +890,12 @@
       "server/portal/accessHandovers.ts"
     ]
   },
+  "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'access.mail_brand.configured',:p2)": {
+    "sql": "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'access.mail_brand.configured',:p2)",
+    "sources": [
+      "server/portal/enrollmentMail.ts"
+    ]
+  },
   "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'access.operation.closed',:p2)": {
     "sql": "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'access.operation.closed',:p2)",
     "sources": [
@@ -948,6 +960,12 @@
     "sql": "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'commitment.restore',:p2)",
     "sources": [
       "server/portal/agreementRestore.ts"
+    ]
+  },
+  "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'consultation.course_update.requested',:p2)": {
+    "sql": "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'consultation.course_update.requested',:p2)",
+    "sources": [
+      "server/portal/courseUpdateMail.ts"
     ]
   },
   "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'course.delete',:p2)": {
@@ -1100,6 +1118,12 @@
       "scripts/crm-channel-map.ts"
     ]
   },
+  "INSERT INTO portal_audit(actor,action,data) VALUES('subscriber','consultation.subscription.preferences',:p1)": {
+    "sql": "INSERT INTO portal_audit(actor,action,data) VALUES('subscriber','consultation.subscription.preferences',:p1)",
+    "sources": [
+      "server/portal/consultationServices.ts"
+    ]
+  },
   "INSERT INTO portal_audit(actor,action,data) VALUES('system','access.bootstrap',:p1)": {
     "sql": "INSERT INTO portal_audit(actor,action,data) VALUES('system','access.bootstrap',:p1)",
     "sources": [
@@ -1219,6 +1243,7 @@
     "sql": "INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE id=id",
     "sources": [
       "server/portal/enrollmentCatalog.ts",
+      "server/portal/enrollmentMail.ts",
       "server/portal/faculty.ts",
       "server/portal/larkChannelModes.ts",
       "server/portal/operationsDashboardKpi.ts",
@@ -1635,6 +1660,24 @@
   },
   "SELECT * FROM consultation_subscriptions WHERE environment=:p1 AND contact_hash=:p2 FOR UPDATE": {
     "sql": "SELECT * FROM consultation_subscriptions WHERE environment=:p1 AND contact_hash=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/consultationServices.ts"
+    ]
+  },
+  "SELECT * FROM consultation_subscriptions WHERE environment=:p1 AND id=:p2 FOR UPDATE": {
+    "sql": "SELECT * FROM consultation_subscriptions WHERE environment=:p1 AND id=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/courseUpdateMail.ts"
+    ]
+  },
+  "SELECT * FROM consultation_subscriptions WHERE environment=:p1 AND record_id=:p2 AND state='confirmed' ORDER BY confirmed_at DESC,id LIMIT 1 FOR UPDATE": {
+    "sql": "SELECT * FROM consultation_subscriptions WHERE environment=:p1 AND record_id=:p2 AND state='confirmed' ORDER BY confirmed_at DESC,id LIMIT 1 FOR UPDATE",
+    "sources": [
+      "server/portal/courseUpdateMail.ts"
+    ]
+  },
+  "SELECT * FROM consultation_subscriptions WHERE environment=:p1 AND unsubscribe_digest=:p2": {
+    "sql": "SELECT * FROM consultation_subscriptions WHERE environment=:p1 AND unsubscribe_digest=:p2",
     "sources": [
       "server/portal/consultationServices.ts"
     ]
@@ -2074,6 +2117,12 @@
       "server/portal/conversionJourney.ts"
     ]
   },
+  "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND id=:p2 AND business_kind='visitor_source'": {
+    "sql": "SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND id=:p2 AND business_kind='visitor_source'",
+    "sources": [
+      "server/portal/conversionJourney.ts"
+    ]
+  },
   "SELECT * FROM notification_channels": {
     "sql": "SELECT * FROM notification_channels",
     "sources": [
@@ -2442,7 +2491,8 @@
   "SELECT attribution FROM enrollment_record_attribution WHERE kind='order' AND record_id=:p1": {
     "sql": "SELECT attribution FROM enrollment_record_attribution WHERE kind='order' AND record_id=:p1",
     "sources": [
-      "server/portal/enrollmentAssistedAttribution.ts"
+      "server/portal/enrollmentAssistedAttribution.ts",
+      "server/portal/publicWhatsAppEntry.ts"
     ]
   },
   "SELECT b.data FROM enrollment_classes b JOIN crm_courses course ON b.course_id=course.id\n          WHERE b.id=:p1 AND b.state='published' AND (b.data->>'$.recruitmentPausedAt' IS NULL) AND JSON_EXTRACT(course.value,'$.active')=true": {
@@ -2460,7 +2510,8 @@
   "SELECT body FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3": {
     "sql": "SELECT body FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",
     "sources": [
-      "server/portal/reception.ts"
+      "server/portal/reception.ts",
+      "server/portal/whatsappConversations.ts"
     ]
   },
   "SELECT body,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3": {
@@ -2907,6 +2958,12 @@
       "server/portal/whatsappPrefill.ts"
     ]
   },
+  "SELECT data FROM consultation_subscriptions WHERE environment=:p1 AND recipient=:p2 AND confirmed_at IS NOT NULL ORDER BY updated_at DESC,id LIMIT 1": {
+    "sql": "SELECT data FROM consultation_subscriptions WHERE environment=:p1 AND recipient=:p2 AND confirmed_at IS NOT NULL ORDER BY updated_at DESC,id LIMIT 1",
+    "sources": [
+      "server/portal/mailBrandSettings.ts"
+    ]
+  },
   "SELECT data FROM crm_facts WHERE id=:p1 FOR SHARE": {
     "sql": "SELECT data FROM crm_facts WHERE id=:p1 FOR SHARE",
     "sources": [
@@ -3011,8 +3068,8 @@
       "server/portal/enrollmentWhatsAppNotices.ts"
     ]
   },
-  "SELECT data->'$.invitation' AS invitation FROM consultation_records WHERE environment=:p1\n  AND (id=:p2 OR (:p3 IS NOT NULL AND visitor_scope=:p3) OR (:p4 IS NOT NULL AND lead_id=:p4))\n  AND data->>'$.invitation.state' IN ('declined','stopped','requested') ORDER BY data->>'$.invitation.at' DESC,id LIMIT 1": {
-    "sql": "SELECT data->'$.invitation' AS invitation FROM consultation_records WHERE environment=:p1\n  AND (id=:p2 OR (:p3 IS NOT NULL AND visitor_scope=:p3) OR (:p4 IS NOT NULL AND lead_id=:p4))\n  AND data->>'$.invitation.state' IN ('declined','stopped','requested') ORDER BY data->>'$.invitation.at' DESC,id LIMIT 1",
+  "SELECT data->'$.invitation' AS invitation FROM consultation_records WHERE environment=:p1 AND channel=:p5\n  AND (id=:p2 OR (:p3 IS NOT NULL AND visitor_scope=:p3) OR (:p4 IS NOT NULL AND lead_id=:p4))\n  AND data->>'$.invitation.state' IN ('declined','stopped','requested') ORDER BY data->>'$.invitation.at' DESC,id LIMIT 1": {
+    "sql": "SELECT data->'$.invitation' AS invitation FROM consultation_records WHERE environment=:p1 AND channel=:p5\n  AND (id=:p2 OR (:p3 IS NOT NULL AND visitor_scope=:p3) OR (:p4 IS NOT NULL AND lead_id=:p4))\n  AND data->>'$.invitation.state' IN ('declined','stopped','requested') ORDER BY data->>'$.invitation.at' DESC,id LIMIT 1",
     "sources": [
       "server/portal/consultationRecords.ts"
     ]
@@ -3614,6 +3671,12 @@
       "server/portal/enrollmentCatalog.ts"
     ]
   },
+  "SELECT id FROM enrollment_orders WHERE LOWER(email)=:p1 AND class_id IN (SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) selected)\n  AND state IN ('awaiting_payment','proof_review','partial','paid','recovered') LIMIT 1": {
+    "sql": "SELECT id FROM enrollment_orders WHERE LOWER(email)=:p1 AND class_id IN (SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) selected)\n  AND state IN ('awaiting_payment','proof_review','partial','paid','recovered') LIMIT 1",
+    "sources": [
+      "server/portal/courseUpdateMail.ts"
+    ]
+  },
   "SELECT id FROM enrollment_proofs WHERE id=:p1 AND order_id=:p2": {
     "sql": "SELECT id FROM enrollment_proofs WHERE id=:p1 AND order_id=:p2",
     "sources": [
@@ -3672,6 +3735,12 @@
     "sql": "SELECT id FROM messages WHERE conversation_id=:p1 AND role='user' AND JSON_CONTAINS(:p2,JSON_QUOTE(id)) AND metadata->>'$.handling.version'=:p3",
     "sources": [
       "server/portal/receptionPending.ts"
+    ]
+  },
+  "SELECT id FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1": {
+    "sql": "SELECT id FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1",
+    "sources": [
+      "server/portal/courseUpdateMail.ts"
     ]
   },
   "SELECT id FROM meta_conversion_events FORCE INDEX (PRIMARY) WHERE environment=:p1 AND state='pending' AND occurred_at<:p2 ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED": {
@@ -3739,12 +3808,6 @@
     "sql": "SELECT id FROM portal_leads WHERE id<>COALESCE(:p1,'') AND (:p1 IS NULL OR COALESCE(profile->>'$.identityMergedInto','')<>:p1) AND ((:p2 IS NOT NULL AND LOWER(profile->>'$.email')=:p2) OR (:p3 IS NOT NULL AND profile->>'$.whatsapp'=:p3)) LIMIT 1",
     "sources": [
       "server/portal/consultationRecords.ts"
-    ]
-  },
-  "SELECT id FROM portal_leads WHERE id<>COALESCE(:p1,'') AND ((:p2='email' AND LOWER(profile->>'$.email')=:p3) OR (:p2='whatsapp' AND profile->>'$.whatsapp'=:p3)) LIMIT 1": {
-    "sql": "SELECT id FROM portal_leads WHERE id<>COALESCE(:p1,'') AND ((:p2='email' AND LOWER(profile->>'$.email')=:p3) OR (:p2='whatsapp' AND profile->>'$.whatsapp'=:p3)) LIMIT 1",
-    "sources": [
-      "server/portal/consultationServices.ts"
     ]
   },
   "SELECT id FROM portal_leads WHERE id=:p1": {
@@ -3833,6 +3896,13 @@
       "server/portal/receptionPending.ts"
     ]
   },
+  "SELECT id FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1": {
+    "sql": "SELECT id FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1",
+    "sources": [
+      "server/portal/courseUpdateMail.ts",
+      "server/portal/whatsappConversations.ts"
+    ]
+  },
   "SELECT id FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='in'": {
     "sql": "SELECT id FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='in'",
     "sources": [
@@ -3903,6 +3973,12 @@
     "sql": "SELECT id,body AS text,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction'\n  AND id IN (SELECT id FROM JSON_TABLE(:p3,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) evidence) ORDER BY created_at,id",
     "sources": [
       "server/portal/consultationRecords.ts"
+    ]
+  },
+  "SELECT id,body FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND data->>'$.contactReview.state' IN ('pending','needs_review') ORDER BY created_at,id LIMIT 100": {
+    "sql": "SELECT id,body FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND data->>'$.contactReview.state' IN ('pending','needs_review') ORDER BY created_at,id LIMIT 100",
+    "sources": [
+      "server/portal/reception.ts"
     ]
   },
   "SELECT id,business_kind,business_id,lead_id,first_source,last_source,payload,created_at,updated_at FROM meta_conversion_touches\n      WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30": {
@@ -4020,8 +4096,8 @@
       "server/portal/consultationRecords.ts"
     ]
   },
-  "SELECT id,conversation_id FROM whatsapp_messages WHERE environment=:p1 AND direction='out' AND state='pending' AND (data->>'$.retryAt' IS NULL OR data->>'$.retryAt'<=:p2) AND (:p3 IS NULL OR conversation_id=:p3) ORDER BY created_at,id LIMIT 1": {
-    "sql": "SELECT id,conversation_id FROM whatsapp_messages WHERE environment=:p1 AND direction='out' AND state='pending' AND (data->>'$.retryAt' IS NULL OR data->>'$.retryAt'<=:p2) AND (:p3 IS NULL OR conversation_id=:p3) ORDER BY created_at,id LIMIT 1",
+  "SELECT id,conversation_id FROM whatsapp_messages WHERE environment=:p1 AND direction='out' AND state='pending' AND (data->>'$.retryAt' IS NULL OR data->>'$.retryAt'<=:p2) AND (:p3 IS NULL OR conversation_id=:p3) AND NOT EXISTS (SELECT 1 FROM whatsapp_messages incoming JOIN whatsapp_conversations sibling ON sibling.environment=incoming.environment AND sibling.id=incoming.conversation_id JOIN portal_leads linked ON linked.id=sibling.lead_id JOIN whatsapp_conversations current ON current.environment=incoming.environment AND current.id=whatsapp_messages.conversation_id JOIN portal_leads customer ON customer.id=current.lead_id WHERE incoming.environment=whatsapp_messages.environment AND incoming.direction='in' AND incoming.data->>'$.contactReview.state' IN ('pending','needs_review') AND (sibling.id=current.id OR COALESCE(linked.profile->>'$.identityMergedInto',linked.id)=COALESCE(customer.profile->>'$.identityMergedInto',customer.id))) ORDER BY created_at,id LIMIT 1": {
+    "sql": "SELECT id,conversation_id FROM whatsapp_messages WHERE environment=:p1 AND direction='out' AND state='pending' AND (data->>'$.retryAt' IS NULL OR data->>'$.retryAt'<=:p2) AND (:p3 IS NULL OR conversation_id=:p3) AND NOT EXISTS (SELECT 1 FROM whatsapp_messages incoming JOIN whatsapp_conversations sibling ON sibling.environment=incoming.environment AND sibling.id=incoming.conversation_id JOIN portal_leads linked ON linked.id=sibling.lead_id JOIN whatsapp_conversations current ON current.environment=incoming.environment AND current.id=whatsapp_messages.conversation_id JOIN portal_leads customer ON customer.id=current.lead_id WHERE incoming.environment=whatsapp_messages.environment AND incoming.direction='in' AND incoming.data->>'$.contactReview.state' IN ('pending','needs_review') AND (sibling.id=current.id OR COALESCE(linked.profile->>'$.identityMergedInto',linked.id)=COALESCE(customer.profile->>'$.identityMergedInto',customer.id))) ORDER BY created_at,id LIMIT 1",
     "sources": [
       "server/portal/whatsappDelivery.ts"
     ]
@@ -4056,6 +4132,12 @@
       "server/portal/chat.ts"
     ]
   },
+  "SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND role='user' AND JSON_CONTAINS(:p2,JSON_QUOTE(id))": {
+    "sql": "SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND role='user' AND JSON_CONTAINS(:p2,JSON_QUOTE(id))",
+    "sources": [
+      "server/portal/contactPreferences.ts"
+    ]
+  },
   "SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND role='user' AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') ORDER BY sequence LIMIT 1": {
     "sql": "SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND role='user' AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') ORDER BY sequence LIMIT 1",
     "sources": [
@@ -4074,6 +4156,12 @@
       "server/portal/whatsappRoutes.ts"
     ]
   },
+  "SELECT id,created_at,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id))": {
+    "sql": "SELECT id,created_at,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",
+    "sources": [
+      "server/portal/contactPreferences.ts"
+    ]
+  },
   "SELECT id,created_at,data->'$.handling' AS handling FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1": {
     "sql": "SELECT id,created_at,data->'$.handling' AS handling FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1",
     "sources": [
@@ -4090,6 +4178,12 @@
     "sql": "SELECT id,created_at,transfer_details FROM enrollment_proofs\n      WHERE order_id=:p1 AND digest=:p2 ORDER BY created_at,id LIMIT 1",
     "sources": [
       "server/portal/enrollmentNotifications.ts"
+    ]
+  },
+  "SELECT id,data FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND kind='newsletter' ORDER BY requested_at DESC,id": {
+    "sql": "SELECT id,data FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND kind='newsletter' ORDER BY requested_at DESC,id",
+    "sources": [
+      "server/portal/courseUpdateMail.ts"
     ]
   },
   "SELECT id,data FROM crm_facts WHERE kind='insight.dimension_created' ORDER BY created_at,id": {
@@ -4166,6 +4260,12 @@
   },
   "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30": {
     "sql": "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",
+    "sources": [
+      "server/portal/whatsappWorker.ts"
+    ]
+  },
+  "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 30": {
+    "sql": "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 30",
     "sources": [
       "server/portal/whatsappWorker.ts"
     ]
@@ -4424,6 +4524,7 @@
   "SELECT id,profile FROM portal_leads WHERE id=:p1 FOR UPDATE": {
     "sql": "SELECT id,profile FROM portal_leads WHERE id=:p1 FOR UPDATE",
     "sources": [
+      "server/portal/contactPreferences.ts",
       "server/portal/enrollmentCrm.ts"
     ]
   },
@@ -4494,6 +4595,12 @@
       "server/portal/whatsappClassMessages.ts"
     ]
   },
+  "SELECT id,recipient,state,record_id,data FROM consultation_subscriptions WHERE environment=:p1 AND id=:p2 FOR UPDATE": {
+    "sql": "SELECT id,recipient,state,record_id,data FROM consultation_subscriptions WHERE environment=:p1 AND id=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/courseUpdateMail.ts"
+    ]
+  },
   "SELECT id,record_id FROM consultation_service_requests WHERE environment=:p1 AND (state='queued' OR state='confirm_pending') AND delivery_channel='email' AND attempted_at IS NULL ORDER BY requested_at,id LIMIT 1": {
     "sql": "SELECT id,record_id FROM consultation_service_requests WHERE environment=:p1 AND (state='queued' OR state='confirm_pending') AND delivery_channel='email' AND attempted_at IS NULL ORDER BY requested_at,id LIMIT 1",
     "sources": [
@@ -4549,10 +4656,22 @@
       "server/portal/trustRoutes.ts"
     ]
   },
+  "SELECT id,state FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND kind='course_update' AND ((request_id=:p3 AND data->>'$.actor'=:p4) OR JSON_CONTAINS(COALESCE(data->'$.requestAliases',JSON_ARRAY()),:p5))": {
+    "sql": "SELECT id,state FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND kind='course_update' AND ((request_id=:p3 AND data->>'$.actor'=:p4) OR JSON_CONTAINS(COALESCE(data->'$.requestAliases',JSON_ARRAY()),:p5))",
+    "sources": [
+      "server/portal/receptionRoutes.ts"
+    ]
+  },
   "SELECT id,state,actor,created_at,claimed_at,NULLIF(data->>'$.reason','null') AS reason,data->'$.failures' AS failures FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='out'": {
     "sql": "SELECT id,state,actor,created_at,claimed_at,NULLIF(data->>'$.reason','null') AS reason,data->'$.failures' AS failures FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='out'",
     "sources": [
       "server/portal/receptionDiagnostics.ts"
+    ]
+  },
+  "SELECT id,state,data FROM consultation_service_requests WHERE environment=:p1 AND opportunity_key=:p2 FOR UPDATE": {
+    "sql": "SELECT id,state,data FROM consultation_service_requests WHERE environment=:p1 AND opportunity_key=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/courseUpdateMail.ts"
     ]
   },
   "SELECT id,state,order_id,\n        DATE_FORMAT(COALESCE(activity_at,created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_waitlist WHERE email=:p1": {
@@ -4620,6 +4739,12 @@
     "sql": "SELECT IF(:p3=1,value,JSON_REMOVE(value,'$.finance')) AS value FROM portal_settings WHERE id>=:p1 AND id<:p2",
     "sources": [
       "server/portal/operationsDashboardTeaching.ts"
+    ]
+  },
+  "SELECT incoming.id,incoming.conversation_id,incoming.data->>'$.contactReview.state' AS review_state FROM whatsapp_messages incoming JOIN whatsapp_conversations sibling ON sibling.environment=incoming.environment AND sibling.id=incoming.conversation_id JOIN portal_leads linked ON linked.id=sibling.lead_id JOIN whatsapp_conversations current ON current.environment=incoming.environment AND current.id=:p2 JOIN portal_leads customer ON customer.id=current.lead_id WHERE incoming.environment=:p1 AND incoming.direction='in' AND incoming.data->>'$.contactReview.state' IN ('pending','needs_review') AND (sibling.id=current.id OR COALESCE(linked.profile->>'$.identityMergedInto',linked.id)=COALESCE(customer.profile->>'$.identityMergedInto',customer.id)) LIMIT 1": {
+    "sql": "SELECT incoming.id,incoming.conversation_id,incoming.data->>'$.contactReview.state' AS review_state FROM whatsapp_messages incoming JOIN whatsapp_conversations sibling ON sibling.environment=incoming.environment AND sibling.id=incoming.conversation_id JOIN portal_leads linked ON linked.id=sibling.lead_id JOIN whatsapp_conversations current ON current.environment=incoming.environment AND current.id=:p2 JOIN portal_leads customer ON customer.id=current.lead_id WHERE incoming.environment=:p1 AND incoming.direction='in' AND incoming.data->>'$.contactReview.state' IN ('pending','needs_review') AND (sibling.id=current.id OR COALESCE(linked.profile->>'$.identityMergedInto',linked.id)=COALESCE(customer.profile->>'$.identityMergedInto',customer.id)) LIMIT 1",
+    "sources": [
+      "server/portal/contactPreferences.ts"
     ]
   },
   "SELECT input_hash,visitor_id,lead_id,payload FROM site_submissions WHERE kind='registration' AND request_id=:p1": {
@@ -4724,6 +4849,12 @@
       "server/portal/enrollmentMail.ts"
     ]
   },
+  "SELECT kind,subject_id,payload FROM enrollment_notification_receipts WHERE event_key=:p1": {
+    "sql": "SELECT kind,subject_id,payload FROM enrollment_notification_receipts WHERE event_key=:p1",
+    "sources": [
+      "server/portal/enrollmentMail.ts"
+    ]
+  },
   "SELECT l.id lead_id,l.profile,c.profile canonical_profile,\n   EXISTS(SELECT 1 FROM identity_candidates i WHERE (i.lead_id=c.id OR i.candidate_id=c.id) AND i.decision IN ('pending','shared')) conflict\n   FROM portal_leads l LEFT JOIN portal_leads c ON c.id=COALESCE(NULLIF(l.profile->>'$.identityMergedInto','null'),l.id) WHERE l.id=:p1": {
     "sql": "SELECT l.id lead_id,l.profile,c.profile canonical_profile,\n   EXISTS(SELECT 1 FROM identity_candidates i WHERE (i.lead_id=c.id OR i.candidate_id=c.id) AND i.decision IN ('pending','shared')) conflict\n   FROM portal_leads l LEFT JOIN portal_leads c ON c.id=COALESCE(NULLIF(l.profile->>'$.identityMergedInto','null'),l.id) WHERE l.id=:p1",
     "sources": [
@@ -4753,7 +4884,8 @@
   "SELECT lead_id FROM enrollment_customer_records WHERE kind='order' AND record_id=:p1": {
     "sql": "SELECT lead_id FROM enrollment_customer_records WHERE kind='order' AND record_id=:p1",
     "sources": [
-      "server/portal/enrollmentIntents.ts"
+      "server/portal/enrollmentIntents.ts",
+      "server/portal/publicWhatsAppEntry.ts"
     ]
   },
   "SELECT lead_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared')": {
@@ -5031,16 +5163,22 @@
       "cloud/mysql/startup-database.mjs"
     ]
   },
-  "SELECT name,data FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category='UTILITY'": {
-    "sql": "SELECT name,data FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category='UTILITY'",
+  "SELECT name,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')": {
+    "sql": "SELECT name,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",
     "sources": [
       "server/portal/whatsappDelivery.ts"
     ]
   },
-  "SELECT name,language,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED' AND category='UTILITY'": {
-    "sql": "SELECT name,language,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED' AND category='UTILITY'",
+  "SELECT name,language,category,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')": {
+    "sql": "SELECT name,language,category,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",
     "sources": [
       "server/portal/whatsappRoutes.ts"
+    ]
+  },
+  "SELECT name,language,status,category,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED'": {
+    "sql": "SELECT name,language,status,category,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED'",
+    "sources": [
+      "server/portal/receptionRoutes.ts"
     ]
   },
   "SELECT name,language,status,category,data FROM whatsapp_templates WHERE environment=:p1 ORDER BY language,name": {
@@ -5109,8 +5247,8 @@
       "server/portal/metaConversions.ts"
     ]
   },
-  "SELECT o.email,o.data,o.state,b.data AS class_data,a.attribution,\n    DATE_FORMAT(o.payment_due_at,'%Y-%m-%dT%H:%i:%sZ') AS deadline\n    FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id\n    LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id WHERE o.id=:p1": {
-    "sql": "SELECT o.email,o.data,o.state,b.data AS class_data,a.attribution,\n    DATE_FORMAT(o.payment_due_at,'%Y-%m-%dT%H:%i:%sZ') AS deadline\n    FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id\n    LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id WHERE o.id=:p1",
+  "SELECT o.email,o.data,o.state,o.price,o.received,b.data AS class_data,a.attribution,\n    DATE_FORMAT(o.payment_due_at,'%Y-%m-%dT%H:%i:%sZ') AS deadline\n    FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id\n    LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id WHERE o.id=:p1": {
+    "sql": "SELECT o.email,o.data,o.state,o.price,o.received,b.data AS class_data,a.attribution,\n    DATE_FORMAT(o.payment_due_at,'%Y-%m-%dT%H:%i:%sZ') AS deadline\n    FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id\n    LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id WHERE o.id=:p1",
     "sources": [
       "server/portal/enrollmentNotices.ts"
     ]
@@ -5155,6 +5293,12 @@
     "sql": "SELECT o.id,o.state,o.price,o.received,o.data,o.created_at,b.data AS class_data,b.state AS class_state,\n      r.lead_id,r.opportunity_id,i.id AS intent_id,l.profile AS customer_profile\n    FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id\n    LEFT JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id\n    LEFT JOIN portal_leads l ON l.id=r.lead_id\n    LEFT JOIN enrollment_application_intents i ON i.environment=:p1 AND i.order_id=o.id\n    WHERE o.id=:p2 ORDER BY i.created_at,i.id LIMIT 1",
     "sources": [
       "server/portal/enrollmentNotifications.ts"
+    ]
+  },
+  "SELECT o.state,o.price,o.received,o.payment_due_at,b.state AS class_state FROM enrollment_orders o\n  JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1": {
+    "sql": "SELECT o.state,o.price,o.received,o.payment_due_at,b.state AS class_state FROM enrollment_orders o\n  JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1",
+    "sources": [
+      "server/portal/enrollmentMailEligibility.ts"
     ]
   },
   "SELECT o.state,o.received,o.price,o.class_id,o.data,e.state AS class_state\n        FROM enrollment_orders o JOIN enrollment_classes e ON e.id=o.class_id WHERE o.id=:p1": {
@@ -5624,6 +5768,18 @@
       "server/portal/larkNotificationV2.ts"
     ]
   },
+  "SELECT state,confirmation_digest FROM consultation_subscriptions WHERE environment=:p1 AND record_id=:p2 FOR UPDATE": {
+    "sql": "SELECT state,confirmation_digest FROM consultation_subscriptions WHERE environment=:p1 AND record_id=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/consultationDelivery.ts"
+    ]
+  },
+  "SELECT state,confirmed_at FROM consultation_subscriptions WHERE environment=:p1 AND id=:p2 AND record_id=:p3 FOR UPDATE": {
+    "sql": "SELECT state,confirmed_at FROM consultation_subscriptions WHERE environment=:p1 AND id=:p2 AND record_id=:p3 FOR UPDATE",
+    "sources": [
+      "server/portal/consultationDelivery.ts"
+    ]
+  },
   "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state": {
     "sql": "SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 GROUP BY state",
     "sources": [
@@ -5654,6 +5810,12 @@
       "server/portal/enrollmentCrm.ts"
     ]
   },
+  "SELECT state,data FROM consultation_subscriptions WHERE environment=:p1 AND record_id=:p2 ORDER BY updated_at DESC,id LIMIT 1": {
+    "sql": "SELECT state,data FROM consultation_subscriptions WHERE environment=:p1 AND record_id=:p2 ORDER BY updated_at DESC,id LIMIT 1",
+    "sources": [
+      "server/portal/consultationRead.ts"
+    ]
+  },
   "SELECT state,data FROM enrollment_classes WHERE id=:p1": {
     "sql": "SELECT state,data FROM enrollment_classes WHERE id=:p1",
     "sources": [
@@ -5664,6 +5826,12 @@
     "sql": "SELECT state,expires_at FROM enrollment_transfer_invitations WHERE id=:p1 AND order_id=:p2",
     "sources": [
       "server/portal/enrollmentWhatsAppNotices.ts"
+    ]
+  },
+  "SELECT state,recipient,data FROM consultation_subscriptions WHERE environment=:p1 AND record_id=:p2 AND state='confirmed' ORDER BY confirmed_at DESC,id LIMIT 1": {
+    "sql": "SELECT state,recipient,data FROM consultation_subscriptions WHERE environment=:p1 AND record_id=:p2 AND state='confirmed' ORDER BY confirmed_at DESC,id LIMIT 1",
+    "sources": [
+      "server/portal/receptionRoutes.ts"
     ]
   },
   "SELECT status FROM crm_ai_extractions WHERE id=:p1 FOR UPDATE": {
@@ -5872,6 +6040,7 @@
       "server/portal/larkChannelModes.ts",
       "server/portal/larkSelfService.ts",
       "server/portal/larkSettings.ts",
+      "server/portal/mailBrandSettings.ts",
       "server/portal/metaAdsSpend.ts",
       "server/portal/metaConversionSettings.ts",
       "server/portal/operationsDashboardKpi.ts",
@@ -5893,6 +6062,7 @@
     "sql": "SELECT value FROM portal_settings WHERE id=:p1 FOR UPDATE",
     "sources": [
       "server/portal/enrollmentCatalog.ts",
+      "server/portal/enrollmentMail.ts",
       "server/portal/enrollmentTemplates.ts",
       "server/portal/faculty.ts",
       "server/portal/larkChannelModes.ts",
@@ -6144,6 +6314,12 @@
       "server/portal/consultationRecords.ts"
     ]
   },
+  "UPDATE consultation_service_requests SET data=:p3 WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE consultation_service_requests SET data=:p3 WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/courseUpdateMail.ts"
+    ]
+  },
   "UPDATE consultation_service_requests SET data=JSON_SET(data,'$.confirmationState',:p3),updated_at=:p4 WHERE environment=:p1 AND record_id=:p2 AND kind='newsletter'": {
     "sql": "UPDATE consultation_service_requests SET data=JSON_SET(data,'$.confirmationState',:p3),updated_at=:p4 WHERE environment=:p1 AND record_id=:p2 AND kind='newsletter'",
     "sources": [
@@ -6186,6 +6362,12 @@
       "server/portal/consultationDelivery.ts"
     ]
   },
+  "UPDATE consultation_service_requests SET state='stopped',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind='course_update' AND state IN ('queued','requested')": {
+    "sql": "UPDATE consultation_service_requests SET state='stopped',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind='course_update' AND state IN ('queued','requested')",
+    "sources": [
+      "server/portal/consultationServices.ts"
+    ]
+  },
   "UPDATE consultation_service_requests SET state='stopped',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND state IN ('offered','requested','queued','confirm_pending')": {
     "sql": "UPDATE consultation_service_requests SET state='stopped',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND state IN ('offered','requested','queued','confirm_pending')",
     "sources": [
@@ -6196,6 +6378,12 @@
     "sql": "UPDATE consultation_service_requests SET state='unknown',updated_at=:p2 WHERE environment=:p1 AND state='sending' AND attempted_at<:p3",
     "sources": [
       "server/portal/consultationDelivery.ts"
+    ]
+  },
+  "UPDATE consultation_subscriptions SET data=:p3,updated_at=:p4 WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE consultation_subscriptions SET data=:p3,updated_at=:p4 WHERE environment=:p1 AND id=:p2",
+    "sources": [
+      "server/portal/consultationServices.ts"
     ]
   },
   "UPDATE consultation_subscriptions SET state=:p3,confirmed_at=IF(:p3='confirmed',COALESCE(confirmed_at,:p4),confirmed_at),updated_at=:p4 WHERE environment=:p1 AND id=:p2": {
@@ -6777,6 +6965,12 @@
     "sql": "UPDATE enrollment_record_attribution SET attribution=:p2\n    WHERE kind='consultation' AND record_id=:p1",
     "sources": [
       "server/portal/enrollmentAttribution.ts"
+    ]
+  },
+  "UPDATE enrollment_record_attribution SET attribution=JSON_SET(attribution,'$.emailTouch',:p2) WHERE kind='consultation' AND record_id=:p1": {
+    "sql": "UPDATE enrollment_record_attribution SET attribution=JSON_SET(attribution,'$.emailTouch',:p2) WHERE kind='consultation' AND record_id=:p1",
+    "sources": [
+      "server/portal/consultationEmailLink.ts"
     ]
   },
   "UPDATE enrollment_transfer_invitations SET state='accepted' WHERE id=:p1": {
@@ -7365,6 +7559,7 @@
       "server/portal/aiExtraction.ts",
       "server/portal/attendance.ts",
       "server/portal/autoAssignment.ts",
+      "server/portal/contactPreferences.ts",
       "server/portal/dynamicProfile.ts",
       "server/portal/enrollmentAttribution.ts",
       "server/portal/enrollmentCorrection.ts",
@@ -7427,6 +7622,7 @@
     "sql": "UPDATE portal_settings SET value=:p2 WHERE id=:p1",
     "sources": [
       "server/portal/enrollmentCatalog.ts",
+      "server/portal/enrollmentMail.ts",
       "server/portal/faculty.ts",
       "server/portal/larkChannelModes.ts",
       "server/portal/operationsDashboardKpi.ts",
@@ -7496,6 +7692,13 @@
     "sql": "UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2",
     "sources": [
       "server/portal/whatsappWorker.ts"
+    ]
+  },
+  "UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND owner_id IS NULL": {
+    "sql": "UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND owner_id IS NULL",
+    "sources": [
+      "server/portal/contactPreferences.ts",
+      "server/portal/reception.ts"
     ]
   },
   "UPDATE whatsapp_conversations SET control='waiting',revision=revision+1 WHERE environment=:p1 AND control='ai' AND id IN (SELECT conversation_id FROM whatsapp_jobs WHERE environment=:p1 AND state IN ('pending','processing'))": {
@@ -7609,6 +7812,12 @@
       "server/portal/whatsappWorker.ts"
     ]
   },
+  "UPDATE whatsapp_jobs SET state='done',claimed_at=NULL WHERE environment=:p1 AND conversation_id=:p2 AND state IN ('pending','processing','deferred')": {
+    "sql": "UPDATE whatsapp_jobs SET state='done',claimed_at=NULL WHERE environment=:p1 AND conversation_id=:p2 AND state IN ('pending','processing','deferred')",
+    "sources": [
+      "server/portal/contactPreferences.ts"
+    ]
+  },
   "UPDATE whatsapp_jobs SET state='done',claimed_at=NULL WHERE environment=:p1 AND conversation_id=:p2 AND state='deferred' AND JSON_CONTAINS(:p3,JSON_QUOTE(message_id))": {
     "sql": "UPDATE whatsapp_jobs SET state='done',claimed_at=NULL WHERE environment=:p1 AND conversation_id=:p2 AND state='deferred' AND JSON_CONTAINS(:p3,JSON_QUOTE(message_id))",
     "sources": [
@@ -7624,6 +7833,7 @@
   "UPDATE whatsapp_jobs SET state='pending',claimed_at=NULL WHERE environment=:p1 AND conversation_id=:p2 AND state='deferred' AND JSON_CONTAINS(:p3,JSON_QUOTE(message_id))": {
     "sql": "UPDATE whatsapp_jobs SET state='pending',claimed_at=NULL WHERE environment=:p1 AND conversation_id=:p2 AND state='deferred' AND JSON_CONTAINS(:p3,JSON_QUOTE(message_id))",
     "sources": [
+      "server/portal/reception.ts",
       "server/portal/receptionPending.ts"
     ]
   },
@@ -7651,6 +7861,30 @@
       "server/portal/receptionPending.ts"
     ]
   },
+  "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.diagnostics',CAST(:p4 AS JSON)) WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))": {
+    "sql": "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.diagnostics',CAST(:p4 AS JSON)) WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",
+    "sources": [
+      "server/portal/whatsappWorker.ts"
+    ]
+  },
+  "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.state','needs_review') WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))": {
+    "sql": "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.state','needs_review') WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",
+    "sources": [
+      "server/portal/whatsappWorker.ts"
+    ]
+  },
+  "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.state','reviewed','$.contactReview.actor',:p4) WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))": {
+    "sql": "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.state','reviewed','$.contactReview.actor',:p4) WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",
+    "sources": [
+      "server/portal/reception.ts"
+    ]
+  },
+  "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.state','reviewed') WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))": {
+    "sql": "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.state','reviewed') WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",
+    "sources": [
+      "server/portal/whatsappWorker.ts"
+    ]
+  },
   "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.handling.state',:p4,'$.handling.replyMessageId',:p5) WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) AND data->>'$.handling.version'=:p6 AND (:p7=TRUE OR data->>'$.handling.replyMessageId' IS NULL OR data->>'$.handling.replyMessageId'=:p5)": {
     "sql": "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.handling.state',:p4,'$.handling.replyMessageId',:p5) WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) AND data->>'$.handling.version'=:p6 AND (:p7=TRUE OR data->>'$.handling.replyMessageId' IS NULL OR data->>'$.handling.replyMessageId'=:p5)",
     "sources": [
@@ -7661,6 +7895,12 @@
     "sql": "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.handling.state','acknowledged','$.handling.code','attachment_unsupported','$.handling.replyMessageId',:p4) WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",
     "sources": [
       "server/portal/whatsappWorker.ts"
+    ]
+  },
+  "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.handling.state','contact_stopped','$.handling.code','contact_stopped') WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND data->>'$.handling.state' IN ('pending','deferred','queued')": {
+    "sql": "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.handling.state','contact_stopped','$.handling.code','contact_stopped') WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND data->>'$.handling.state' IN ('pending','deferred','queued')",
+    "sources": [
+      "server/portal/contactPreferences.ts"
     ]
   },
   "UPDATE whatsapp_messages SET data=JSON_SET(data,'$.handling.state','pending') WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) AND data->>'$.handling.version'=:p4": {

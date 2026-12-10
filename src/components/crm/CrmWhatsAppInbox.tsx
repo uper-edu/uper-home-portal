@@ -19,7 +19,7 @@ export function CrmWhatsAppInbox({lang,isLight,actorId,onDraftChange=()=>{}}:{la
   const [list,setList]=useState<any>(),[detail,setDetail]=useState<any>(),[search,setSearch]=useState(''),[control,setControl]=useState('active'),[source,setSource]=useState(''),[ownerFilter,setOwnerFilter]=useState('');
   const [selected,setSelected]=useState(()=>new URLSearchParams(location.search).get('conversation')??'');
   const [drafts,setDrafts]=useState<Record<string,string>>({}),[note,setNote]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const [owner,setOwner]=useState(''),[templateKey,setTemplateKey]=useState(''),[templateParams,setTemplateParams]=useState<string[]>([]),[permissionEvidence,setPermissionEvidence]=useState('');
+  const [owner,setOwner]=useState('');
   const [older,setOlder]=useState<WhatsAppMessage[]>([]),[olderDone,setOlderDone]=useState(false);
   const [page,setPage]=useState(0),[loading,setLoading]=useState(true),[uncertain,setUncertain]=useState<any>(null);
   const serial=useRef(0),detailSerial=useRef(0),selectedRef=useRef(selected),draftsRef=useRef(drafts);
@@ -47,7 +47,7 @@ export function CrmWhatsAppInbox({lang,isLight,actorId,onDraftChange=()=>{}}:{la
     }catch(e){if(seq===detailSerial.current){setDetail(undefined);setError((e as Error).message);}}
   }
   useEffect(()=>{void load();const timer=setInterval(()=>void load(),5000);return()=>{clearInterval(timer);serial.current++;};},[search,control,source,ownerFilter,page]);
-  useEffect(()=>{setDetail(undefined);setOlder([]);setOlderDone(false);setTemplateKey('');setTemplateParams([]);if(!selected)return;void loadDetail(selected);const timer=setInterval(()=>void loadDetail(selected),5000);return()=>{clearInterval(timer);detailSerial.current++;};},[selected]);
+  useEffect(()=>{setDetail(undefined);setOlder([]);setOlderDone(false);if(!selected)return;void loadDetail(selected);const timer=setInterval(()=>void loadDetail(selected),5000);return()=>{clearInterval(timer);detailSerial.current++;};},[selected]);
   const labels:Record<string,string>={ai:t('AI responding','AI menjawab','AI 接待'),waiting:t('Needs a person','Perlu staf','等待人工'),human:t('Human handling','Ditangani staf','人工接待'),closed:t('Closed','Ditutup','本次已结束')};
   const states:Record<string,string>={received:t('Received','Diterima','已接收'),pending:t('Queued','Dalam antrean','待发送'),sending:t('Sending','Mengirim','正在发送'),
     accepted:t('Accepted by Meta','Diterima Meta','Meta 已接受'),sent:t('Sent','Terkirim','已发送'),delivered:t('Delivered','Sampai','已送达'),read:t('Read','Dibaca','已读'),
@@ -76,11 +76,6 @@ export function CrmWhatsAppInbox({lang,isLight,actorId,onDraftChange=()=>{}}:{la
       setUncertain(null);setError('');await loadDetail(selected);
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
-  const selectedTemplate=detail?.templates?.find((item:any)=>item.name+'|'+item.language===templateKey);
-  const templateBody=selectedTemplate?.data?.components?.find((item:any)=>item.type==='BODY')?.text??'';
-  const parametersNeeded=Math.max(0,...[...templateBody.matchAll(/\{\{(\d+)\}\}/g)].map(match=>Number(match[1])));
-  const templateReady=!!selectedTemplate&&c?.profile?.whatsappFollowupAllowed===true&&Array.from({length:parametersNeeded},(_,i)=>templateParams[i]?.trim()).every(Boolean);
-  const templatePreview=templateBody.replace(/\{\{(\d+)\}\}/g,(_all:string,n:string)=>templateParams[Number(n)-1]??'…');
   async function loadOlder(){
     if(!c||busy)return;setBusy(true);
     try{const first=older[0]??detail.messages[0];if(!first)return;const data=await request(base+'/'+c.id+'?before='+encodeURIComponent(first.id));setOlder(current=>[...data.messages,...current]);setOlderDone(!data.hasOlder);}
@@ -131,16 +126,11 @@ export function CrmWhatsAppInbox({lang,isLight,actorId,onDraftChange=()=>{}}:{la
               {message.direction==='out'&&<small>{states[message.state]}{message.data?.reason?' · '+whatsappNotice(String(message.data.reason),lang):''}</small>}
             </article>)}
           </div>
-          {detail.canReply&&<form className="wa-composer" onSubmit={e=>{e.preventDefault();void mutate('messages',{text:!note&&selectedTemplate?templatePreview:draft,kind:note?'note':'text',...(!note&&selectedTemplate?{template:{name:selectedTemplate.name,language:selectedTemplate.language,parameters:Array.from({length:parametersNeeded},(_,i)=>templateParams[i])}}:{})});}}>
+          {detail.canReply&&<form className="wa-composer" onSubmit={e=>{e.preventDefault();if(note||customerWindow(c.last_inbound_at))void mutate('messages',{text:draft,kind:note?'note':'text'});}}>
             <label><input type="checkbox" checked={note} onChange={e=>setNote(e.target.checked)}/>{t('Internal note — not sent to the customer','Catatan internal — tidak dikirim ke pelanggan','内部备注，不发送给客户')}</label>
-            {!note&&!customerWindow(c.last_inbound_at)&&<p role="status">{t('The service window has closed. Free-text replies are unavailable; use an approved template with follow-up permission.','Jendela layanan berakhir. Balasan bebas tidak tersedia; gunakan templat yang disetujui dengan izin tindak lanjut.','客服窗口已结束。自由回复不可发送；跟进需获准模板及联系许可。')}</p>}
-            {!note&&<AdminSingleSelect label={t('Reply format','Format balasan','回复方式')} value={templateKey} options={[{value:'',label:t('Free text','Teks bebas','自由回复')},...detail.templates.map((item:any)=>({value:item.name+'|'+item.language,label:item.name+' · '+item.language}))]} onChange={v=>{setTemplateKey(v);setTemplateParams([]);}} lang={lang} isLight={isLight}/>}
-            {!note&&selectedTemplate&&<><p>{t('Approved template preview','Pratinjau templat disetujui','获批模板预览')}：{templatePreview}</p>
-              {Array.from({length:parametersNeeded},(_,index)=><label key={index}>{t('Parameter','Parameter','参数')} {index+1}<input className="admin-text-input" value={templateParams[index]??''} maxLength={500} onChange={e=>setTemplateParams(old=>{const values=[...old];values[index]=e.target.value;return values;})}/></label>)}
-              {c.profile?.whatsappFollowupAllowed!==true&&<p>{t('Customer follow-up permission has not been recorded.','Izin tindak lanjut pelanggan belum dicatat.','尚未记录客户后续联系许可。')}</p>}
-            </>}
-            {(note||!selectedTemplate)&&<textarea aria-label={note?t('Internal note','Catatan internal','内部备注'):t('Reply','Balasan','回复')} value={draft} maxLength={4000} disabled={busy} onChange={e=>setDrafts(old=>({...old,[selected]:e.target.value}))}/>}
-            <button type="submit" className="crm-work-button" data-primary="true" disabled={busy||!!uncertain||!(note?draft.trim():selectedTemplate?templateReady:draft.trim()&&customerWindow(c.last_inbound_at))||!note&&(c.control!=='human'||c.owner_id!==actorId)}>{busy?t('Saving…','Menyimpan…','正在保存…'):note?t('Save note','Simpan catatan','保存备注'):t('Send','Kirim','发送')}</button>
+            {!note&&!customerWindow(c.last_inbound_at)&&<p role="status">{t('The window has closed. Open Customer conversations to use an approved template.','Jendela layanan berakhir. Buka Percakapan pelanggan untuk memakai templat disetujui.','客服窗口已结束，请在客户会话中使用获批模板。')}</p>}
+            {(note||customerWindow(c.last_inbound_at))&&<textarea aria-label={note?t('Internal note','Catatan internal','内部备注'):t('Reply','Balasan','回复')} value={draft} maxLength={4000} disabled={busy} onChange={e=>setDrafts(old=>({...old,[selected]:e.target.value}))}/>}
+            <button type="submit" className="crm-work-button" data-primary="true" disabled={busy||!!uncertain||!(note?draft.trim():draft.trim()&&customerWindow(c.last_inbound_at))||!note&&(c.control!=='human'||c.owner_id!==actorId)}>{busy?t('Saving…','Menyimpan…','正在保存…'):note?t('Save note','Simpan catatan','保存备注'):t('Send','Kirim','发送')}</button>
           </form>}
         </>}
       </main>
@@ -148,12 +138,7 @@ export function CrmWhatsAppInbox({lang,isLight,actorId,onDraftChange=()=>{}}:{la
         <h2>{t('Customer','Pelanggan','客户')}</h2><a href={'/crm?tab=leads&lead='+encodeURIComponent(c.lead_id)}>{c.contact_name}</a>
         <p>{t('Qualification','Kualifikasi','线索状态')}：{c.profile?.whatsappQualification==='qualified'?t('Qualified','Valid','有效咨询'):t('Details pending','Menunggu informasi','待完善咨询资料')}</p>
         <p>{t('Email','Email','邮箱')}：{c.profile?.email??'—'}</p><p>{t('Phone','Telepon','电话')}：{c.profile?.whatsapp??'—'}</p>
-        {detail.canReply&&c.owner_id===actorId&&<div>
-          <AdminSingleSelect label={t('Customer permission evidence','Bukti izin pelanggan','客户联系许可依据')} value={permissionEvidence} options={[{value:'',label:t('Select a customer message','Pilih pesan pelanggan','选择客户原话')},...detail.messages.filter((m:WhatsAppMessage)=>m.direction==='in').map((m:WhatsAppMessage)=>({value:m.id,label:m.body.slice(0,90)||m.kind}))]} onChange={setPermissionEvidence} lang={lang} isLight={isLight}/>
-          <p>{t('Record only an explicit customer permission or withdrawal.','Catat hanya izin atau pencabutan yang jelas dari pelanggan.','仅根据客户明确的许可或撤回记录，不以广告点击代替。')}</p>
-          <button type="button" className="crm-work-button" disabled={!permissionEvidence||busy||!!uncertain} onClick={()=>void mutate('actions',{action:'followup_permission',allowed:true,evidenceId:permissionEvidence})}>{t('Record permission','Catat izin','记录许可')}</button>
-          <button type="button" className="crm-work-button" disabled={!permissionEvidence||busy||!!uncertain} onClick={()=>void mutate('actions',{action:'followup_permission',allowed:false,evidenceId:permissionEvidence})}>{t('Record withdrawal','Catat pencabutan','记录撤回')}</button>
-        </div>}
+        <p><a href={'/crm?tab=whatsapp&thread='+encodeURIComponent('whatsapp/'+c.id)}>{t('Use templates and contact controls in Customer conversations','Gunakan templat dan kontrol kontak di Percakapan pelanggan','在客户会话中使用模板与停联控制')}</a></p>
         <h2>{t('Source evidence','Bukti sumber','来源证据')}</h2>
         {(['first','last'] as const).map(key=>{const touch=c.source?.[key] as any;return <p key={key}>{key==='first'?t('First touch','Sumber pertama','首次来源'):t('Latest touch','Sumber terbaru','最近来源')}：{touch?.parameters?.utm_source??(touch?.source_type?'Meta':touch?.kind==='direct'?t('Direct','Langsung','直接来信'):'—')} · {touch?.reportStatus==='verified'?t('Verified against reports','Terverifikasi laporan','已与报表核实'):touch?.reportStatus==='conflict'?t('Conflicting evidence','Bukti bertentangan','证据冲突'):t('Reported / not verified','Dilaporkan / belum diverifikasi','来源声明，尚未核实')}</p>;})}
         <AdminDisclosure heading={t('View original source evidence','Lihat bukti sumber asli','查看原始来源证据')} density="compact"><pre>{JSON.stringify(c.source,null,2)}</pre></AdminDisclosure>

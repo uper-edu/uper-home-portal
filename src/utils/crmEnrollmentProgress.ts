@@ -45,7 +45,7 @@ export function enrollmentProgressTone(state:EnrollmentProgressState):'neutral'|
 export type EnrollmentWorklistState=EnrollmentProgressState|'no_order'|'closed_balance';
 export type EnrollmentWorklistItem={key:string;state:EnrollmentWorklistState;count:number;opportunityId?:string;level?:string;class?:EnrollmentClassIdentity};
 export type EnrollmentWorklistProgress={current:EnrollmentWorklistItem[];confirmed:number;historyOrders:number;historyRequests:number};
-const worklistPriority:readonly EnrollmentWorklistState[]=['closed_review','closed_balance','paid_cancelled','unknown','partial_review','proof_review','refunding','partial','awaiting_payment','no_order','payment_paused','waitlist','lesson_pending','preferences','lesson_confirmed'];
+export const worklistPriority:readonly EnrollmentWorklistState[]=['closed_review','closed_balance','paid_cancelled','unknown','partial_review','proof_review','refunding','partial','awaiting_payment','no_order','payment_paused','waitlist','lesson_pending','preferences','lesson_confirmed'];
 export function enrollmentWorklistState(row:EnrollmentProgressRecord):EnrollmentWorklistState {
  const state=enrollmentProgressState(row);
  return ['expired','ended'].includes(state)&&typeof row.received==='number'&&Number.isFinite(row.received)&&row.received>0?'closed_balance':state;

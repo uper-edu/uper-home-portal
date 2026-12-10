@@ -1,3 +1,4 @@
+import {currentPublicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Link } from 'react-router-dom';
@@ -266,7 +267,7 @@ export default function StudyAbroad() {
 
   const getWhatsAppUrl = (stepIndex: number) => {
     const step = roadmapSteps[stepIndex];
-    if (!step) return "https://wa.me/6281116612062";
+    if (!step) return currentPublicWhatsAppEntryUrl('','/consultancy',i18n.language);
     
     const stepNum = stepIndex + 1;
     const currentLang = i18n.language || 'zh';
@@ -280,7 +281,7 @@ export default function StudyAbroad() {
       text = `Hello UPER! I'm interested in the "Step ${stepNum}: ${step.title}" (${step.timeframe}) stage of the application. I would love to get more details and consulting on this step.`;
     }
     
-    return `https://wa.me/6281116612062?text=${encodeURIComponent(text)}`;
+    return currentPublicWhatsAppEntryUrl(text,'/consultancy',i18n.language);
   };
 
   return (
@@ -908,7 +909,7 @@ export default function StudyAbroad() {
             }`}>
               "{t("abroad.why.quote")}"
             </blockquote>
-            <a href="https://wa.me/6281116612062" target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-2 text-white px-8 py-4 rounded-full font-medium transition-all cursor-pointer ${
+            <a href={currentPublicWhatsAppEntryUrl('','/consultancy',i18n.language)} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-2 text-white px-8 py-4 rounded-full font-medium transition-all cursor-pointer ${
               isApple 
                 ? 'bg-[#0071e3] hover:bg-[#0077ed] shadow-none' 
                 : 'bg-primary-600 hover:bg-primary-700 shadow-lg shadow-primary-500/30 dark:shadow-none'

@@ -1,3 +1,4 @@
+import {readContactDecision,type ContactDecision} from './contactPreferences';
 /** Shared website/WhatsApp business evidence. This module never interprets free text.
  * The model supplies meaning; the application checks types, provenance and changes.
  */
@@ -16,8 +17,10 @@ export type ConsultationDecision={
  subjectChanged:boolean;summary:string;evidence:ConsultationEvidence[];facts:ConsultationFact[];
  nextAction:'continue'|'compare'|'confirm_answer'|'watch_schedule'|'send_summary'|'wait_return'|'respect_stop';
  contact?:{owner:'contact';fullName?:string|null;email?:string|null;whatsapp?:string|null;replace?:boolean;evidence:ConsultationEvidence};
- offer?:{kind:ConsultationOfferKind;reason:string;evidence:ConsultationEvidence;classIds:string[];existingOfferId?:string;requested:boolean};
+ offer?:{kind:ConsultationOfferKind;reason:string;evidence:ConsultationEvidence;classIds:string[];existingOfferId?:string;requested:boolean;deliveryChannel?:'email'|'current'};
+ contactControl?:ContactDecision;
  contactInvitation:'none'|'declined'|'stopped'|'requested';
+ communication?:{language:'en'|'id'|'zh'|null;explicit:boolean;evidence:ConsultationEvidence};
 };
 export type ConsultationMessageEvidence={id:string;text:string};
 const object=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -72,6 +75,12 @@ export function readConsultationDecision(value:unknown,messages:ConsultationMess
   check(!!valid,'consultation_fact');
   if(valid&&['add','remove'].includes(f.operation))check(Array.isArray(f.value),'consultation_fact_operation');
  }
+ if(value.contactControl!==undefined)check(!!readContactDecision(value.contactControl,messages.map(m=>({id:m.id,body:m.text})),currentIds),'consultation_contact_control');
+ if(value.communication!==undefined){
+  const c=value.communication;
+  check(object(c)&&ownKeys(c,['language','explicit','evidence'])&&(c.language===null||oneOf(c.language,['en','id','zh']))&&typeof c.explicit==='boolean'&&consultationEvidence(c.evidence,messages,currentIds)&&
+   (c.language!=='zh'||c.explicit===true)&&(c.language!==null||c.explicit===true),'consultation_communication');
+ }
  if(value.contact!==undefined){
   check(object(value.contact)&&ownKeys(value.contact,['fullName','email','whatsapp','replace','evidence','owner'])&&value.contact.owner==='contact'&&
    consultationEvidence(value.contact.evidence,messages,currentIds),'consultation_contact');
@@ -87,17 +96,17 @@ export function readConsultationDecision(value:unknown,messages:ConsultationMess
  }
  if(value.offer!==undefined){
   const o=value.offer;
-  check(object(o)&&ownKeys(o,['kind','reason','evidence','classIds','existingOfferId','requested'])&&oneOf(o.kind,consultationOfferKinds)&&
+  check(object(o)&&ownKeys(o,['kind','reason','evidence','classIds','existingOfferId','requested','deliveryChannel'])&&oneOf(o.kind,consultationOfferKinds)&&
    text(o.reason,400)&&consultationEvidence(o.evidence,messages,currentIds)&&strings(o.classIds,10)&&typeof o.requested==='boolean'&&
-   (o.existingOfferId===undefined||text(o.existingOfferId,191)),'consultation_offer');
+   (o.existingOfferId===undefined||text(o.existingOfferId,191))&&(o.deliveryChannel===undefined||oneOf(o.deliveryChannel,['email','current'])),'consultation_offer');
  }
  if(issues.length)return {issues:[...new Set(issues)]};
  // Keep the quoted spelling through both channel and persistence validation.
  // Identity comparisons and explicit service recipients normalize separately.
  const contact=value.contact?{owner:'contact' as const,...Object.fromEntries(['fullName','email','whatsapp'].filter(k=>Object.hasOwn(value.contact,k)).map(k=>[k,value.contact[k]===null?null:value.contact[k].trim()])),...(value.contact.replace!==undefined?{replace:value.contact.replace}:{}),evidence:value.contact.evidence}:undefined;
- return {issues:[],decision:{version:consultationDecisionVersion,qualification:value.qualification,subject:value.subject,subjectChanged:value.subjectChanged,
+ return {issues:[],decision:{...(value.contactControl?{contactControl:readContactDecision(value.contactControl,messages.map(m=>({id:m.id,body:m.text})),currentIds)}:{}),version:consultationDecisionVersion,qualification:value.qualification,subject:value.subject,subjectChanged:value.subjectChanged,
   summary:value.summary.trim(),evidence:value.evidence,facts:value.facts,nextAction:value.nextAction,contactInvitation:value.contactInvitation,
-  ...(contact?{contact}:{}),...(value.offer?{offer:value.offer}:{})}};
+  ...(contact?{contact}:{}),...(value.communication?{communication:value.communication}:{}),...(value.offer?{offer:value.offer}:{})}};
 }
 export type ConsultationFactRecord={fact:ConsultationFact;inputValue?:unknown;observedAt:string;subject:ConsultationSubject};
 export type ConsultationFacts={current:Partial<Record<ConsultationFactField,ConsultationFactRecord>>;recommendations:Partial<Record<ConsultationFactField,ConsultationFactRecord>>;history:ConsultationFactRecord[]};

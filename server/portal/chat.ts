@@ -43,10 +43,13 @@ import { enrollmentConsultationPolicy } from "./enrollmentConsultationPolicy.ts"
 import { log } from "../logger.ts";
 import { chatFollowupPrompts } from "../../src/utils/chatReplyMetadata.ts";
 import {unifiedConsultationInstruction} from './consultationInstruction.ts';
-import {consultationModelContext,recordConsultationDecision} from './consultationRecords.ts';
+import {consultationModelContext,recordConsultationDecision,readConsultationRecord} from './consultationRecords.ts';
 import {recordConsultationAcquisition} from './consultationAcquisition.ts';
 import {lockIdentityRegistry} from './identityConsolidation.ts';
-import {consultationServiceView,actOnConsultationService,confirmConsultationSubscription} from './consultationServices.ts';
+import {consultationServiceView,actOnConsultationService,confirmConsultationSubscription,consultationSubscriptionPreferences} from './consultationServices.ts';
+import {urlencoded} from 'express';
+import {contactStop,contactServiceReplyAllowed} from '../../src/utils/contactPreferences.ts';
+import {readThreadContact} from './contactPreferences.ts';
 import {validMutationOrigin} from './accessTransport.ts';
 import {tx} from './store.ts';
 import {consultationSubscriptionCopy} from '../../src/utils/consultationSubscription.ts';
@@ -56,12 +59,22 @@ const admitChat = chatAdmission(mysqlConnectionLimit-1);
 
 export function mountChat(app: Express) {
   app.get('/consultation/subscription/:action/:token',wrap(async(req,res)=>{
-    if(!['confirm','unsubscribe'].includes(String(req.params.action))||!/^[a-f0-9]{64}$/.test(String(req.params.token)))fail(404,'consultation_confirmation_invalid');
+    if(!['confirm','unsubscribe','preferences'].includes(String(req.params.action))||!/^[a-f0-9]{64}$/.test(String(req.params.token)))fail(404,'consultation_confirmation_invalid');
+    if(req.params.action==='preferences'){
+      const preference=await consultationSubscriptionPreferences(pool,req.params.token),english=req.query.lang==='en';
+      const title=english?'UPER · Email preferences':'UPER · Preferensi email';
+      return res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; form-action 'self'; style-src 'unsafe-inline'; base-uri 'none'"}).type('html').send('<!doctype html><html lang="'+(english?'en':'id')+'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><main style="font:16px/1.7 Arial,sans-serif;max-width:560px;margin:10vh auto;padding:24px"><h1>'+title+'</h1><form method="post"><label>'+(english?'Email language':'Bahasa email')+' <select name="language"><option value="en"'+(preference.language==='en'?' selected':'')+'>English</option><option value="id"'+(preference.language==='id'?' selected':'')+'>Bahasa Indonesia</option></select></label><p><button type="submit" style="font:inherit;padding:12px 20px">'+(english?'Save preferences':'Simpan preferensi')+'</button></p></form></main></html>');
+    }
     const copy=consultationSubscriptionCopy(req.query.lang,req.params.action==='confirm');
     res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; form-action 'self'; style-src 'unsafe-inline'; base-uri 'none'"}).type('html').send('<!doctype html><html lang="'+copy.lang+'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+copy.title+'</title><main style="font:16px/1.6 system-ui;max-width:560px;margin:12vh auto;padding:24px"><h1>'+copy.title+'</h1><p>'+copy.notice+'</p><form method="post"><button style="font:inherit;padding:12px 20px" type="submit">'+copy.action+'</button></form></main></html>');
   }));
-  app.post('/consultation/subscription/:action/:token',wrap(async(req,res)=>{
-    if(!validMutationOrigin(req)||!['confirm','unsubscribe'].includes(String(req.params.action)))fail(403,'consultation_origin_forbidden');
+  app.post('/consultation/subscription/:action/:token',urlencoded({extended:false,limit:'4kb'}),wrap(async(req,res)=>{
+    if(!validMutationOrigin(req)||!['confirm','unsubscribe','preferences'].includes(String(req.params.action)))fail(403,'consultation_origin_forbidden');
+    if(req.params.action==='preferences'){
+      if(req.body?.language!=='en'&&req.body?.language!=='id')fail(400,'consultation_language_invalid');
+      const result=await tx(db=>consultationSubscriptionPreferences(db,req.params.token,req.body?.language));
+      return res.set('Cache-Control','no-store').type('text').send(result.language==='en'?'Your UPER email preferences have been saved.':'Preferensi email UPER Anda telah disimpan.');
+    }
     const result=await tx(db=>confirmConsultationSubscription(db,req.params.token,req.params.action as 'confirm'|'unsubscribe'));
     res.set('Cache-Control','no-store').type('text').send(consultationSubscriptionCopy(req.query.lang,result.state==='confirmed').result);
   }));
@@ -249,8 +262,18 @@ export function mountChat(app: Express) {
         if(!old.length&&receptionStart?.mode==='auto'&&!receptionStart.owner_id&&receptionStart.data.automation?.paused?.kind==='ai_failure'){
           const {saveReception}=await import('./reception.ts');receptionStart.data.automation={version:receptionServicePolicy,resumedAt:new Date().toISOString(),resumedBy:'new-inbound'};await saveReception(db,receptionStart);
         }
+        const contactLeadId=conv.lead_id??(await readConsultationRecord(db,'web',conv.id))?.lead_id;
+        let webContactProfile=contactLeadId?await transaction(c=>readThreadContact(c,'web',conv.id,contactLeadId)):{contactPreferences:receptionStart?.data.contactPreferences};
+        if(!introduction&&!old.length&&(contactStop(webContactProfile,'web')||receptionStart?.data.automation?.paused?.kind==='contact_stopped')){
+          try{const decision=await (await import('./contactUnderstanding.ts')).reviewContactInstructions(db,[{id:userEvidenceId,direction:'in',body:content}],[userEvidenceId],fetch,'web');
+            await transaction(async c=>{await (await import('./contactPreferences.ts')).applyContactDecision(c,{channel:'web',id:conv.id,leadId:conv.lead_id,decision,actor:'ai',at:new Date()});});
+            const fresh=await receptionThread(db,'web',conv.id);if(fresh&&receptionStart)Object.assign(receptionStart,fresh);
+            webContactProfile=await transaction(c=>readThreadContact(c,'web',conv.id,conv.lead_id));
+          }catch{/* Keep the channel stop effective; no guessed service return. */}
+        }
+        const webContactAllowed=contactServiceReplyAllowed(webContactProfile,[userEvidenceId],receptionStart?.data.contactServiceReturn,'web');
         const receipt=req.body.lang==='zh'?'消息已收到，我会继续帮你核实。':req.body.lang==='en'?'Thanks, I have your message and will help check this.':'Pesan Anda sudah diterima. Saya akan membantu memeriksanya.';
-        if(!receptionServiceState({channel:'web',mode:receptionStart?.mode,ownerId:receptionStart?.owner_id,help:receptionStart?.data.help,automation:receptionStart?.data.automation}).canGenerate){
+        if(!webContactAllowed||!receptionServiceState({channel:'web',mode:receptionStart?.mode,ownerId:receptionStart?.owner_id,help:receptionStart?.data.help,automation:receptionStart?.data.automation}).canGenerate){
           await deferWebReception(db,conv.id,messageId,'manual');
           await db.query("UPDATE messages SET status='completed',content=:p2 WHERE id=:p1",[assistantId,receipt]);
           res.json({saved:true,reply:receipt,status:'completed',suggestedPrompts:[]});return;
@@ -701,7 +724,8 @@ export function mountChat(app: Express) {
             await raiseReceptionHelp(c,'web',conv.id,helpProposal?.reason||'AI service unavailable',userEvidenceId,conv.lead_id,new Date(),{category:!modelUsed?'ai_failure':helpProposal?.category??'knowledge_gap',blocking:helpProposal?.blocking,...(pause?{pause,code:pause,recoverOnInbound:!modelUsed}:{})});
             currentReception=await receptionThread(c,'web',conv.id,false,true);
           }
-          const canAnswer=receptionServiceState({channel:'web',mode:currentReception?.mode,ownerId:currentReception?.owner_id,help:currentReception?.data.help,automation:currentReception?.data.automation}).canGenerate;
+          const currentContactProfile=await readThreadContact(c,'web',conv.id,conv.lead_id);
+          const canAnswer=contactServiceReplyAllowed(currentContactProfile,[userEvidenceId],currentReception?.data.contactServiceReturn,'web')&&receptionServiceState({channel:'web',mode:currentReception?.mode,ownerId:currentReception?.owner_id,help:currentReception?.data.help,automation:currentReception?.data.automation}).canGenerate;
           if(!canAnswer){
             await deferWebReception(c,conv.id,messageId,'manual');
             reply=receipt;enrollment=undefined;suggestedPrompts=[];

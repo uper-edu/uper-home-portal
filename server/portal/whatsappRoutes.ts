@@ -1,4 +1,5 @@
-import {publicWhatsAppDestination} from './publicWhatsAppEntry.ts';
+import {whatsappTemplateDefinition} from '../../src/utils/whatsappTemplate.ts';
+import {publicWhatsAppContact,publicWhatsAppDestination} from './publicWhatsAppEntry.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {whatsAppTemplateText} from '../../src/utils/whatsapp.ts';
 import {whatsAppEnrollmentLinks,whatsAppProgress} from './whatsappMetrics.ts';
@@ -49,10 +50,13 @@ export async function listWhatsAppConversations(db:any,e:Employee,query:Record<s
   return {items:visible.slice(page*50,(page+1)*50).map((r:any)=>({...r,source:whatsAppSourceProjection(r.source,adIndex),contact_name:r.profile.fullName,canReply:canWhatsAppReply(e,r.profile)||canClaimRecord(e,r.profile)})),total:visible.length,page,metrics:{...metrics,...progress}};
 }
 export function mountWhatsAppRoutes(app:Express,visitor?:(q:Request,r:Response)=>Promise<{id:string}>){
+  app.get('/api/public/whatsapp/website',wrap(async(_q,r)=>{
+    r.set('Cache-Control','no-store').json(await publicWhatsAppContact(pool));
+  }));
   app.get('/go/whatsapp/website',wrap(async(q,r)=>{
     if(!visitor)invalid('whatsapp_entry_unavailable',503);
     const owner=await visitor!(q,r),input=Object.fromEntries(new URL(q.originalUrl,'https://entry.invalid').searchParams);
-    const result=await tx(db=>publicWhatsAppDestination(db,owner.id,input));
+    const result=await tx(db=>publicWhatsAppDestination(db,owner.id,input,q));
     r.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'}).redirect(302,result.href);
   }));
   app.get('/go/whatsapp',wrap(async(q,r)=>{
@@ -92,7 +96,7 @@ export function mountWhatsAppRoutes(app:Express,visitor?:(q:Request,r:Response)=
       before?[waEnvironment(),row.id,before.created_at,before.id]:[waEnvironment(),row.id])).rows;
     const hasOlder=messages.length>100;if(hasOlder)messages.pop();messages.reverse();
     const links=await whatsAppEnrollmentLinks(pool,e,[row.id]);
-    const templates=(await pool.query("SELECT name,language,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED' AND category='UTILITY'",[waEnvironment()])).rows.filter((item:any)=>whatsAppTemplateText(item.data)!==null);
+    const templates=(await pool.query("SELECT name,language,category,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",[waEnvironment()])).rows.filter((item:any)=>whatsappTemplateDefinition(item.data)!==null);
     const canAssign=permittedRecord(e,row.profile,'crm.assign');
     const {assignmentDirectory}=await import('./autoAssignment.ts');
     const owners=canAssign?(await assignmentDirectory(pool)).filter((person:any)=>allowed(person,row.profile)&&(canWhatsAppReply(person,row.profile)||canClaimRecord(person,row.profile))).map((person:any)=>({id:person.id,name:person.displayName??person.id})):[];

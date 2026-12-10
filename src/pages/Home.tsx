@@ -1,3 +1,4 @@
+import {publicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import {PublicHomeContentProvider,usePublicHomeContent} from '../components/PublicHomeContent';
 import {EnrollmentClassPreview} from '../components/EnrollmentClassPreview';
 import {featuredHomeClasses} from '../utils/publicHomeContent';
@@ -427,7 +428,8 @@ const StudentStories = () => {
 };
 
 const Hero = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [consultationParams] = useSearchParams();
   const { isApple } = useDesignStyle();
   const [currentImage, setCurrentImage] = useState(0);
 
@@ -479,7 +481,7 @@ const Hero = () => {
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
               <a
-                href="https://wa.me/6281116612062" 
+                href={publicWhatsAppEntryUrl('',consultationParams.toString(),'/',i18n.language)}
                 target="_blank" 
                 rel="noopener noreferrer" 
                 className={`px-8 py-4 rounded-full font-bold transition-all flex items-center justify-center gap-2 text-lg ${

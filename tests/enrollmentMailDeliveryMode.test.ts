@@ -44,6 +44,7 @@ test('migration and CRM mode changes apply immediately and cannot replay old que
   const audit:unknown[]=[];
   const queuedRows=new Map<string,{delivery?:EnrollmentMailDelivery & {recipientPolicy?:string};smtpRecipientPolicy?:string}>([['legacy',{smtpRecipientPolicy}]]);
   const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args?:unknown[])=>{
+    if(sql.startsWith('SELECT o.state,o.price,o.received'))return {rows:[{state:'paid',price:100,received:100,class_state:'published'}]};
     if(sql.includes('FROM integration_credentials'))credentialReads++;
     if(sql.startsWith('SELECT revision,config')){
       configurationReads++;

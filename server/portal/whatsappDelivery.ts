@@ -1,3 +1,7 @@
+import {contactServiceReplyAllowed,templateContactBasis} from '../../src/utils/contactPreferences.ts';
+import {renderWhatsAppTemplate} from '../../src/utils/whatsappTemplate.ts';
+import {currentContact,contactReviewPending,claimContactRequest} from './contactPreferences.ts';
+import {receptionThread} from './reception.ts';
 import {markReceptionMessageCoverage,releaseReceptionReplyCoverage} from './receptionPending.ts';
 import {enrollmentNoticeTransport} from '../../src/utils/enrollmentWhatsAppNotifications.ts';
 import {readWhatsAppEnrollmentBrowse} from '../../src/utils/whatsappInteractive.ts';
@@ -38,7 +42,7 @@ export async function sendWhatsApp(settings:any,credential:any,identity:any,mess
   if(message.data?.enrollmentNotice&&!enrollment)return {state:'failed',reason:'enrollment_notice_payload_invalid'};
   const payload={messaging_product:'whatsapp',recipient_type:'individual',...recipient,
     biz_opaque_callback_data:message.id,...(enrollment??(template?{type:'template',template:{name:template.name,language:{code:template.language},
-      ...(template.parameters.length?{components:[{type:'body',parameters:template.parameters.map((text:string)=>({type:'text',text}))}]}:{})}}:
+      ...(message.data?.templateComponents?.length?{components:message.data.templateComponents}:template.parameters.length?{components:[{type:'body',parameters:template.parameters.map((text:string)=>({type:'text',text}))}]}:{})}}:
     interactive?{type:'interactive',interactive}:{type:'text',text:{body:message.body,preview_url:false}}))};
   let response:Response;
   try{response=await request('https://graph.facebook.com/'+settings.apiVersion+'/'+settings.phoneNumberId+'/messages',{
@@ -64,9 +68,10 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
         await db.query("UPDATE whatsapp_conversations SET control='waiting',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND control='ai'",[env,item.conversation_id]);
       }else await markReceptionDelivery(db,'whatsapp',item.conversation_id,item.id,item.actor,'unknown',clock);
     }
-    const candidate=(await db.query("SELECT id,conversation_id FROM whatsapp_messages WHERE environment=:p1 AND direction='out' AND state='pending' AND (data->>'$.retryAt' IS NULL OR data->>'$.retryAt'<=:p2) AND (:p3 IS NULL OR conversation_id=:p3) ORDER BY created_at,id LIMIT 1",[env,clock.toISOString(),conversationId??null])).rows[0];
+    const candidate=(await db.query("SELECT id,conversation_id FROM whatsapp_messages WHERE environment=:p1 AND direction='out' AND state='pending' AND (data->>'$.retryAt' IS NULL OR data->>'$.retryAt'<=:p2) AND (:p3 IS NULL OR conversation_id=:p3) AND NOT EXISTS (SELECT 1 FROM whatsapp_messages incoming JOIN whatsapp_conversations sibling ON sibling.environment=incoming.environment AND sibling.id=incoming.conversation_id JOIN portal_leads linked ON linked.id=sibling.lead_id JOIN whatsapp_conversations current ON current.environment=incoming.environment AND current.id=whatsapp_messages.conversation_id JOIN portal_leads customer ON customer.id=current.lead_id WHERE incoming.environment=whatsapp_messages.environment AND incoming.direction='in' AND incoming.data->>'$.contactReview.state' IN ('pending','needs_review') AND (sibling.id=current.id OR COALESCE(linked.profile->>'$.identityMergedInto',linked.id)=COALESCE(customer.profile->>'$.identityMergedInto',customer.id))) ORDER BY created_at,id LIMIT 1",[env,clock.toISOString(),conversationId??null])).rows[0];
     if(!candidate)return;
     await db.query('SELECT id FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,candidate.conversation_id]);
+    if(await contactReviewPending(db,candidate.conversation_id))return;
     const current=(await db.query('SELECT state FROM whatsapp_messages WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,candidate.id])).rows[0];
     if(current?.state!=='pending')return;
     await db.query("UPDATE whatsapp_messages SET state='sending',claimed_at=:p3,data=JSON_SET(data,'$.attempts',COALESCE(data->'$.attempts',0)+1) WHERE environment=:p1 AND id=:p2",[env,candidate.id,clock]);
@@ -80,13 +85,20 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
     const message=(await db.query('SELECT * FROM whatsapp_messages WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,claim.id])).rows[0];
     if(message?.state!=='sending'||!conversation)return;
     const identity=(await db.query('SELECT data FROM whatsapp_identities WHERE environment=:p1 AND id=:p2',[env,conversation.identity_id])).rows[0]?.data;
-    const contact=message.data?.template?await canonicalIdentity(db,conversation.lead_id):null;
-    const template=message.data?.template?(await db.query("SELECT name,data FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category='UTILITY'",[env,message.data.template.name,message.data.template.language])).rows[0]:null;
+    const contact=await currentContact(db,conversation.lead_id);
+    const contactThread=await receptionThread(db,'whatsapp',conversation.id);
+    const pendingContact=await contactReviewPending(db,conversation.id);
+    const template=message.data?.template?(await db.query("SELECT name,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",[env,message.data.template.name,message.data.template.language])).rows[0]:null;
+    const rendered=template&&renderWhatsAppTemplate(template.data,message.data.template);
+    const basis=template?templateContactBasis(contact?.profile,template.category,message.data.template.purpose,message.id):undefined;
+    if(rendered)message.data.templateComponents=rendered.components;
     let nativeValid=true;try{whatsAppNativeContent(settings,message);}catch{nativeValid=false;}
     let state:string='cancelled',reason:string|undefined,providerId:string|undefined,retryAt:string|null=null;
-    if(message.data?.settingsRevision!==settings.revision||message.data?.mode!==settings.mode)reason='settings_changed';
+    if(pendingContact){state='pending';reason='contact_review_required';}
+    else if(!message.data?.template&&!contactServiceReplyAllowed(contact?.profile,message.data?.contactReplyTo??message.data?.receptionReplyTo??[],contactThread?.data.contactServiceReturn))reason='contact_stopped';
+    else if(message.data?.settingsRevision!==settings.revision||message.data?.mode!==settings.mode)reason='settings_changed';
     else if(!nativeValid){state='failed';reason='interactive_payload_invalid';}
-    else if(message.data?.template&&(!template||whatsAppTemplateText(template.data,message.data.template.parameters)?.trim()!==message.body||contact?.profile.whatsappFollowupAllowed!==true))reason='template_or_contact_permission_changed';
+    else if(message.data?.template&&(!rendered||rendered.text.trim()!==message.body||!basis?.allowed||basis.basisId!==message.data.template.basisId))reason='template_or_contact_permission_changed';
     else if(message.actor==='ai'&&(conversation.control!=='ai'||conversation.revision!==message.data.revision))reason='control_changed';
     else if(message.actor==='service'&&(conversation.control!=='waiting'||conversation.revision!==message.data.revision))reason='control_changed';
     else if(!['ai','service'].includes(message.actor)&&(conversation.control!=='human'||conversation.owner_id!==message.actor))reason='control_changed';
@@ -103,8 +115,13 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
         if(outcome.retryable&&Number(message.data?.attempts)<3){state='pending';retryAt=new Date(clock.getTime()+60000*2**Number(message.data.attempts)).toISOString();}
       }
     }
+    if(contact&&message.data?.template&&basis?.allowed&&basis.basisId===message.data.template.basisId&&['accepted','simulated','failed','cancelled'].includes(state))await claimContactRequest(db,contact,message.data.template.purpose,message.data.template.basisId,message.id,['accepted','simulated'].includes(state)?'fulfilled':'released');
+    if(contact&&!message.data?.template&&['accepted','simulated'].includes(state)){
+      const answer=(await import('../../src/utils/contactPreferences.ts')).contactPreferences(contact.profile).requests.answer;
+      if(answer&&!answer.fulfilledBy&&(message.data?.contactReplyTo??message.data?.receptionReplyTo??[]).includes(answer.messageId))await claimContactRequest(db,contact,'answer',answer.id,message.id,'fulfilled');
+    }
     await db.query('UPDATE whatsapp_messages SET state=:p3,provider_id=:p4,data=JSON_SET(data,\'$.reason\',:p5,\'$.retryAt\',:p6) WHERE environment=:p1 AND id=:p2',[env,message.id,state,providerId??null,reason??null,retryAt]);
-    if(message.actor==='ai'){await markReceptionMessageCoverage(db,conversation.id,message.id,message.data?.receptionReplyTo??[],state);if(state==='cancelled'||state==='failed')await releaseReceptionReplyCoverage(db,conversation.id,message.id,message.data?.receptionReplyTo??[],state==='cancelled'&&reason==='control_changed'&&conversation.control==='ai');}
+    if(message.actor==='ai'&&reason!=='contact_stopped'){await markReceptionMessageCoverage(db,conversation.id,message.id,message.data?.receptionReplyTo??[],state);if(state==='cancelled'||state==='failed')await releaseReceptionReplyCoverage(db,conversation.id,message.id,message.data?.receptionReplyTo??[],state==='cancelled'&&reason==='control_changed'&&conversation.control==='ai');}
     if(['failed','unknown'].includes(state)&&['ai','service'].includes(message.actor))await db.query("UPDATE whatsapp_conversations SET control='waiting',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND control='ai'",[env,conversation.id]);
     await markReceptionDelivery(db,'whatsapp',conversation.id,message.id,message.actor,state,clock);
     if(['failed','unknown'].includes(state))await raiseReceptionHelp(db,'whatsapp',conversation.id,'Message delivery needs verification',message.id,conversation.lead_id,clock,{category:'delivery_failure',...(message.actor==='ai'?{pause:state==='unknown'?'delivery_unknown' as const:'delivery_failure' as const,code:reason??'delivery_failed',recoverOnInbound:state!=='unknown'}:{})});

@@ -30,6 +30,7 @@ import {type HskResult, chooseText} from '../data/hskAssessment';
 import {retryHskAttempt, restoreVerifiedHskAttempts, assessmentConsultation, profileConsultation} from '../services/portalChat';
 import {writeHskResult,readHskHistory,readHskDraft,readHskDraftProgress,hasHskDraft,clearHskDraft} from '../services/hskAttemptStorage';
 import {watchReadReconnect} from '../services/readReconnect';
+import {publicWhatsAppSource} from '../utils/publicWhatsAppEntry';
 import {hskWhatsAppDraft} from '../services/hskWhatsApp';
 import {chatAssessmentReturn,rememberChatAssessment,chatAssessmentSummaryId,chatAssessmentReplyId} from '../services/chatAssessmentReturn';
 import type {ChatRegistrationStep} from '../services/chatRegistrationDraft';
@@ -567,7 +568,8 @@ export default function ChatWorkspace({
 
   const assessments=messages.filter(message=>message.isAssessmentResult);
   const conversationAssessment=assessments[assessments.length-1]?.assessmentData;
-  const whatsappDraft=useMemo(()=>hskWhatsAppDraft(profile,conversationAssessment,lang),[profile,conversationAssessment,lang]);
+  const whatsAppSource=publicWhatsAppSource(search,chatPromotionParams(thread,search).toString());
+  const whatsappDraft=useMemo(()=>hskWhatsAppDraft(profile,conversationAssessment,lang,whatsAppSource),[profile,conversationAssessment,lang,whatsAppSource]);
   const [switchingPerson,setSwitchingPerson]=useState(false);
   const [personSwitchUnconfirmed,setPersonSwitchUnconfirmed]=useState(false);
   const checkPersonSwitch=confirm==='switch'&&personSwitchUnconfirmed;
@@ -727,7 +729,7 @@ export default function ChatWorkspace({
   ].filter(Boolean).join(' · ');
   const showMetadata = presentation === 'page' || presentation === 'expanded';
   const entryParams = new URLSearchParams(search);
-  const journeySource = promotionIdentity(entryParams).tagged ? entryParams : chatPromotionParams(thread,search);
+  const journeySource = new URLSearchParams(whatsAppSource);
   // Changing Chat's language updates the browser URL without replacing the React Router entry.
   const linkHubPath = !embedded ? linkHubReturnUrl(new URLSearchParams(window.location.search),lang) : undefined;
   const recommendationPage = fromEnrollment?.url ?? (linkHubPath && promotionIdentity(entryParams).tagged ? pathname+search : undefined);
@@ -832,7 +834,7 @@ export default function ChatWorkspace({
             }}/>
           {inlineComposer?<div className="chat-welcome-footer">
             <ChatWelcomeSocials lang={lang} includeWhatsApp={false}/>
-          </div>:<ChatWelcomeSocials lang={lang}/>}
+          </div>:<ChatWelcomeSocials lang={lang} source={journeySource}/>}
         </div>}
         {!isTakingAssessment && !emptyChat && <div className="standalone-chat-flow">
         {messages.map((msg) => {

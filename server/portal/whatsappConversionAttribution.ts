@@ -1,3 +1,5 @@
+import {openMetaData,metaContact} from './metaConversions.ts';
+import {confirmedBrowserHandoff} from './conversionJourney.ts';
 import {createHash} from 'node:crypto';
 import {hasMetaSource,metaSource,type MetaSource} from '../../src/utils/metaConversions.ts';
 import {validCtwaClick,usableCtwaMatching,whatsAppMetaSource} from '../../src/utils/metaWhatsApp.ts';
@@ -53,6 +55,13 @@ async function confirmedWhatsAppAttribution(db:Db,source:any,leadId:string|null|
   const observed=crmInstant(candidate.observedAt);if(!observed)continue;
   const matching={ctwa_clid:candidate.ctwa_clid,whatsapp_business_account_id:settings.wabaId,ctwa_observed_at:observed.toISOString(),ctwa_phone_hash:phoneHash,ctwa_ad_id:candidate.source_id};
   if(usableCtwaMatching(matching,clock.getTime()))return {...result,matching,status:'confirmed'};
+ }
+ for(const candidate of [source.source?.last,source.source?.first,source.source]){
+  if(candidate?.kind!=='first_party_entry'||candidate.status==='conflict'||!candidate.entryId||typeof candidate.clicks!=='string')continue;
+  let packet:Record<string,string>;try{packet=openMetaData(env,candidate.entryId,candidate.clicks);}catch{continue;}
+  const contact=metaContact({email:customer.profile.email,phone:customer.profile.whatsapp??customer.profile.phone,age:customer.profile.age});
+  const matching=await confirmedBrowserHandoff(db,packet,customer.id,contact,clock);
+  if(Object.keys(matching).length)return {...result,matching,status:'confirmed'};
  }
  return {...result,status:'click_unavailable'};
 }

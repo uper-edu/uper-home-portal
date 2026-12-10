@@ -7,13 +7,13 @@ import {marketingHeaders,settleMarketingCapture} from '../services/metaMarketing
 const consultationKeys=[...promotionEvidenceKeys,enrollmentConsultationParameter];
 
 /** Prepare context only. The learner still decides whether to send the WhatsApp message. */
-export function EnrollmentWhatsAppLink({message,source,surface,language,children,...props}:
+export function EnrollmentWhatsAppLink({message,source,surface,language,orderId,children,...props}:
   Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'href'|'onClick'|'target'|'rel'>&{
-    message:string; source:string; surface:EnrollmentConsultationSurface; language:'zh'|'en'|'id';
+    message:string; source:string; surface:EnrollmentConsultationSurface; language:'zh'|'en'|'id'; orderId?:string;
   }) {
   const pending=useRef(false);
   const [busy,setBusy]=useState(false);
-  const href=publicWhatsAppEntryUrl(message,source,surface,language);
+  const href=publicWhatsAppEntryUrl(message,source,surface,language,orderId);
 
   return <a {...props} href={href} target="_blank" rel="noopener noreferrer" aria-busy={busy||undefined}
     onClick={async event=>{
@@ -32,7 +32,7 @@ export function EnrollmentWhatsAppLink({message,source,surface,language,children
         const context=new URLSearchParams(consultationKeys.flatMap(key=>
           params.getAll(key).slice(0,4).map(value=>[key,value.slice(0,191)])));
         const response=await fetch('/api/enrollment/consultation',{
-          method:'POST',headers:{'Content-Type':'application/json',...marketingHeaders()},body:JSON.stringify({source:context.toString(),surface,message,language}),
+          method:'POST',headers:{'Content-Type':'application/json',...marketingHeaders()},body:JSON.stringify({source:context.toString(),surface,message,language,orderId}),
           signal:AbortSignal.timeout(3_000),
         });
         if(response.ok){

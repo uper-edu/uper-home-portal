@@ -28,6 +28,7 @@ test('learner cancellation records the feedback once and keeps the payment and o
   const unexpected=async()=>{throw Error('Unexpected operation');};
   const client = {
     async query(sql:string, params?:unknown[]) {
+      if(sql.startsWith('SELECT o.email,o.data,o.state,o.price'))return {rows:[]};
       if(sql.includes('FROM enrollment_email_sessions'))return {rows:[{email:'learner@example.invalid'}]};
       if(sql==='SELECT email FROM enrollment_orders WHERE id=:p1')return {rows:[{email:'learner@example.invalid'}]};
       if(sql.includes('FROM enrollment_proofs'))return {rows:[{proof:Number(proofExists),receipt:0,refund:0}]};

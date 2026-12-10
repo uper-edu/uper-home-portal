@@ -14,6 +14,8 @@ import { enrollmentWeekOf, enrollmentWeekTotals, latestDueEnrollmentWeek } from 
 import { pendingEnrollmentProofTotals } from './enrollmentProofTotals.ts';
 import { canRetryEnrollmentAssistanceMail, enrollmentAssistancePath, type EnrollmentAssistanceMail } from '../../src/utils/enrollmentAssistance.ts';
 import {queueEnrollmentNotification} from './enrollmentNotifications.ts';
+import {readMailBrandSettings,recipientMailLanguage} from './mailBrandSettings.ts';
+import {emailLanguageChoice} from '../../src/utils/mailBrand.ts';
 
 type Client = { query:(sql:string,params?:unknown[])=>Promise<{rows:any[]}> };
 type Notice = Exclude<EnrollmentEmailKind,'otp_apply'|'otp_mine'|'assistance_confirmation'>;
@@ -41,7 +43,8 @@ export async function sendAssistanceMail(c:Client,offer:any,attempt:string){
   const {mode}=mailState.delivery;
   const local=enrollmentMailbox(mode);
   const {id,email,data,expiresAt}=offer;
-  const content={salutation:data.name,language:data.lang,class:data.quote.level,format:data.quote.format,period:data.quote.period,timeZone:data.quote.timeZone,firstLesson:data.quote.firstLesson,
+  const {settings:brand}=await readMailBrandSettings(c);
+  const content={brand,salutation:data.name,language:emailLanguageChoice({explicit:data.notificationLanguage,context:data.lang,allowChinese:true,fallback:brand.defaultLanguage}).language,class:data.quote.level,format:data.quote.format,period:data.quote.period,timeZone:data.quote.timeZone,firstLesson:data.quote.firstLesson,
     schedule:data.quote.schedule,weeklySchedule:data.quote.weeklySchedule,minutes:data.quote.minutes,teacherType:data.quote.teacherType,sessions:data.quote.sessions,
     price:data.quote.price,deadline:expiresAt,url:enrollmentAssistancePath(id,data.lang)};
   const message=renderEnrollmentEmail('assistance_confirmation',{...content,assistanceId:id});
@@ -68,21 +71,23 @@ export async function retryAssistanceMail(c:Client,offer:Parameters<typeof sendA
   return sendAssistanceMail(c,offer,attempt);
 }
 export async function orderNotice(c:Client,kind:Notice,orderId:string,discriminator='',facts:object={}) {
-  const row=(await c.query(`SELECT o.email,o.data,o.state,b.data AS class_data,a.attribution,
+  const row=(await c.query(`SELECT o.email,o.data,o.state,o.price,o.received,b.data AS class_data,a.attribution,
     DATE_FORMAT(o.payment_due_at,'%Y-%m-%dT%H:%i:%sZ') AS deadline
     FROM enrollment_orders o JOIN enrollment_classes b ON b.id=o.class_id
     LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id WHERE o.id=:p1`,[orderId])).rows[0];
   if (!row) return;
-  const language=row.attribution?.lang??'en';
+  const {brand,choice:languageDecision}=await recipientMailLanguage(c,row.email,{explicit:row.data.notificationLanguage,context:row.attribution?.lang,allowChinese:true});
+  const language=languageDecision.language;
   const originalPath=enrollmentOrderEmailPath(kind,language,orderId,discriminator),originalUrl=new URL(originalPath,'https://example.invalid');
   const recoveryHours=(await readEnrollmentRules(c)).emailSessionHours;
-  const recovery=createOrderRecoveryToken(orderId,row.email,kind==='seat_reserved',originalUrl.searchParams.get('view')??'',originalUrl.searchParams.get('target')??'',Date.now(),recoveryHours);
-  const recoveryOptions={payment:kind==='seat_reserved',view:originalUrl.searchParams.get('view')??'',target:originalUrl.searchParams.get('target')??''};
+  const paymentLink=kind==='seat_reserved'||kind==='payment_partial';
+  const recovery=createOrderRecoveryToken(orderId,row.email,paymentLink,originalUrl.searchParams.get('view')??'',originalUrl.searchParams.get('target')??'',Date.now(),recoveryHours);
+  const recoveryOptions={payment:paymentLink,view:originalUrl.searchParams.get('view')??'',target:originalUrl.searchParams.get('target')??''};
   const content={
-    salutation:row.data.name, language, orderId, orderState:row.state,
+    brand,languageSource:languageDecision.source,salutation:row.data.name, language, orderId, orderState:row.state,
     class:row.class_data.level,format:row.class_data.format,period:row.class_data.period,timeZone:row.class_data.timeZone,firstLesson:row.class_data.firstLesson,schedule:row.class_data.schedule,
     weeklySchedule:row.class_data.weeklySchedule,minutes:row.class_data.minutes,teacherType:row.class_data.teacherType,sessions:row.class_data.sessions,
-    deadline:row.deadline,...facts,url:recovery?orderRecoveryPath(orderId,language,recovery,false,recoveryOptions):originalPath,
+    deadline:row.deadline,received:row.received===undefined?undefined:Number(row.received),price:row.price===undefined?undefined:Math.max(0,Number(row.price)-Number(row.received)),...facts,url:recovery?orderRecoveryPath(orderId,language,recovery,false,recoveryOptions):originalPath,
     ...(recovery?{orderDetailsUrl:orderRecoveryPath(orderId,language,recovery,true,recoveryOptions),recoveryLink:true,recoveryHours}:{}),
   };
   await record(c,'email:'+kind+':'+orderId+':'+discriminator,'email',kind,orderId,{
@@ -94,8 +99,10 @@ export async function orderNotice(c:Client,kind:Notice,orderId:string,discrimina
 export async function interestNotice(c:Client,kind:'waitlist_vacancy'|'demand_match',interestId:string,email:string,cohort:{id:string;data:any},cycle:number) {
   const type=kind==='waitlist_vacancy'?'waitlist':'demand';
   const attribution=(await c.query('SELECT attribution FROM enrollment_record_attribution WHERE kind=:p1 AND record_id=:p2',[type,interestId])).rows[0]?.attribution;
-  const language=attribution?.lang??'en';
-  const content={language,classId:cohort.id,class:cohort.data.level,format:cohort.data.format,period:cohort.data.period,timeZone:cohort.data.timeZone,firstLesson:cohort.data.firstLesson,schedule:cohort.data.schedule,
+  const {settings:brand}=await readMailBrandSettings(c);
+  const languageDecision=emailLanguageChoice({context:attribution?.lang,allowChinese:true,fallback:brand.defaultLanguage});
+  const language=languageDecision.language;
+  const content={brand,languageSource:languageDecision.source,language,classId:cohort.id,class:cohort.data.level,format:cohort.data.format,period:cohort.data.period,timeZone:cohort.data.timeZone,firstLesson:cohort.data.firstLesson,schedule:cohort.data.schedule,
     weeklySchedule:cohort.data.weeklySchedule,minutes:cohort.data.minutes,teacherType:cohort.data.teacherType,sessions:cohort.data.sessions,price:cohort.data.price,
     url:'/enrollment/'+encodeURIComponent(cohort.id)+'?'+new URLSearchParams({lang:language})};
   await record(c,'email:'+kind+':'+interestId+':'+cohort.id+':'+cycle,'email',kind,interestId,{
