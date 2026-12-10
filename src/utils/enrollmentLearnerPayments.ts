@@ -36,7 +36,7 @@ export type EnrollmentFinanceProgress = {
 };
 
 export type EnrollmentProofDraft = {amount:string;reference:string;transferId?:string};
-export type EnrollmentProofSubmission = {reportedAmount?:number;bankReference?:string;transferId?:string};
+export type EnrollmentProofSubmission = {reportedAmount?:number;bankReference?:string;transferId?:string;acknowledgeReceiptCheck?:boolean};
 
 export type EnrollmentRecordPaymentSummary = {
   kind:'paid'|'balance'|'estimatedBalance'|'amountDue'|'orderTotal';
@@ -62,4 +62,8 @@ export function enrollmentRecordPaymentSummary(order:{
     (order.status==='partial'||(order.payment?['transfer','top_up'].includes(order.payment.action):order.status==='awaiting_payment'))&&
     order.deadline&&Number.isFinite(Date.parse(order.deadline))?order.deadline:undefined;
   return {kind,amount,...(deadline?{deadline}:{})};
+}
+
+export function matchEnrollmentFinanceOrder<T extends {id:string;paymentRemark?:string}>(orders:T[], orderId:string, bankLookup:boolean) {
+  return orders.find(row => row.id===orderId || (bankLookup && row.paymentRemark===orderId));
 }

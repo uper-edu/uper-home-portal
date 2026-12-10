@@ -27,6 +27,7 @@ v<YYYYMMDDHHMMSS>_<简短用途>.sql
 
 | 文件 | 创建时间 | 目标结构 | 作用 | 执行方式 | 验证 |
 |---|---|---|---|---|---|
+| [`releases/v20261208193124`](../releases/v20261208193124/README.md) · `v20261208193230_enrollment_payment_remark.sql` | 20261208193230 | `enrollment_orders.payment_remark`, `enrollment_receipts.reference_kind`, `enrollment_proofs.uploaded_by`, `enrollment_receipt_evidences` | 报名短码、财务凭据和代传操作人。不回填旧订单 | 分环境手工执行 `sql/full.sql`，禁止挂到启动或发布 | 重复执行零变更；缺列时启动检查失败 |
 | [`releases/v20261205212827`](../releases/v20261205212827/README.md) · `v20261205212828_reporting_views_delivery.sql` | 20261205212828 | 2 个 `rpt_` 报表视图（需先有 `schema.reporting_views_v1`） | Grafana 投递口径：按雅加达营业日汇总通知任务（渠道、最终结果）和招生邮件尝试（发信账号、最终结果）；只读视图，不含收件人，不改表、不改数据、不建账号 | 应用账号按版本 README 手工执行对应环境 `sql/full.sql` | 2 个视图存在、与原表计数一致；`schema.reporting_views_v2` 审计 1 条；重复执行零变更 |
 | [`releases/v20261205162902`](../releases/v20261205162902/README.md) · `v20261205162903_reporting_views.sql` | 20261205162903 | 9 个 `rpt_` 报表视图 | Grafana 业务口径层：按雅加达营业日汇总客户登记、咨询、AI 回复、报名申请、下单、付款、资金和 GA 同步数据；只读视图，不改表、不改数据、不建账号 | 应用账号按版本 README 手工执行对应环境 `sql/full.sql` | 9 个视图存在、能查询；`schema.reporting_views_v1` 审计 1 条；重复执行零变更 |
 | [`releases/v20261204205333`](../releases/v20261204205333/README.md) · `v20261204210423_enrollment_intents.sql` | 20261204210423 UTC | 两张报名预登记表 | 待验证客户、报名意向及验证/投递/建单事实；无历史回填 | 分环境、备份后获授权手工执行 | 尚待本次隔离验收；重跑应零变更 |

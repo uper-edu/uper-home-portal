@@ -32,6 +32,8 @@ test('one final seat, idempotent reservations and cross-class credit from a veri
   });
   await pool.query('INSERT INTO enrollment_mail_configuration(environment,revision,config) VALUES(:p1,:p2,:p3) ON DUPLICATE KEY UPDATE revision=:p2,config=:p3',
     ['test',0,{delivery:{mode:'simulation',generation:'last-seat-fixture'}}]);
+  await pool.query("INSERT INTO portal_settings(id,value) VALUES('enrollment_rules',:p1) ON DUPLICATE KEY UPDATE value=:p1",
+    [{enrollmentEnabled:true}]);
   await pool.query('INSERT INTO crm_courses(id,revision,value) VALUES(:p1,1,:p2)',
     ['fixture-course',{name:'HSK 1',sessions:24,price:875000,active:true}]);
   const classId='fixture-last-seat';
@@ -45,13 +47,22 @@ test('one final seat, idempotent reservations and cross-class credit from a veri
   // There is no HTTP server, real mailbox or worker.
   const routes=new Map();
   const app={get:(path,handler)=>routes.set('GET '+path,handler),post:(path,handler)=>routes.set(path,handler)};
-  const unexpected=()=>{throw Error('Unexpected staff or visitor setup call');};
-  mountEnrollmentApplication(app,{wrap:handler=>handler,staff:unexpected,visitor:unexpected});
+  const fixtureVisitors=new Set();
+  mountEnrollmentApplication(app,{
+    wrap:handler=>handler,
+    staff:()=>assert.fail('An enrollment learner route consulted staff permissions'),
+    visitor:q=>{
+      const id=q.headers.cookie?.match(new RegExp(`(?:^|; )${portalVisitorCookie}=([a-f0-9]{64})(?:;|$)`))?.[1];
+      assert.ok(fixtureVisitors.has(id),'Expected a visitor token issued to a fixture learner');
+      return {id};
+    },
+  });
   const route=routes.get('/api/enrollment/applications');
   assert.ok(route);
   async function learner(index) {
     const email=`learner-${index}@example.invalid`;
     const visitor=randomBytes(32).toString('hex');
+    fixtureVisitors.add(visitor);
     const session=randomBytes(32).toString('hex');
     await pool.query(`INSERT INTO enrollment_email_sessions(digest,email,expires_at)
       VALUES(:p1,:p2,TIMESTAMPADD(HOUR,1,UTC_TIMESTAMP(6)))`,[enrollmentVisitorDigest(session,visitor),email]);
@@ -76,7 +87,8 @@ test('one final seat, idempotent reservations and cross-class credit from a veri
   const order=outcomes[winner].value;
   assert.equal(outcomes[1-winner].reason.status,409);
   assert.equal(outcomes[1-winner].reason.message,'enrollment_class_full');
-  assert.equal((await learners[winner]()).id,order.id);
+  assert.match(order.paymentRemark,/^UP\d{4}[3456789ABCDEFGHJKMNPQRSTUVWXY]{5}[ABCDEFGHJKMNPQRSTUVWXY]$/);
+  assert.equal((await learners[winner]()).paymentRemark,order.paymentRemark);
   const {rows:orders}=await pool.query('SELECT id,state,price,received FROM enrollment_orders WHERE class_id=:p1',[classId]);
   assert.deepEqual(orders.map(row=>[row.id,row.state,Number(row.price),Number(row.received)]),
     [[order.id,'awaiting_payment',875000,0]]);
@@ -105,7 +117,11 @@ test('one final seat, idempotent reservations and cross-class credit from a veri
   }
   assert.deepEqual(await winningLearner.invoke(readProof,{},{...params,uploadId}),
     {state:'unconfirmed',proofTransport:'binary-v1',uploadActive:true});
-  await winningLearner.invoke(finish,{...proof,reportedAmount:160000},params);
+  const pendingCheck=await winningLearner.invoke(finish,{...proof,reportedAmount:160000},params);
+  assert.equal(pendingCheck.state,'receipt_check');
+  assert.ok(['missing','unavailable'].includes(pendingCheck.receiptCheck));
+  assert.equal((await winningLearner.invoke(readProof,{},{...params,uploadId})).state,'unconfirmed');
+  await winningLearner.invoke(finish,{...proof,reportedAmount:160000,acknowledgeReceiptCheck:true},params);
   assert.equal((await winningLearner.invoke(readProof,{},{...params,uploadId})).order.status,'proof_review');
   const replay=await winningLearner.invoke(routes.get(proofRoot+'/start'),{previousUploadId:uploadId},params);
   assert.equal(replay.state,'saved');

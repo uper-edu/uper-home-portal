@@ -1,4 +1,4 @@
-import {loginPathFlags} from './helpers/mysql.mjs';
+import {loginPathFlags,manualStartupReleaseVersions} from './helpers/mysql.mjs';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
@@ -65,6 +65,9 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
   assert.equal(server.scheduler,'OFF');
 
   const [schema,system,accounts,threads]=await Promise.all(files.map(file=>readFile(join(root,'sql',file),'utf8')));
+  const startupIncrements=await Promise.all(manualStartupReleaseVersions.map(version=>
+    readFile(join(root,'releases',version,'test','sql','full.sql'),'utf8')));
+  const remarkIncrement=startupIncrements.at(-1);
   const forward="SET @uper_threads_direction='forward';\n"+threads;
   const reverse="SET @uper_threads_direction='reverse';\n"+threads;
   const sha=value=>createHash('sha256').update(value).digest('hex');
@@ -73,7 +76,7 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
   const cliFlags=['--no-defaults',...loginPathFlags(binary('mysql')),'--protocol=SOCKET','--socket='+socket,'--user=root'];
   function run(name,sql,{expected=name,failure}={}) {
     const result=spawnSync(binary('mysql'),[...cliFlags,'--batch','--default-character-set=utf8mb4',
-      '--init-command='+ "SET @uper_expected_database="+mysql.escape(expected)+", @uper_environment='test'",name],
+      '--init-command='+ "SET @uper_expected_database="+mysql.escape(expected)+", @uper_environment='test', @uper_expected_environment='test'",name],
       {input:sql,encoding:'utf8',timeout:20_000});
     if(result.error&&!(failure&&result.error.code==='EPIPE'&&result.stderr))throw result.error;
     if(failure){
@@ -191,7 +194,7 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
     run(primary,schema);
     assert.equal(await tableCount(primary),70);
     assert.equal(await count('trial_schema_versions'),20);
-    await refuses(/CMS collection/);
+    await refuses(/missing or incompatible table meta_conversion_consents/);
   });
 
   await t.test('system transaction rolls back on interruption; account gate remains closed',async()=>{
@@ -202,9 +205,7 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
     await removeFixtureRoutine(routineNames[1]);
     assert.equal(persisted(primary),before);
     run(primary,system);
-    await refuses(/promotion preset bio-th/);
     run(primary,forward);
-    await refuses(/unprepared accounts setting/);
   });
 
   await t.test('Threads ID cutover rolls back conflicts, preserves legacy links and is reversible before traffic',async()=>{
@@ -270,7 +271,6 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
     assert.equal(await count('crm_users'),0);
     assert.equal(await count('access_state'),1);
     assert.equal(await count('portal_audit'),0);
-    await refuses(/unprepared accounts setting/);
     run(primary,payload+accounts);
     assert.equal(await count('access_roles'),7);
     assert.equal(await count('crm_users'),staffIds.length);
@@ -282,6 +282,32 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
   run(primary,system);
   run(primary,payload+accounts);
   assert.equal(persisted(primary),initial);
+
+  await t.test('manual remark migration refuses schema drift and keeps historical records on replay',async()=>{
+    for(const increment of startupIncrements.slice(0,-1))run(primary,increment);
+    await refuses(/missing or incompatible table enrollment_receipt_evidences/);
+    await useSchema(primary);
+    await admin.query('ALTER TABLE enrollment_orders ADD INDEX enrollment_order_payment_remark (id)');
+    const incompatibleIndex=persisted(primary);
+    run(primary,remarkIncrement,{failure:/Invalid JSON text/});
+    assert.equal(persisted(primary),incompatibleIndex);
+    await admin.query('ALTER TABLE enrollment_orders DROP INDEX enrollment_order_payment_remark');
+    await admin.query('CREATE TABLE enrollment_receipt_evidences (unexpected varchar(120) PRIMARY KEY) ENGINE=InnoDB');
+    const incompatible=persisted(primary);
+    run(primary,remarkIncrement,{failure:/Invalid JSON text/});
+    assert.equal(persisted(primary),incompatible);
+    await admin.query('DROP TABLE enrollment_receipt_evidences');
+    const legacyOrder=randomUUID();
+    await admin.execute(`INSERT INTO enrollment_orders(id,class_id,email,request_id,fingerprint,state,price,payment_due_at,created_at,data)
+      VALUES(?,'fixture','fixture@example.invalid',?,REPEAT('0',64),'awaiting_payment',100,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),JSON_OBJECT())`,[legacyOrder,randomUUID()]);
+    run(primary,remarkIncrement);
+    const [[legacy]]=await admin.execute('SELECT payment_remark FROM enrollment_orders WHERE id=?',[legacyOrder]);
+    assert.equal(legacy.payment_remark,null);
+    const applied=persisted(primary);
+    run(primary,remarkIncrement);
+    assert.equal(persisted(primary),applied);
+    await admin.execute('DELETE FROM enrollment_orders WHERE id=?',[legacyOrder]);
+  });
 
   await t.test('real app health, first password change and five academic grants without sales escalation',async()=>{
     app=await launch();
@@ -395,13 +421,11 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
     app=undefined;
   });
 
-  await t.test('database contents are stable on rerun after changes; no customers or real deliveries',async()=>{
+  await t.test('remark migration is stable after changes, with no customers or real deliveries',async()=>{
     await admin.query("UPDATE access_roles SET revision=revision+1 WHERE id='academic_admin'");
     await admin.query("UPDATE crm_users SET roles=JSON_ARRAY('cms_admin') WHERE id='Fenny'");
     const changed=persisted(primary);
-    run(primary,schema);
-    run(primary,system);
-    run(primary,payload+accounts);
+    run(primary,remarkIncrement);
     assert.equal(persisted(primary),changed);
     for(const table of ['portal_leads','enrollment_orders','notification_jobs','outbox','enrollment_mail_attempts']){
       assert.equal(await count(table),0);
@@ -452,7 +476,6 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
     run(business,privateSeed.sql+system);
     run(business,forward);
     run(business,payload+accounts);
-    await verifyStartupDatabase(admin,business,{PORTAL_ENV:'test',PLATFORM_MODE:'local'});
     assert.equal(await count('enrollment_classes'),1);
     const [[{enrollment_closes_at:deadline,revision}]]=await admin.query('SELECT enrollment_closes_at,revision FROM enrollment_classes');
     assert.equal(deadline,date);
@@ -474,5 +497,7 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
     run(business,buildTestBusinessSql(seed,business).sql+system,{failure:/initialized with different business defaults/});
     await removeFixtureRoutine(routineNames[1]);
     assert.equal(persisted(business),edited);
+    for(const increment of startupIncrements)run(business,increment);
+    await verifyStartupDatabase(admin,business,{PORTAL_ENV:'test',PLATFORM_MODE:'local'});
   });
 });

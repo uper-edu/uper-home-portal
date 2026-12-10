@@ -127,10 +127,17 @@ test('proof retry checks the old receipt under the order lock before replacing a
     payment_due_at:'2027-01-09 09:00:00',data:{}};
   let verified=email,receipt=false,uploadId=oldId,uploadActive=false,beforeDue=true;
   const operations:string[]=[];
+  let existingReceipt=false;
+  const storedProofs:unknown[][]=[];
+  const availableAt='2026-12-09T03:00:00.123456Z';
   const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args:unknown[])=>{
     if(sql.includes('enrollment_mail_configuration'))return {rows:[]};
     if(sql.includes('FROM enrollment_email_sessions'))return {rows:[{email:verified}]};
     if(sql==='SELECT email FROM enrollment_orders WHERE id=:p1')return {rows:[{email}]};
+    if(sql.startsWith('SELECT o.state,o.data,')){
+      assert.deepEqual(args,[orderId,verified,oldId]);
+      return {rows:verified===email?[{...order,saved_proof:receipt?oldId:null,upload_active:uploadActive?1:0}]:[]};
+    }
     if(sql.startsWith('SELECT o.*, b.state')){
       assert.deepEqual(args,[orderId,verified,oldId]);
       return {rows:verified===email?[{...order,class_state:'published',class_time_zone:'Africa/Lagos',saved_proof:receipt?oldId:null,
@@ -143,6 +150,7 @@ test('proof retry checks the old receipt under the order lock before replacing a
       operations.push('lock order');
       return {rows:[{...order,upload_id:uploadId,upload_active:uploadActive?1:0,before_due:beforeDue?1:0}]};
     }
+    if(sql.startsWith('SELECT id,DATE_FORMAT(created_at'))return {rows:[{id:oldId,availableAt}]};
     if(sql.startsWith('SELECT id FROM enrollment_proofs')){
       operations.push('check receipt');
       assert.deepEqual(args,[oldId,orderId]);
@@ -156,10 +164,20 @@ test('proof retry checks the old receipt under the order lock before replacing a
     if(sql.includes('AS proof,')&&sql.includes('enrollment_refund_cases'))return {rows:[{proof:Number(receipt),receipt:0,refund:0}]};
     if(sql.startsWith('WITH picked AS')){
       assert.deepEqual(args,[JSON.stringify([orderId])]);
-      assert.ok(receipt);
       operations.push('read payment summary');
+      return {rows:[
+        ...storedProofs.map(row=>({orderId,id:row[0],digest:row[3],submittedAt:availableAt,details:JSON.stringify(row[5])})),
+        ...(existingReceipt?[{orderId,reference:'FIN-20261209-333333',amount:order.received}]:[]),
+      ]};
+    }
+    if(sql.startsWith('INSERT INTO enrollment_proofs')){
+      storedProofs.push(args);
+      receipt=true;
       return {rows:[]};
     }
+    if(sql.startsWith('UPDATE enrollment_orders SET state=:p1')){uploadActive=false;return {rows:[]};}
+    if(sql.startsWith('UPDATE enrollment_orders SET data=JSON_SET')||sql.startsWith('INSERT INTO outbox')||
+      sql.includes('LEFT JOIN enrollment_record_attribution')||sql.includes("id='enrollment_rules'")||sql.includes("id='crm_policy'"))return {rows:[]};
     if(sql.startsWith('UPDATE enrollment_orders SET upload_id')){
       operations.push('reserve');
       assert.equal(args[1],orderId);
@@ -241,6 +259,25 @@ test('proof retry checks the old receipt under the order lock before replacing a
     receipt=true;
     assert.equal((await invoke(finish,proof) as {id:string}).id,orderId);
     assert.deepEqual(operations.splice(0),['lock order','check saved proof','read payment summary']);
+
+    receipt=false;
+    order.state='paid';
+    order.received=order.price;
+    uploadActive=true;
+    const supplement={uploadId:oldId,mime:'application/pdf',encoded:options.bytes.toString('base64')};
+    assert.deepEqual(await invoke(finish,supplement),{state:'receipt_check',receiptCheck:'unavailable'});
+    assert.equal(storedProofs.length,0);
+    await assert.rejects(invoke(finish,{...supplement,acknowledgeReceiptCheck:true}),{message:'enrollment_invalid_proof_transfer'});
+    existingReceipt=true;
+    const settled=await invoke(finish,{...supplement,acknowledgeReceiptCheck:true}) as {status:string;received:number;canSupplementReceipt?:boolean};
+    assert.equal(settled.status,'paid');
+    assert.equal(settled.received,order.price);
+    assert.equal(settled.canSupplementReceipt,true);
+    assert.equal(storedProofs.length,1);
+    assert.equal((storedProofs[0][5] as {amount?:number}).amount,undefined);
+    assert.equal((await invoke(finish,supplement) as {status:string}).status,'paid');
+    assert.equal(storedProofs.length,1);
+    operations.splice(0);
 
     verified=other;
     await assert.rejects(invoke(restart),{status:404,message:'enrollment_order_not_found'});
