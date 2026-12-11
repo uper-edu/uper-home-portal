@@ -8,7 +8,7 @@ export const waSettingsKey=()=> 'whatsapp_v1:'+waEnvironment();
 export const waCredentialTarget=(s:WhatsAppSettings)=>credentialTarget([s.businessId,s.appId,s.wabaId,s.phoneNumberId]);
 export async function readWhatsAppSettings(db:CredentialClient,lock=false):Promise<WhatsAppSettings>{
   const value=(await db.query('SELECT value FROM portal_settings WHERE id=:p1'+(lock?' FOR UPDATE':''),[waSettingsKey()])).rows[0]?.value;
-  return {...emptyWhatsAppSettings(),...value,enrollmentNotices:enrollmentWhatsAppSettings(value?.enrollmentNotices)};
+  return {...emptyWhatsAppSettings(),...value,aiTemplateSendingEnabled:value?.aiTemplateSendingEnabled===true,enrollmentNotices:enrollmentWhatsAppSettings(value?.enrollmentNotices)};
 }
 export async function whatsAppCredential(db:CredentialClient,s:WhatsAppSettings){
   const slot=credentialSlot('whatsapp','default');

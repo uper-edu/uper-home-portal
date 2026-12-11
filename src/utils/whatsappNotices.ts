@@ -1,5 +1,7 @@
 import type {CrmLanguage} from './crmLanguage';
 const notices:Record<string,[string,string,string]>={
+  whatsapp_ai_template_settings_invalid:['Choose On or Off for AI template sending.','Pilih Aktif atau Nonaktif untuk templat AI.','请选择开启或关闭AI模板自动发送。'],
+  ai_template_sending_disabled:['AI template sending is off; this message was not sent. Manual templates remain available.','Pengiriman templat AI nonaktif; pesan ini tidak dikirim. Templat manual tetap tersedia.','AI模板自动发送已关闭，本条未发送；人工模板不受影响。'],
   whatsapp_test_recipients_invalid:['Check test recipients: use a country code without +, spaces or dashes, or a valid platform user ID; separate entries with commas or new lines. Up to 30 entries.','Periksa penerima uji: gunakan kode negara tanpa +, spasi, atau tanda hubung, atau ID pengguna platform yang valid. Pisahkan dengan koma atau baris baru, maksimal 30.','请核对测试收件人：手机号需带国家号，不加 +、空格或横线；也可填有效的平台用户 ID。用逗号或换行分隔，最多30项。'],
   whatsapp_enrollment_settings_invalid:['Check the enrollment update settings and template languages.','Periksa pengaturan pembaruan dan bahasa templat.','请核对报名通知设置及模板语言。'],
   whatsapp_enrollment_template_required:['Select a compatible approved Utility template before enabling enrollment updates.','Pilih templat Utility disetujui yang sesuai sebelum mengaktifkan notifikasi.','开启报名通知前，请先选择格式匹配的获批 Utility 模板。'],

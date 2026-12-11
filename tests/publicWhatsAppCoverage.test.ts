@@ -41,7 +41,7 @@ test('every consultation surface resolves the current setting at click time, pre
  let writes:{sql:string;args:any[]}[]=[];
  const db={async query(sql:string,args:any[]=[]){if(!sql.startsWith('SELECT'))writes.push({sql,args});return {rows:sql.startsWith('SELECT value FROM portal_settings')?[{value:settings}]:sql.startsWith('SELECT COUNT')?[{n:0}]:[]};}};
  for(const surface of enrollmentConsultationSurfaces){
-  const entry=new URL(publicWhatsAppEntryUrl('咨询课程及付款 '+surface,source,surface,'zh'),'https://uperedu.com');
+  const entry=new URL(publicWhatsAppEntryUrl('咨询课程及付款 '+surface,source.replace('&wa_context=SECRET',''),surface,'zh'),'https://uperedu.com');
   const input=Object.fromEntries(entry.searchParams);
   for(const destination of ['legacy','cloud_api','legacy'] as const){
    settings={...settings,websiteDestination:destination};writes=[];
@@ -90,11 +90,11 @@ test('initial server-rendered Home, HSK and Chat entries preserve each request s
 });
 
 test('assistant official WhatsApp links use the current source, preserve text and leave user/third-party, notification and confirmation links alone',()=>{
- for(const original of ['/go/whatsapp/website?surface=%2Fchat&source=meta_ad_id%3DOTHER&message=HSK1','https://uperedu.com/go/whatsapp/website?source=meta_ad_id%3DOTHER&message=HSK1','https://wa.me/6281116612062?text=HSK1']){
+ for(const original of ['/go/whatsapp/website?surface=%2Fchat&source=meta_ad_id%3DOTHER&message=HSK1','https://uperedu.com/go/whatsapp/website?source=meta_ad_id%3DOTHER&message=HSK1','https://wa.me/6281116612062?text=HSK1','https://wa.me/6281110061317?text=HSK1']){
   const result=new URL(publicWhatsAppContentEntryUrl(original,source,'zh'),'https://uperedu.com');
   assert.equal(result.pathname,'/go/whatsapp/website');assert.equal(result.searchParams.get('message'),'HSK1');assert.match(result.searchParams.get('source')!,/meta_ad_id=123/);assert.doesNotMatch(result.href,/OTHER|SECRET|private/);
  }
- for(const original of ['https://wa.me/12025550123?text=hello','https://wa.me/6281110061317?text=confirmation','https://example.com/go/whatsapp/website','/go/whatsapp?nonce=order-confirmation','/api/enrollment/whatsapp-prefill/prepare'])assert.equal(publicWhatsAppContentEntryUrl(original,source,'zh'),original);
+ for(const original of ['https://wa.me/12025550123?text=hello','https://example.com/go/whatsapp/website','/go/whatsapp?nonce=order-confirmation','/api/enrollment/whatsapp-prefill/prepare'])assert.equal(publicWhatsAppContentEntryUrl(original,source,'zh'),original);
 });
 
 test('CMS campaign and article links resolve official hotline variants, keep their draft and source, and retain external links safely',()=>{

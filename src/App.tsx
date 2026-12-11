@@ -135,7 +135,8 @@ export default function App() {
                 <Route path="consult" element={<StandaloneChatRoute />} />
 
                 {/* Sales & Telemarketing CRM Workbench */}
-                <Route path="crm" element={<CrmWorkbench />} />
+                <Route path="crm" element={<CrmWorkbench key="crm" />} />
+                <Route path="inbox" element={<CrmWorkbench key="inbox" />} />
                 <Route path="academics" element={<AcademicWorkbench />} />
                 <Route path="finance" element={<FinanceWorkbench />} />
                 <Route path={salesWallboardPath} element={<SalesWallboard/>}/>

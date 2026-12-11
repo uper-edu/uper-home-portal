@@ -9,6 +9,15 @@ export function receptionIssues(help?:ReceptionHelp):ReceptionIssue[]{
  return [{id:help.id+':legacy',evidenceId:help.evidenceId,reason:help.reason,category:help.category??'knowledge_gap',createdAt:help.createdAt,status:help.state==='resolved'||help.response&&receptionReplyDelivered(help.response.state)||help.firstReplyAt?'responded':'open'}];
 }
 export const receptionOpenIssues=(help?:ReceptionHelp)=>receptionIssues(help).filter(i=>i.status==='open');
+/** Highlight only the customer's recorded source messages for still-open issues. */
+export function receptionMessageIssues(help:ReceptionHelp|undefined,message:{id:string;direction:string}):ReceptionIssue[]{
+ if(message.direction!=='in')return [];
+ return receptionOpenIssues(help).filter(i=>i.evidenceId===message.id||i.evidenceIds?.includes(message.id));
+}
+export function receptionAttentionTone(state:ReceptionWorkState,issues:ReceptionIssue[]):'danger'|'warning'|'info'{
+ if(['waiting_human','paused'].includes(state)||issues.some(i=>i.blocking))return 'danger';
+ return ['mine_waiting','mine_replied','colleague'].includes(state)?'info':'warning';
+}
 export type ReceptionWorkState='automatic'|'assistance'|'assistance_blocked'|'waiting_human'|'mine_waiting'|'mine_replied'|'colleague'|'paused'|'unknown'|'stopped'|'closed';
 export type ReceptionWork={state:ReceptionWorkState;rank:number;tone:'muted'|'ai'|'warning'|'danger'|'info'|'success';since:string|null;dueAt:string|null;expired:boolean;issueCount:number;reason:string;pendingCount:number;canClaim:boolean;canVerify:boolean};
 const instant=(v:unknown)=>(v instanceof Date?v:typeof v==='string'?crmInstant(v):null)?.getTime()??null;

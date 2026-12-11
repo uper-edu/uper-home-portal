@@ -1,3 +1,4 @@
+import {recordBillingSend} from './whatsappBilling.ts';
 import {contactServiceReplyAllowed,templateContactBasis} from '../../src/utils/contactPreferences.ts';
 import {renderWhatsAppTemplate} from '../../src/utils/whatsappTemplate.ts';
 import {currentContact,contactReviewPending,claimContactRequest} from './contactPreferences.ts';
@@ -9,12 +10,12 @@ import {chatWorkspaceFromQuery} from '../../src/utils/chatWorkspaceAction.ts';
 import {waContextHash} from './whatsappEnrollment.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {markReceptionDelivery,raiseReceptionHelp} from './reception.ts';
-import {customerWindow,waRecipient,whatsAppTemplateText} from '../../src/utils/whatsapp.ts';
+import {aiTemplateSendingAllowed,customerWindow,waRecipient,whatsAppTemplateText} from '../../src/utils/whatsapp.ts';
 import {readWhatsAppSettings,whatsAppCredential,waEnvironment} from './whatsappSettings.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
 import {readWhatsAppInteractive,parseWhatsAppBrowseToken} from '../../src/utils/whatsappInteractive.ts';
 type Transaction=<T>(work:(db:any)=>Promise<T>)=>Promise<T>;
-export type WaDeliveryOutcome={state:'accepted'|'failed'|'unknown';providerId?:string;reason?:string;retryable?:boolean};
+export type WaDeliveryOutcome={state:'accepted'|'failed'|'unknown'|'cancelled';providerId?:string;reason?:string;retryable?:boolean};
 export function whatsAppNativeContent(settings:any,message:any){
   if(message.kind!=='interactive'&&message.data?.interactive===undefined)return;
   const interactive=readWhatsAppInteractive(message.data?.interactive);
@@ -36,6 +37,7 @@ export function whatsAppNativeContent(settings:any,message:any){
   return interactive;
 }
 export async function sendWhatsApp(settings:any,credential:any,identity:any,message:any,request:typeof fetch=fetch):Promise<WaDeliveryOutcome>{
+  if(!aiTemplateSendingAllowed(settings,message))return {state:'cancelled',reason:'ai_template_sending_disabled'};
   // Meta's test-recipient list is registered by phone. Prefer an observed,
   // explicitly allowlisted phone only in test mode; preserve BSUID elsewhere.
   const allowedTestPhone=settings.mode==='test'&&/^\d{6,20}$/.test(identity.waId??'')&&
@@ -99,6 +101,7 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
     let nativeValid=true;try{whatsAppNativeContent(settings,message);}catch{nativeValid=false;}
     let state:string='cancelled',reason:string|undefined,providerId:string|undefined,retryAt:string|null=null;
     if(pendingContact){state='pending';reason='contact_review_required';}
+    else if(!aiTemplateSendingAllowed(settings,message))reason='ai_template_sending_disabled';
     else if(!message.data?.template&&!contactServiceReplyAllowed(contact?.profile,message.data?.contactReplyTo??message.data?.receptionReplyTo??[],contactThread?.data.contactServiceReturn))reason='contact_stopped';
     else if(message.data?.settingsRevision!==settings.revision||message.data?.mode!==settings.mode)reason='settings_changed';
     else if(!nativeValid){state='failed';reason='interactive_payload_invalid';}
@@ -119,6 +122,7 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
         if(outcome.retryable&&Number(message.data?.attempts)<3){state='pending';retryAt=new Date(clock.getTime()+60000*2**Number(message.data.attempts)).toISOString();}
       }
     }
+    await recordBillingSend(db,settings,message,conversation,identity,state,providerId,clock,template?.category?.toLowerCase()??'service');
     if(contact&&message.data?.template&&basis?.allowed&&basis.basisId===message.data.template.basisId&&['accepted','simulated','failed','cancelled'].includes(state))await claimContactRequest(db,contact,message.data.template.purpose,message.data.template.basisId,message.id,['accepted','simulated'].includes(state)?'fulfilled':'released');
     if(contact&&!message.data?.template&&['accepted','simulated'].includes(state)){
       const answer=(await import('../../src/utils/contactPreferences.ts')).contactPreferences(contact.profile).requests.answer;

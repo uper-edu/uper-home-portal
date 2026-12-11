@@ -874,6 +874,7 @@
       "server/portal/receptionPresence.ts",
       "server/portal/runtime.ts",
       "server/portal/salesWorkflow.ts",
+      "server/portal/whatsappBillingRoutes.ts",
       "server/portal/whatsappConversions.ts",
       "server/portal/whatsappSettings.ts",
       "server/portal/whatsappTemplates.ts"
@@ -1288,6 +1289,7 @@
       "server/portal/metaAdsSpend.ts",
       "server/portal/metaConversionSettings.ts",
       "server/portal/operationsDashboardTeacherSettlements.ts",
+      "server/portal/whatsappBillingRoutes.ts",
       "server/portal/whatsappSettings.ts"
     ]
   },
@@ -1433,6 +1435,30 @@
     "sources": [
       "server/portal/enrollmentCrm.ts",
       "server/portal/enrollmentProvisionalCustomers.ts"
+    ]
+  },
+  "INSERT INTO whatsapp_billing_analytics(id,waba_id,phone_number_id,month_key,created_at,data) VALUES(:p1,:p2,:p3,:p4,:p5,:p6) ON DUPLICATE KEY UPDATE id=id": {
+    "sql": "INSERT INTO whatsapp_billing_analytics(id,waba_id,phone_number_id,month_key,created_at,data) VALUES(:p1,:p2,:p3,:p4,:p5,:p6) ON DUPLICATE KEY UPDATE id=id",
+    "sources": [
+      "server/portal/whatsappBillingRoutes.ts"
+    ]
+  },
+  "INSERT INTO whatsapp_billing_messages(id,waba_id,phone_number_id,provider_id,environment,message_id,conversation_id,actor,delivery_state,created_at,updated_at,data)\n VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p10,:p11)\n ON DUPLICATE KEY UPDATE updated_at=updated_at": {
+    "sql": "INSERT INTO whatsapp_billing_messages(id,waba_id,phone_number_id,provider_id,environment,message_id,conversation_id,actor,delivery_state,created_at,updated_at,data)\n VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p10,:p11)\n ON DUPLICATE KEY UPDATE updated_at=updated_at",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
+    ]
+  },
+  "INSERT INTO whatsapp_billing_messages(id,waba_id,phone_number_id,provider_id,environment,message_id,conversation_id,actor,delivery_state,delivered_at,created_at,updated_at,data) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11,:p12,:p13)": {
+    "sql": "INSERT INTO whatsapp_billing_messages(id,waba_id,phone_number_id,provider_id,environment,message_id,conversation_id,actor,delivery_state,delivered_at,created_at,updated_at,data) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11,:p12,:p13)",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
+    ]
+  },
+  "INSERT INTO whatsapp_billing_receipts(id,billing_id,observed_at,data) VALUES(:p1,:p2,:p3,:p4) ON DUPLICATE KEY UPDATE id=id": {
+    "sql": "INSERT INTO whatsapp_billing_receipts(id,billing_id,observed_at,data) VALUES(:p1,:p2,:p3,:p4) ON DUPLICATE KEY UPDATE id=id",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
     ]
   },
   "INSERT INTO whatsapp_conversations(environment,id,identity_id,lead_id,control,owner_id,revision,last_inbound_at,updated_at,source) VALUES(:p1,:p2,:p3,:p4,'ai',NULL,0,:p5,:p6,:p7)": {
@@ -2280,6 +2306,36 @@
       "cloud/mysql/site.mjs"
     ]
   },
+  "SELECT * FROM whatsapp_billing_messages WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(message_id))": {
+    "sql": "SELECT * FROM whatsapp_billing_messages WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(message_id))",
+    "sources": [
+      "server/portal/receptionHistory.ts"
+    ]
+  },
+  "SELECT * FROM whatsapp_billing_messages WHERE environment=:p1 AND conversation_id=:p2 ORDER BY created_at DESC,id DESC LIMIT 201": {
+    "sql": "SELECT * FROM whatsapp_billing_messages WHERE environment=:p1 AND conversation_id=:p2 ORDER BY created_at DESC,id DESC LIMIT 201",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
+    ]
+  },
+  "SELECT * FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND environment=:p3 AND message_id=:p4 AND (provider_id IS NULL OR provider_id=:p5) ORDER BY updated_at DESC LIMIT 1 FOR UPDATE": {
+    "sql": "SELECT * FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND environment=:p3 AND message_id=:p4 AND (provider_id IS NULL OR provider_id=:p5) ORDER BY updated_at DESC LIMIT 1 FOR UPDATE",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
+    ]
+  },
+  "SELECT * FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND environment=:p3 AND message_id=:p4 AND provider_id IS NULL FOR UPDATE": {
+    "sql": "SELECT * FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND environment=:p3 AND message_id=:p4 AND provider_id IS NULL FOR UPDATE",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
+    ]
+  },
+  "SELECT * FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND provider_id=:p3 FOR UPDATE": {
+    "sql": "SELECT * FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND provider_id=:p3 FOR UPDATE",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
+    ]
+  },
   "SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE": {
     "sql": "SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE",
     "sources": [
@@ -2654,6 +2710,12 @@
       "server/observability/businessMetrics.ts"
     ]
   },
+  "SELECT category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3": {
+    "sql": "SELECT category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3",
+    "sources": [
+      "server/portal/enrollmentWhatsAppNotices.ts"
+    ]
+  },
   "SELECT channel,\n      COUNT(CASE WHEN state='pending' AND due_at<=UTC_TIMESTAMP(6) THEN 1 END) AS overdue,\n      DATE_FORMAT(MIN(CASE WHEN state='pending' AND due_at<=UTC_TIMESTAMP(6) THEN due_at END),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest,\n      COUNT(CASE WHEN state='sending' AND lease_until<UTC_TIMESTAMP(6) THEN 1 END) AS stuck\n    FROM notification_jobs WHERE state IN ('pending','sending') GROUP BY channel": {
     "sql": "SELECT channel,\n      COUNT(CASE WHEN state='pending' AND due_at<=UTC_TIMESTAMP(6) THEN 1 END) AS overdue,\n      DATE_FORMAT(MIN(CASE WHEN state='pending' AND due_at<=UTC_TIMESTAMP(6) THEN due_at END),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest,\n      COUNT(CASE WHEN state='sending' AND lease_until<UTC_TIMESTAMP(6) THEN 1 END) AS stuck\n    FROM notification_jobs WHERE state IN ('pending','sending') GROUP BY channel",
     "sources": [
@@ -2789,6 +2851,12 @@
       "server/portal/reception.ts"
     ]
   },
+  "SELECT conversation_id FROM whatsapp_enrollment_links WHERE environment=:p1 AND kind='order' AND record_id=:p2": {
+    "sql": "SELECT conversation_id FROM whatsapp_enrollment_links WHERE environment=:p1 AND kind='order' AND record_id=:p2",
+    "sources": [
+      "server/portal/publicWhatsAppEntry.ts"
+    ]
+  },
   "SELECT conversation_id,message_id FROM whatsapp_jobs WHERE environment=:p1 AND state='pending'": {
     "sql": "SELECT conversation_id,message_id FROM whatsapp_jobs WHERE environment=:p1 AND state='pending'",
     "sources": [
@@ -2836,6 +2904,12 @@
     "sql": "SELECT COUNT(*) AS count FROM notification_jobs WHERE channel='lark' AND recipient=:p1 AND state IN ('accepted','simulated') AND COALESCE(completed_at,due_at)>CAST(:p2 AS DATETIME(6))-INTERVAL 1 hour",
     "sources": [
       "server/portal/worker.ts"
+    ]
+  },
+  "SELECT COUNT(*) AS delivered,SUM(data->>'$.pricing.subtype'='free_tier' AND data->>'$.pricing.type' IN ('free_customer_service','free_group_customer_service')) AS free_used,SUM(data->>'$.pricing.type'='regular' AND data->>'$.pricing.category' IN ('service','group_service')) AS paid_service,MAX(updated_at) AS last_at FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND delivered_at>=:p3 AND delivered_at<:p4 AND delivery_state<>'simulated'": {
+    "sql": "SELECT COUNT(*) AS delivered,SUM(data->>'$.pricing.subtype'='free_tier' AND data->>'$.pricing.type' IN ('free_customer_service','free_group_customer_service')) AS free_used,SUM(data->>'$.pricing.type'='regular' AND data->>'$.pricing.category' IN ('service','group_service')) AS paid_service,MAX(updated_at) AS last_at FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND delivered_at>=:p3 AND delivered_at<:p4 AND delivery_state<>'simulated'",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
     ]
   },
   "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='whatsapp_conversations'": {
@@ -3060,6 +3134,7 @@
   "SELECT data FROM whatsapp_identities WHERE environment=:p1 AND id=:p2": {
     "sql": "SELECT data FROM whatsapp_identities WHERE environment=:p1 AND id=:p2",
     "sources": [
+      "server/portal/whatsappBilling.ts",
       "server/portal/whatsappDelivery.ts",
       "server/portal/whatsappWorker.ts"
     ]
@@ -3122,6 +3197,12 @@
     "sql": "SELECT data,created_at FROM portal_audit WHERE action IN ('channel.test.start','channel.test.result','channel.test.received') AND data->>'$.channelId'=:p1 AND (:p2 IS NULL OR data->>'$.requestId'=:p2) ORDER BY id DESC LIMIT 1",
     "sources": [
       "server/portal/larkGroupChannelTest.ts"
+    ]
+  },
+  "SELECT data,created_at FROM whatsapp_billing_analytics WHERE waba_id=:p1 AND phone_number_id=:p2 AND month_key=:p3 ORDER BY created_at DESC LIMIT 1": {
+    "sql": "SELECT data,created_at FROM whatsapp_billing_analytics WHERE waba_id=:p1 AND phone_number_id=:p2 AND month_key=:p3 ORDER BY created_at DESC LIMIT 1",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
     ]
   },
   "SELECT DATABASE() AS db, VERSION() AS version": {
@@ -3908,6 +3989,12 @@
     "sql": "SELECT id FROM visitor_sessions WHERE id=:p1 FOR UPDATE",
     "sources": [
       "server/portal/runtime.ts"
+    ]
+  },
+  "SELECT id FROM whatsapp_billing_analytics LIMIT 1": {
+    "sql": "SELECT id FROM whatsapp_billing_analytics LIMIT 1",
+    "sources": [
+      "server/portal/whatsappBillingRoutes.ts"
     ]
   },
   "SELECT id FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE": {
@@ -5057,8 +5144,8 @@
       "server/portal/larkNotificationV2.ts"
     ]
   },
-  "SELECT m.conversation_id,\n    SUM(m.direction='out' AND m.state='failed') AS failed,SUM(m.direction='out' AND m.state='unknown') AS unknown_count,\n    SUM(m.direction='out' AND m.state='simulated') AS simulated,\n    SUM(m.data->>'$.receipt.pricing.billable'='true') AS billable,\n    SUM(COALESCE((SELECT SUM(COALESCE(u.input_tokens,0)+COALESCE(u.output_tokens,0)) FROM JSON_TABLE(COALESCE(m.data->'$.usage',JSON_ARRAY()),'$[*]' COLUMNS(input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) u),0)) AS tokens,\n    MIN(IF(m.direction='in',m.created_at,NULL)) AS first_inbound,\n    MIN(IF(m.direction='out' AND m.actor NOT IN ('enrollment','service') AND m.state IN ('sent','delivered','read'),COALESCE(m.claimed_at,m.created_at),NULL)) AS first_reply\n    FROM whatsapp_messages m JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=m.conversation_id\n    WHERE m.environment=:p1 GROUP BY m.conversation_id": {
-    "sql": "SELECT m.conversation_id,\n    SUM(m.direction='out' AND m.state='failed') AS failed,SUM(m.direction='out' AND m.state='unknown') AS unknown_count,\n    SUM(m.direction='out' AND m.state='simulated') AS simulated,\n    SUM(m.data->>'$.receipt.pricing.billable'='true') AS billable,\n    SUM(COALESCE((SELECT SUM(COALESCE(u.input_tokens,0)+COALESCE(u.output_tokens,0)) FROM JSON_TABLE(COALESCE(m.data->'$.usage',JSON_ARRAY()),'$[*]' COLUMNS(input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) u),0)) AS tokens,\n    MIN(IF(m.direction='in',m.created_at,NULL)) AS first_inbound,\n    MIN(IF(m.direction='out' AND m.actor NOT IN ('enrollment','service') AND m.state IN ('sent','delivered','read'),COALESCE(m.claimed_at,m.created_at),NULL)) AS first_reply\n    FROM whatsapp_messages m JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=m.conversation_id\n    WHERE m.environment=:p1 GROUP BY m.conversation_id",
+  "SELECT m.conversation_id,\n    SUM(m.direction='out' AND m.state='failed') AS failed,SUM(m.direction='out' AND m.state='unknown') AS unknown_count,\n    SUM(m.direction='out' AND m.state='simulated') AS simulated,\n    SUM((SELECT COUNT(*) FROM whatsapp_billing_messages b WHERE b.environment=m.environment AND b.message_id=m.id AND b.delivered_at IS NOT NULL AND b.data->>'$.pricing.type'='regular')) AS billable,\n    SUM(COALESCE((SELECT SUM(COALESCE(u.input_tokens,0)+COALESCE(u.output_tokens,0)) FROM JSON_TABLE(COALESCE(m.data->'$.usage',JSON_ARRAY()),'$[*]' COLUMNS(input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) u),0)) AS tokens,\n    MIN(IF(m.direction='in',m.created_at,NULL)) AS first_inbound,\n    MIN(IF(m.direction='out' AND m.actor NOT IN ('enrollment','service') AND m.state IN ('sent','delivered','read'),COALESCE(m.claimed_at,m.created_at),NULL)) AS first_reply\n    FROM whatsapp_messages m JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=m.conversation_id\n    WHERE m.environment=:p1 GROUP BY m.conversation_id": {
+    "sql": "SELECT m.conversation_id,\n    SUM(m.direction='out' AND m.state='failed') AS failed,SUM(m.direction='out' AND m.state='unknown') AS unknown_count,\n    SUM(m.direction='out' AND m.state='simulated') AS simulated,\n    SUM((SELECT COUNT(*) FROM whatsapp_billing_messages b WHERE b.environment=m.environment AND b.message_id=m.id AND b.delivered_at IS NOT NULL AND b.data->>'$.pricing.type'='regular')) AS billable,\n    SUM(COALESCE((SELECT SUM(COALESCE(u.input_tokens,0)+COALESCE(u.output_tokens,0)) FROM JSON_TABLE(COALESCE(m.data->'$.usage',JSON_ARRAY()),'$[*]' COLUMNS(input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) u),0)) AS tokens,\n    MIN(IF(m.direction='in',m.created_at,NULL)) AS first_inbound,\n    MIN(IF(m.direction='out' AND m.actor NOT IN ('enrollment','service') AND m.state IN ('sent','delivered','read'),COALESCE(m.claimed_at,m.created_at),NULL)) AS first_reply\n    FROM whatsapp_messages m JOIN JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(36) PATH '$')) cohort ON cohort.id=m.conversation_id\n    WHERE m.environment=:p1 GROUP BY m.conversation_id",
     "sources": [
       "server/portal/whatsappMetrics.ts"
     ]
@@ -5692,6 +5779,7 @@
       "server/portal/payments.ts",
       "server/portal/receptionRoutes.ts",
       "server/portal/trustRoutes.ts",
+      "server/portal/whatsappBillingRoutes.ts",
       "server/portal/whatsappRoutes.ts"
     ]
   },
@@ -6139,6 +6227,7 @@
       "server/portal/operationsDashboardKpi.ts",
       "server/portal/paymentAnalyticsDispatch.ts",
       "server/portal/reception.ts",
+      "server/portal/whatsappBilling.ts",
       "server/portal/whatsappSettings.ts"
     ]
   },
@@ -6160,7 +6249,8 @@
       "server/portal/faculty.ts",
       "server/portal/larkChannelModes.ts",
       "server/portal/operationsDashboardKpi.ts",
-      "server/portal/operationsDashboardTeacherSettlements.ts"
+      "server/portal/operationsDashboardTeacherSettlements.ts",
+      "server/portal/whatsappBillingRoutes.ts"
     ]
   },
   "SELECT value FROM portal_settings WHERE id='ai_service'": {
@@ -7779,6 +7869,18 @@
     "sources": [
       "server/portal/enrollmentGuestContact.ts",
       "server/portal/enrollmentIntents.ts"
+    ]
+  },
+  "UPDATE whatsapp_billing_messages SET id=:p2,provider_id=COALESCE(provider_id,:p3),delivery_state=:p4,updated_at=:p5 WHERE id=:p1": {
+    "sql": "UPDATE whatsapp_billing_messages SET id=:p2,provider_id=COALESCE(provider_id,:p3),delivery_state=:p4,updated_at=:p5 WHERE id=:p1",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
+    ]
+  },
+  "UPDATE whatsapp_billing_messages SET id=:p7,provider_id=:p2,delivery_state=:p3,delivered_at=:p4,updated_at=:p5,data=:p6 WHERE id=:p1": {
+    "sql": "UPDATE whatsapp_billing_messages SET id=:p7,provider_id=:p2,delivery_state=:p3,delivered_at=:p4,updated_at=:p5,data=:p6 WHERE id=:p1",
+    "sources": [
+      "server/portal/whatsappBilling.ts"
     ]
   },
   "UPDATE whatsapp_conversations SET control=:p3,owner_id=:p4,revision=revision+1 WHERE environment=:p1 AND id=:p2": {

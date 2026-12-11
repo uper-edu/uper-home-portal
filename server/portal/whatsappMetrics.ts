@@ -28,7 +28,7 @@ export async function whatsAppProgress(db:any,employee:Employee,ids:string[]){
   const rows=ids.length?(await db.query(`SELECT m.conversation_id,
     SUM(m.direction='out' AND m.state='failed') AS failed,SUM(m.direction='out' AND m.state='unknown') AS unknown_count,
     SUM(m.direction='out' AND m.state='simulated') AS simulated,
-    SUM(m.data->>'$.receipt.pricing.billable'='true') AS billable,
+    SUM((SELECT COUNT(*) FROM whatsapp_billing_messages b WHERE b.environment=m.environment AND b.message_id=m.id AND b.delivered_at IS NOT NULL AND b.data->>'$.pricing.type'='regular')) AS billable,
     SUM(COALESCE((SELECT SUM(COALESCE(u.input_tokens,0)+COALESCE(u.output_tokens,0)) FROM JSON_TABLE(COALESCE(m.data->'$.usage',JSON_ARRAY()),'$[*]' COLUMNS(input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) u),0)) AS tokens,
     MIN(IF(m.direction='in',m.created_at,NULL)) AS first_inbound,
     MIN(IF(m.direction='out' AND m.actor NOT IN ('enrollment','service') AND m.state IN ('sent','delivered','read'),COALESCE(m.claimed_at,m.created_at),NULL)) AS first_reply

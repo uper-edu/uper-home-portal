@@ -1,3 +1,5 @@
+import {billingStoredMessageProjection} from '../../src/utils/whatsappBilling.ts';
+import {billingMessageProjection} from './whatsappBilling.ts';
 import {waEnvironment} from './whatsappSettings.ts';
 import {whatsAppMessageProjection} from './whatsappAttribution.ts';
 import {invalid} from './trustWorkflow.ts';
@@ -31,6 +33,7 @@ export async function readReceptionHistory(db:Db,channel:'web'|'whatsapp',id:str
   const origins=(await db.query("SELECT actor,kind,data FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind IN ('message.submitted','message.delivered') AND JSON_CONTAINS(:p3,JSON_QUOTE(data->>'$.messageId'))",[waEnvironment(),id,JSON.stringify(rows.map(m=>m.id))])).rows;
   for(const m of rows){if(m.direction!=='out')continue;const origin=origins.find(a=>a.kind==='message.submitted'&&a.data.messageId===m.id);if(origin){m.actor=origin.actor;m.data={...m.data,employeeName:origin.data.employeeName??origin.actor,replyMode:origin.data.replyMode};if(origins.some(a=>a.kind==='message.delivered'&&a.data.messageId===m.id))m.state='delivered';}}
  }
+ if(channel==='whatsapp'&&rows.length){const fees=(await db.query('SELECT * FROM whatsapp_billing_messages WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(message_id))',[waEnvironment(),id,JSON.stringify(rows.map(m=>m.id))])).rows;for(const m of rows){const fee=fees.find(f=>f.message_id===m.id);if(fee)m.billing=billingMessageProjection(fee);else{const stored=billingStoredMessageProjection(m);if(stored)m.billing=stored;}}}
  const oldest=rows.at(-1);
  const nextBefore=hasOlder&&oldest?Buffer.from(JSON.stringify({channel,thread:id,at:oldest.cursor_at,key:oldest.sort_key})).toString('base64url'):null;
  return {messages:rows.reverse().map(({sort_key,cursor_at,...m})=>{const row={...m,historyKey:sort_key,historyAt:cursor_at};return channel==='whatsapp'?whatsAppMessageProjection(row):row;}),hasOlder,nextBefore};

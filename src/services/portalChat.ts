@@ -1,3 +1,4 @@
+import {whatsAppReturnContext} from '../utils/publicWhatsAppEntry';
 import {marketingHeaders,settleMarketingCapture} from './metaMarketing';
 import {applyOwnedContactPrefill} from './contactPrefill';
 import {chatLandingPage} from '../utils/chatLanding';
@@ -36,8 +37,8 @@ export function chatPromotionParams(origin?: ChatOrigin, search = location.searc
   const original = page ? page.match(/\?.*$/)?.[0] : search;
   const params = new URLSearchParams(original);
   // The current handoff token carries source only; it never enters stored conversation metadata or grants identity.
-  const current=new URLSearchParams(search),tokens=current.getAll('wa_context');
-  if(origin?.source==='standalone_chat'&&!params.has('wa_context')&&tokens.length===1&&/^c\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/.test(tokens[0]))params.set('wa_context',tokens[0]);
+  const returning=whatsAppReturnContext(search);
+  if(origin?.source==='standalone_chat'&&!params.has('wa_context')&&returning!==undefined)params.set('wa_context',returning);
   if (origin?.source === 'homepage_widget' && !params.has('entry_point')) params.set('entry_point', 'homepage_widget');
   return params;
 }

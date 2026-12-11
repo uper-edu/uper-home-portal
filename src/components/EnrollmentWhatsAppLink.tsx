@@ -1,7 +1,7 @@
 import {useRef,useState,type AnchorHTMLAttributes} from 'react';
 import {enrollmentConsultationParameter,promotionEvidenceKeys,type EnrollmentConsultationSurface} from '../utils/promotionNavigation';
 import {trackEvent} from '../utils/analytics';
-import {publicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
+import {publicWhatsAppEntryUrl,whatsAppReturnContext} from '../utils/publicWhatsAppEntry';
 import {marketingHeaders,settleMarketingCapture} from '../services/metaMarketing';
 
 const consultationKeys=[...promotionEvidenceKeys,enrollmentConsultationParameter];
@@ -32,7 +32,7 @@ export function EnrollmentWhatsAppLink({message,source,surface,language,orderId,
         const context=new URLSearchParams(consultationKeys.flatMap(key=>
           params.getAll(key).slice(0,4).map(value=>[key,value.slice(0,191)])));
         const response=await fetch('/api/enrollment/consultation',{
-          method:'POST',headers:{'Content-Type':'application/json',...marketingHeaders()},body:JSON.stringify({source:context.toString(),surface,message,language,orderId}),
+          method:'POST',headers:{'Content-Type':'application/json',...marketingHeaders()},body:JSON.stringify({source:context.toString(),surface,message,language,orderId,...(whatsAppReturnContext(source)!==undefined?{returnContext:whatsAppReturnContext(source)}:{})}),
           signal:AbortSignal.timeout(3_000),
         });
         if(response.ok){

@@ -1,10 +1,21 @@
 import {promotionEvidenceKeys,promotionParameters,enrollmentConsultationParameter,type EnrollmentConsultationSurface} from './promotionNavigation';
 export const legacyWhatsAppNumber='6281116612062';
+// Historical official addresses in public content are aliases, not sender configuration.
+const officialConsultationNumbers=[legacyWhatsAppNumber,'6281110061317'];
+/** A source-only return reference, never contact identity or access to an order.
+ * Malformed/duplicate references remain an explicit invalid marker: never silently route to another number. */
+export function whatsAppReturnContext(search:string){
+ const tokens=new URLSearchParams(search).getAll('wa_context');
+ if(!tokens.length)return undefined;
+ return tokens.length===1&&/^(?:[A-Za-z0-9_-]{43}|c\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43})$/.test(tokens[0])?tokens[0]:'invalid';
+}
+
 /** Use only source declarations in this URL; matching cookies and customer records are never copied. */
 export function publicWhatsAppEntryUrl(message='',source='',surface:EnrollmentConsultationSurface='/enrollment',language='en',orderId?:string){
  const incoming=new URLSearchParams(source),safe=new URLSearchParams();
  for(const key of [...promotionEvidenceKeys,enrollmentConsultationParameter])for(const value of incoming.getAll(key).slice(0,4))safe.append(key,value.slice(0,191));
  const params=new URLSearchParams({surface,language});
+ const returning=whatsAppReturnContext(source);if(returning!==undefined)params.set('returnContext',returning);
  if(orderId)params.set('orderId',orderId);
  if(safe.size)params.set('source',safe.toString());
  if(message)params.set('message',message.slice(0,3500));
@@ -21,8 +32,8 @@ export function publicWhatsAppContentEntryUrl(href:string,source:string,language
  if(target.username||target.password)return href;
  if(target.origin==='https://uperedu.com'&&target.pathname==='/go/whatsapp/website')
   return publicWhatsAppEntryUrl(target.searchParams.get('message')??'',source,surface,language);
- if(target.origin==='https://wa.me'&&target.pathname==='/'+legacyWhatsAppNumber||
-   ['https://api.whatsapp.com','https://web.whatsapp.com'].includes(target.origin)&&target.pathname==='/send'&&target.searchParams.get('phone')?.replace(/[^0-9]/g,'')===legacyWhatsAppNumber)
+ if(target.origin==='https://wa.me'&&officialConsultationNumbers.some(number=>target.pathname==='/'+number)||
+   ['https://api.whatsapp.com','https://web.whatsapp.com'].includes(target.origin)&&target.pathname==='/send'&&officialConsultationNumbers.includes(target.searchParams.get('phone')?.replace(/[^0-9]/g,'')??''))
   return publicWhatsAppEntryUrl(target.searchParams.get('text')??'',source,surface,language);
  return href;
 }
@@ -36,5 +47,7 @@ export function publicWhatsAppSource(current:string,origin=''){
  const safe=new URLSearchParams();
  for(const key of [...promotionEvidenceKeys,enrollmentConsultationParameter])for(const value of selected.getAll(key).slice(0,4))safe.append(key,value.slice(0,191));
  if(!declared)for(const key of ['lang','entry_point'])if(incoming.has(key)){safe.delete(key);for(const value of incoming.getAll(key).slice(0,4))safe.append(key,value.slice(0,191));}
+ const returnSource=incoming.has('wa_context')?current:!declared?origin:'';
+ const returning=whatsAppReturnContext(returnSource);if(returning!==undefined)safe.set('wa_context',returning);
  return safe.toString();
 }

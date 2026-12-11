@@ -1,3 +1,4 @@
+import {whatsAppReturnContext} from './publicWhatsAppEntry';
 export type ChatWorkspaceAction = 'assessment' | 'assessment_result' | 'learning_profile';
 export type ChatWorkspaceEntry = {action:ChatWorkspaceAction; language:'zh'|'en'|'id'};
 
@@ -32,10 +33,10 @@ export function chatWorkspaceFromQuery(search:string,language:ChatWorkspaceEntry
 
 /** The return link selects the original API channel; it never grants a customer identity. */
 export function chatWhatsAppReturnUrl(href:string,search:string) {
-  const params=new URLSearchParams(search),tokens=params.getAll('wa_context');
-  if(params.get('enrollment_via')!=='whatsapp'||tokens.length!==1||!/^c\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/.test(tokens[0]))return href;
+  const returning=whatsAppReturnContext(search);
+  if(returning===undefined)return href;
   const url=new URL(href,'https://uperedu.com');
   if(url.pathname!=='/go/whatsapp/website')return href;
-  url.searchParams.set('returnContext',tokens[0]);
+  url.searchParams.set('returnContext',returning);
   return url.pathname+url.search;
 }

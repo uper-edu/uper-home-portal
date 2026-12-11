@@ -7,6 +7,6 @@ export function siteChatBackground(current: Location): SiteChatBackground | unde
   const background = current.state?.siteChatBackground as SiteChatBackground | undefined;
   const path = background?.location?.pathname;
   if (!path?.startsWith('/') || path.startsWith('//') ||
-    /^\/(?:chat|consult|link|enrollment|crm|system|cms)(?:\/|$)/i.test(path)) return;
+    /^\/(?:chat|consult|link|enrollment|crm|inbox|system|cms)(?:\/|$)/i.test(path)) return;
   return background;
 }

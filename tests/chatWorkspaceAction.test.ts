@@ -55,5 +55,5 @@ test('an explicit assessment return carries only its source capability to the of
  const {chatWhatsAppReturnUrl}=await import('../src/utils/chatWorkspaceAction');
  const token='c.00000000-0000-4000-8000-000000000001.'+'x'.repeat(43),href='/go/whatsapp/website?surface=%2Fchat&language=zh';
  const url=new URL(chatWhatsAppReturnUrl(href,'enrollment_via=whatsapp&wa_context='+token),'https://uperedu.com');assert.equal(url.searchParams.get('returnContext'),token);assert.equal(url.pathname,'/go/whatsapp/website');
- assert.equal(chatWhatsAppReturnUrl(href,'wa_context='+token),href);assert.equal(chatWhatsAppReturnUrl(href,'enrollment_via=whatsapp&wa_context='+token+'&wa_context=other'),href);
+ assert.equal(new URL(chatWhatsAppReturnUrl(href,'wa_context='+token),'https://uperedu.com').searchParams.get('returnContext'),token);assert.equal(new URL(chatWhatsAppReturnUrl(href,'enrollment_via=whatsapp&wa_context='+token+'&wa_context=other'),'https://uperedu.com').searchParams.get('returnContext'),'invalid');
 });

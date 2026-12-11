@@ -7,16 +7,17 @@ export type WhatsAppSettings = {
   revision:number; mode:WhatsAppMode; businessId:string; appId:string; wabaId:string; pageId:string;
   phoneNumberId:string; displayNumber:string; apiVersion:string; testRecipients:string[];
   messagingDatasetId:string; messagingTestCode:string;
-  enrollmentOrigin:string; websiteDestination:'legacy'|'cloud_api'; enrollmentNotices:EnrollmentWhatsAppSettings;
+  enrollmentOrigin:string; websiteDestination:'legacy'|'cloud_api'; enrollmentNotices:EnrollmentWhatsAppSettings; aiTemplateSendingEnabled:boolean;
 };
 export const emptyWhatsAppSettings = ():WhatsAppSettings => ({
   revision:0,mode:'simulation',businessId:'',appId:'',wabaId:'',pageId:'',phoneNumberId:'',displayNumber:'',
   apiVersion:'v27.0',testRecipients:[],messagingDatasetId:'',messagingTestCode:'',
-  enrollmentOrigin:'https://uperedu.com',websiteDestination:'legacy',enrollmentNotices:enrollmentWhatsAppDefaults(),
+  enrollmentOrigin:'https://uperedu.com',websiteDestination:'legacy',enrollmentNotices:enrollmentWhatsAppDefaults(),aiTemplateSendingEnabled:false,
 });
 export const waIdPattern=/^[A-Za-z0-9._:-]{1,191}$/;
 export function whatsAppSettings(input:unknown):WhatsAppSettings {
   const x=input as WhatsAppSettings;
+  if(x?.aiTemplateSendingEnabled!==undefined&&typeof x.aiTemplateSendingEnabled!=='boolean')throw Object.assign(Error('whatsapp_ai_template_settings_invalid'),{status:400});
   if(x?.testRecipients!==undefined&&(!Array.isArray(x.testRecipients)||x.testRecipients.length>30||x.testRecipients.some(v=>typeof v!=='string'||!waIdPattern.test(v))))throw Object.assign(Error('whatsapp_test_recipients_invalid'),{status:400});
   if(x?.websiteDestination!==undefined&&!['legacy','cloud_api'].includes(x.websiteDestination))throw Object.assign(Error('whatsapp_settings_invalid'),{status:400});
   if(!x||Object.keys(x).some(k=>!Object.hasOwn(emptyWhatsAppSettings(),k))||!Number.isSafeInteger(x.revision)||x.revision<0||!['simulation','test','live'].includes(x.mode)||
@@ -70,3 +71,8 @@ export function whatsAppTemplateText(data:any,parameters?:string[]):string|null{
 }
 export type WhatsAppMessage={id:string;direction:'in'|'out'|'note';actor:string;kind:string;body:string;state:WhatsAppDelivery;created_at:string;provider_id?:string;data?:Record<string,unknown>};
 export type WhatsAppConversation={id:string;lead_id:string;control:WhatsAppControl;owner_id:string|null;revision:number;last_inbound_at:string;updated_at:string;contact_name:string;unread?:number;profile?:Record<string,any>;last_body?:string;source?:Record<string,unknown>};
+
+/** This gate never schedules follow-ups. Manual templates and order notices are independent. */
+export function aiTemplateSendingAllowed(settings:Pick<WhatsAppSettings,'aiTemplateSendingEnabled'>,message:{actor?:string;data?:{template?:unknown}}){
+ return !(message.actor==='ai'&&message.data?.template)||settings.aiTemplateSendingEnabled===true;
+}

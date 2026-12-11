@@ -32,17 +32,17 @@ test('record destinations use the existing CRM query contract and safely encode 
  assert.equal(opportunity.searchParams.get('customerId'),'first');assert.equal(opportunity.searchParams.get('opportunity'),'second');
  assert.equal(receptionRecordDestination('customer',''),undefined);
 });
-test('72-hour ad follow-up cap never extends provider expiry or the 24-hour reply permission',()=>{
+test('actual Meta ad expiry remains authoritative and never extends the 24-hour reply permission',()=>{
  const clock=new Date('2026-12-10T12:00:00Z'),at=clock.getTime()/1000;
  const free=readWhatsAppFreeEntryWindow({id:'out-1',status:'sent',timestamp:at,pricing:{type:'free_entry_point'},conversation:{id:'same-window',expiration_timestamp:at+7*86400}},clock)!;
- assert.equal(whatsAppWindowState(clock.toISOString(),free,clock.getTime()).freeEntry.remainingMs,72*3600000);
+ assert.equal(whatsAppWindowState(clock.toISOString(),free,clock.getTime()).freeEntry.remainingMs,168*3600000);
  const later=clock.getTime()+25*3600000,state=whatsAppWindowState(clock.toISOString(),free,later);
- assert.equal(state.service.state,'closed');assert.equal(state.freeEntry.remainingMs,47*3600000);
- assert.equal(whatsAppWindowState(new Date(later).toISOString(),free,clock.getTime()+72*3600000).freeEntry.state,'expired');
+ assert.equal(state.service.state,'closed');assert.equal(state.freeEntry.remainingMs,143*3600000);
+ assert.equal(whatsAppWindowState(new Date(later).toISOString(),free,clock.getTime()+168*3600000).freeEntry.state,'expired');
  assert.equal(whatsAppWindowState(clock.toISOString(),{...free,expiresAt:new Date(clock.getTime()+3600000).toISOString()},clock.getTime()).freeEntry.remainingMs,3600000);
  const next={...free,observedAt:new Date(later).toISOString(),startedAt:new Date(later).toISOString()};
  const merged=mergeWhatsAppFreeEntryWindow(free,next)!;
- assert.equal(merged.startedAt,free.startedAt);assert.equal(whatsAppWindowState(clock.toISOString(),merged,later).freeEntry.remainingMs,47*3600000);
+ assert.equal(merged.startedAt,free.startedAt);assert.equal(whatsAppWindowState(clock.toISOString(),merged,later).freeEntry.remainingMs,143*3600000);
  assert.equal(whatsAppWindowState(clock.toISOString(),undefined,later).freeEntry.state,'unconfirmed');
 });
 test('countdowns clamp at expiry, retain seconds and do not roll 72 hours into a new day',()=>{

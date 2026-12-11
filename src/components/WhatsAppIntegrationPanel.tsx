@@ -88,9 +88,9 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
           </AdminFormGrid>
         </AdminFormSection>
         <AdminFormSection title={t('Website WhatsApp entry','Tautan WhatsApp situs','官网 WhatsApp 入口')} variant="card"
-          description={t('Controls public website links only. Does not change API delivery, existing conversations or the number in sent emails.','Hanya mengatur tautan situs publik. Tidak mengubah pengiriman API, percakapan lama, atau nomor dalam email terkirim.','只决定官网入口去向，不改变 API 发送方式、已有会话或已发送邮件中的号码。')}>
+          description={t('Select the number for NEW website enquiries. Existing API enquiries return to their original API number. Native Meta ad destinations are configured in Meta.','Pilih nomor untuk konsultasi BARU dari situs. Konsultasi API yang sudah ada kembali ke nomor API semula. Tujuan iklan Meta langsung diatur di Meta.','只决定网页新咨询的去向；已有API咨询优先返回原API号码。Meta直达广告的目的号码在Meta中配置。')}>
           <AdminSingleSelect label={t('Destination number','Nomor tujuan','目标号码')} value={draft.websiteDestination??'legacy'} options={[
-            {value:'legacy',label:t('Existing hotline · +62 811-1661-2062','Hotline lama · +62 811-1661-2062','现有热线 · +62 811-1661-2062')},
+            {value:'legacy',label:t('Business App · +62 811-1661-2062','Business App · +62 811-1661-2062','Business App旧号 · +62 811-1661-2062')},
             {value:'cloud_api',label:t('Configured Cloud API number','Nomor Cloud API yang dikonfigurasi','当前配置的 Cloud API 号码'),disabled:!draft.phoneNumberId||!draft.displayNumber,description:draft.displayNumber||t('Configure the API number first','Konfigurasikan nomor API dahulu','请先配置 API 号码')},
           ]} onChange={value=>edit('websiteDestination',value)} lang={lang} isLight={isLight} disabled={blocked}/>
         </AdminFormSection>
@@ -104,6 +104,11 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
           {(draft.mode==='test')&&<AdminField required={draft.mode==='test'}>{t('Allowed test recipients (commas or new lines)','Penerima uji yang diizinkan (pisahkan dengan koma atau baris baru)','允许测试的收件人（逗号或换行分隔）')}<textarea className="admin-text-input" value={recipientText} disabled={blocked} onChange={e=>{setRecipientText(e.target.value);edit('testRecipients',parseWhatsAppTestRecipients(e.target.value));}}/><small>{t('Phone numbers need a country code without +, spaces or dashes. Commas and new lines are supported.','Nomor harus memakai kode negara tanpa +, spasi, atau tanda hubung. Pisahkan dengan koma atau baris baru.','手机号请带国家号，不加 +、空格或横线；支持逗号或换行。')}</small></AdminField>}
           <AdminFormSummary fields={[[t('Webhook address','Alamat webhook','Webhook 地址'),<code>{location.origin}/api/integrations/whatsapp/webhook</code>,'wide']]}/>
           <p className="integration-note">{t('Meta requires a public HTTPS webhook. This localhost address is for local configuration only.','Meta memerlukan webhook HTTPS publik. Alamat localhost ini hanya untuk konfigurasi lokal.','Meta 回调需要公网 HTTPS 地址；当前 localhost 地址仅用于本地配置。')}</p>
+        </AdminFormSection>
+        <AdminFormSection title={t('AI template messages','Pesan templat AI','AI模板自动发送')} variant="card"
+          description={t('Controls AI-originated approved templates only. Proactive follow-up scenarios are not enabled yet; this switch does not schedule contact.','Hanya mengatur templat disetujui yang dikirim AI. Skenario tindak lanjut proaktif belum diaktifkan; sakelar ini tidak menjadwalkan kontak.','只控制AI发送获批模板的权限。主动跟进场景尚未启用，此开关不会安排联系客户。')}>
+          <AdminField><span className="flex-1">{t('Allow AI to send approved templates','Izinkan AI mengirim templat disetujui','允许AI自动发送模板')}</span><input className="admin-switch" type="checkbox" role="switch" aria-label={t('AI automatic template sending','Pengiriman templat otomatis oleh AI','AI自动模板发送')} checked={draft.aiTemplateSendingEnabled===true} disabled={blocked} onChange={event=>edit('aiTemplateSendingEnabled',event.target.checked)}/><span className="crm-work-muted">{draft.aiTemplateSendingEnabled?t('On','Aktif','开启'):t('Off','Nonaktif','关闭')}</span></AdminField>
+          <p className="integration-note">{t('Off by default. Delivery still checks template approval, contact restrictions, human handling and account delivery mode. Manual templates and enrollment notices use their own controls.','Nonaktif secara bawaan. Pengiriman tetap memeriksa persetujuan templat, batasan kontak, penanganan staf, dan mode akun. Templat manual serta notifikasi pendaftaran tetap terpisah.','默认关闭。发送前仍核对模板获批状态、停联限制、人工接待状态和账号发送模式；人工模板及报名通知沿用各自设置。')}</p>
         </AdminFormSection>
         <AdminFormSection title={t('Enrollment updates','Pembaruan pendaftaran','报名进展通知')} variant="card"
           description={t('Payment progress and important changes for each opted-in order. Email is retained. No promotions or old-notice replay.','Progres pembayaran dan perubahan penting untuk pesanan yang disetujui. Email tetap dikirim. Tanpa promosi atau pengiriman ulang notifikasi lama.','只向已确认接收的订单联系人发送付款进展和重要变更，保留邮件，不含促销、不补发历史通知。')}>
@@ -135,7 +140,7 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
         </AdminDisclosure>
       </AdminForm>
       {credential(saved.revision,()=>void load())}
-      <AdminFormSection title={t('Approved message templates','Templat pesan yang disetujui','获批消息模板')} variant="card"
+      <AdminFormSection titleId="whatsapp-approved-templates" title={t('Approved message templates','Templat pesan yang disetujui','获批消息模板')} variant="card"
         actions={<AdminRefreshAction label={t('Refresh templates','Perbarui templat','刷新模板')} loading={busy&&feedback!=='saving'} disabled={blocked||changed||!saved.wabaId||!saved.appId||!credentialConfigured} onClick={()=>void syncTemplates()}/>}
         description={t('Reads template status from Meta. Does not create templates or send messages.','Membaca status templat dari Meta. Tidak membuat templat atau mengirim pesan.','从 Meta 读取模板状态，不创建模板、不发送消息。')}>
         {templateCount===undefined?<p className="integration-note">{credentialConfigured?t('Templates have not been read yet.','Templat belum dibaca.','尚未读取模板。'):t('Save the account and credentials before refreshing.','Simpan akun dan kredensial sebelum memperbarui.','保存账号和凭证后，可刷新获批模板。')}</p>:<AdminFormSummary fields={[[t('Templates read','Templat dibaca','已读取模板'),templateCount]]}/>}

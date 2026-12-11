@@ -60,6 +60,7 @@ export function promotionJourneyUrl(target: string, input: URLSearchParams, entr
     if (url.searchParams.has(key)) continue;
     for (const value of input.getAll(key)) url.searchParams.append(key, value);
   }
+  if(!hasNewSource&&input.has('wa_context')&&input.get('enrollment_via')==='whatsapp'&&!url.searchParams.has('enrollment_via'))url.searchParams.set('enrollment_via','whatsapp');
   if (entry) url.searchParams.set('entry_point', entry);
   else if (input.has('entry_point')) {
     const previous = promotionEntryPoint(input.get('entry_point'));
@@ -72,7 +73,7 @@ export function promotionJourneyUrl(target: string, input: URLSearchParams, entr
  * whitelist describes campaign destinations, not all pages a visitor may read.
  */
 export function publicPromotionJourneyUrl(target:string,input:URLSearchParams){
-  if(!target.startsWith('/')||target.startsWith('//')||/^\/(?:api|crm|cms|system|admin|finance|academics|login)(?:\/|\?|#|$)/.test(target))return target;
+  if(!target.startsWith('/')||target.startsWith('//')||/^\/(?:api|crm|inbox|cms|system|admin|finance|academics|login)(?:\/|\?|#|$)/.test(target))return target;
   return promotionJourneyUrl(target,input);
 }
 

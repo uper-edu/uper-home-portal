@@ -1,3 +1,4 @@
+import {recordBillingSend} from './whatsappBilling.ts';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 import {readWhatsAppSettings,whatsAppCredential,waEnvironment} from './whatsappSettings.ts';
 import {enrollmentNoticeOrder,enrollmentNoticePhone,enrollmentNoticeHash} from './enrollmentWhatsAppConsent.ts';
@@ -126,6 +127,7 @@ export async function dispatchEnrollmentWhatsAppNotices({transaction,request=fet
      attempted=true;const outcome=await sendWhatsApp(settings,credential,content.recipient,{id:'enrollment:'+p.id,body:content.body,kind:'text',data:{enrollmentNotice:{actionUrl:content.actionUrl,button:content.button},...(!isWindow?{template:{...selected,parameters:content.parameters,buttonValue:content.buttonValue}}:{})}},request);
      ({state,reason,providerId}=outcome);if(outcome.retryable&&Number(p.attempts)<3){state='queued';retryAt=new Date(clock.getTime()+60000*2**Number(p.attempts)).toISOString();}
     }}
+    if(attempted||state==='simulated')await recordBillingSend(db,settings,{id:noticeMessageId(p.id),actor:'enrollment'}, {id:permission.conversationId},content.recipient,state,providerId,clock,isWindow?'service':(await db.query('SELECT category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3',[env,selected.name,selected.language])).rows[0]?.category?.toLowerCase()??'utility');
     if(permission.conversationId&&(attempted||state==='simulated')){
      await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,'out','enrollment','text',:p6,:p7,:p8,:p9) ON DUPLICATE KEY UPDATE state=:p7,provider_id=COALESCE(provider_id,:p4),data=:p8",[env,noticeMessageId(p.id),permission.conversationId,providerId??null,'enrollment:'+p.id,content.body,state==='queued'?'failed':state,{purpose:'enrollment_notice',noticeKind:p.kind,noticeKey:claim,buttonLabel:content.button,orderId:order.id},clock]);
      await db.query('UPDATE whatsapp_conversations SET updated_at=:p3 WHERE environment=:p1 AND id=:p2',[env,permission.conversationId,clock]);
@@ -146,5 +148,5 @@ export async function receiveEnrollmentWhatsAppNoticeStatus(db:Db,status:any,clo
  const next=advanceDelivery(row.state,status.status);
  await db.query("UPDATE enrollment_notification_receipts SET state=:p2,payload=JSON_SET(payload,'$.providerId',:p3,'$.receiptAt',:p4,'$.receiptStatus',:p5) WHERE event_key=:p1",[row.event_key,next,status.id,clock.toISOString(),status.status]);
  await db.query("UPDATE whatsapp_messages SET state=:p3,provider_id=COALESCE(provider_id,:p4) WHERE environment=:p1 AND id=:p2 AND actor='enrollment'",[waEnvironment(),noticeMessageId(row.payload.id),next,status.id]);
- return {handled:true,conversationId:row.payload.conversationId as string|undefined};
+ return {handled:true,messageId:noticeMessageId(row.payload.id),conversationId:row.payload.conversationId as string|undefined};
 }

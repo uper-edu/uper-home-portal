@@ -1,3 +1,5 @@
+import {whatsAppReturnPage} from './whatsappReturnPage.ts';
+import {mountWhatsAppBillingRoutes} from './whatsappBillingRoutes.ts';
 import {whatsappTemplateDefinition} from '../../src/utils/whatsappTemplate.ts';
 import {publicWhatsAppContact,publicWhatsAppDestination} from './publicWhatsAppEntry.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
@@ -50,13 +52,22 @@ export async function listWhatsAppConversations(db:any,e:Employee,query:Record<s
   return {items:visible.slice(page*50,(page+1)*50).map((r:any)=>({...r,source:whatsAppSourceProjection(r.source,adIndex),contact_name:r.profile.fullName,canReply:canWhatsAppReply(e,r.profile)||canClaimRecord(e,r.profile)})),total:visible.length,page,metrics:{...metrics,...progress}};
 }
 export function mountWhatsAppRoutes(app:Express,visitor?:(q:Request,r:Response)=>Promise<{id:string}>){
-  app.get('/api/public/whatsapp/website',wrap(async(_q,r)=>{
-    r.set('Cache-Control','no-store').json(await publicWhatsAppContact(pool));
+  mountWhatsAppBillingRoutes(app);
+  app.get('/api/public/whatsapp/website',wrap(async(q,r)=>{
+    const query=new URL(q.originalUrl,'https://entry.invalid').searchParams;
+    const returning=query.has('returnContext')?{returnContext:query.getAll('returnContext').length===1?query.get('returnContext'):'invalid'}:undefined;
+    r.set('Cache-Control','no-store').json(await publicWhatsAppContact(pool,returning));
   }));
   app.get('/go/whatsapp/website',wrap(async(q,r)=>{
     if(!visitor)invalid('whatsapp_entry_unavailable',503);
-    const owner=await visitor!(q,r),input=Object.fromEntries(new URL(q.originalUrl,'https://entry.invalid').searchParams);
-    const result=await tx(db=>publicWhatsAppDestination(db,owner.id,input,q));
+    const owner=await visitor!(q,r),query=new URL(q.originalUrl,'https://entry.invalid').searchParams,input=Object.fromEntries(query);
+    if(query.has('returnContext')&&query.getAll('returnContext').length!==1)input.returnContext='invalid';
+    let result;try{result=await tx(db=>publicWhatsAppDestination(db,owner.id,input,q));}
+    catch(error){
+      if((error as Error).message!=='whatsapp_return_unavailable'||!q.accepts('html'))throw error;
+      const settings=await readWhatsAppSettings(pool);
+      r.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}).status(410).type('html').send(whatsAppReturnPage(input.language,settings.phoneNumberId?settings.displayNumber:null));return;
+    }
     r.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'}).redirect(302,result.href);
   }));
   app.get('/go/whatsapp',wrap(async(q,r)=>{

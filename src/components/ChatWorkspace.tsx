@@ -697,7 +697,7 @@ export default function ChatWorkspace({
     ...(retainedReport?[{label:t('查看测评结果','View assessment results','Lihat hasil tes'),onClick:()=>setReport(retainedReport)}]:[]),
     {label:hasAssessmentDraft?t('继续测评','Resume assessment','Lanjutkan tes'):retainedReport?t('重新测评','Retake assessment','Ulangi tes'):t('免费 HSK 摸底测评','Free HSK placement assessment','Tes penempatan HSK gratis'),
       onClick:assessmentAction,disabled:busy},
-    ...(presentation==='page'&&new URLSearchParams(search).get('enrollment_via')==='whatsapp'?[{label:t('返回WhatsApp咨询','Return to WhatsApp','Kembali ke WhatsApp'),href:chatWhatsAppReturnUrl(whatsappDraft.url,search)}]:[]),
+    ...(presentation==='page'&&new URLSearchParams(search).has('wa_context')?[{label:t('返回WhatsApp咨询','Return to WhatsApp','Kembali ke WhatsApp'),href:chatWhatsAppReturnUrl(whatsappDraft.url,search)}]:[]),
     ...(presentation!=='page'?[{label:t('联系真人顾问（WhatsApp）','Contact an advisor on WhatsApp','Hubungi konsultan lewat WhatsApp'),href:whatsappDraft.url}]:[]),
     ...(embedded ? [{label:t('申请顾问跟进','Request advisor follow-up','Minta tindak lanjut konsultan'),
       onClick:()=>void handleSendMessage(t('请安排顾问联系我','Please arrange advisor follow-up','Mohon tindak lanjut konsultan'),undefined,'handoff'),disabled:busy}] : []),

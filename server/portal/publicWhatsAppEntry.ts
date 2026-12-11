@@ -1,19 +1,21 @@
 import type {Request} from 'express';
 import {guestOrderEmail} from './enrollmentGuestAccess.ts';
 import {readWhatsAppEnrollmentSource} from './whatsappEnrollment.ts';
-import {readWhatsAppSettings} from './whatsappSettings.ts';
+import {waEnvironment,readWhatsAppSettings} from './whatsappSettings.ts';
 import {createWhatsAppEntry} from './whatsappEntry.ts';
 import {createEnrollmentConsultation} from './enrollmentAttribution.ts';
 import {consultationObservationKey,consultationObservedSource,recordMetaConsultationSource} from './metaConversions.ts';
 import {enrollmentConsultationSurfaces,promotionEvidenceKeys} from '../../src/utils/promotionNavigation.ts';
 import {hasMetaSource} from '../../src/utils/metaConversions.ts';
 import {ownedBrowserJourney} from './conversionJourney.ts';
-import {legacyWhatsAppNumber} from '../../src/utils/publicWhatsAppEntry.ts';
+import {legacyWhatsAppNumber,whatsAppReturnContext} from '../../src/utils/publicWhatsAppEntry.ts';
 
 /** Public contact projection: no credentials, account identifiers, visitor or attribution writes. */
-export async function publicWhatsAppContact(db:any){
+export async function publicWhatsAppContact(db:any,input?:{returnContext?:unknown}){
  const settings=await readWhatsAppSettings(db);
- if(settings.websiteDestination!=='cloud_api')return {displayNumber:'+62 811-1661-2062'};
+ if(input?.returnContext!==undefined){
+  if(!await readWhatsAppEnrollmentSource(db,input.returnContext))return {displayNumber:null};
+ }else if(settings.websiteDestination!=='cloud_api')return {displayNumber:'+62 811-1661-2062'};
  const number=typeof settings.displayNumber==='string'?settings.displayNumber.replace(/[^0-9]/g,''):'';
  return {displayNumber:settings.phoneNumberId&&/^\d{6,20}$/.test(number)?'+'+number:null};
 }
@@ -24,14 +26,9 @@ export async function publicWhatsAppDestination(db:any,visitor:string,input:any,
  const surface=enrollmentConsultationSurfaces.find(value=>value===input?.surface)??'/enrollment';
  const message=typeof input?.message==='string'?input.message.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').slice(0,3500):'';
  const settings=await readWhatsAppSettings(db);
- // Returning from a source-only Cloud API link must not follow the website's optional legacy-number route.
- if(input?.returnContext!==undefined){
-  const linked=typeof input.returnContext==='string'&&await readWhatsAppEnrollmentSource(db,input.returnContext);
-  const number=typeof settings.displayNumber==='string'?settings.displayNumber.replace(/[^0-9]/g,''):'';
-  if(!linked||!settings.phoneNumberId||!/^\d{6,20}$/.test(number))throw Object.assign(Error('whatsapp_return_unavailable'),{status:410});
-  const url=new URL('https://wa.me/'+number);if(message)url.searchParams.set('text',message);
-  return {consultation:null,href:url.href};
- }
+ const sourceReturn=whatsAppReturnContext(source),returnContext=Object.hasOwn(input??{},'returnContext')?input.returnContext:sourceReturn;
+ if(sourceReturn!==undefined&&returnContext!==sourceReturn)throw Object.assign(Error('whatsapp_return_unavailable'),{status:410});
+ let orderConversation:string|undefined;
  let orderLead:string|undefined;
  // The order number is a reference only. Resolve its source after the existing
  // email/guest-cookie authorization, never by trusting a query parameter.
@@ -46,6 +43,16 @@ export async function publicWhatsAppDestination(db:any,visitor:string,input:any,
    source=params.toString();
   }
   orderLead=(await db.query("SELECT lead_id FROM enrollment_customer_records WHERE kind='order' AND record_id=:p1",[input.orderId])).rows[0]?.lead_id;
+  orderConversation=(await db.query("SELECT conversation_id FROM whatsapp_enrollment_links WHERE environment=:p1 AND kind='order' AND record_id=:p2",[waEnvironment(),input.orderId])).rows[0]?.conversation_id;
+ }
+ // Existing order authorization above is independent of this source-only route reference.
+ // A return never creates a customer, rewrites the ad source or opens a Meta free-entry window.
+ if(returnContext!==undefined||orderConversation){
+  const linked=returnContext!==undefined?await readWhatsAppEnrollmentSource(db,returnContext):{conversation_id:orderConversation};
+  const number=typeof settings.displayNumber==='string'?settings.displayNumber.replace(/[^0-9]/g,''):'';
+  if(!linked||!settings.phoneNumberId||!/^\d{6,20}$/.test(number))throw Object.assign(Error('whatsapp_return_unavailable'),{status:410});
+  const url=new URL('https://wa.me/'+number);if(message)url.searchParams.set('text',message);
+  return {consultation:null,href:url.href};
  }
  const history=await ownedBrowserJourney(db,visitor,orderLead);
  const declared=consultationObservedSource(source,surface);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {receptionWork,compareReceptionWork,receptionMatchesQueue,receptionIssues,attachmentUnsupportedNotice,isReceptionAttachment} from '../src/utils/receptionWork';
+import {receptionWork,compareReceptionWork,receptionMatchesQueue,receptionIssues,attachmentUnsupportedNotice,isReceptionAttachment,receptionMessageIssues,receptionAttentionTone} from '../src/utils/receptionWork';
 import {projectReceptionHelp,receptionVerifiedContext} from '../server/portal/receptionWork';
 const now=Date.parse('2026-12-07T10:10:00Z'),at='2026-12-07T10:00:00Z';
 const help:any={id:'h',reason:'Verify the actual published schedule',category:'knowledge_gap',createdAt:at,claimSeconds:60,replySeconds:180,state:'waiting',issues:[{id:'i',evidenceId:'m',reason:'Can the paid class be changed?',category:'knowledge_gap',createdAt:at,status:'open'}]};
@@ -51,4 +51,14 @@ test('queue drill-downs separate waiting for staff, my active handling and conti
  assert.deepEqual(ids('assistance'),['blocked','assistance']);
  assert.equal(ids('all').length,items.length);
  assert.deepEqual(ids('unknown-queue'),[]);
+});
+
+test('question highlight uses open incoming evidence only, never similar text or a resolved issue',()=>{
+ const source={...help,issues:[...help.issues,{...help.issues[0],id:'b',evidenceId:undefined,evidenceIds:['m','other']},{...help.issues[0],id:'done',status:'responded'}]},before=structuredClone(source);
+ assert.deepEqual(receptionMessageIssues(source,{id:'m',direction:'in'}).map(i=>i.id),['i','b']);
+ assert.equal(receptionMessageIssues(source,{id:'m',direction:'out'}).length,0);
+ assert.equal(receptionMessageIssues(source,{id:'unrelated',direction:'in'}).length,0);
+ assert.equal(receptionMessageIssues({...help,issues:[{...help.issues[0],status:'verified'}]},{id:'m',direction:'in'}).length,0);
+ assert.deepEqual(source,before);
+ assert.equal(receptionAttentionTone('assistance',help.issues),'warning');assert.equal(receptionAttentionTone('waiting_human',help.issues),'danger');assert.equal(receptionAttentionTone('mine_waiting',help.issues),'info');assert.equal(receptionAttentionTone('assistance',[{...help.issues[0],blocking:true}]),'danger');
 });

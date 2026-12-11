@@ -1,3 +1,4 @@
+import {isInboxPath} from '../utils/receptionNavigation';
 import {ConsultationOverview} from '../components/crm/ConsultationOverview';
 import {Headset} from 'lucide-react';
 import {CrmReception} from '../components/crm/CrmReception';
@@ -208,12 +209,13 @@ const CrmOperationsDashboard=lazyWithRetry(()=>import('../components/crm/CrmOper
 export default function CrmWorkbench() {
   const location=useLocation();
   const params=new URLSearchParams(location.search);
-  const legacy=legacyPaymentLocation(params,location.hash)??enrollmentSettingsLegacyLocation(params,location.hash);
+  const inbox=isInboxPath(location.pathname);
+  const legacy=inbox?null:legacyPaymentLocation(params,location.hash)??enrollmentSettingsLegacyLocation(params,location.hash);
   if(legacy)return <Navigate replace to={legacy}/>;
-  const enrollmentNotice=params.get('tab')==='enrollment';
+  const enrollmentNotice=!inbox&&params.get('tab')==='enrollment';
   return (
     <CrmAccess>
-      {(employee, lang, setLang) => !params.has('tab')&&!params.has('lead')&&!params.has('digestJob')&&!location.hash&&defaultCrmModule(employee)==='payments'
+      {(employee, lang, setLang) => !inbox&&!params.has('tab')&&!params.has('lead')&&!params.has('digestJob')&&!location.hash&&defaultCrmModule(employee)==='payments'
         ? <Navigate replace to={enrollmentVerificationPath+location.search}/>
         : enrollmentNotice ? <CrmEnrollmentNoticeTarget lang={lang}/> : employee.permissions.includes("crm.read") ? (
         <CrmUiProvider lang={lang}><CrmWorkspace
@@ -250,6 +252,7 @@ function CrmWorkspace({
     "leads" | "opportunities" | "campaigns" | "policy" | "docs" | "enrollment-management" | "enrollment-aftercare" | "dashboard" | "whatsapp"
   >(() => {
     try {
+      if (isInboxPath(window.location.pathname)) return "whatsapp";
       if (/^#(?:crm-guide-|chapter-)/.test(window.location.hash)) return "docs";
       const params = new URLSearchParams(window.location.search);
       const tab = params.get("tab");
@@ -601,6 +604,7 @@ function CrmWorkspace({
   const restoreWorkspaceRoute=useRef<()=>void>(()=>{});
   restoreWorkspaceRoute.current=()=>{
       const target=window.location.href,params=new URL(target).searchParams;
+      if(isInboxPath(new URL(target).pathname)){setCrmModule("whatsapp");return;}
       const nextIdentity=identityRoute(target);
       if(identitySelection||nextIdentity){
         const apply=()=>{setIdentitySelection(nextIdentity);window.history.replaceState({},"",target);lastWorkspaceUrl.current=target;};
@@ -1432,7 +1436,7 @@ function CrmWorkspace({
   </>);
   return (
     <CrmEnrollmentCorrectionAccess.Provider value={{open:selectedLead&&canEditLead(selectedLead)?(id:string)=>{setHistoryAmendNotice('');setEnrollmentTarget(id)}:undefined}}><CrmHistoryAccess.Provider value={openCustomerHistory}><div
-      data-fluid={crmModule==="dashboard"||crmModule==="policy"||crmModule==="whatsapp"||undefined} data-admin-workspace="crm" data-theme={isLight ? "light" : "dark"}
+      data-inbox={isInboxPath(location.pathname)||undefined} data-fluid={crmModule==="dashboard"||crmModule==="policy"||crmModule==="whatsapp"||undefined} data-admin-workspace="crm" data-theme={isLight ? "light" : "dark"}
       className={`min-h-screen flex flex-col font-sans transition-colors duration-200 select-text ${isLight ? "bg-[#f5f5f7] text-[#1d1d1f]" : "bg-slate-950 text-slate-100"}`}
     >
       <PageMetadata lang={lang} options={{module:crmModule === "leads" && leadAnalysis ? "analysis" : crmModule}}/>
@@ -1478,7 +1482,7 @@ function CrmWorkspace({
                   onClick={() => void fetchLeads()}
                 />
               </>}/>}
-        {crmModule === "whatsapp" ? (new URLSearchParams(location.search).get("legacy")==="1"?<CrmWhatsAppInbox lang={lang} isLight={isLight} actorId={employee.id} onDraftChange={setInsertionDirty}/>:<CrmReception lang={lang} isLight={isLight} actorId={employee.id} onDraftChange={setInsertionDirty}/>) : crmModule === "dashboard" ? <Suspense fallback={<p role="status">{adminText(lang,'Loading dashboard','Memuat dasbor','正在读取经营看板')}</p>}>
+        {crmModule === "whatsapp" ? (!isInboxPath(location.pathname)&&new URLSearchParams(location.search).get("legacy")==="1"?<CrmWhatsAppInbox lang={lang} isLight={isLight} actorId={employee.id} onDraftChange={setInsertionDirty}/>:<CrmReception lang={lang} isLight={isLight} actorId={employee.id} onDraftChange={setInsertionDirty}/>) : crmModule === "dashboard" ? <Suspense fallback={<p role="status">{adminText(lang,'Loading dashboard','Memuat dasbor','正在读取经营看板')}</p>}>
           <CrmOperationsDashboard key={employee.id} lang={lang} isLight={isLight} actor={employee}
             onNavigate={changeContentPage} onLocation={url=>{lastWorkspaceUrl.current=url;}}/>
           </Suspense> :

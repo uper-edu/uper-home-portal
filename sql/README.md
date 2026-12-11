@@ -133,6 +133,8 @@ Created 20261209091002; targets dev/test/prod. Five empty additive tables for sh
 - Gate: baseline prerequisites, target table columns/indexes and environment match. Verify all five table structures, one schema audit and idempotent rerun.
 - Rollback: restore prior application; preserve new data. Local3000 was separately approved, backed up and manually upgraded; disposable native-MySQL acceptance and idempotent reruns passed. Company test and production have not applied this version; each still requires its own approval and manual execution.
 
+- `releases/v20261211000322/{dev,test,prod}/sql/increments/v20261211000322_whatsapp_billing.sql` | 20261211000322 | WhatsApp计费3张空表和1条结构审计 | 手动执行，先核对库名与环境 | 幂等、结构门禁、只读启动校验；回退运行包并保留新表。
+
 ## v20261209155407 · 报名订单与付款凭证的负责人通知
 
 - 创建时间：2026-12-09 15:54:07（UTC+8）；前置：MySQL 8、v20 为 `ready`，且库里已有 `enrollment.order_created`、`enrollment.proof_received` 两条策略。
