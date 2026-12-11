@@ -12,3 +12,8 @@ export function subscribeReceptionChanges(listener:(change:ReceptionChange)=>voi
 export function trackReceptionStream(response:Response){streams.add(response);return()=>{streams.delete(response);};}
 /** Long-lived reception streams must not hold application shutdown open. */
 export function closeReceptionStreams(){for(const response of streams)response.end();streams.clear();}
+
+const presenceListeners=new Set<()=>void>();
+/** Staff-status invalidation contains no customer or employee data. */
+export function publishReceptionPresence(){for(const fn of presenceListeners){try{fn();}catch{}}}
+export function subscribeReceptionPresence(fn:()=>void){presenceListeners.add(fn);return()=>{presenceListeners.delete(fn);};}

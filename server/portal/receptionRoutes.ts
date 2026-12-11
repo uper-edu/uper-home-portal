@@ -1,3 +1,5 @@
+import {readReceptionPresence,writeReceptionPresence} from './receptionPresence.ts';
+import {publishReceptionPresence,subscribeReceptionPresence} from './receptionEvents.ts';
 import {contactReviewSource} from './contactPreferences.ts';
 import {readCustomerConversations,readCustomerConversationHistory} from './customerConversations.ts';
 import {listReception,receptionPeers} from './receptionList.ts';
@@ -54,6 +56,8 @@ export function mountReceptionRoutes(app:Express){
   app.get(customerBase,wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await readCustomerConversations(pool,e,String(q.params.leadId)));}));
   app.get(customerBase+'/:channel/:conversationId',wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await readCustomerConversationHistory(pool,e,String(q.params.leadId),q.params.channel as ReceptionChannel,String(q.params.conversationId),q.query.before));}));
   app.get(base,wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await listReception(pool,e,q.query));}));
+  app.get(base+'/presence',wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await readReceptionPresence(pool,await platform.employees(),e));}));
+  app.post(base+'/presence',wrap(async(q,r)=>{const e=await actor(q);const result=await tx(db=>writeReceptionPresence(db,e,q.body));if(result.changed)publishReceptionPresence();if(q.body.action==='leave')return r.status(204).end();r.set('Cache-Control','no-store').json(await readReceptionPresence(pool,await platform.employees(),e));}));
   app.get(base+'/events',wrap(async(q,r)=>{
     await actor(q);
     r.set({'Content-Type':'text/event-stream','Cache-Control':'no-store, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});r.flushHeaders();
@@ -61,6 +65,7 @@ export function mountReceptionRoutes(app:Express){
     let closed=false,working=false,batch:ReturnType<typeof setTimeout>|undefined;
     const pending=new Map<string,{channel:ReceptionChannel;id:string}>();
     const untrack=trackReceptionStream(r);
+    const stopPresence=subscribeReceptionPresence(()=>{if(!closed&&r.writableLength<65536)r.write('event: presence\ndata: {}\n\n');});
     const flush=async()=>{
       batch=undefined;if(closed||working)return;working=true;
       const changes=[...pending.values()];pending.clear();
@@ -77,7 +82,7 @@ export function mountReceptionRoutes(app:Express){
     };
     const unsubscribe=subscribeReceptionChanges(change=>{if(closed)return;pending.set(change.channel+'/'+change.id,change);if(pending.size>256){r.end();return;}if(!working&&!batch)batch=setTimeout(()=>void flush(),120);});
     const heartbeat=setInterval(()=>{if(!closed){if(r.writableLength>65536)r.end();else r.write(': heartbeat\n\n');}},20000);heartbeat.unref();
-    r.on('close',()=>{closed=true;unsubscribe();untrack();clearInterval(heartbeat);if(batch)clearTimeout(batch);pending.clear();});
+    r.on('close',()=>{closed=true;stopPresence();unsubscribe();untrack();clearInterval(heartbeat);if(batch)clearTimeout(batch);pending.clear();});
   }));
   app.get(base+'/:channel/:id/history',wrap(async(q,r)=>{const e=await actor(q),ch=q.params.channel as ReceptionChannel,id=String(q.params.id);await receptionAccess(pool,e,ch,id);r.set('Cache-Control','no-store').json(await readReceptionHistory(pool,ch,id,q.query.before));}));
   app.get(base+'/:channel/:id/course-email',wrap(async(q,r)=>{

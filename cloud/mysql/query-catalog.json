@@ -385,6 +385,12 @@
       "server/portal/payments.ts"
     ]
   },
+  "INSERT INTO crm_reception_presence(environment,user_id,available,revision,expires_at,data) VALUES(:p1,:p2,0,0,UTC_TIMESTAMP(3),JSON_OBJECT('connections',JSON_OBJECT())) ON DUPLICATE KEY UPDATE user_id=user_id": {
+    "sql": "INSERT INTO crm_reception_presence(environment,user_id,available,revision,expires_at,data) VALUES(:p1,:p2,0,0,UTC_TIMESTAMP(3),JSON_OBJECT('connections',JSON_OBJECT())) ON DUPLICATE KEY UPDATE user_id=user_id",
+    "sources": [
+      "server/portal/receptionPresence.ts"
+    ]
+  },
   "INSERT INTO crm_sessions VALUES(:p1,:p2,UTC_TIMESTAMP(6)+INTERVAL 8 hour)": {
     "sql": "INSERT INTO crm_sessions VALUES(:p1,:p2,UTC_TIMESTAMP(6)+INTERVAL 8 hour)",
     "sources": [
@@ -865,6 +871,7 @@
       "server/portal/operationsDashboardTeacherSettlements.ts",
       "server/portal/ownerAssignment.ts",
       "server/portal/payments.ts",
+      "server/portal/receptionPresence.ts",
       "server/portal/runtime.ts",
       "server/portal/salesWorkflow.ts",
       "server/portal/whatsappConversions.ts",
@@ -3133,6 +3140,12 @@
     "sql": "SELECT DATE_FORMAT(expires_at,'%Y-%m-%dT%H:%i:%sZ') AS replyBy FROM enrollment_transfer_invitations WHERE id=:p1",
     "sources": [
       "server/portal/enrollmentTransferOffers.ts"
+    ]
+  },
+  "SELECT DATE_FORMAT(UTC_TIMESTAMP(3),'%Y-%m-%dT%H:%i:%s.%fZ') AS clock": {
+    "sql": "SELECT DATE_FORMAT(UTC_TIMESTAMP(3),'%Y-%m-%dT%H:%i:%s.%fZ') AS clock",
+    "sources": [
+      "server/portal/receptionPresence.ts"
     ]
   },
   "SELECT DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ') AS cutoff": {
@@ -6009,6 +6022,18 @@
       "server/portal/runtime.ts"
     ]
   },
+  "SELECT user_id,available,revision,data FROM crm_reception_presence WHERE environment=:p1 AND expires_at>:p2": {
+    "sql": "SELECT user_id,available,revision,data FROM crm_reception_presence WHERE environment=:p1 AND expires_at>:p2",
+    "sources": [
+      "server/portal/receptionPresence.ts"
+    ]
+  },
+  "SELECT user_id,available,revision,data FROM crm_reception_presence WHERE environment=:p1 AND user_id=:p2 FOR UPDATE": {
+    "sql": "SELECT user_id,available,revision,data FROM crm_reception_presence WHERE environment=:p1 AND user_id=:p2 FOR UPDATE",
+    "sources": [
+      "server/portal/receptionPresence.ts"
+    ]
+  },
   "SELECT value FROM access_state WHERE id=:p1": {
     "sql": "SELECT value FROM access_state WHERE id=:p1",
     "sources": [
@@ -6616,6 +6641,12 @@
     "sql": "UPDATE crm_payment_references SET lead_id=:p1 WHERE lead_id IN (:p2)",
     "sources": [
       "server/portal/payments.ts"
+    ]
+  },
+  "UPDATE crm_reception_presence SET available=:p3,revision=:p4,expires_at=:p5,data=:p6 WHERE environment=:p1 AND user_id=:p2": {
+    "sql": "UPDATE crm_reception_presence SET available=:p3,revision=:p4,expires_at=:p5,data=:p6 WHERE environment=:p1 AND user_id=:p2",
+    "sources": [
+      "server/portal/receptionPresence.ts"
     ]
   },
   "UPDATE crm_users SET display_name=:p2,roles=:p3,teams=:p4,active=:p5,email=:p6,access_revision=access_revision+1 WHERE id=:p1": {
