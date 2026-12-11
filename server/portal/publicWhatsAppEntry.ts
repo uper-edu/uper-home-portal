@@ -1,5 +1,6 @@
 import type {Request} from 'express';
 import {guestOrderEmail} from './enrollmentGuestAccess.ts';
+import {readWhatsAppEnrollmentSource} from './whatsappEnrollment.ts';
 import {readWhatsAppSettings} from './whatsappSettings.ts';
 import {createWhatsAppEntry} from './whatsappEntry.ts';
 import {createEnrollmentConsultation} from './enrollmentAttribution.ts';
@@ -23,6 +24,14 @@ export async function publicWhatsAppDestination(db:any,visitor:string,input:any,
  const surface=enrollmentConsultationSurfaces.find(value=>value===input?.surface)??'/enrollment';
  const message=typeof input?.message==='string'?input.message.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').slice(0,3500):'';
  const settings=await readWhatsAppSettings(db);
+ // Returning from a source-only Cloud API link must not follow the website's optional legacy-number route.
+ if(input?.returnContext!==undefined){
+  const linked=typeof input.returnContext==='string'&&await readWhatsAppEnrollmentSource(db,input.returnContext);
+  const number=typeof settings.displayNumber==='string'?settings.displayNumber.replace(/[^0-9]/g,''):'';
+  if(!linked||!settings.phoneNumberId||!/^\d{6,20}$/.test(number))throw Object.assign(Error('whatsapp_return_unavailable'),{status:410});
+  const url=new URL('https://wa.me/'+number);if(message)url.searchParams.set('text',message);
+  return {consultation:null,href:url.href};
+ }
  let orderLead:string|undefined;
  // The order number is a reference only. Resolve its source after the existing
  // email/guest-cookie authorization, never by trusting a query parameter.

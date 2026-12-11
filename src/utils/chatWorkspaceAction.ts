@@ -20,3 +20,22 @@ export function assessmentWorkspaceReply(entry:ChatWorkspaceEntry) {
     id:'Bisa. Gunakan tombol di bawah untuk membuka tes penempatan HSK gratis.',
   }[entry.language];
 }
+
+/** The URL selects an existing browser workspace, never a person, saved attempt or order. */
+export function chatWorkspaceUrl(entry:ChatWorkspaceEntry) {
+  return '/chat/session?'+new URLSearchParams({workspace:entry.action,lang:entry.language});
+}
+export function chatWorkspaceFromQuery(search:string,language:ChatWorkspaceEntry['language']) {
+  const params=new URLSearchParams(search),actions=params.getAll('workspace');
+  return actions.length===1?chatWorkspaceEntry(actions[0],language):undefined;
+}
+
+/** The return link selects the original API channel; it never grants a customer identity. */
+export function chatWhatsAppReturnUrl(href:string,search:string) {
+  const params=new URLSearchParams(search),tokens=params.getAll('wa_context');
+  if(params.get('enrollment_via')!=='whatsapp'||tokens.length!==1||!/^c\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/.test(tokens[0]))return href;
+  const url=new URL(href,'https://uperedu.com');
+  if(url.pathname!=='/go/whatsapp/website')return href;
+  url.searchParams.set('returnContext',tokens[0]);
+  return url.pathname+url.search;
+}

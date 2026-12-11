@@ -11,6 +11,8 @@ import {enrollmentGuideText, type EnrollmentGuideLanguage} from '../../src/utils
 import {readPublicEnrollmentClasses} from './enrollmentCatalog.ts';
 
 export const chatCourseContentInstruction = `
+UPER’s confirmed class-format sizes are standard: 10–15 learners, small group: 4–6 learners, and one-to-one: 1 learner. These describe class formats, not live enrollment or remaining-seat counts.
+UPER’s confirmed teaching commitment: HSK 1 is taught by local Indonesian bilingual teachers; HSK 2 and above are taught by teachers from China. Answer this directly when asked about teacher types. This does not make every level currently available. The named teacher, teaching language and qualifications come from the selected class; do not invent qualifications or institutional partnerships.
 When the learner asks about UPER course content, add a top-level courseContent object:
 {"scope":"level","levels":["HSK 2"],"fields":["audience","outcomes","topics","practice"]}.
 Use just the fields that answer the question: audience for suitable learners or prerequisites, outcomes for abilities after the course, topics for the syllabus, textbook, or vocabulary and scenarios taught, and practice for class activities or resources such as recordings or mock questions. For a broad course overview, include all four. Use the level(s) relevant to this question, including short follow-ups, corrections, and comparisons. Use "HSK 4A" or "HSK 4B" for a specific part; "HSK 4" covers both. Don't treat a level mentioned for comparison as a change in the learner's class criteria. If you cannot infer the level, return levels:[] so the server can ask which level.
@@ -50,7 +52,7 @@ function plainMarkdown(value:string) {
   return value.replace(/[\\`*_{}\[\]<>#!|~]/g,'\\$&');
 }
 
-function formatCourseContent(target:CourseTarget,row:CourseContentRow,fields:EnrollmentIntroductionField[],lang:EnrollmentGuideLanguage) {
+function formatCourseContent(target:CourseTarget,row:CourseContentRow,fields:EnrollmentIntroductionField[],lang:EnrollmentGuideLanguage,presentation:'chat'|'whatsapp'='chat') {
   const t=(zh:string,en:string,id:string)=>enrollmentGuideText(lang,zh,en,id);
   const labels={
     audience:t('适合谁','Who it’s for','Cocok untuk siapa'),
@@ -61,8 +63,9 @@ function formatCourseContent(target:CourseTarget,row:CourseContentRow,fields:Enr
   const render=(part:EnrollmentIntroductionContent|undefined)=>fields.flatMap(field=>{
     const lines=part?.[field]?.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
     if(!lines?.length)return [];
-    const content=lines.length===1?plainMarkdown(lines[0]):lines.map(line=>'- '+plainMarkdown(line)).join('\n');
-    return [`#### ${labels[field]}\n\n${content}`];
+    const text=(value:string)=>presentation==='whatsapp'?value.replace(/[*_~`]/g,''):plainMarkdown(value);
+    const content=lines.length===1?text(lines[0]):lines.map(line=>'- '+text(line)).join('\n');
+    return [presentation==='whatsapp'?`*${labels[field]}*\n${content}`:`#### ${labels[field]}\n\n${content}`];
   });
   const translation=row.introduction?.[lang];
   if(target.stage){
@@ -73,14 +76,15 @@ function formatCourseContent(target:CourseTarget,row:CourseContentRow,fields:Enr
   }
   return [...render(translation),...enrollmentIntroductionStages.flatMap(stage=>{
     const sections=render(translation?.stages?.[stage]);
-    return sections.length?[`### HSK ${stage}`,...sections]:[];
+    return sections.length?[presentation==='whatsapp'?`*HSK ${stage}*`:`### HSK ${stage}`,...sections]:[];
   })];
 }
 
 export async function chatCourseContentReply(c:QueryClient,request:CourseContentRequest,lang:EnrollmentGuideLanguage,{
-  allowedClassIds=[],openedClassId,
-}: {allowedClassIds?:readonly string[];openedClassId?:string}={}) {
+  allowedClassIds=[],openedClassId,presentation='chat',
+}: {allowedClassIds?:readonly string[];openedClassId?:string;presentation?:'chat'|'whatsapp'}={}) {
   const t=(zh:string,en:string,id:string)=>enrollmentGuideText(lang,zh,en,id);
+  const heading=(label:string)=>presentation==='whatsapp'?`*${label}*`:`### ${label}`;
   const missing=t('这部分课程介绍目前没有可核实的资料。','This part of the course overview is currently unavailable.',
     'Bagian pengantar kursus ini belum tersedia.');
   if(request.scope==='class'){
@@ -93,10 +97,10 @@ export async function chatCourseContentReply(c:QueryClient,request:CourseContent
       if(!row)return [];
       const target=courseTarget(row.level);
       if(!target)return [];
-      const body=formatCourseContent(target,{level:target.level,introduction:row.introduction},request.fields,lang);
+      const body=formatCourseContent(target,{level:target.level,introduction:row.introduction},request.fields,lang,presentation);
       return [{label:target.label,body}];
     });
-    const unique=[...new Set(parts.map(({label,body})=>[`### ${label}`,...(body.length?body:[missing])].join('\n\n')))];
+    const unique=[...new Set(parts.map(({label,body})=>[heading(label),...(body.length?body:[missing])].join('\n\n')))];
     return [...unique,...(rows.length<refs.length?[t('有班次目前无法核实。','Some class details could not be verified.',
       'Detail beberapa kelas belum dapat diverifikasi.')]:[])].join('\n\n')||missing;
   }
@@ -111,7 +115,16 @@ export async function chatCourseContentReply(c:QueryClient,request:CourseContent
   return request.levels.map(label=>{
     const target=courseTarget(label);
     const matches=target?rows.filter(row=>row.level===target.level):[];
-    const body=target&&matches.length===1?formatCourseContent(target,matches[0],request.fields,lang):[];
-    return [`### ${label}`,...(body.length?body:[missing])].join('\n\n');
+    const body=target&&matches.length===1?formatCourseContent(target,matches[0],request.fields,lang,presentation):[];
+    return [heading(label),...(body.length?body:[missing])].join('\n\n');
   }).join('\n\n');
+}
+
+export function whatsAppCourseContentText(reply:string,facts:string,language:EnrollmentGuideLanguage,limit=2800) {
+  const text=[reply.trim(),facts].filter(Boolean).join('\n\n');
+  if([...text].length<=limit)return text;
+  const suffix=enrollmentGuideText(language,'以上为部分课程介绍，可以继续询问其他细节。','This is part of the course overview. You can ask about the remaining details.','Ini sebagian pengantar kursus. Anda dapat menanyakan detail lainnya.');
+  const prefix=[...text].slice(0,limit-[...suffix].length-3).join('');
+  const boundary=Math.max(prefix.lastIndexOf('\n\n'),prefix.lastIndexOf('。'),prefix.lastIndexOf('. '));
+  return (boundary>prefix.length/2?prefix.slice(0,boundary):prefix)+'…\n'+suffix;
 }

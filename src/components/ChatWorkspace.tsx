@@ -1,6 +1,6 @@
 import {createBrowserUuid} from '../utils/browserUuid';
 import {ConsultationServices} from './ConsultationServices';
-import {chatWorkspaceEntry,type ChatWorkspaceEntry} from '../utils/chatWorkspaceAction';
+import {chatWorkspaceEntry,chatWorkspaceFromQuery,chatWhatsAppReturnUrl,type ChatWorkspaceEntry} from '../utils/chatWorkspaceAction';
 import {ChatComposer,ChatFollowups,ChatMessage as ChatBubble,ChatTyping} from './ChatConversation';
 import type {EnrollmentGuideAction} from '../utils/enrollmentGuidance';
 import {watchPromotionLanguage} from '../utils/promotionLookup';
@@ -578,6 +578,8 @@ export default function ChatWorkspace({
     url.hash = '';
     for (const key of promotionParameters) url.searchParams.delete(key);
     url.searchParams.delete('entry_point');
+    url.searchParams.delete('wa_context');
+    url.searchParams.delete('workspace');
     return url.pathname + url.search;
   };
   const performPersonSwitch=async()=>{
@@ -659,6 +661,20 @@ export default function ChatWorkspace({
     }else if(entry.assessment===true)assessmentAction();
   },[state,presentation,starting,chatFailed,thread?.conversationId]);
 
+  const linkedWorkspaceConsumed=useRef(false);
+  useEffect(()=>{
+    if(linkedWorkspaceConsumed.current||presentation!=='page'||starting||chatFailed||!thread||assessment===undefined)return;
+    const entry=chatWorkspaceFromQuery(search,lang);
+    if(!entry)return;
+    linkedWorkspaceConsumed.current=true;
+    const next=new URLSearchParams(search);next.delete('workspace');
+    // Preserve source parameters. No message, registration or ownership grant is submitted here.
+    navigate({pathname,search:next.toString(),hash:location.hash},{replace:true,state});
+    if(entry.action==='assessment_result'&&retainedReport)setReport(retainedReport);
+    else if(entry.action==='learning_profile')setShowOnboardingModal(true);
+    else assessmentAction();
+  },[search,lang,presentation,starting,chatFailed,thread?.conversationId,assessment,assessmentAction,retainedReport]);
+
   const openLearningProfile=useCallback(()=>setShowOnboardingModal(true),[]);
   const hasProfile=Boolean(profile);
   const messageEntry=useCallback<MessageEntry>((value)=>{
@@ -681,6 +697,7 @@ export default function ChatWorkspace({
     ...(retainedReport?[{label:t('查看测评结果','View assessment results','Lihat hasil tes'),onClick:()=>setReport(retainedReport)}]:[]),
     {label:hasAssessmentDraft?t('继续测评','Resume assessment','Lanjutkan tes'):retainedReport?t('重新测评','Retake assessment','Ulangi tes'):t('免费 HSK 摸底测评','Free HSK placement assessment','Tes penempatan HSK gratis'),
       onClick:assessmentAction,disabled:busy},
+    ...(presentation==='page'&&new URLSearchParams(search).get('enrollment_via')==='whatsapp'?[{label:t('返回WhatsApp咨询','Return to WhatsApp','Kembali ke WhatsApp'),href:chatWhatsAppReturnUrl(whatsappDraft.url,search)}]:[]),
     ...(presentation!=='page'?[{label:t('联系真人顾问（WhatsApp）','Contact an advisor on WhatsApp','Hubungi konsultan lewat WhatsApp'),href:whatsappDraft.url}]:[]),
     ...(embedded ? [{label:t('申请顾问跟进','Request advisor follow-up','Minta tindak lanjut konsultan'),
       onClick:()=>void handleSendMessage(t('请安排顾问联系我','Please arrange advisor follow-up','Mohon tindak lanjut konsultan'),undefined,'handoff'),disabled:busy}] : []),

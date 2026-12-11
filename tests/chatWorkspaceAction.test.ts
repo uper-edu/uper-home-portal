@@ -43,3 +43,17 @@ test('a retake replaces the previous class level and drops old class references'
   assert.equal(intent?.maxRecommendations,1);
   assert.equal(selection.constraints.requestedLevel,undefined);
 });
+
+test('a public assessment URL selects only an existing workspace, with no identity or result identifier',async()=>{
+ const {chatWorkspaceUrl,chatWorkspaceFromQuery}=await import('../src/utils/chatWorkspaceAction');
+ for(const action of ['assessment','assessment_result'] as const){const url=new URL(chatWorkspaceUrl({action,language:'zh'}),'https://uperedu.com');assert.equal(url.pathname,'/chat/session');assert.deepEqual(chatWorkspaceFromQuery(url.search,'zh'),{action,language:'zh'});assert.equal([...url.searchParams.keys()].sort().join(','),'lang,workspace');}
+ assert.equal(chatWorkspaceFromQuery('?workspace=assessment&workspace=learning_profile','en'),undefined);
+ assert.equal(chatWorkspaceFromQuery('?workspace=somebody-elses-result','en'),undefined);
+});
+
+test('an explicit assessment return carries only its source capability to the official entry route',async()=>{
+ const {chatWhatsAppReturnUrl}=await import('../src/utils/chatWorkspaceAction');
+ const token='c.00000000-0000-4000-8000-000000000001.'+'x'.repeat(43),href='/go/whatsapp/website?surface=%2Fchat&language=zh';
+ const url=new URL(chatWhatsAppReturnUrl(href,'enrollment_via=whatsapp&wa_context='+token),'https://uperedu.com');assert.equal(url.searchParams.get('returnContext'),token);assert.equal(url.pathname,'/go/whatsapp/website');
+ assert.equal(chatWhatsAppReturnUrl(href,'wa_context='+token),href);assert.equal(chatWhatsAppReturnUrl(href,'enrollment_via=whatsapp&wa_context='+token+'&wa_context=other'),href);
+});

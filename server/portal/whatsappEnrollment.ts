@@ -3,6 +3,7 @@ import {randomBytes,createHash,randomUUID} from 'node:crypto';
 import {parseWhatsAppBrowseToken,type WhatsAppEnrollmentBrowse,type WhatsAppLanguage} from '../../src/utils/whatsappInteractive.ts';
 import {waEnvironment,readWhatsAppSettings} from './whatsappSettings.ts';
 import {invalid} from './trustWorkflow.ts';
+import {chatWorkspaceUrl,type ChatWorkspaceEntry} from '../../src/utils/chatWorkspaceAction.ts';
 import {enrollmentGuideHref,type EnrollmentGuideAction} from '../../src/utils/enrollmentGuidance.ts';
 export const waContextHash=(token:string)=>createHash('sha256').update(token).digest('hex');
 function carryWebsiteSource(url:URL,source:any){
@@ -22,6 +23,13 @@ export function createWhatsAppBrowseContext(conversation:any,messageId:string,br
   if(browse.level||browse.levels?.length)url.searchParams.set('level',browse.level??browse.levels!.join(','));if(browse.period)url.searchParams.set('period',browse.period);if(browse.format)url.searchParams.set('format',browse.format);
   url.searchParams.set('enrollment_via','whatsapp');url.searchParams.set('wa_context',value);
   return {url:url.href,context:{tokenHash:waContextHash(token),expiresAt:new Date(now.getTime()+7*86400000).toISOString(),source:conversation.source??{}}};
+}
+/** Same source-only capability as a catalogue link; no assessment or identity is granted. */
+export function createWhatsAppWorkspaceContext(conversation:any,messageId:string,entry:ChatWorkspaceEntry,origin:string,now=new Date()) {
+  const browse=createWhatsAppBrowseContext(conversation,messageId,{},entry.language,origin,now);
+  const url=new URL(chatWorkspaceUrl(entry),origin);carryWebsiteSource(url,conversation.source);
+  url.searchParams.set('enrollment_via','whatsapp');url.searchParams.set('wa_context',new URL(browse.url).searchParams.get('wa_context')!);
+  return {url:url.href,context:{...browse.context,destinationHash:waContextHash(url.href)}};
 }
 export function createWhatsAppPreferenceContext(conversation:any,messageId:string,action:EnrollmentGuideAction,language:WhatsAppLanguage,origin:string,now=new Date()){
   const browse=createWhatsAppBrowseContext(conversation,messageId,{},language,origin,now);

@@ -47,3 +47,26 @@ test('a valid class action with missing decision is repaired once by the model r
  const r=await whatsappConsultation(local,messages,async()=>response(++calls===1?valid({classIds:['class-a']}):valid({classIds:['class-a'],courseDecision:{purpose:'recommend',repeat:'none'}})),{currentMessageIds:['new']});
  assert.deepEqual(r.classIds,['class-a']);assert.equal(r.courseDecision?.purpose,'recommend');assert.deepEqual(r.usage?.map(c=>c.purpose),['consultation','course_contract']);assert.equal(r.failures?.length,0);
 });
+
+test('WhatsApp course questions read the same active course introduction as Chat',async()=>{
+ const introduction={en:{audience:'SYNTHETIC returning beginners',topics:'SYNTHETIC textbook chapters',practice:'SYNTHETIC guided practice',outcomes:'SYNTHETIC everyday phrases'}};
+ const queries:string[]=[];
+ const source={providers,query:async(sql:string,args:any[])=>{queries.push(sql);assert.deepEqual(args,[['HSK 1']]);return {rows:[{level:'HSK 1',introduction}]};}};
+ const {chatCourseContentReply,normalizeChatCourseContent}=await import('../server/portal/chatCourseContent.ts');
+ const courseContent={scope:'level',levels:['HSK 1'],fields:['topics','practice']};
+ const chat=await chatCourseContentReply(source,normalizeChatCourseContent(courseContent)!,'en');
+ const wa=await whatsappConsultation(source,messages,async(_url,init)=>{assert.ok(JSON.parse(String(init?.body)).messages[0].content.includes('New visitors may submit'));return response(valid({reply:'',courseContent}));});
+ for(const value of ['SYNTHETIC textbook chapters','SYNTHETIC guided practice']){assert.ok(chat.includes(value));assert.ok(wa.reply.includes(value));}
+ assert.ok(!wa.reply.includes('####'));assert.deepEqual(wa.classIds,[]);assert.equal(wa.workspaceEntry,undefined);assert.equal(queries.length,2);
+});
+test('unsupported course fields are rejected and an unoffered class cannot expose its introduction',async()=>{
+ await assert.rejects(whatsappConsultation(db,messages,async()=>response(valid({courseContent:{scope:'level',levels:['HSK 1'],fields:['invented']}}))),/whatsapp_ai_unavailable/);
+ const result=await whatsappConsultation(db,messages,async()=>response(valid({reply:'',courseContent:{scope:'class',referenceIds:['not-shown'],fields:['topics']}})));
+ assert.match(result.reply,/could not be verified|unavailable/);assert.ok(!result.reply.includes('SYNTHETIC textbook'));
+});
+test('an explicit assessment action shares the website workspace and ordinary replies add no assessment',async()=>{
+ const result=await whatsappConsultation(db,messages,async()=>response(valid({reply:'Use the free assessment button.',workspaceAction:'assessment'})));
+ assert.deepEqual(result.workspaceEntry,{action:'assessment',language:'en'});assert.deepEqual(result.classIds,[]);
+ const ordinary=await whatsappConsultation(db,messages,async()=>response(valid()));assert.equal(ordinary.workspaceEntry,undefined);
+ for(const workspaceAction of ['https://other.invalid','learning_profile',{}])await assert.rejects(whatsappConsultation(db,messages,async()=>response(valid({workspaceAction}))),/whatsapp_ai_unavailable/);
+});

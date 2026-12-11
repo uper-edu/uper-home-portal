@@ -8,6 +8,8 @@
 
 | 范围 | 实现与合同 |
 | --- | --- |
+| 课程事实与FAQ | `chatCourseContent.ts`由官网Chat与WhatsApp共用；FAQ指向现有`/hsk`、`/enrollment`，具体价格不另表维护 |
+| 测评入口 | `chatWorkspaceAction.ts`、`whatsappClassMessages.ts`、现有`/chat/session`工作区；来源链接不授予身份或历史结果权限 |
 | 意图与证据 | `src/utils/consultationRecord.ts`、`server/portal/consultationInstruction.ts`；合同 `consultation-v3` |
 | 留存与来源 | `consultationRecords.ts`、`consultationAcquisitions.ts`；原消息引用，不重复存储正文 |
 | 身份与预填 | `contactPrefill.ts`、`whatsappEnrollment.ts`及既有报名身份流程；预填不授予历史订单 |
@@ -22,7 +24,7 @@
 
 V3首次实施所需五张表及幂等审计见 [v20261209091002](../../releases/v20261209091002/README.md)。手工SQL与启动分开，不能由本地已执行推断test／生产已执行。当前品牌与课程邮件复用现有设置、服务请求及订阅表，不新增表、列或环境变量。
 
-`9868d7ad`是V3、首答、人工接续、无匹配引导和安全预填的已提交基线。本轮品牌邮件、入口归因及联系偏好／模板改动仍在本地实现与隔离验收，尚未提交、推送或发布。运行版本、实际SQL、发送模式分别核对；Growth Bible不作为上线或真实归因证明。
+本页只登记实现入口，不用固定旧提交描述当前交付状态。源码范围以Git提交和工作区差异为准，运行版本以`/api/version`为准；SQL、发送模式和实际平台归因分别核对。Growth Bible不作为上线或真实归因证明。
 
 ## 验收入口
 

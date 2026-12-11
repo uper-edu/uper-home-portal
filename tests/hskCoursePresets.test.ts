@@ -1,2 +1,10 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import book from '../src/data/crmCoursePrices.json';import {hskEn} from '../src/data/hskFaqs_en';import {hskZh} from '../src/data/hskFaqs_zh';import {hskId} from '../src/data/hskFaqs_id';
-test('HSK preset course names, lessons and totals exactly match current FAQ q53 in all languages',()=>{for(const items of [hskEn,hskZh,hskId]){const q=items.find(q=>q.id==='hsk_q53')!;const rows=q.answer.split('\n').filter(l=>/^\| HSK /.test(l)).map(l=>{const p=l.split('|').map(s=>s.trim());return {id:p[1],sessions:Number(p[2]),total:Number(p[3].replace(/[.,]/g,''))};});assert.deepEqual(book.courses,rows);}assert.equal(book.courses.length,8);assert.equal(book.perSession,50000);for(const c of book.courses)assert.equal(c.total,c.sessions*book.perSession);assert.ok(!book.courses.some(c=>c.id==='HSK 6B'));});
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import book from '../src/data/crmCoursePrices.json';
+
+test('legacy course seed totals remain internally consistent without defining public live tuition',()=>{
+  assert.equal(new Set(book.courses.map(c=>c.id)).size,book.courses.length);
+  assert.ok(Number.isSafeInteger(book.perSession)&&book.perSession>0);
+  for(const course of book.courses){assert.ok(Number.isSafeInteger(course.sessions)&&course.sessions>0);assert.equal(course.total,course.sessions*book.perSession);}
+  assert.ok(!book.courses.some(c=>c.id==='HSK 6B'));
+});

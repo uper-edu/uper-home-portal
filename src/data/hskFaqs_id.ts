@@ -35,7 +35,7 @@ export const hskId: FAQItem[] = [
     id: "hsk_q6",
     category: "academic",
     question: "Ada berapa level HSK?",
-    answer: "Mulai diberlakukannya HSK 3.0 secara global pada 31 Januari 2026, sistem HSK terdiri dari 9 level, yaitu:\n* Level 1–3: Dasar (komunikasi sehari-hari)\n* Level 4–6: Menengah (keperluan belajar dan bekerja)\n* Level 7–9: Mahir (konteks akademik dan profesional)\n\nSistem lama yang terdiri dari 6 level saat ini sedang dalam proses penggantian secara bertahap. Ujian percobaan pertama HSK 3.0 untuk Level 1–6 dilaksanakan pada 31 Januari 2026."
+    answer: "Sistem HSK sebelumnya memiliki Level 1–6. Sistem terbaru menggunakan tiga jenjang dan sembilan level. Periksa versi yang tersedia di pusat dan sesi ujian pilihan Anda. Level kursus UPER atau hasil tes penempatan bukan sertifikasi HSK resmi.\n\n[Informasi ujian resmi](https://www.chinesetest.cn/)."
   },
   {
     id: "hsk_q7",
@@ -77,7 +77,7 @@ export const hskId: FAQItem[] = [
     id: "hsk_q13",
     category: "financial",
     question: "Berapa biaya pendaftaran ujian HSK?",
-    answer: "Di sebagian besar pusat ujian di Tiongkok Daratan, biaya ujian HSK mengikuti standar yang relatif sama, yaitu sebagai berikut:\n\nBiaya Ujian Tulis HSK (Terpisah): HSK Level 1: 150 RMB; HSK Level 2: 250 RMB\n\nHSK Level 3–6 (Wajib disertai Ujian Lisan HSKK): Sesuai ketentuan, peserta yang mendaftar HSK Level 3 ke atas juga wajib mengikuti ujian lisan (HSKK) sesuai levelnya. Total biaya merupakan penjumlahan biaya HSK and HSKK.\n* HSK Level 3 (350 RMB) + HSKK Dasar (200 RMB) = 550 RMB\n* HSK Level 4 (450 RMB) + HSKK Menengah (300 RMB) = 750 RMB\n* HSK Level 5 (550 RMB) + HSKK Tingkat Lanjut (400 RMB) = 950 RMB\n* HSK Level 6 (650 RMB) + HSKK Tingkat Lanjut (400 RMB) = 1.050 RMB"
+    answer: "Biaya ujian bergantung pada negara, pusat ujian, versi, dan level. Periksa ketentuan sesi pilihan Anda untuk tes berbicara yang diwajibkan, biaya terkini, dan syarat pendaftaran. Biaya kursus UPER berbeda dari biaya pendaftaran ujian resmi.\n\n[Cari pusat ujian dan informasi pendaftaran resmi](https://www.chinesetest.cn/)."
   },
   {
     id: "hsk_q14",
@@ -136,14 +136,14 @@ export const hskId: FAQItem[] = [
   {
     id: "hsk_q23",
     category: "academic",
-    question: "Bagaimana cara mengetahui level HSK saya saat ini?",
-    answer: "Anda dapat mengikuti tes penempatan resmi (placement test) atau meminta evaluasi dari guru bahasa Mandarin yang berpengalaman."
+    question: "Bagaimana memilih level awal belajar?",
+    answer: "Anda dapat mengikuti tes penempatan HSK gratis UPER untuk mendapat saran titik mulai belajar, atau menceritakan materi yang pernah dipelajari dan tujuan Anda. Tidak perlu mendaftar kursus terlebih dahulu.\n\n[Mulai atau lanjutkan tes gratis](/chat/session?workspace=assessment). Tes ini untuk diagnosis belajar, bukan nilai atau sertifikat HSK resmi, dan tidak menilai speaking langsung maupun tulisan tangan."
   },
   {
     id: "hsk_q24",
     category: "academic",
-    question: "Apakah saya bisa mengetahui level HSK saya tanpa mengikuti ujian HSK?",
-    answer: "Ya. Perkiraan level kemampuan dapat diketahui melalui tes evaluasi, namun Anda tidak akan memperoleh sertifikat HSK resmi."
+    question: "Bisakah saya memahami kemampuan dasar tanpa mengikuti ujian HSK resmi?",
+    answer: "Bisa. Tes penempatan UPER membantu melihat materi yang sudah dikuasai dan menyarankan titik mulai belajar. Hasilnya tidak menggantikan laporan nilai HSK resmi atau membuktikan kelulusan suatu level.\n\n[Buka tes gratis](/chat/session?workspace=assessment), atau diskusikan pengalaman belajar Anda dengan kami."
   },
   {
     id: "hsk_q25",
@@ -167,7 +167,7 @@ export const hskId: FAQItem[] = [
     id: "hsk_q28",
     category: "academic",
     question: "Keterampilan apa saja yang diuji dalam HSK?",
-    answer: "Berdasarkan standar HSK sebelumnya (sebelum HSK 3.0): HSK 1–5 menguji kemampuan Mendengarkan dan Membaca; HSK 6 menguji kemampuan Mendengarkan, Membaca, dan Menulis (karangan).\n\nPada sistem HSK 3.0, keterampilan yang diuji berbeda pada setiap level. Silakan mengacu pada silabus resmi HSK 3.0 (www.chinesetest.cn) untuk informasi lengkap mengenai komponen Listening, Reading, dan Writing pada masing-masing level."
+    answer: "Pada versi sebelumnya, HSK 1–2 menguji menyimak dan membaca; HSK 3–6 juga mencakup menulis. Untuk versi terbaru, periksa silabus resmi terkini sesuai level. Jangan mencampur format, durasi, atau persyaratan dari versi berbeda.\n\n[Silabus ujian resmi](https://www.chinesetest.cn/)."
   },
   {
     id: "hsk_q29",
@@ -316,14 +316,14 @@ export const hskId: FAQItem[] = [
   {
     id: "hsk_q53",
     category: "financial",
-    question: "Berapa biaya kursus persiapan HSK di UPER dan apa keunggulannya?",
-    answer: "A:\n\n| Level | Jumlah Pertemuan | Biaya (Rp) |\n| --- | --- | --- |\n| HSK 1 | 23 | 1.150.000 |\n| HSK 2 | 24 | 1.200.000 |\n| HSK 3 | 42 | 2.100.000 |\n| HSK 4A | 42 | 2.100.000 |\n| HSK 4B | 42 | 2.100.000 |\n| HSK 5A | 55 | 2.750.000 |\n| HSK 5B | 55 | 2.750.000 |\n| HSK 6A | 61 | 3.050.000 |\n\nBiaya per pertemuan: Rp50.000.\n\n**Keunggulan Program HSK Level 3–6:**\n* Dikembangkan berdasarkan standar HSK dari negara asalnya.\n* Didukung oleh pengajar profesional penutur asli dari Beijing Language and Culture University (BLCU).\n* Menggunakan metode pembelajaran imersi bahasa Mandarin.\n* Berfokus pada strategi menghadapi ujian sekaligus penerapan bahasa dalam kehidupan nyata.\n\n**Keunggulan Program HSK Level 1–3:**\n* Menggunakan kurikulum HSK profesional dari BLCU.\n* Dirancang untuk membantu siswa lulus ujian HSK secara efektif.\n* Pembelajaran yang praktis dan aplikatif.\n* Membangun dasar bahasa Mandarin yang kuat untuk studi di universitas Tiongkok.\n* Meningkatkan daya saing untuk berkarier di perusahaan Tiongkok maupun perusahaan internasional."
+    question: "Apa pilihan jenis kelas dan pengajar UPER, dan di mana melihat biaya?",
+    answer: "UPER menyediakan kelas Mandarin online langsung dengan pilihan standar, kelompok kecil, dan privat satu-satu, sesuai katalog yang sedang tersedia.\n\n* **Kelas standar (10–15 peserta)**: belajar bersama peserta lain dengan jadwal kelas yang sama.\n* **Kelompok kecil (4–6 peserta)**: lebih sedikit peserta untuk interaksi kelas.\n* **Privat satu-satu (1 peserta)**: jadwal, pengajar, dan jumlah sesi pembelian perlu dikonfirmasi sesuai layanan.\n\nUntuk menyesuaikan kebutuhan peserta yang bekerja, tersedia kelas malam pada hari kerja dan kelas akhir pekan. Lihat halaman pendaftaran untuk tanggal, jam, dan kelas yang sedang dibuka.\n\n**HSK 1 diajar oleh guru bilingual lokal Indonesia; HSK 2 dan seterusnya diajar oleh guru dari Tiongkok.** Nama pengajar, bahasa pengantar, dan kualifikasinya dapat dilihat pada kelas pilihan.\n\n[Kenali kursus dan jenis kelas](/hsk) · [Lihat kelas dan biaya terkini](/enrollment). Halaman kursus menampilkan harga, jumlah sesi, jadwal, dan ketersediaan pendaftaran terkini."
   },
   {
     id: "hsk_q54",
     category: "academic",
-    question: "Apa itu HSK 3.0 dan kapan mulai diberlakukan?",
-    answer: "HSK 3.0 merupakan standar terbaru ujian kemampuan bahasa Mandarin yang resmi diberlakukan secara global pada 31 Januari 2026.\n\nPerubahan utamanya meliputi:\n* Jumlah level bertambah dari 6 menjadi 9 level.\n* Masa berlaku laporan hasil ujian menjadi 2 tahun.\n* Kosakata dan kompetensi yang diuji telah diperbarui.\n\nUjian perdana HSK 3.0 (Level 1–6) dilaksanakan pada 31 Januari 2026, dengan pendaftaran dibuka sejak 19 Desember 2025."
+    question: "Apa itu HSK 3.0 dan kapan dimulai?",
+    answer: "HSK 3.0 menggunakan tiga jenjang dan sembilan level. Tanggal 31 Januari 2026 adalah uji coba di pusat tertentu, bukan peluncuran global. Pengumuman Chinese Testing International menetapkan 13 Desember 2026 sebagai tanggal dimulainya ujian resmi secara global.\n\nPeriksa pengaturan resmi terkini untuk pusat ujian, level, batas pendaftaran, dan versi ujian Anda. Tidak semua pusat menyediakan sesi yang sama.\n\n[Baca pengumuman resmi](https://admin.chinesetest.cn/gonewcontent.do?id=51336724)."
   },
   {
     id: "hsk_q55",

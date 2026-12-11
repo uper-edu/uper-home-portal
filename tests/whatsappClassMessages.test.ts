@@ -143,3 +143,18 @@ test('catalogue attribution uses the outbound message and preserves source when 
   data=prepared.data;await attachWhatsAppEnrollment(db,token!.slice(0,-1)+(token!.endsWith('x')?'y':'x'),'order','synthetic-order');assert.equal(links,1);
   await attachWhatsAppEnrollment(db,token,'refund','synthetic-record');assert.equal(links,1);
 });
+
+test('assessment button uses the existing browser workspace, carries source and rejects changed destinations',async()=>{
+ const {whatsAppNativeContent}=await import('../server/portal/whatsappDelivery.ts');
+ const db={query:async()=>({rows:[]})};
+ for(const language of ['zh','en','id'] as const){
+  const out=await prepareWhatsAppClassMessage(db,conversation,{...result([],language),reply:'Open the existing free placement assessment.',workspaceEntry:{action:'assessment',language}},messageId,clock);
+  assert.equal(out.kind,'interactive');assert.equal(out.data.interactive?.type,'cta_url');
+  if(out.data.interactive?.type!=='cta_url')throw Error('Expected assessment CTA');
+  const url=new URL(out.data.interactive.action.parameters.url);assert.equal(url.pathname,'/chat/session');assert.equal(url.searchParams.get('workspace'),'assessment');assert.equal(url.searchParams.get('lang'),language);assert.equal(url.searchParams.get('enrollment_via'),'whatsapp');assert.ok(url.searchParams.get('wa_context'));assert.ok(!url.searchParams.has('phone')&&!url.searchParams.has('email')&&!url.searchParams.has('assessmentId'));
+  assert.deepEqual(out.data.enrollmentBrowseContext?.source,conversation.source);
+  const message={...out,id:messageId};assert.ok(whatsAppNativeContent({enrollmentOrigin:url.origin},message));
+  const tampered=structuredClone(message);if(tampered.data.interactive?.type==='cta_url')tampered.data.interactive.action.parameters.url+='&order=another-person';
+  assert.throws(()=>whatsAppNativeContent({enrollmentOrigin:url.origin},tampered),/whatsapp_interactive_invalid/);
+ }
+});
