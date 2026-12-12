@@ -160,7 +160,9 @@ function MonitorWorkspace({employee,lang,setLang}:{employee:CrmEmployee;lang:Crm
   const displayedChannel=displayedFilter.get('channel')??'all';
   const displayedMode=displayedFilter.get('mode')??'runtime';
   const waitingForFilters=!!displayed&&displayedFilterKey!==filterKey&&!error;
-  const demoAvailable=actual?.environment==='dev'&&['localhost','127.0.0.1','[::1]'].includes(window.location.hostname);
+  const hostname=window.location.hostname;
+  const demoAvailable=(actual?.environment==='dev'&&['localhost','127.0.0.1','[::1]'].includes(hostname))||
+    (actual?.environment==='test'&&hostname==='home.prototype.uperedu.com');
   const demo=demoAvailable&&search.get('demo')==='1';
   const demoConversion=useMemo(()=>demo&&actual&&topic==='overview'?makeMonitorDemoConversion(actual,lang):undefined,[demo,actual,lang,topic]);
   const first=useMemo(()=>demo&&actual?makeMonitorDemo(actual,topic,displayedChannel,demoConversion??makeMonitorDemoConversion(actual,lang)):actual,

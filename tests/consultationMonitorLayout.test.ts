@@ -35,6 +35,16 @@ test('demo covers every current stage, includes mature and recent records, and m
     environment:'dev',coverageSince:null,scope:'visible',metrics:[],issues:[],canReview:true,canConfigure:true,rules:monitorDefaults,revision:0};
   const conversion=makeMonitorDemoConversion(input,'zh');
   assert.equal(allDemoStages(conversion),true);
+  const companyTestDemo=makeMonitorDemoConversion({...input,environment:'test'},'zh');
+  assert.equal(companyTestDemo.threads.length,78);
+  assert.ok(companyTestDemo.threads.length<conversion.threads.length);
+  assert.equal(allDemoStages(companyTestDemo),true);
+  for(const channel of ['web','whatsapp']){
+    assert.equal(allDemoStages({...companyTestDemo,threads:companyTestDemo.threads.filter(row=>row.channel===channel)}),true);
+  }
+  assert.ok(companyTestDemo.threads.some(row=>row.observing));
+  assert.ok(companyTestDemo.threads.some(row=>!row.observing));
+
   assert.equal(conversion.days.length,14);
   assert.ok(new Set(conversion.days.map(day=>conversion.threads.filter(row=>row.day===day).length)).size>3);
   assert.ok(conversion.threads.some(row=>row.observing));
