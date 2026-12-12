@@ -25,7 +25,9 @@ export async function* receptionIndex(db:Db,e:Employee,customerId?:string,search
    const source=wa?'whatsapp_messages':'messages',scope=wa?'m.environment=c.environment AND ':'';
    const body=wa?'body':'content',incoming=wa?"direction='in'":"role='user'",auto=wa?"actor='ai' AND direction='out' AND state IN ('accepted','sent','delivered','read','simulated')":"role='assistant' AND model IS NOT NULL AND status='completed'";
    const searchable=wa?"m.direction IN ('in','out') AND m.kind<>'reaction'":"m.role IN ('user','assistant') AND (m.role='user' AND m.status='saved' OR m.role='assistant' AND m.status='completed')";
+   const manual=wa?"m.direction='out' AND m.actor NOT IN ('service','ai','enrollment','system')":"m.role='assistant' AND m.metadata->>'$.humanService'='true'";
    const rows=(await db.query(`SELECT c.id,c.lead_id,c.updated_at,${wa?'c.control':'NULL AS control'},${wa?'NULL AS source':'c.source'},
+    EXISTS(SELECT 1 FROM ${source} m WHERE ${scope}m.conversation_id=c.id AND ${manual}) AS manual_contact,
     JSON_OBJECT('owner',l.profile->'$.owner','fullName',l.profile->'$.fullName','email',l.profile->'$.email','whatsapp',l.profile->'$.whatsapp','identityLifecycle',l.profile->'$.identityLifecycle','identityMergedInto',l.profile->'$.identityMergedInto') AS profile,
     (SELECT SUBSTRING(m.${body},1,240) FROM ${source} m WHERE ${scope}m.conversation_id=c.id ${wa?"AND m.direction<>'note' AND m.kind<>'reaction'":''} ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS preview,
     ${search?`EXISTS(SELECT 1 FROM ${source} m WHERE ${scope}m.conversation_id=c.id AND ${searchable} AND LOCATE(:p4,LOWER(m.${body}) COLLATE utf8mb4_0900_bin)>0)`:'0'} AS history_match,
@@ -57,7 +59,7 @@ export async function* receptionIndex(db:Db,e:Employee,customerId?:string,search
     const lastRead=state?.data?.reads?.[e.id],readId=state?.data?.readIds?.[e.id];
     yield {...queue,consultation:consultation?{id:consultation.id,qualification:consultation.qualification,qualifiedAt:consultation.first_qualified_at,firstQualifiedByReview:firstQualifiedByReview(consultation.data?.historicalReview),decisionAt:consultation.data?.lastDecisionAt,identityLinkedAt:consultation.data?.identityLinkedAt,summary:consultation.data?.summary??'',facts:consultation.data?.facts?.current??{},reachable:channel==='whatsapp'||!!p.email||!!p.whatsapp||!!contact?.email||!!contact?.whatsapp,followup:followupRecords.has(consultation.id)&&consultation.data?.invitation?.state!=='stopped',invitation:consultation.data?.invitation?.state??'none',declined:consultation.data?.invitation?.state==='declined',stopped:consultation.data?.invitation?.state==='stopped'}:null,identityPending:p.identityLifecycle==='pending'||consultation?.data?.identityReview?.state==='pending',automation:state?.data?.automation,control:item.control,channel,id:item.id,leadId:item.lead_id,customerKey:item.lead_id??'visitor:'+item.id,
      source:channel==='web'?item.source:'whatsapp',name:p.fullName??'Anonymous visitor',email:p.email,phone:p.whatsapp,preview:String(item.preview??''),historyMatch:Number(item.history_match)===1,updatedAt:queue.lastActivityAt??item.updated_at,lastInboundAt:item.last_inbound_at,
-     mode:state?.mode??'auto',ownerId:state?.owner_id??null,help,revision:state?.revision??0,
+     manualContact:Number(item.manual_contact)===1,mode:state?.mode??'auto',ownerId:state?.owner_id??null,help,revision:state?.revision??0,
      service:receptionServiceState({channel,mode:state?.mode,ownerId:state?.owner_id,control:item.control,help,automation:state?.data?.automation}),
      canReply:canWhatsAppReply(e,p)||canClaimRecord(e,p),lastSeenAt:state?.data?.lastSeenAt,lastAutoReplyId:auto?.id??item.auto_reply_id??null,lastAutoReplyAt:auto?.at??item.auto_reply_at??null,
      inboundId:item.visible_inbound_id,unread:item.visible_inbound_id===null?false:readId&&item.visible_inbound_id?readId!==item.visible_inbound_id:
@@ -72,7 +74,7 @@ export async function listReception(db:Db,e:Employee,query:any={}){
  for(const key of ['from','to'])if(query[key]&&!date(query[key]))throw Object.assign(Error('reception_filter_invalid'),{status:400});
  if(query.from&&query.to&&query.from>query.to)throw Object.assign(Error('reception_filter_invalid'),{status:400});
  const now=Date.now(),sort=query.sort==='recent'?'recent':'priority',pageSize=30;
- const pageRequested=Math.max(1,Math.min(100000,Math.floor(Number(query.page)||1))),groups=new Map<string,any>(),counts={waiting:0,mine:0,assistance:0};
+ const pageRequested=Math.max(1,Math.min(100000,Math.floor(Number(query.page)||1))),groups=new Map<string,any>(),counts={pending:0,waiting:0,mine:0,assistance:0};
  // Request-local only. Compute work/ACL projections once per channel thread, including
  // when it represents a cross-channel group during sorting.
  const facts=new Map<string,ReturnType<typeof receptionWork>>();
@@ -83,11 +85,14 @@ export async function listReception(db:Db,e:Employee,query:any={}){
    return work;
  };
  const allGroups=new Set<string>();
- const queueGroups={waiting:new Set<string>(),mine:new Set<string>(),assistance:new Set<string>()};
+ const queueGroups={pending:new Set<string>(),waiting:new Set<string>(),mine:new Set<string>(),assistance:new Set<string>()};
  const consultationGroups={anonymous:new Set<string>(),customers:new Set<string>(),noRoute:new Set<string>(),followup:new Set<string>(),declined:new Set<string>(),stopped:new Set<string>()};
  const search=String(query.search??'').toLowerCase().trim().slice(0,191),filter=String(query.filter??'all');
  let followTarget:any;
  for await(const item of receptionIndex(db,e,undefined,search,true)){
+  const work=workFor(item);
+  const hasTask=work.needsHuman||work.pendingCount>0||work.issueCount>0||['paused','unknown','assistance','assistance_blocked'].includes(work.state)||item.identityPending||item.consultation?.followup;
+  if(item.inboundId===null&&!item.manualContact&&!item.ownerId&&!hasTask&&item.consultation?.qualification!=='qualified')continue;
   const target=receptionFollowTarget([item]);if(target&&(!followTarget||(crmInstant(target.lastAutoReplyAt)?.getTime()??0)>(crmInstant(followTarget.lastAutoReplyAt)?.getTime()??0)))followTarget=target;
   if(query.channel&&query.channel!==item.channel)continue;
   if(search&&!item.historyMatch&&![item.name,item.email,item.phone,...(item.help?.issues??[]).map((i:any)=>i.reason)].some(v=>String(v??'').toLowerCase().includes(search)))continue;
@@ -105,14 +110,14 @@ export async function listReception(db:Db,e:Employee,query:any={}){
    if(consultation.declined)consultationGroups.declined.add(consultation.id);
    if(consultation.stopped)consultationGroups.stopped.add(consultation.id);
   }
-  for(const [key,queue]of [['waiting','urgent'],['mine','mine'],['assistance','assistance']] as const)if(receptionMatchesQueue(item,e.id,queue,now,workFor(item)))queueGroups[key].add(item.customerKey);
+  for(const [key,queue]of [['pending','pending'],['waiting','urgent'],['mine','mine'],['assistance','assistance']] as const)if(receptionMatchesQueue(item,e.id,queue,now,workFor(item)))queueGroups[key].add(item.customerKey);
   const consultationFilters=['qualified','qualified_anonymous','qualified_linked','no_route','requested_followup','identity_pending'];
   if(consultationFilters.includes(filter)?!consultationFilter(item,filter):!receptionMatchesQueue(item,e.id,filter,now,workFor(item)))continue;
   const previous=groups.get(item.customerKey);
   if(previous){previous.threads.push(item);if(compareReceptionWork(item,previous,e.id,sort,now,workFor)<0)groups.set(item.customerKey,{...item,threads:previous.threads});}
   else groups.set(item.customerKey,{...item,threads:[item]});
  }
- for(const key of ['waiting','mine','assistance'] as const)counts[key]=queueGroups[key].size;
+ for(const key of ['pending','waiting','mine','assistance'] as const)counts[key]=queueGroups[key].size;
  const total=groups.size,page=Math.min(pageRequested,Math.max(1,Math.ceil(total/pageSize)));
  const safe=(r:any)=>{const {email,phone,historyMatch,threads,...row}=r;return row;};
  const items=[...groups.values()].sort((a,b)=>compareReceptionWork(a,b,e.id,sort,now,workFor)).slice((page-1)*pageSize,page*pageSize).map(r=>({...safe(r),threads:r.threads.map(safe)}));

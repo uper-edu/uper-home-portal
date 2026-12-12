@@ -218,6 +218,7 @@
   color: var(--ah-text);
 }
 .admin-module-nav {
+  position: relative;
   display: flex;
   gap: 4px;
   overflow-x: auto;

@@ -8,14 +8,15 @@ import type {CrmLanguage} from '../../utils/crmLanguage';
 import {useReceptionPopover} from './useReceptionPopover';
 
 type Translate=(zh:string,en:string,id:string)=>string;
-const scopes=(t:Translate)=>[{value:'all',label:t('全部','All','Semua')},{value:'urgent',label:t('等待人工接手','Waiting for staff','Menunggu staf')},{value:'mine_waiting',label:t('我待回复','My replies','Balasan saya')},{value:'assistance',label:t('AI在岗 - 需人工支持','AI active - needs support','AI aktif - perlu bantuan staf')},{value:'mine',label:t('我处理中','Handling by me','Sedang saya tangani')},{value:'qualified',label:t('有效咨询','Valid enquiries','Konsultasi valid')},{value:'qualified_anonymous',label:t('匿名有效咨询','Anonymous valid enquiries','Konsultasi valid anonim')},{value:'qualified_linked',label:t('已关联客户的咨询','Enquiries linked to customers','Konsultasi pelanggan tertaut')},{value:'no_route',label:t('尚无站外联系方式','No offsite contact','Belum ada kontak luar situs')},{value:'requested_followup',label:t('按请求跟进','Follow up as requested','Tindak lanjut sesuai permintaan')},{value:'identity_pending',label:t('身份待核对','Identity review','Periksa identitas')}];
+const scopes=(t:Translate)=>[{value:'all',label:t('全部','All','Semua')},{value:'pending',label:t('待接手','Waiting','Menunggu')},{value:'assistance',label:t('AI在岗 - 需人工支持','AI active - needs support','AI aktif - perlu bantuan staf')},{value:'mine',label:t('我处理中','Handling by me','Sedang saya tangani')},{value:'qualified',label:t('有效咨询','Valid enquiries','Konsultasi valid')},{value:'qualified_anonymous',label:t('匿名有效咨询','Anonymous valid enquiries','Konsultasi valid anonim')},{value:'qualified_linked',label:t('已关联客户的咨询','Enquiries linked to customers','Konsultasi pelanggan tertaut')},{value:'no_route',label:t('尚无站外联系方式','No offsite contact','Belum ada kontak luar situs')},{value:'requested_followup',label:t('按请求跟进','Follow up as requested','Tindak lanjut sesuai permintaan')},{value:'identity_pending',label:t('身份待核对','Identity review','Periksa identitas')}];
 export const emptyFilters={filter:'all',channel:'',needLevel:'',needFormat:'',needPeriod:'',budgetUnit:'',needFrom:'',needTo:''};
 type Filters=typeof emptyFilters;
 export function initialReceptionFilters(query:string):Filters {
  const params=new URLSearchParams(query);
- const filter=params.get('conversationFilter')??'all',channel=params.get('conversationChannel');
+ const filter=params.get('conversationFilter')??'all';
+ const channel=params.get('conversationChannel')??(params.get('thread')?.startsWith('web/')?'web':'whatsapp');
  return {...emptyFilters,
-   filter:scopes(zh=>zh).some(option=>option.value===filter)?filter:'all',
+   filter:['urgent','mine_waiting','team_waiting'].includes(filter)?'pending':scopes(zh=>zh).some(option=>option.value===filter)?filter:'all',
    channel:channel==='web'||channel==='whatsapp'?channel:'',
    needLevel:params.get('consultationLevel')??'',needFormat:params.get('consultationFormat')??'',
    needFrom:params.get('consultationFrom')??'',needTo:params.get('consultationTo')??''};
@@ -76,7 +77,7 @@ export function ReceptionListTools({lang,isLight,mobile,total,search,onSearch,so
  function remove(next:Filters){
    onChange(next);pop.trigger.current?.focus({preventScroll:true});
  }
- if(scope&&!['all','mine','urgent','assistance'].includes(filters.filter))active.push({key:'filter',name:scope.label,remove:()=>remove({...filters,filter:'all'})});
+ if(scope&&!['all','mine','pending','assistance'].includes(filters.filter))active.push({key:'filter',name:scope.label,remove:()=>remove({...filters,filter:'all'})});
  for(const {key,options} of fields){
    if(filters[key])active.push({key,name:options.find(o=>o.value===filters[key])?.label??filters[key],remove:()=>remove({...filters,[key]:''})});
  }
