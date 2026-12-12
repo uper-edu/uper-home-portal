@@ -65,9 +65,9 @@ function Dot({shape='web',size=13,risk='normal',stage,level,outlineOnly=false,pu
   </svg>;
 }
 
-function PointPreview({id,anchor,isLight,title,status,children,links,hold,leave}:{
+export function ConversionChartPreview({id,anchor,isLight,title,status,children,links,hint,hold,leave}:{
   id:string;anchor:HTMLButtonElement;isLight:boolean;title:string;status?:string;children:ReactNode;
-  links?:ReactNode;hold:()=>void;leave:()=>void;
+  links?:ReactNode;hint?:string;hold:()=>void;leave:()=>void;
 }){
   const card=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
@@ -99,7 +99,7 @@ function PointPreview({id,anchor,isLight,title,status,children,links,hold,leave}
       }
     }}>
     <header><strong>{title}</strong>{status&&<small>{status}</small>}</header>
-    <dl>{children}</dl>{links&&<footer>{links}</footer>}
+    <dl>{children}</dl>{(links||hint)&&<footer>{links??<span className="conversion-chart-preview-hint">{hint}</span>}</footer>}
   </div>,document.body);
 }
 
@@ -394,7 +394,7 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
       </div>
       <strong className="conversion-time-x-label">{firstLabel} <small>{rangeText(view.x)}</small></strong>
     </figure>
-    {preview&&previewPoint&&previewTime&&<PointPreview id={previewId} anchor={preview.anchor} isLight={isLight}
+    {preview&&previewPoint&&previewTime&&<ConversionChartPreview id={previewId} anchor={preview.anchor} isLight={isLight}
       title={previewName??stageLabel(previewPoint.stage)} status={previewName?stageLabel(previewPoint.stage):undefined}
       hold={holdPreview} leave={()=>hidePreview(previewPoint.id)}
       links={!demo&&previewThreads.length>0?previewThreads.map(row=>
@@ -415,6 +415,6 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
       <dt>{t('接待状态','Reception status','Status penanganan')}</dt><dd><span className="admin-status" data-tone={
         previewPoint.risk==='urgent'?'danger':previewPoint.risk==='support'?'warning':previewPoint.risk==='staff'?'info':undefined
       }>{riskLabel(previewPoint.risk)}</span></dd>
-    </PointPreview>}
+    </ConversionChartPreview>}
   </div>;
 }

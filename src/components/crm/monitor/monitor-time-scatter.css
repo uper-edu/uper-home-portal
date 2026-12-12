@@ -82,3 +82,4 @@
 .conversion-point-preview dt,.conversion-point-preview small{color:var(--admin-muted)}
 .conversion-point-preview dd{margin:0;text-align:end;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .conversion-point-preview small{white-space:nowrap}
+.conversion-chart-preview-hint{color:var(--admin-action);font-weight:600}

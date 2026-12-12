@@ -1,4 +1,4 @@
-import {useEffect,useId,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {ArrowUpRight,BarChart3,CalendarDays,ChartScatter,ChevronDown,Clock3,X} from 'lucide-react';
 import {AdminDetailTabs} from '../../admin/AdminDetailTabs';
 import {AdminSingleSelect} from '../../admin/AdminSingleSelect';
@@ -14,7 +14,7 @@ import type {CrmLanguage} from '../../../utils/crmLanguage';
 import {conversionPaidLabel,conversionPaidWithinSevenLabel,word,type Words} from './monitorText';
 import {demoConversionEvidence} from './monitorDemo';
 import {ConversionOrderMoney} from './ConversionOrderMoney';
-import {ConversionTimeScatter,levelName,matchesConversionLevel} from './ConversionTimeScatter';
+import {ConversionChartPreview,ConversionTimeScatter,levelName,matchesConversionLevel} from './ConversionTimeScatter';
 import './monitor-conversion.css';
 
 const stageNames:Record<ConversionStage,Words>={
@@ -218,7 +218,7 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
         :chart==='cohort'?<>
           <div className="conversion-legend">{conversionStages.filter(stage=>filtered.some(row=>row.stages[view]===stage)).map(stage=>
             <span key={stage}><i className="conversion-swatch" data-stage={stage}/>{stageName(stage)}</span>)}</div>
-          <CohortBars days={snapshot.days} rows={focusDay?filtered:matches} lang={lang} view={view} stageName={stageName} focusDay={focusDay} focusStage={focusStage}
+          <CohortBars isLight={isLight} days={snapshot.days} rows={focusDay?filtered:matches} lang={lang} view={view} stageName={stageName} focusDay={focusDay} focusStage={focusStage}
             onSelect={(day,stage,items)=>{
               change({conversionDay:day,conversionStage:stage,conversionRecord:''});
               show(day+' · '+stageName(stage),items);
@@ -237,11 +237,35 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
   </section>;
 }
 
-function CohortBars({days,rows,view,stageName,lang,focusDay,focusStage,onSelect}:{
-  days:string[];rows:ConversionThread[];view:ConversionView;stageName:(id:ConversionStage)=>string;lang:CrmLanguage;
+function CohortBars({isLight,days,rows,view,stageName,lang,focusDay,focusStage,onSelect}:{
+  isLight:boolean;days:string[];rows:ConversionThread[];view:ConversionView;stageName:(id:ConversionStage)=>string;lang:CrmLanguage;
   focusDay:string|null;focusStage:ConversionStage|null;onSelect:(day:string,stage:ConversionStage,rows:ConversionThread[])=>void;
 }){
   const t=(...text:Words)=>word(lang,text);
+  const [preview,setPreview]=useState<{day:string;stage:ConversionStage;anchor:HTMLButtonElement}>();
+  const previewId=useId();
+  const hideTimer=useRef<number|undefined>(undefined);
+  const holdPreview=()=>window.clearTimeout(hideTimer.current);
+  const showPreview=(day:string,stage:ConversionStage,anchor:HTMLButtonElement)=>{
+    holdPreview();
+    setPreview({day,stage,anchor});
+  };
+  const hidePreview=()=>{
+    holdPreview();
+    hideTimer.current=window.setTimeout(()=>setPreview(undefined),140);
+  };
+  const hasPreview=!!preview;
+  useEffect(()=>{
+    if(!hasPreview)return;
+    const onEscape=(event:KeyboardEvent)=>{
+      if(event.key==='Escape')setPreview(undefined);
+    };
+    document.addEventListener('keydown',onEscape);
+    return ()=>document.removeEventListener('keydown',onEscape);
+  },[hasPreview]);
+  useEffect(()=>()=>window.clearTimeout(hideTimer.current),[]);
+  const countLabel=(n:number)=>t(`${n} 段会话`,`${n} conversations`,`${n} percakapan`);
+  const hint=t('点击查看会话','Click to view conversations','Klik untuk melihat percakapan');
   const byDay=new Map(days.map(day=>[day,new Map<ConversionStage,ConversionThread[]>()]));
   for(const row of rows){
     const stages=byDay.get(row.day);
@@ -249,31 +273,45 @@ function CohortBars({days,rows,view,stageName,lang,focusDay,focusStage,onSelect}
   }
   const totals=days.map(day=>[...byDay.get(day)!.values()].reduce((sum,items)=>sum+items.length,0));
   const max=Math.max(1,...totals);
-  return <div className="conversion-bars-scroll">
-    <div className="conversion-bars" style={{gridTemplateColumns:`repeat(${days.length}, minmax(${days.length>15?38:48}px,1fr))`}}>
-      {days.map((day,index)=>{
-        const counts=byDay.get(day)!;
-        const recent=[...counts.values()].flat().filter(row=>row.observing).length;
-        return <div className="conversion-day" key={day}>
-          <div className="conversion-bar-track">
-            <div className="conversion-bar" style={{height:(100*totals[index]/max)+'%'}}>
-              {[...conversionStages].reverse().flatMap(stage=>{
-                const items=counts.get(stage);
-                if(!items?.length)return [];
-                const text=`${day} · ${stageName(stage)} · ${items.length}`;
-                return [<button type="button" key={stage} className="conversion-bar-segment" data-stage={stage}
-                  aria-label={text} title={text} aria-pressed={day===focusDay&&stage===focusStage}
-                  onClick={()=>onSelect(day,stage,items)} style={{flexGrow:items.length}}>{items.length/max>=0.115?items.length:null}</button>];
-              })}
-              {!!totals[index]&&<strong className="conversion-day-total" title={t('会话总数','Total conversations','Jumlah percakapan')}>{totals[index]}</strong>}
+  const previewCount=preview?byDay.get(preview.day)?.get(preview.stage)?.length:undefined;
+  return <>
+    <div className="conversion-bars-scroll">
+      <div className="conversion-bars" style={{gridTemplateColumns:`repeat(${days.length}, minmax(${days.length>15?38:48}px,1fr))`}}>
+        {days.map((day,index)=>{
+          const counts=byDay.get(day)!;
+          const recent=[...counts.values()].flat().filter(row=>row.observing).length;
+          return <div className="conversion-day" key={day}>
+            <div className="conversion-bar-track">
+              <div className="conversion-bar" style={{height:(100*totals[index]/max)+'%'}}>
+                {[...conversionStages].reverse().flatMap(stage=>{
+                  const items=counts.get(stage);
+                  if(!items?.length)return [];
+                  const text=`${day} · ${stageName(stage)} · ${countLabel(items.length)}`;
+                  return [<button type="button" key={stage} className="conversion-bar-segment" data-stage={stage}
+                    aria-label={text} aria-haspopup="dialog" aria-pressed={day===focusDay&&stage===focusStage}
+                    aria-describedby={previewCount!==undefined&&preview?.day===day&&preview.stage===stage?previewId:undefined}
+                    onPointerEnter={event=>{if(event.pointerType!=='touch')showPreview(day,stage,event.currentTarget);}}
+                    onPointerLeave={event=>{if(!event.currentTarget.matches(':focus-visible'))hidePreview();}}
+                    onFocus={event=>{if(event.currentTarget.matches(':focus-visible'))showPreview(day,stage,event.currentTarget);}}
+                    onBlur={hidePreview}
+                    onClick={()=>{holdPreview();setPreview(undefined);onSelect(day,stage,items);}}
+                    style={{flexGrow:items.length}}>{items.length/max>=0.115?items.length:null}</button>];
+                })}
+                {!!totals[index]&&<strong className="conversion-day-total" title={t('会话总数','Total conversations','Jumlah percakapan')}>{totals[index]}</strong>}
+              </div>
             </div>
-          </div>
-          <time dateTime={day}>{day.slice(5)}</time>
-          {view==='seven'&&recent>0&&<span className="conversion-observing" title={t('尚未满7天','Under 7 days of observation','Belum mencapai 7 hari')}><Clock3 size={12}/>{recent}</span>}
-        </div>;
-      })}
+            <time dateTime={day}>{day.slice(5)}</time>
+            {view==='seven'&&recent>0&&<span className="conversion-observing" title={t('尚未满7天','Under 7 days of observation','Belum mencapai 7 hari')}><Clock3 size={12}/>{recent}</span>}
+          </div>;
+        })}
+      </div>
     </div>
-  </div>;
+    {preview&&previewCount!==undefined&&<ConversionChartPreview id={previewId} anchor={preview.anchor}
+      isLight={isLight} title={preview.day} hint={hint} hold={holdPreview} leave={hidePreview}>
+      <dt>{t('转化阶段','Conversion stage','Tahap konversi')}</dt><dd>{stageName(preview.stage)}</dd>
+      <dt>{t('会话数','Conversations','Percakapan')}</dt><dd><b>{previewCount}</b></dd>
+    </ConversionChartPreview>}
+  </>;
 }
 
 function ConversionDrawer({lang,isLight,title,rows,initial,owners,axis,leads,view,stageName,label,onClose,onNavigate,demo}:{
