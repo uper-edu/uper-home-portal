@@ -55,6 +55,9 @@ test('uncertain link creation can still be checked after its class leaves the av
 test('ordinary reply limit is explained only when known, with and without approved templates',()=>{
  const now=Date.parse('2026-12-10T12:00:00Z');
  for(const templates of [[template],[]]){
+  const open=render({now,lastInboundAt:'2026-12-09T12:00:01Z',templates});
+  assert.match(open,/当前可普通回复/);
+  assert.doesNotMatch(open,/无法确认客户上次来信时间|只能发获批模板/);
   const closed=render({now,lastInboundAt:'2026-12-09T12:00:00Z',templates});
   assert.match(closed,/距客户上次来信已满 24 小时/);
   assert.match(closed,/只能发获批模板/);
