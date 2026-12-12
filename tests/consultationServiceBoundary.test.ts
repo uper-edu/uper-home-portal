@@ -5,13 +5,14 @@ import {recordConsultationDecision} from '../server/portal/consultationRecords';
 const old=process.env.PORTAL_ENV;before(()=>{process.env.PORTAL_ENV='test';});after(()=>{if(old===undefined)delete process.env.PORTAL_ENV;else process.env.PORTAL_ENV=old;});
 const record={id:'record',conversation_id:'thread',data:{subjectRevision:0,offer:{id:'comparison-id',kind:'comparison'}}} as any;
 const decision={offer:{kind:'summary',requested:true},contactInvitation:'requested'} as any;
-test('a website change to a stated schedule invalidates unconfirmed class-watch offers only',async()=>{
+test('a website schedule change invalidates pending summaries, comparisons and watches while keeping confirmed results',async()=>{
  const quote='Wednesday from 02:00 onward is fine.';
  const evidence={messageId:'current-message',quote};
  const observedAt=new Date('2026-12-12T01:00:00Z');
  const originalSchedule={days:[3],earliest:'02:00',description:'Exactly at 02:00'};
  const source={...record,channel:'web',data:{subjectRevision:0,watchRevision:1,offer:{id:'old-watch',kind:'class_watch',state:'offered'},facts:{current:{schedule:{fact:{value:originalSchedule,evidence:{messageId:'older-message',quote:'Exactly at 02:00'}},observedAt:'2026-12-12T00:00:00Z'}},recommendations:{},history:[]}}};
  const offers=[{id:'old-watch',kind:'class_watch',state:'offered',data:{watchRevision:1}},{id:'confirmed-watch',kind:'class_watch',state:'requested',data:{watchRevision:1}},{id:'old-decline',kind:'class_watch',state:'declined',data:{watchRevision:1}},{id:'saved-summary',kind:'summary',state:'completed',data:{}}];
+ for(const kind of ['summary','comparison'])offers.push({id:'old-'+kind,kind,state:'offered',data:{watchRevision:1}});
  const db={query:async(sql:string,args:any[]=[])=>{
   if(sql.startsWith('SELECT id,visitor_id'))return {rows:[{id:'thread'}]};
   if(sql.startsWith('SELECT id,content AS text'))return {rows:[{id:evidence.messageId,text:quote,created_at:observedAt}]};
@@ -19,9 +20,9 @@ test('a website change to a stated schedule invalidates unconfirmed class-watch 
   if(sql.startsWith('SELECT source_message_id')||sql.startsWith('SELECT value FROM portal_settings')||sql.startsWith('INSERT ')||sql.startsWith('UPDATE consultation_records'))return {rows:[]};
   if(sql.startsWith('SELECT * FROM consultation_service_requests'))return {rows:args.length===3?offers.filter(offer=>offer.id===args[2]):offers};
   if(sql.startsWith("UPDATE consultation_service_requests SET state='superseded'")){
-   assert.match(sql,/kind='class_watch' AND state='offered'/);
+   assert.ok(sql.includes("kind IN ('summary','comparison','class_watch') AND state='offered'"));
    assert.deepEqual(args,['test','record',observedAt]);
-   for(const offer of offers)if(offer.kind==='class_watch'&&offer.state==='offered')offer.state='superseded';
+   for(const offer of offers)if(offer.state==='offered')offer.state='superseded';
    return {rows:[]};
   }
   throw Error('Unexpected query: '+sql);
@@ -29,10 +30,12 @@ test('a website change to a stated schedule invalidates unconfirmed class-watch 
  await recordConsultationDecision(db,{channel:'web',conversationId:'thread',currentMessageIds:[evidence.messageId],value:{version:'consultation-v3',qualification:'qualified',subject:'contact',subjectChanged:false,summary:quote,evidence:[evidence],contactInvitation:'none',nextAction:'continue',facts:[{field:'schedule',value:{days:[3],earliest:'02:00',description:quote},operation:'set',certainty:'stated',evidence}]}},observedAt);
  assert.equal(source.data.watchRevision,2);
  assert.equal(source.data.offer,undefined);
- assert.deepEqual(offers.map(offer=>offer.state),['superseded','requested','declined','completed']);
+ assert.deepEqual(offers.map(offer=>offer.state),['superseded','requested','declined','completed','superseded','superseded']);
  const view=await consultationServiceView(db,'web','thread');
- assert.deepEqual(view.offers.map(offer=>offer.id),['old-watch','confirmed-watch','saved-summary']);
- for(const offerId of ['old-watch','old-decline'])await assert.rejects(actOnConsultationService(db,'web','thread',offerId,{action:'accept',requestId:'old-watch-request',channel:'current',purpose:'class_watch',reopen:true}),{message:'consultation_offer_superseded',status:409});
+ assert.deepEqual(view.offers.map(offer=>offer.id),['confirmed-watch','saved-summary']);
+ for(const offer of offers.filter(item=>item.id.startsWith('old-'))){
+  await assert.rejects(actOnConsultationService(db,'web','thread',offer.id,{action:'accept',requestId:'old-offer-request',channel:'current',purpose:offer.kind,reopen:true}),{message:'consultation_offer_superseded',status:409});
+ }
 });
 test('an accepted website summary for the current chat is saved as a scoped snapshot without external delivery',async()=>{
  const source={...record,data:{subjectRevision:0,facts:{current:{level:{fact:{value:['HSK 1']}},format:{fact:{value:['standard']}}}},summary:'Private CRM context'}};

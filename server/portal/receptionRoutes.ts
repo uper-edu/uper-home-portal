@@ -10,6 +10,7 @@ import {readCustomerConversations,readCustomerConversationHistory} from './custo
 import {listReception,receptionPeers} from './receptionList.ts';
 export {listReception} from './receptionList.ts';
 import {readReceptionHistory} from './receptionHistory.ts';
+import {receptionSalesLink} from './enrollmentAttribution.ts';
 import {readReceptionConversions,readReceptionDiagnostics} from './receptionDiagnostics.ts';
 import {projectReceptionHelp} from './receptionWork.ts';
 import {receptionServiceState,receptionServicePolicy} from '../../src/utils/receptionService.ts';
@@ -132,7 +133,7 @@ export function mountReceptionRoutes(app:Express){
     const employee=await actor(q),start=performance.now();
     const detail=await receptionDetail(pool,employee,q.params.channel as ReceptionChannel,String(q.params.id),q.query.view==='conversation');
     r.set('Server-Timing','thread;dur='+Math.round(performance.now()-start));
-    const canShareLearnerLinks=salesInboxReader(employee)||employee.permissions.includes('crm.assign');
+    const canShareLearnerLinks='customerProgress' in detail&&(salesInboxReader(employee)||employee.permissions.includes('crm.assign'));
     r.set('Cache-Control','no-store').json({...detail,canShareLearnerLinks});
   }));
   app.post(base+'/:channel/:id/read',wrap(async(q,r)=>{
@@ -140,6 +141,24 @@ export function mountReceptionRoutes(app:Express){
     if(q.body?.actorId&&q.body.actorId!==e.id)invalid('reception_forbidden',403);
     const result=await tx(db=>markVisibleInbound(db,e,q.params.channel as ReceptionChannel,String(q.params.id),q.body?.messageId));
     r.json(result);
+  }));
+  app.post(base+'/:channel/:id/learner-links',wrap(async(request,response)=>{
+    const employee=await actor(request);
+    if(!salesInboxReader(employee)&&!employee.permissions.includes('crm.assign'))invalid('reception_forbidden',403);
+    const channel=request.params.channel as ReceptionChannel;
+    const link=await tx(async db=>{
+      const access=await receptionAccess(db,employee,channel,String(request.params.id),false,true);
+      if(access.transcriptOnly)invalid('reception_forbidden',403);
+      const result=await receptionSalesLink(db,channel,access.source,employee);
+      if(!result)invalid('reception_link_unavailable',409);
+      const customerId=access.source.lead_id&&(access.profile.id??access.source.lead_id);
+      const progress=customerId?await readReceptionCustomerProgress(db,{...access.profile,id:customerId}):null;
+      const payments=progress?.records.filter(record=>record.kind==='order'&&['awaiting_payment','partial'].includes(record.state)&&
+        !record.pendingProof&&!record.paymentPaused&&!record.classCancelled&&Number(record.price)>Number(record.received))
+        .map(record=>({id:record.id,level:record.class?.level,balance:record.state==='partial'}))??[];
+      return {...result,payments};
+    });
+    response.set('Cache-Control','no-store').json(link);
   }));
   app.post(base+'/:channel/:id/actions',wrap(async(q,r)=>{const e=await actor(q);const result=await tx(db=>receptionAction(db,e,q.params.channel as ReceptionChannel,String(q.params.id),q.body));publishReceptionChange(q.params.channel as ReceptionChannel,String(q.params.id));r.json(result);}));
   app.post(base+'/:channel/:id/messages',wrap(async(q,r)=>{const e=await actor(q);const result=await tx(db=>receptionReply(db,e,q.params.channel as ReceptionChannel,String(q.params.id),q.body));publishReceptionChange(q.params.channel as ReceptionChannel,String(q.params.id));r.json(result);}));

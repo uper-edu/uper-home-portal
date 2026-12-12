@@ -4,6 +4,22 @@ export const metaAdParameters = ['meta_campaign_id', 'meta_adset_id', 'meta_ad_i
 export const otherAdParameters = ['google_campaign_id','google_adgroup_id','google_ad_id','tiktok_campaign_id','tiktok_adgroup_id','tiktok_ad_id'] as const;
 export const enrollmentConsultationParameter = 'consult_ref';
 export const enrollmentSalesReferenceParameter = 'sales_ref';
+export type LearnerSalesLink = {reference:string;salesReference:string;query?:string;enrollmentLevels?:string[]};
+export function learnerSalesUrl(origin:string,path:string,link:LearnerSalesLink){
+  if(!link.reference||!link.salesReference)throw Error('Missing sales link references');
+  const url=new URL(path,origin);
+  if(url.origin!==new URL(origin).origin)throw Error('Invalid learner destination');
+  const source=new URLSearchParams(link.query);
+  for(const key of [...promotionEvidenceKeys,'enrollment_via','wa_context']){
+    const values=source.getAll(key);
+    if(values.length===1&&values[0])url.searchParams.set(key,values[0]);
+  }
+  url.searchParams.set(enrollmentConsultationParameter,link.reference);
+  url.searchParams.set(enrollmentSalesReferenceParameter,link.salesReference);
+  if(path==='/enrollment')url.searchParams.set('level',link.enrollmentLevels?.join(',')||'all');
+  if(url.search.length>4096)throw Error('Sales URL exceeds attribution limit');
+  return url.href;
+}
 export const enrollmentConsultationSurfaces = ['/link', '/enrollment', '/chat', '/', '/hsk', '/faq', '/about', '/csca', '/consultancy', '/tours', '/contact', '/campaign', '/news'] as const;
 export type EnrollmentConsultationSurface = typeof enrollmentConsultationSurfaces[number];
 export const promotionParameters = ['p', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', ...metaAdParameters, ...otherAdParameters, enrollmentConsultationParameter] as const;
@@ -59,6 +75,10 @@ export function promotionJourneyUrl(target: string, input: URLSearchParams, entr
   for (const key of inherited) {
     if (url.searchParams.has(key)) continue;
     for (const value of input.getAll(key)) url.searchParams.append(key, value);
+  }
+  if(!hasNewSource&&input.has(enrollmentConsultationParameter)&&input.has(enrollmentSalesReferenceParameter)){
+    const via=input.get('enrollment_via');
+    if(via==='ai_chat'||via==='whatsapp')url.searchParams.set('enrollment_via',via);
   }
   if(!hasNewSource&&input.has('wa_context')&&input.get('enrollment_via')==='whatsapp'&&!url.searchParams.has('enrollment_via'))url.searchParams.set('enrollment_via','whatsapp');
   if (entry) url.searchParams.set('entry_point', entry);

@@ -12,6 +12,7 @@ export type ConsultationRecord={environment:string;id:string;channel:Consultatio
 export const consultationHash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const invalid=(code:string,status=400):never=>{throw Object.assign(Error(code),{status});};
 export type ConsultationSettings={deliveryMode:'simulation'|'configured';services:ConsultationOfferKind[]};
+export const isConsultationPreferenceOffer=(kind:unknown)=>kind==='summary'||kind==='comparison'||kind==='class_watch';
 export async function readConsultationSettings(db:ConsultationDb):Promise<ConsultationSettings>{
  const value=(await db.query('SELECT value FROM portal_settings WHERE id=:p1',['consultation_v3:'+waEnvironment()])).rows[0]?.value;
  return {deliveryMode:value?.deliveryMode==='configured'?'configured':'simulation',services:consultationOfferKinds.filter(kind=>value?.services?.[kind]!==false)};
@@ -76,7 +77,7 @@ async function prepareOffer(db:ConsultationDb,record:ConsultationRecord,decision
   if(proposal.classIds.some(id=>!visible.some(c=>c.id===id)))return;
  }
  const env=waEnvironment(),revision=record.data.subjectRevision??0;
- const watchRevision=record.channel==='web'&&proposal.kind==='class_watch'?record.data.watchRevision??0:0;
+ const watchRevision=record.channel==='web'&&isConsultationPreferenceOffer(proposal.kind)?record.data.watchRevision??0:0;
  if(proposal.existingOfferId){
   const prior=(await db.query('SELECT * FROM consultation_service_requests WHERE environment=:p1 AND id=:p2 AND record_id=:p3 FOR UPDATE',[env,proposal.existingOfferId,record.id])).rows[0];
   if(prior&&prior.kind===proposal.kind&&prior.data?.subjectRevision===revision&&(prior.data?.watchRevision??0)===watchRevision&&prior.state!=='superseded')return prior;
@@ -112,8 +113,8 @@ export async function recordConsultationDecision(db:ConsultationDb,input:{channe
    if(input.channel==='web'&&(decision.subjectChanged||decision.qualification==='withdrawn'||['level','format','schedule','budget','start'].some(field=>
     !isDeepStrictEqual(record.data.facts?.current?.[field]?.fact.value,data.facts.current[field]?.fact.value)))){
     data.watchRevision=(Number(data.watchRevision)||0)+1;
-    await db.query("UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind='class_watch' AND state='offered'",[env,record.id,clock]);
-    if(data.offer?.kind==='class_watch'&&data.offer.state==='offered')delete data.offer;
+    await db.query("UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind IN ('summary','comparison','class_watch') AND state='offered'",[env,record.id,clock]);
+    if(isConsultationPreferenceOffer(data.offer?.kind)&&data.offer?.state==='offered')delete data.offer;
    }
    if(decision.subjectChanged)data.subjectRevision=(Number(data.subjectRevision)||0)+1;
    Object.assign(data,{summary:decision.summary,subject:decision.subject,nextAction:decision.nextAction,lastDecisionAt:at.toISOString(),lastDecisionIssues:[],lastServiceIssues:[]});

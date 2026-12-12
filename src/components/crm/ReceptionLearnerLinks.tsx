@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, Link2, X } from 'lucide-react';
 import type { CrmLanguage } from '../../utils/crmLanguage';
+import { learnerSalesUrl } from '../../utils/promotionNavigation';
 import './reception-learner-links.css';
 
 type Labels = readonly [string, string, string];
@@ -28,7 +29,9 @@ function positionPanel(trigger: HTMLButtonElement | null, panel: HTMLDivElement 
   panel.style.setProperty('--learner-links-top', (below + height <= window.innerHeight - margin ? below : Math.max(margin, above)) + 'px');
 }
 
-export function ReceptionLearnerLinks({ lang, isLight }: { lang: CrmLanguage; isLight: boolean }) {
+export function ReceptionLearnerLinks({ lang, isLight, channel, conversationId }: {
+  lang: CrmLanguage; isLight: boolean; channel: 'web' | 'whatsapp'; conversationId: string;
+}) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -36,6 +39,33 @@ export function ReceptionLearnerLinks({ lang, isLight }: { lang: CrmLanguage; is
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<{ path: string; copied: boolean }>();
   const [preview, setPreview] = useState(false);
+  const [prepared, setPrepared] = useState<{urls:Map<string,string>;sections:typeof groups}>();
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setFailed(false);
+    const endpoint = `/api/crm/reception/${channel}/${encodeURIComponent(conversationId)}/learner-links`;
+    void fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}',
+      signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])}).then(async response => {
+      if (!response.ok) throw Error('Learner links unavailable');
+      const link = await response.json();
+      const destinations = new Map<string,string>();
+      const paymentLinks: [string,...Labels][] = link.payments.map((order:{id:string;level?:string;balance:boolean})=>{
+        const query=new URLSearchParams({order:order.id});
+        if(order.balance)query.set('proof','balance');
+        const label=[order.level,order.id].filter(Boolean).join(' · ');
+        return ['/enrollment/payment?'+query,label,label,label];
+      });
+      const sections:typeof groups=paymentLinks.length?[{title:['继续缴费','Continue payment','Lanjutkan pembayaran'],links:paymentLinks},...groups]:groups;
+      for (const group of sections) for (const [path] of group.links) {
+        destinations.set(path, learnerSalesUrl(window.location.origin, path, link));
+      }
+      if (!controller.signal.aborted) setPrepared({urls:destinations,sections});
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [open, channel, conversationId, retry]);
   const t = (...labels: Labels) => labels[lang === 'zh' ? 0 : lang === 'id' ? 2 : 1];
 
   useEffect(() => {
@@ -77,6 +107,12 @@ export function ReceptionLearnerLinks({ lang, isLight }: { lang: CrmLanguage; is
       onToggle={event => {
         const visible = event.currentTarget.matches(':popover-open');
         if (visible) positionPanel(trigger.current, panel.current);
+        else {
+          attempt.current++;
+          setPrepared(undefined);
+          setResult(undefined);
+          setPreview(false);
+        }
         setOpen(visible);
       }}>
       <div className="reception-learner-panel-head">
@@ -86,12 +122,16 @@ export function ReceptionLearnerLinks({ lang, isLight }: { lang: CrmLanguage; is
           <X size={17} aria-hidden="true" />
         </button>
       </div>
-      {open && groups.map(({ title, links }) => <section key={title[0]} aria-label={t(...title)}>
+      {open && !prepared && <div role="status">{failed ? <>
+        {t('无法生成链接。','Unable to create links.','Gagal membuat tautan.')}
+        <button type="button" className="admin-compact-action" onClick={()=>setRetry(value=>value+1)}>{t('重试','Retry','Coba lagi')}</button>
+      </> : t('正在生成链接…','Creating links…','Membuat tautan…')}</div>}
+      {open && prepared && prepared.sections.map(({ title, links }) => <section key={title[0]} aria-label={t(...title)}>
         <h4>{t(...title)}</h4>
         <ul>
           {links.map(([path, ...names]) => {
             const name = t(...names);
-            const url = new URL(path, window.location.origin).href;
+            const url = prepared.urls.get(path)!;
             const copied = result?.path === path && result.copied;
             const CopyIcon = copied ? Check : Copy;
             const copyLabel = t('复制', 'Copy', 'Salin');

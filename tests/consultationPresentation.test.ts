@@ -4,6 +4,12 @@ import {customerEnrollmentProgress} from '../src/utils/crmEnrollmentProgress';
 test('optional services report their actual state without claiming delivery',()=>{
  assert.match(consultationServiceStatusText('simulated','zh')!,/仅模拟.*未实际发送/);
  assert.match(consultationServiceStatusText('requested','zh')!,/待处理.*尚未发送/);
+ for(const kind of ['answer','class_watch']){
+  const current={kind,channel:'current'};
+  assert.equal(consultationServiceStatusText('requested','zh',current,true),'已收到请求，顾问会在这里回复。');
+  for(const state of ['requested','reply_saved','delivered'])assert.equal(consultationServiceStatusText(state,'zh',current),undefined);
+  assert.match(consultationServiceStatusText('requested','zh',{kind,channel:'email'})!,/尚未发送/);
+ }
  assert.match(consultationServiceStatusText('queued','zh')!,/排队/);
  assert.match(consultationServiceStatusText('accepted','zh')!,/已受理.*尚未确认送达/);
  assert.match(consultationServiceStatusText('unknown','zh')!,/无法确认.*不要重复提交/);
