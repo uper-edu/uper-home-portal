@@ -11,6 +11,7 @@ import {validMutationOrigin} from './accessTransport.ts';
 import {invalid,operation} from './trustWorkflow.ts';
 import {pool,tx} from './store.ts';
 import {readConversionOverview,readConversionEvidence} from './consultationConversion.ts';
+import {draftHistoricalConsultation,saveHistoricalConsultation} from './historicalConsultation.ts';
 import {readReceptionConversions} from './receptionDiagnostics.ts';
 import {readWhatsAppSettings,waEnvironment} from './whatsappSettings.ts';
 import {whatsAppBusinessPhoneLast4} from '../../src/utils/whatsapp.ts';
@@ -84,6 +85,14 @@ export function mountConsultationMonitorRoutes(app:Express){
   app.get(monitorApi+'/conversion-evidence/:channel/:thread',wrap(async(q,r)=>{
     const e=await actor(q);
     r.json(await readConversionEvidence(pool,e,channel(q.params.channel),ref(q.params.thread),q.query.window==='seven'?'seven':'current'));
+  }));
+  app.post(monitorApi+'/historical-assessment/:channel/:thread/draft',wrap(async(q,r)=>{
+    const e=await actor(q);
+    r.json(await draftHistoricalConsultation(pool,e,channel(q.params.channel),ref(q.params.thread)));
+  }));
+  app.post(monitorApi+'/historical-assessment/:channel/:thread/confirm',wrap(async(q,r)=>{
+    const e=await actor(q),ch=channel(q.params.channel),id=ref(q.params.thread);
+    r.json(await tx(db=>saveHistoricalConsultation(db,e,ch,id,q.body),{isolation:'READ COMMITTED'}));
   }));
   app.get(monitorApi+'/details',wrap(async(q,r)=>{
     const e=await actor(q),now=Date.now(), selection=monitorSelection(q.query,now);

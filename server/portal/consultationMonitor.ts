@@ -118,7 +118,7 @@ export async function readConsultationMonitor(db:Db, actor:Employee, selection:S
       if(t.automation?.paused?.kind==='ai_failure'&&help.state!=='resolved')add('all_failed',t,help.createdAt,{...detail,label:'ai_failure'});
     }
     const c=t.consultation;
-    if(c?.qualification==='qualified'&&current(c.qualifiedAt)){
+    if(c?.qualification==='qualified'&&!c.firstQualifiedByReview&&current(c.qualifiedAt)){
       add('qualified',t,c.qualifiedAt);
       add(t.leadId?'linked':'anonymous',t,c.qualifiedAt);
       if(c.reachable&&!c.stopped)add('reachable',t,c.qualifiedAt);

@@ -76,3 +76,4 @@
 .conversion-record-option .conversion-record-risk{color:var(--conversion-point,var(--admin-muted))}
 .conversion-evidence .monitor-notice[data-tone=danger]{color:var(--admin-danger);background:var(--admin-danger-bg);border-color:var(--admin-danger-border)}
 .conversion-evidence .monitor-notice{overflow-wrap:anywhere}
+.conversion-evidence .historical-fact{display:contents}

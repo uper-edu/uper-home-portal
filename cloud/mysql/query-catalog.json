@@ -240,6 +240,12 @@
       "server/portal/consultationAcquisition.ts"
     ]
   },
+  "INSERT INTO consultation_decisions(environment,id,record_id,source_message_id,state,data,created_at)\n    VALUES(:p1,:p2,:p3,:p4,'applied',:p5,:p6)": {
+    "sql": "INSERT INTO consultation_decisions(environment,id,record_id,source_message_id,state,data,created_at)\n    VALUES(:p1,:p2,:p3,:p4,'applied',:p5,:p6)",
+    "sources": [
+      "server/portal/historicalConsultation.ts"
+    ]
+  },
   "INSERT INTO consultation_decisions(environment,id,record_id,source_message_id,state,data,created_at)\n  VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7)": {
     "sql": "INSERT INTO consultation_decisions(environment,id,record_id,source_message_id,state,data,created_at)\n  VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7)",
     "sources": [
@@ -4505,6 +4511,18 @@
       "server/portal/consultationRecords.ts"
     ]
   },
+  "SELECT id,IF(direction='in','customer','assistant') AS role,LEFT(body,2400) AS text,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND kind<>'reaction' AND (direction='in' OR direction='out' AND state IN ('delivered','read')) ORDER BY created_at DESC,id DESC LIMIT 48": {
+    "sql": "SELECT id,IF(direction='in','customer','assistant') AS role,LEFT(body,2400) AS text,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND kind<>'reaction' AND (direction='in' OR direction='out' AND state IN ('delivered','read')) ORDER BY created_at DESC,id DESC LIMIT 48",
+    "sources": [
+      "server/portal/historicalConsultation.ts"
+    ]
+  },
+  "SELECT id,IF(role='user','customer','assistant') AS role,LEFT(content,2400) AS text,created_at FROM messages WHERE conversation_id=:p1 AND (role='user' OR role='assistant' AND status='completed' AND error IS NULL) ORDER BY sequence DESC LIMIT 48": {
+    "sql": "SELECT id,IF(role='user','customer','assistant') AS role,LEFT(content,2400) AS text,created_at FROM messages WHERE conversation_id=:p1 AND (role='user' OR role='assistant' AND status='completed' AND error IS NULL) ORDER BY sequence DESC LIMIT 48",
+    "sources": [
+      "server/portal/historicalConsultation.ts"
+    ]
+  },
   "SELECT id,IF(role='user','in','out') direction,content body,'text' kind FROM messages WHERE conversation_id=:p1 AND status IN ('saved','completed') ORDER BY sequence DESC LIMIT 30": {
     "sql": "SELECT id,IF(role='user','in','out') direction,content body,'text' kind FROM messages WHERE conversation_id=:p1 AND status IN ('saved','completed') ORDER BY sequence DESC LIMIT 30",
     "sources": [
@@ -5366,6 +5384,18 @@
     "sql": "SELECT mime,content,cos_url FROM cms_media WHERE legacy_name=?",
     "sources": [
       "cloud/mysql/site.mjs"
+    ]
+  },
+  "SELECT MIN(created_at) AS first_at FROM messages WHERE conversation_id=:p1 AND role='user'": {
+    "sql": "SELECT MIN(created_at) AS first_at FROM messages WHERE conversation_id=:p1 AND role='user'",
+    "sources": [
+      "server/portal/historicalConsultation.ts"
+    ]
+  },
+  "SELECT MIN(created_at) AS first_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction'": {
+    "sql": "SELECT MIN(created_at) AS first_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction'",
+    "sources": [
+      "server/portal/historicalConsultation.ts"
     ]
   },
   "SELECT MIN(started_at) AS started_at FROM meta_conversion_attempts WHERE environment=:p1 AND event_id=:p2": {
@@ -6613,7 +6643,8 @@
   "UPDATE consultation_records SET qualification=:p3,first_qualified_at=:p4,latest_message_id=:p5,revision=:p6,data=:p7,updated_at=:p8 WHERE environment=:p1 AND id=:p2": {
     "sql": "UPDATE consultation_records SET qualification=:p3,first_qualified_at=:p4,latest_message_id=:p5,revision=:p6,data=:p7,updated_at=:p8 WHERE environment=:p1 AND id=:p2",
     "sources": [
-      "server/portal/consultationRecords.ts"
+      "server/portal/consultationRecords.ts",
+      "server/portal/historicalConsultation.ts"
     ]
   },
   "UPDATE consultation_service_requests SET data=:p3 WHERE environment=:p1 AND id=:p2": {

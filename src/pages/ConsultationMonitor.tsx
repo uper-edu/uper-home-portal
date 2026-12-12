@@ -370,7 +370,7 @@ function MonitorWorkspace({employee,lang,setLang}:{employee:CrmEmployee;lang:Crm
                 </li>];
               })}</ul>:<p className="monitor-muted">{t('当前可见数据没有触发预警。','No warnings in the available data.','Data yang tersedia tidak memicu peringatan.')}</p>}
             </section>,
-            conversion:<MonitorConversion lang={lang} isLight={isLight} filterKey={displayedFilterKey} revision={first?.asOf??''} search={search} change={change} demo={demoConversion}/>,
+            conversion:<MonitorConversion lang={lang} isLight={isLight} filterKey={displayedFilterKey} revision={first?.asOf??''} search={search} change={change} demo={demoConversion} canReview={first?.canReview&&displayedMode==='runtime'}/>,
             summary:<MonitorOverviewTable lang={lang} channel={displayedChannel} mode={demo?'runtime':displayedMode} metrics={metrics} issues={issues}
               metricName={metricName} print={valueText} sourceLabel={label=>statusText(lang,label)} showDetail={id=>setDetail(id)}/>,
             topics:<section className="monitor-block"><header><h2>{t('咨询流程与专题','Consultation flow and topics','Alur dan topik konsultasi')}</h2><p>{t('选择环节查看证据、趋势和处理入口。','Open a stage for evidence, trends and actions.','Buka tahap untuk bukti, tren, dan tindakan.')}</p></header>

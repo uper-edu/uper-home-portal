@@ -15,6 +15,7 @@ import {conversionPaidLabel,conversionPaidWithinSevenLabel,word,type Words} from
 import {demoConversionEvidence} from './monitorDemo';
 import {ConversionOrderMoney} from './ConversionOrderMoney';
 import {ConversionChartPreview,ConversionTimeScatter,levelName,matchesConversionLevel} from './ConversionTimeScatter';
+import {HistoricalConsultationReview} from './HistoricalConsultationReview';
 import './monitor-conversion.css';
 
 const stageNames:Record<ConversionStage,Words>={
@@ -61,9 +62,9 @@ const ageGroup=(now:number,last:number)=>{
 };
 const key=(row:ConversionThread)=>conversionThreadKey(row.channel,row.id);
 
-export function MonitorConversion({lang,isLight,filterKey,revision,search,change,demo}:{
+export function MonitorConversion({lang,isLight,filterKey,revision,search,change,demo,canReview}:{
   lang:CrmLanguage;isLight:boolean;filterKey:string;revision:string;search:URLSearchParams;
-  demo?:ConversionSnapshot;
+  demo?:ConversionSnapshot;canReview?:boolean;
   change:(values:Record<string,string>,replace?:boolean)=>void;
 }){
   const t=(...text:Words)=>word(lang,text);
@@ -78,6 +79,7 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
   const focusDay=search.get('conversionDay'),focusStage=search.get('conversionStage') as ConversionStage|null;
   const [data,setData]=useState<{key:string;value:ConversionSnapshot}>();
   const [failed,setFailed]=useState(false),[retry,setRetry]=useState(0),[help,setHelp]=useState(false);
+  const [historical,setHistorical]=useState<ConversionThread[]>();
   const [drawer,setDrawer]=useState<{title:string;keys:string[];leads?:number;axis?:ConversionTimeAxis;selected?:string}>();
   const [restoring,setRestoring]=useState(()=>search.has('conversionRecord'));
   useEffect(()=>{
@@ -154,6 +156,7 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
   const mature=filtered.filter(row=>!row.observing);
   const maturePaid=mature.filter(row=>row.stages.seven==='paid').length;
   const matureUnknown=mature.filter(row=>row.stages.seven==='unknown').length;
+  const historicalTargets=canReview&&!demo&&!waitingForFilters?matches.filter(row=>row.stages.current==='missing_v3'):[];
   const missingV3=matches.filter(row=>row.stages[view]==='missing_v3').length;
   const observing=filtered.length-mature.length;
   const label=(row:ConversionThread)=>row.channel==='web'?t('官网Chat','Website Chat','Chat situs'):
@@ -208,6 +211,8 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
           aria-label={clearSegment+' · '+focusDay} onClick={()=>change({conversionDay:'',conversionStage:'',conversionRecord:''})}>
           <CalendarDays size={14} aria-hidden="true"/><time dateTime={focusDay}>{focusDay}</time><X size={14} aria-hidden="true"/>
         </button>}
+        {!!historicalTargets.length&&<button type="button" className="monitor-button"
+          onClick={()=>setHistorical(historicalTargets)}>{t('历史咨询补判','Review historical enquiries','Tinjau konsultasi historis')}</button>}
         <div className="conversion-totals" aria-live="polite">
           <span><b>{count(filtered.length)}</b> {t('段会话','conversations','percakapan')}</span>
           {!!missingV3&&<span className="admin-status conversion-coverage-count" data-tone="warning">
@@ -241,7 +246,9 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
     </>}
     {drawer&&<ConversionDrawer demo={!!demo} lang={lang} isLight={isLight} title={drawer.title} rows={drawerRows} initial={drill??drawer.selected??null}
       owners={snapshot?.owners??{}} axis={drawer.axis} leads={drawer.leads} view={view} stageName={stageName} label={label} onClose={close}
-      onNavigate={rememberConversation}/>}
+      onNavigate={rememberConversation} onHistorical={canReview&&!demo&&!waitingForFilters?row=>{setDrawer(undefined);setHistorical([row]);}:undefined}/>}
+    {historical&&canReview&&!demo&&<HistoricalConsultationReview rows={historical} lang={lang} isLight={isLight} label={label}
+      sourceLabel={row=>word(lang,sourceNames[row.source])} onClose={()=>setHistorical(undefined)} onSaved={()=>setRetry(n=>n+1)}/>}
   </section>;
 }
 
@@ -322,9 +329,9 @@ function CohortBars({isLight,days,rows,view,stageName,lang,focusDay,focusStage,o
   </>;
 }
 
-function ConversionDrawer({lang,isLight,title,rows,initial,owners,axis,leads,view,stageName,label,onClose,onNavigate,demo}:{
+function ConversionDrawer({lang,isLight,title,rows,initial,owners,axis,leads,view,stageName,label,onClose,onNavigate,demo,onHistorical}:{
   lang:CrmLanguage;isLight:boolean;title:string;rows:ConversionThread[];initial:string|null;owners:Record<string,string>;
-  demo:boolean;axis?:ConversionTimeAxis;leads?:number;view:ConversionView;stageName:(id:ConversionStage)=>string;label:(row:ConversionThread)=>string;onClose:()=>void;onNavigate:(row:ConversionThread)=>void;
+  demo:boolean;axis?:ConversionTimeAxis;leads?:number;view:ConversionView;stageName:(id:ConversionStage)=>string;label:(row:ConversionThread)=>string;onClose:()=>void;onNavigate:(row:ConversionThread)=>void;onHistorical?:(row:ConversionThread)=>void;
 }){
   const t=(...text:Words)=>word(lang,text);
   const conversationCount=t(`${rows.length} 段会话`,`${rows.length} conversations`,`${rows.length} percakapan`);
@@ -376,6 +383,8 @@ function ConversionDrawer({lang,isLight,title,rows,initial,owners,axis,leads,vie
         <a className="monitor-inline" href={monitorThreadUrl(active.channel,active.id,lang,evidence?.message?{kind:'message',id:evidence.message}:undefined)} onClick={()=>onNavigate(active)}>
           {evidence?.message?t('定位客户来信','Open customer message','Buka pesan pelanggan'):t('打开会话','Open conversation','Buka percakapan')}<ArrowUpRight size={14}/>
         </a>
+        {onHistorical&&active.stages.current==='missing_v3'&&<button type="button" className="monitor-button"
+          onClick={()=>onHistorical(active)}>{t('分析这段历史会话','Analyse this historical conversation','Analisis percakapan historis ini')}</button>}
         {openOrder&&<a className="monitor-inline" href={openOrder} onClick={()=>onNavigate(active)}>{t('查看关联订单','Open linked order','Buka pesanan tertaut')}<ArrowUpRight size={14}/></a>}
       </div>}
   </section>;
