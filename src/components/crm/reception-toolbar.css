@@ -1,0 +1,171 @@
+/* The two conversation entry points share the same controls and semantics. */
+.reception-workspace .reception-title {
+  min-height: 68px; gap: 8px 14px; padding: 9px 16px; font-size: 13px;
+}
+.reception-brand { flex: none; }
+.reception-title .reception-brand h1 { font-size: 16px; }
+.reception-toolbar-groups, .reception-toolbar-groups .reception-title-actions,
+.reception-tools, .reception-toolbar-groups .reception-queue-counts {
+  display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 6px;
+}
+.reception-toolbar-groups { margin-left: auto; gap: 8px 14px; justify-content: flex-end; }
+.reception-toolbar-groups .reception-title-actions:has(.reception-availability) { gap:6px; }
+.reception-toolbar-groups .reception-queue-counts {
+  background: color-mix(in srgb,var(--admin-border) 25%,var(--admin-surface));
+  border-radius: 11px; padding: 3px; flex: 0 1 auto; gap: 3px;
+}
+.reception-toolbar-groups .reception-queue-counts button {
+  padding: 0 8px; min-height: 34px; font-size: 13px; border-radius: 8px; gap: 6px;
+  background: transparent; border: 1px solid transparent; font-weight: 500;
+}
+.reception-queue-counts button:not([data-active]) { color: var(--admin-muted); }
+.reception-queue-counts button strong { font-weight: 700; min-width: 16px; }
+.reception-queue-counts button:is(:hover,[aria-pressed=true]) {
+  background: var(--admin-surface); border-color: currentColor; outline: none;
+}
+.reception-toolbar-groups .reception-availability, .reception-toolbar-groups .admin-field.reception-follow {
+  margin:0;flex-direction:row;min-height: 40px; border: 1px solid var(--admin-border); background: var(--admin-surface);
+  border-radius: 10px; display:inline-flex; align-items:center; padding: 0 9px;
+  gap: 7px; white-space: nowrap; cursor:pointer; font-size:13px; color:var(--admin-text);
+}
+.reception-toolbar-groups .reception-availability:has(input:enabled):not([data-tone]) {
+  border-color: var(--admin-action); color: var(--admin-action); font-weight:600;
+}
+.reception-toolbar-groups .reception-availability[data-tone=success],.reception-toolbar-groups .admin-field.reception-follow[data-on] {
+  border-color: var(--admin-action); color: var(--admin-action); background:var(--admin-selected);
+}
+.reception-toolbar-groups .reception-availability .reception-availability-status {color:inherit}
+.reception-toolbar-groups .reception-follow span{white-space:nowrap;font-size:13px}
+.reception-toolbar-groups .admin-switch { flex:none; }
+.reception-toolbar-groups .admin-field.reception-follow:hover { border-color:var(--admin-action); }
+.reception-follow:focus-within{outline:2px solid var(--admin-focus);outline-offset:2px}
+.reception-tools { border-left:1px solid var(--admin-border); padding-left:12px; gap:3px; }
+.reception-tools .reception-tool {
+  display:inline-flex; gap:6px; min-height: 40px; align-items:center; justify-content:center;
+  white-space:nowrap; padding:0 8px; background:transparent; border:0; border-radius:10px;
+  font-size:13px; color:var(--admin-muted); text-decoration:none;
+}
+.reception-tools .reception-tool:is(:hover,[aria-expanded=true]) {
+  color:var(--admin-action); background:var(--admin-selected);
+}
+.reception-online-dot { width:7px; height:7px; background:var(--admin-success); border-radius:50%; }
+.reception-tools .reception-reconnect {color:var(--admin-warning);background:var(--admin-warning-bg)}
+.reception-reconnect small {font-size:12px}
+.reception-mode-label { color:var(--admin-muted); font-size:12px; white-space:nowrap; }
+.reception-list-tools { flex:none; border-bottom:1px solid var(--admin-border); container-type:inline-size; }
+.reception-list-search {display:flex;align-items:center;gap:3px;padding:0 9px;height:63px;min-width:0;}
+.reception-search-wrap { flex:1; min-width:0; position:relative; margin-right:2px; font-size:13px; }
+.reception-search-wrap .admin-search-field {width:100%;min-width:0;margin:0}
+.reception-search-wrap .admin-search-field input[type=search]{
+  min-width:0; width:100%;padding-inline:32px calc(21px + var(--count-digits) * 1ch)!important;
+}
+.reception-search-wrap .admin-search-field>svg {inset-inline-start:9px}
+.reception-person-status .reception-hint-icon {pointer-events:auto}
+.reception-person-status .reception-hint-icon[data-tone=ai],.reception-legend-icons [data-tone=ai]{color:var(--admin-ai)}
+.reception-search-wrap[data-filled] .admin-search-field input[type=search] {border-color:var(--admin-action)!important}
+.reception-search-wrap[data-filled] .admin-search-field input[type=search]{padding-inline-end:calc(45px + var(--count-digits) * 1ch)!important}
+.reception-search-wrap input::-webkit-search-cancel-button{display:none}
+.reception-search-end {position:absolute;right:8px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:3px;color:var(--admin-muted)}
+.reception-search-end button {display:grid;place-items:center;padding:3px;border:0;background:none;color:inherit;border-radius:6px}
+.reception-search-end button:hover {color:var(--admin-action);background:var(--admin-selected)}
+.reception-list-count {border-left:1px solid var(--admin-border);padding-left:7px;font-size:12px;font-weight:600;line-height:16px;font-variant-numeric:tabular-nums}
+.reception-search-wrap[data-filled] .reception-list-count {color:var(--admin-action)}
+.reception-list-search .reception-sort {width:35px;min-width:0;flex:none}
+.reception-list-search .reception-icon-tool, .reception-list-search .reception-sort .crm-filter-dimension-button {
+  display:inline-flex;position:relative;align-items:center;justify-content:center;flex:none;
+  height:38px;min-height:38px;width:35px;min-width:0;padding:0;
+  color:var(--admin-muted);background:transparent;border:1px solid transparent;border-radius:9px;
+}
+.reception-list-search .reception-icon-tool:hover,.reception-list-search .reception-sort .crm-filter-dimension-button:hover {color:var(--admin-action);background:var(--admin-selected)}
+.reception-list-search .reception-icon-tool:is([aria-expanded=true],[data-active]),
+.reception-list-search .reception-sort .crm-filter-dimension-button:is([aria-expanded=true],.is-selected) {
+  background:var(--admin-selected);color:var(--admin-action);border-color:var(--admin-action);
+}
+.reception-icon-tool>span {
+  position:absolute;top:-5px;right:-4px;border-radius:12px;background:var(--admin-action-fill);color:var(--admin-on-action);
+  height:18px;min-width:18px;line-height:18px;font-weight:650;font-size:11px;outline:2px solid var(--admin-surface)
+}
+.reception-icon-tool[aria-expanded=false]:is(:hover,:focus-visible)::after {
+  content:attr(data-hint);position:absolute;right:0;top:calc(100% + 7px);z-index:20;
+  color:var(--admin-surface);background:var(--admin-text);line-height:1.55;pointer-events:none;
+  padding:6px 10px;font-size:12px;border-radius:8px;width:max-content;max-width:185px;overflow-wrap:anywhere;
+}
+.reception-filter-tags {display:flex;align-items:center;gap:5px;position:relative;min-width:0;height:36px;padding:0 10px 9px;font-size:12px}
+.reception-measures {position:absolute;inset:0;visibility:hidden;overflow:hidden;white-space:nowrap;pointer-events:none}
+.reception-tag {
+  display:inline-flex;align-items:center;gap:4px;min-width:0;border:0;padding:0 6px;white-space:nowrap;
+  border-radius:6px;height:26px;line-height:1.3;font-size:12px;background:var(--admin-selected);color:var(--admin-action)
+}
+.reception-tag span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reception-tag svg {flex:none}
+.reception-tag:hover {box-shadow:inset 0 0 0 1px currentColor}
+.reception-more-tags {flex:none;min-width:30px;justify-content:center;font-variant-numeric:tabular-nums}
+.reception-clear-tags {margin-left:auto;white-space:nowrap;min-height:26px;padding:0 2px;flex:none;background:none;border:0;color:var(--admin-action)}
+.reception-float {
+  position:fixed;inset:auto;margin:0;width:min(374px,calc(100vw - 20px));max-height:calc(100dvh - 24px);
+  overscroll-behavior:contain;scroll-padding-block:58px 14px;overflow:auto;padding:0;
+  border:1px solid var(--admin-border);border-radius:13px;color:var(--admin-text);font-size:13px;
+  background:var(--admin-surface);box-shadow:0 12px 32px color-mix(in srgb,var(--admin-text) 14%,transparent)
+}
+.reception-float>header {display:flex;align-items:center;gap:10px;padding:6px 10px 6px 16px;position:sticky;top:0;z-index:1;background:var(--admin-surface);border-bottom:1px solid var(--admin-border);min-height:50px}
+.reception-float h3 {font-size:15px;margin:0;font-weight:650}
+.reception-float>header button {display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;font-size:12px;min-height:32px;color:var(--admin-action)}
+.reception-float>header button:last-child{color:var(--admin-muted);width:32px;border-radius:8px}
+.reception-float>header button:last-child:hover {background:var(--admin-selected);color:var(--admin-action)}
+.reception-live-panel {width:min(290px,calc(100vw - 20px));padding:16px}
+.reception-live-panel p {font-size:13px;margin:6px 0 12px;color:var(--admin-muted)}
+.reception-filter-panel output{font-size:12px;color:var(--admin-muted);margin-right:auto}
+.reception-filter-body{padding:14px 16px 4px}
+.reception-filter-row{display:grid;grid-template-columns:66px minmax(0,1fr);align-items:center;margin-bottom:11px}
+.reception-filter-row>span {font-size:13px;color:var(--admin-muted)}
+.reception-filter-row .crm-filter-dimension-button {width:100%;min-height:36px;font-size:13px}
+.reception-options{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.reception-options button{
+  flex:1 0 auto;display:inline-flex;justify-content:center;align-items:center;gap:3px;min-height:35px;
+  line-height:1.35;padding:5px 3px;white-space:nowrap;color:var(--admin-text);background:var(--admin-surface);
+  border:1px solid var(--admin-border);border-radius:8px;font-size:12px;
+}
+.reception-options button svg {width:15px;height:15px;flex:none}
+.reception-options button svg:last-child{width:12px;height:12px}
+.reception-options button:hover{border-color:var(--admin-action)}
+.reception-options button[aria-pressed=true]{background:var(--admin-selected);border-color:var(--admin-action);color:var(--admin-action);font-weight:600}
+.reception-filter-caption{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--admin-border);padding:13px 0 11px;margin-top:15px;font-size:13px}
+.reception-filter-caption span{font-size:12px;color:var(--admin-muted);text-align:right}
+.reception-legend h3{margin-right:auto}
+.reception-legend ul{list-style:none;padding:6px 10px;margin:0}
+.reception-legend li {display:grid;grid-template-columns:42px 1fr;align-items:center;gap:10px;padding:8px;border-radius:8px}
+.reception-legend li[data-highlight]{background:var(--admin-selected);box-shadow:inset 3px 0 var(--admin-action)}
+.reception-legend li p{font-size:12px;color:var(--admin-muted);line-height:1.55;margin:3px 0 0}
+.reception-legend-icons,.reception-legend section span{display:flex;align-items:center;justify-content:center;gap:6px}
+.reception-legend-owner{margin:0 16px 12px;display:flex;align-items:center;gap:8px;color:var(--admin-muted);font-size:12px;background:var(--admin-selected);padding:10px;border-radius:8px}
+.reception-legend section,.reception-legend details{margin:0 16px;padding:10px 0;border-top:1px solid var(--admin-border)}
+.reception-legend h4{margin:0 0 4px;color:var(--admin-muted);font-size:12px}
+.reception-legend section div{display:grid;grid-template-columns:42px auto;align-items:center;gap:10px;min-height:29px;font-size:12px}
+.reception-legend section span svg{width:15px;height:15px}
+.reception-legend summary{display:flex;align-items:center;justify-content:space-between;min-height:30px;color:var(--admin-action);font-weight:600;cursor:pointer}
+.reception-legend details[open] summary svg{transform:rotate(180deg)}
+.reception-legend details ul{padding:0}
+@container(max-width:278px){
+ .reception-list-search{gap:2px;padding-inline:6px}
+ .reception-list-search .reception-icon-tool,.reception-list-search .reception-sort,.reception-list-search .reception-sort .crm-filter-dimension-button{width:32px}
+ .reception-search-wrap .admin-search-field>svg{inset-inline-start:7px}
+}
+@media(max-width:1250px){
+ .reception-workspace .reception-title{gap:8px;padding-inline:11px}
+ .reception-toolbar-groups{gap:6px}
+ .reception-toolbar-groups .reception-queue-counts button,.reception-tools .reception-tool{padding-inline:5px;gap:4px;font-size:12px}
+ .reception-tools{padding-left:6px}
+ .reception-mode-label{display:none}
+}
+@media(max-width:1100px){
+ .reception-toolbar-groups{width:100%;justify-content:flex-start}
+}
+@media(max-width:760px){
+ .reception-tools{border:0;padding:0}
+ .reception-toolbar-groups .reception-availability,.reception-toolbar-groups .admin-field.reception-follow,.reception-tools .reception-tool,.reception-options button{min-height:44px}
+ .reception-list-search .reception-icon-tool,.reception-list-search .reception-sort,.reception-list-search .reception-sort .crm-filter-dimension-button{width:44px;min-height:44px}
+ .reception-toolbar-groups .reception-queue-counts{flex:1 0 100%;order:3}
+ .reception-search-wrap .admin-search-field>svg{inset-inline-start:7px}
+ .reception-filter-row{grid-template-columns:minmax(0,1fr);gap:6px}
+ .reception-filter-row>span{font-size:12px}
+}

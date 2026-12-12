@@ -1,4 +1,4 @@
-import {Check} from 'lucide-react';
+import {Check,type LucideIcon} from 'lucide-react';
 import {AdminSearchField} from './AdminSearchField';
 import {adminFieldName,useAdminField} from '../AdminForm';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -32,6 +32,8 @@ export function AdminSingleSelect({
   onValuesChange,
   emptyLabel,
   displayValue,
+  triggerIcon:TriggerIcon,
+  beside,
   footer,
   required: ownRequired,
   controlId,
@@ -58,6 +60,9 @@ export function AdminSingleSelect({
   onValuesChange?: (values: string[]) => void;
   emptyLabel?: string;
   displayValue?: string;
+  triggerIcon?: LucideIcon;
+  /** Leave a narrow record list unobscured when there is room beside it. */
+  beside?: React.RefObject<HTMLElement|null>;
   footer?: (close: () => void) => React.ReactNode;
 }) {
   const id = useId(),field=useAdminField(),required=ownRequired??field?.required??false;
@@ -103,6 +108,11 @@ export function AdminSingleSelect({
         Math.max(bounds.width, 240),
         window.innerWidth - 24,
       );
+      const edge=beside?.current?.getBoundingClientRect();
+      if (edge && edge.right + width + 20 <= window.innerWidth) {
+        setPosition({width,left:edge.right+8,top:Math.max(8,Math.min(edge.bottom+6,window.innerHeight-height-8))});
+        return;
+      }
       setPosition({
         width,
         left: Math.max(
@@ -124,7 +134,7 @@ export function AdminSingleSelect({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, query, visible.length]);
+  }, [open, query, visible.length, beside]);
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: PointerEvent) => {
@@ -214,6 +224,7 @@ export function AdminSingleSelect({
         aria-invalid={invalid||undefined}
         aria-describedby={describedBy}
         data-admin-has-value={multiple?values.length>0:!!value}
+        title={TriggerIcon?label+' · '+selected?.label:undefined}
         aria-label={label}
         aria-description={[displayValue||(selected?[selected.label,selected.description].filter(Boolean).join('; '):!multiple?emptyLabel:undefined),
           activeFilter?(lang==='id'?'Filter aktif':t('Filter applied','筛选已启用')):undefined].filter(Boolean).join('; ')||undefined}
@@ -233,6 +244,7 @@ export function AdminSingleSelect({
           } else keyboard(event);
         }}
       >
+        {TriggerIcon?<TriggerIcon size={18} aria-hidden="true"/>:<>
         {activeFilter&&<Check size={14} className="crm-choice-active-mark" aria-hidden="true"/>}
         <span className={'crm-filter-dimension-value'+(selected?.description&&!displayValue?' crm-choice-detail':'')}>
           {selected?.description&&!displayValue&&!multiple?<><span className="crm-choice-title">{selected.label}</span><span className="crm-choice-description">{selected.description}</span></>:displayValue ??
@@ -248,6 +260,7 @@ export function AdminSingleSelect({
                 (value ? t("Unavailable option", "选项已失效") : t("Please select", "请选择")))}
         </span>
         <span aria-hidden="true">⌄</span>
+        </>}
       </button>
       {open &&
         createPortal(
@@ -351,7 +364,8 @@ export function AdminSingleSelect({
               )}
             </div>
           </div>,
-          trigger.current?.closest("dialog") || document.body,
+          // Keep nested options in the same top layer as their parent popover.
+          trigger.current?.closest("dialog, [data-admin-select-host]") || document.body,
         )}
     </div>
   );

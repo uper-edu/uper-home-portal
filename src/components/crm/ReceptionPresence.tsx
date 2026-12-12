@@ -1,5 +1,5 @@
 import{useId,useRef,useState}from'react';
-import{Users,Headset,Monitor,RefreshCw,X,Info}from'lucide-react';
+import{Users,ChevronDown,Headset,Monitor,RefreshCw,X,Info}from'lucide-react';
 import type{ReceptionPresenceController}from'../../hooks/useReceptionPresence';
 import type{CrmLanguage}from'../../utils/crmLanguage';
 import'../admin-form.css';
@@ -13,7 +13,7 @@ export function ReceptionPresence({actorId,lang,isLight,presence}:{actorId:strin
  const message=error==='reception_presence_changed'?t('接待状态已在其他窗口改变，请核对最新状态。','Your status changed in another window. Check the latest state.','Status berubah di jendela lain. Periksa status terbaru.'):error==='reception_presence_reconnect'?t('当前连接已过期，请重新确认在线后再开启接待。','This connection expired. Reconnect before becoming available.','Koneksi kedaluwarsa. Hubungkan ulang sebelum siap melayani.'):t('暂时无法确认在线状态。请重新核对，不会重复切换接待开关。','Online status could not be confirmed. Check again; the availability change is not retried.','Status online belum dapat dipastikan. Periksa lagi; perubahan kesiapan tidak diulang.');
  function position(){const box=trigger.current?.getBoundingClientRect(),node=panel.current;if(!box||!node)return;const rect=node.getBoundingClientRect();Object.assign(node.style,{left:Math.max(8,Math.min(box.left,window.innerWidth-rect.width-8))+'px',top:Math.max(8,Math.min(box.bottom+8,window.innerHeight-rect.height-8))+'px'});}
  return <div className="reception-presence">
-  <button ref={trigger} type="button" className="reception-presence-trigger" popoverTarget={id} aria-haspopup="dialog" aria-expanded={open} title={explanation}><Users size={14} aria-hidden="true"/><span>{count}</span></button>
+  <button ref={trigger} type="button" className="reception-presence-trigger" popoverTarget={id} aria-haspopup="dialog" aria-expanded={open} title={explanation}><Users size={14} aria-hidden="true"/><span>{count}</span><ChevronDown size={13} aria-hidden="true"/></button>
   <div ref={panel} id={id} popover="auto" role="dialog" aria-label={t('销售接待状态','Sales availability','Kesiapan tim sales')} data-admin-workspace="crm" data-theme={isLight?'light':'dark'} className="reception-presence-panel" onToggle={event=>{const shown=event.currentTarget.matches(':popover-open');setOpen(shown);if(shown){position();void retry();}}}>
    <header><h2>{t('销售接待状态','Sales availability','Kesiapan tim sales')}</h2><button type="button" popoverTarget={id} popoverTargetAction="hide" aria-label={t('关闭销售接待状态','Close sales availability','Tutup kesiapan sales')} title={t('关闭','Close','Tutup')}><X size={17}/></button></header>
    {(!ready||error)&&<div className="reception-presence-error" data-error-code={error||undefined} role={error?'alert':'status'}><span>{error?message:t('正在读取在线销售…','Loading online sales…','Memuat sales online…')}</span>{error&&<button type="button" onClick={()=>void retry()}><RefreshCw size={14}/>{t('核对状态','Check status','Periksa status')}</button>}</div>}

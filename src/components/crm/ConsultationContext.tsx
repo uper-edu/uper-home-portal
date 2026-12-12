@@ -1,4 +1,4 @@
-import {BadgeCheck,ContactRound,Mail,MessageCircle,ShieldQuestion,UserRound,BookOpen,CalendarDays,Wallet,ArrowRight,Bot,HandHelping,Headset,Info} from 'lucide-react';
+import {BadgeCheck,ContactRound,Mail,MessageCircle,ShieldQuestion,BookOpen,CalendarDays,Wallet,ArrowRight} from 'lucide-react';
 import {AdminDisclosure} from '../admin/AdminDisclosure';
 import {formatCrmEventTime} from '../../utils/crmOperatingTime';
 import type {CrmLanguage} from '../../utils/crmLanguage';
@@ -32,8 +32,4 @@ export function ConsultationContext({value,thread,progress,lang,now}:{value:any;
  <div><dt>{t('普通回复','Free-form replies','Balasan biasa')}</dt><dd>{windows.service.state==='open'?remaining(windows.service.remainingMs):windows.service.state==='closed'?t('已结束，需获批模板','Closed; approved template required','Berakhir; perlu templat disetujui'):t('时间未确认','Time unconfirmed','Waktu belum dipastikan')}</dd></div>
  <div><dt>{t('广告入口免费期','Free ad-entry window','Periode gratis masuk iklan')}</dt><dd>{windows.freeEntry.state==='open'?remaining(windows.freeEntry.remainingMs):windows.freeEntry.state==='expired'?t('已结束','Expired','Berakhir'):t('尚未获得平台确认','Not confirmed by Meta','Belum dikonfirmasi Meta')}</dd></div></dl><small>{t('免费期不延长普通回复窗口；AI等服务费用另计。','The free window does not extend free-form replies; AI and other service fees are separate.','Periode gratis tidak memperpanjang balasan biasa; biaya AI dan layanan lain terpisah.')}</small></section>}
  </>;
-}
-export function ReceptionLegend({lang}:{lang:CrmLanguage}){
- const t=(zh:string,en:string,id:string)=>lang==='zh'?zh:lang==='id'?id:en;
- return <AdminDisclosure heading={<><Info size={14}/>{t('图标说明','Icon guide','Panduan ikon')}</>} density="compact"><div className="consultation-legend"><span><Bot size={16}/>{t('AI继续回复','AI continues replying','AI tetap membalas')}</span><span><Bot size={16}/><HandHelping size={16}/>{t('AI在岗，需人工支持','AI active, staff support needed','AI aktif, perlu bantuan staf')}</span><span><Headset size={16}/>{t('等待人工，AI已暂停','Waiting for staff; AI paused','Menunggu staf; AI dijeda')}</span><span><MessageCircle size={16}/>{t('我处理中','Handling by me','Sedang saya tangani')}</span><span><UserRound size={16}/>{t('客户身份／资料','Customer identity and details','Identitas dan data pelanggan')}</span></div></AdminDisclosure>;
 }
