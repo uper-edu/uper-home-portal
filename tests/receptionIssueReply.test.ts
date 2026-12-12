@@ -7,7 +7,7 @@ const at='2026-12-09T12:00:00Z';
 const make=():any=>({id:'h',reason:'Two questions',createdAt:at,state:'claimed',owner:'staff',claimSeconds:60,replySeconds:180,issues:[{id:'a',evidenceId:'ma',reason:'Confirm class policy',category:'knowledge_gap',status:'open',createdAt:at},{id:'b',evidenceId:'mb',reason:'Confirm private timetable',category:'business_action',status:'open',createdAt:at}]});
 const reply={helpId:'h',messageId:'reply',actor:'staff',at:'2026-12-09T12:01:00Z',text:'Verified class policy answer'};
 test('selecting one issue limits pending-message coverage to that issue, while an ordinary reply retains its scope',()=>{
- const h=make();assert.deepEqual(receptionIssueReplySources(h,['a'],['ma','mb','new']),['ma']);assert.deepEqual(receptionIssueReplySources(h,['a'],['mb','new']),[]);assert.deepEqual(receptionIssueReplySources(h,[],['ma','mb']),['ma','mb']);
+ const h=make();assert.deepEqual(receptionIssueReplySources(h,['a'],['ma','mb','new']),['ma']);assert.deepEqual(receptionIssueReplySources(h,['a'],['mb','new']),[]);assert.deepEqual(receptionIssueReplySources(h,[],['ma','mb']),['ma','mb']);assert.deepEqual(receptionIssueReplySources(h,['a'],[],['ma']),['ma']);assert.deepEqual(receptionIssueReplySources(h,['a'],[],['mb']),[]);
 });
 test('staff issue selection rejects another conversation, closed issues and malformed IDs',()=>{
  const h=make();assert.deepEqual(receptionReplyIssueIds(h,['a','a']),['a']);assert.deepEqual(receptionReplyIssueIds(h,undefined),[]);

@@ -45,6 +45,7 @@ function chatLanding(owner: string) {
 
 export function useSharedChat(source: ChatSource, paused: boolean, legacyThreadId?: string) {
   const [thread, setThread] = useState<RestoredChat>();
+  const [receptionReceiptRevision,setReceptionReceiptRevision]=useState(0);
   const liveThread=useRef(thread);liveThread.current=thread;
   const [failure,setFailure] = useState<'blocking'|'readback'>();
   const [starting, setStarting] = useState(false);
@@ -241,6 +242,7 @@ export function useSharedChat(source: ChatSource, paused: boolean, legacyThreadI
       try{
         const {receptionHeartbeat,resumeReceptionChat}=await import('../services/portalChat');
         const result=await receptionHeartbeat(conversationId,liveThread.current?.messages.filter(m=>m.role==='assistant'&&m.metadata?.humanService).slice(-100).map(m=>m.request_id)??[]);
+        if(!stopped&&visitorScope()===owner&&result.delivered>0)setReceptionReceiptRevision(value=>value+1);
         if(result.resume&&!stopped&&visitorScope()===owner)await resumeReceptionChat(conversationId,result.resume);
         if(!stopped&&(changed||result.resume))refreshInBackground();
       }catch{/* Same request ID remains server-owned for reconnect; never create a replacement message. */}
@@ -260,6 +262,6 @@ export function useSharedChat(source: ChatSource, paused: boolean, legacyThreadI
   const pendingReply=pendingReplyId(thread);
   const replyStalled=!!pendingReply&&exhaustedReply===`${thread?.conversationId}:${pendingReply}`;
   const stalledQuestion=replyStalled ? thread?.messages.find(row=>row.role==='user'&&`reply-${row.id}`===pendingReply) : undefined;
-  return {thread, failed:failure==='blocking', readbackFailed:failure==='readback', starting, checkingReply,
+  return {thread, receptionReceiptRevision, failed:failure==='blocking', readbackFailed:failure==='readback', starting, checkingReply,
     replyPending:!!pendingReply, replyStalled, stalledQuestion, startNew, refresh:requestRefresh, refreshInBackground};
 }

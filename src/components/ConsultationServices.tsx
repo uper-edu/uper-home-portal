@@ -1,10 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
-import {BookOpen,Globe,Mail,MessageCircle,X,Check} from 'lucide-react';
-import {consultationOfferLabel} from '../utils/consultationPresentation';
+import {BookOpen,Globe,Mail,MessageCircle,X} from 'lucide-react';
+import {consultationOfferLabel,consultationServiceStatusText} from '../utils/consultationPresentation';
 import {promotionJourneyUrl} from '../utils/promotionNavigation';
 import {visitorScope,assertVisitorScope} from '../services/visitorScope';
 import './consultation-services.css';
-type Offer={id:string;kind:string;state:string;reason:string};
+type Offer={id:string;kind:string;state:string;reason:string;material?:string};
 /** Optional after-answer services. Public browsing never depends on these forms. */
 export function ConsultationServices({conversationId,language,refreshKey}:{conversationId:string;language:'zh'|'en'|'id';refreshKey:string}){
  const t=(zh:string,en:string,id:string)=>language==='zh'?zh:language==='id'?id:en;
@@ -16,7 +16,7 @@ export function ConsultationServices({conversationId,language,refreshKey}:{conve
   if(busy||uncertain)return;setBusy(true);setError('');requestId.current??=crypto.randomUUID();
   try{const r=await fetch(base+'/'+encodeURIComponent(offer.id),{method:'POST',headers:{'Content-Type':'application/json','X-Visitor-Scope':scope},body:JSON.stringify({action,requestId:requestId.current,channel:offer.kind==='newsletter'?'email':channel,recipient,purpose:offer.kind,language,...(offer.kind==='newsletter'||channel==='email'?{emailLanguage:mailLanguage}:{}),...(['declined','stopped'].includes(offer.state)?{reopen:true}:{})}),signal:AbortSignal.timeout(15000)});const data=await r.json();assertVisitorScope(scope);if(!r.ok){requestId.current=undefined;throw Error(data.error);}
    setOffers(old=>old.map(o=>o.id===offer.id?{...o,...data}:o));setOpened(undefined);setRecipient('');requestId.current=undefined;
-  }catch(e){if((e as Error).name==='TimeoutError'||(e as Error).name==='TypeError'){setUncertain(true);setError(t('结果尚未确认，请刷新核对，不要重复提交。','The result is not confirmed. Refresh to check; do not submit again.','Hasil belum dipastikan. Segarkan untuk memeriksa; jangan kirim ulang.'));}else setError(t('请求未完成，请核对联系方式和用途。','Could not save the request. Check the contact details and purpose.','Permintaan belum tersimpan. Periksa kontak dan tujuan.'));}finally{setBusy(false);}
+  }catch(e){if((e as Error).name==='TimeoutError'||(e as Error).name==='TypeError'){setUncertain(true);setError(t('结果尚未确认，请刷新核对，不要重复提交。','The result is not confirmed. Refresh to check; do not submit again.','Hasil belum dipastikan. Segarkan untuk memeriksa; jangan kirim ulang.'));}else if((e as Error).message==='consultation_comparison_changed')setError(t('班次已变化，未保存对比。请查看最新课程后再比较。','The class options changed and the comparison was not saved. Check the current classes before comparing again.','Pilihan kelas berubah dan perbandingan belum tersimpan. Periksa kelas terbaru sebelum membandingkan kembali.'));else if((e as Error).message==='consultation_offer_superseded'){setOpened(undefined);setReadRevision(value=>value+1);setError(t('需求已变更，这个选项已失效。','Your preferences changed and this option has expired.','Preferensi berubah dan opsi ini tidak lagi berlaku.'));}else setError(t('请求未完成，请核对联系方式和用途。','Could not save the request. Check the contact details and purpose.','Permintaan belum tersimpan. Periksa kontak dan tujuan.'));}finally{setBusy(false);}
  }
  const active=offers.filter(o=>o.state==='offered'||o.id===opened&&['declined','stopped'].includes(o.state)).slice(-1);
  const reopen=offers.filter(o=>['declined','stopped'].includes(o.state)).slice(-1)[0];
@@ -31,7 +31,7 @@ export function ConsultationServices({conversationId,language,refreshKey}:{conve
    {offer.kind==='newsletter'&&<p>{t('订阅UPER课程与活动信息。请通过确认邮件开启；可随时退订。','Subscribe to UPER course and promotional updates. Activate via the confirmation email; unsubscribe anytime.','Berlangganan informasi kursus dan promosi UPER. Aktifkan melalui email konfirmasi; dapat berhenti kapan saja.')}</p>}
    <div className="consultation-service-actions"><button type="button" onClick={()=>void act(offer,'decline')} disabled={busy||uncertain}>{t('暂时不用，继续咨询','Not now; continue chatting','Tidak sekarang; lanjut konsultasi')}</button><button disabled={busy||uncertain} type="submit">{busy?t('保存中…','Saving…','Menyimpan…'):t('确认用途并保存','Confirm purpose and save','Konfirmasi tujuan dan simpan')}</button></div>
   </form>}</div>)}
-  {offers.some(o=>['requested','simulated','queued','confirm_pending'].includes(o.state))&&<p className="consultation-service-result"><Check size={16}/>{t('请求已保存，发送和确认状态可在原咨询中核对。','Your request is saved. Delivery and confirmation remain separate.','Permintaan tersimpan. Pengiriman dan konfirmasi tetap terpisah.')}</p>}
+  {offers.map(offer=>{const status=consultationServiceStatusText(offer.state,language);return status&&<div key={offer.id}><p className="consultation-service-result" role="status"><strong>{consultationOfferLabel(offer.kind,language)}</strong><span>{status}</span></p>{offer.material&&<p className="consultation-service-material">{offer.material}</p>}</div>;})}
   {error&&<p role="alert">{error}</p>}
   {!active.length&&reopen&&<button type="button" className="consultation-service-reopen" onClick={()=>{setOpened(reopen.id);setRecipient('');requestId.current=undefined;}}>{t('需要时重新选择接收方式','Choose a contact option when needed','Pilih cara menerima bila diperlukan')}</button>}
   <nav className="consultation-public-links" aria-label={t('随时找到UPER','Find UPER again','Temukan UPER kembali')}><a href={href('/enrollment')}><BookOpen size={16}/>{t('课程总列表','All classes','Semua kelas')}</a><a href="/api/enrollment/support/whatsapp" target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/>WhatsApp</a><a href={href('/')}><Globe size={16}/>{t('UPER官网','UPER website','Situs UPER')}</a></nav>

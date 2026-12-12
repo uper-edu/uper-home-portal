@@ -1,6 +1,20 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {consultationFactText,consultationNextStepText} from '../src/utils/consultationPresentation';
+import {consultationFactText,consultationNextStepText,consultationServiceStatusText} from '../src/utils/consultationPresentation';
 import {customerEnrollmentProgress} from '../src/utils/crmEnrollmentProgress';
+test('optional services report their actual state without claiming delivery',()=>{
+ assert.match(consultationServiceStatusText('simulated','zh')!,/仅模拟.*未实际发送/);
+ assert.match(consultationServiceStatusText('requested','zh')!,/待处理.*尚未发送/);
+ assert.match(consultationServiceStatusText('queued','zh')!,/排队/);
+ assert.match(consultationServiceStatusText('accepted','zh')!,/已受理.*尚未确认送达/);
+ assert.match(consultationServiceStatusText('unknown','zh')!,/无法确认.*不要重复提交/);
+ assert.match(consultationServiceStatusText('confirm_pending','zh')!,/未启用/);
+ assert.match(consultationServiceStatusText('completed','zh')!,/此对话.*无需站外发送/);
+ assert.match(consultationServiceStatusText('failed','zh')!,/失败/);
+ for(const language of ['zh','en','id']){
+  assert.equal(new Set(['simulated','requested','queued','sending','accepted','unknown','confirm_pending','confirmed','completed','failed','cancelled'].map(state=>consultationServiceStatusText(state,language))).size,11);
+  for(const state of ['offered','declined','stopped','unknown_future_state'])assert.equal(consultationServiceStatusText(state,language),undefined);
+ }
+});
 test('a monthly budget retains its amount and explicit unit in every presentation language',()=>{
  for(const [lang,unit]of [['zh','每月'],['en','per month'],['id','per bulan']]){const text=consultationFactText('budget',{maximum:800000,currency:'IDR',unit:'month'},lang);assert.ok(text.includes(unit));assert.match(text,/800[,.]000/);assert.match(text,/IDR/);assert.doesNotMatch(text,/whole course|全课程|seluruh kursus/);}
 });

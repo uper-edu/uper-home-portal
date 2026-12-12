@@ -4,6 +4,7 @@ import {consultationOfferKinds,emptyConsultationFacts,mergeConsultationFacts,rea
 import {consultationEntryCue} from '../../src/utils/consultationEntry.ts';
 import {waEnvironment} from './whatsappSettings.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
+import {isDeepStrictEqual} from 'node:util';
 export type ConsultationDb={query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
 export type ConsultationChannel='web'|'whatsapp';
 export type ConsultationSource={id:string;lead_id:string|null;visitor_id?:string;identity_id?:string;source?:unknown;attribution?:unknown};
@@ -75,16 +76,17 @@ async function prepareOffer(db:ConsultationDb,record:ConsultationRecord,decision
   if(proposal.classIds.some(id=>!visible.some(c=>c.id===id)))return;
  }
  const env=waEnvironment(),revision=record.data.subjectRevision??0;
+ const watchRevision=record.channel==='web'&&proposal.kind==='class_watch'?record.data.watchRevision??0:0;
  if(proposal.existingOfferId){
   const prior=(await db.query('SELECT * FROM consultation_service_requests WHERE environment=:p1 AND id=:p2 AND record_id=:p3 FOR UPDATE',[env,proposal.existingOfferId,record.id])).rows[0];
-  if(prior&&prior.kind===proposal.kind&&prior.data?.subjectRevision===revision)return prior;
+  if(prior&&prior.kind===proposal.kind&&prior.data?.subjectRevision===revision&&(prior.data?.watchRevision??0)===watchRevision&&prior.state!=='superseded')return prior;
   // An explicit new purpose may refer to this learner's earlier, different
   // service. Create its own opportunity below; never act on that earlier ID.
   // A foreign/missing reference or a different learner remains rejected.
   if(!prior||prior.data?.subjectRevision!==revision||!proposal.requested)return;
  }
- const key=consultationHash(['consultation-offer-v3',env,record.id,revision,proposal.kind]);
- const data={version:'consultation-v3',subjectRevision:revision,proposal,deliveryMode:settings.deliveryMode};
+ const key=consultationHash(['consultation-offer-v3',env,record.id,revision,proposal.kind,...(watchRevision?[watchRevision]:[])]);
+ const data={version:'consultation-v3',subjectRevision:revision,proposal,deliveryMode:settings.deliveryMode,...(watchRevision?{watchRevision}:{})};
  await db.query(`INSERT INTO consultation_service_requests(environment,id,record_id,opportunity_key,kind,state,data,created_at,updated_at)
   VALUES(:p1,:p2,:p3,:p4,:p5,'offered',:p6,:p7,:p7) ON DUPLICATE KEY UPDATE id=id`,[env,randomUUID(),record.id,key,proposal.kind,data,clock]);
  return (await db.query('SELECT * FROM consultation_service_requests WHERE environment=:p1 AND opportunity_key=:p2 FOR UPDATE',[env,key])).rows[0];
@@ -107,6 +109,12 @@ export async function recordConsultationDecision(db:ConsultationDb,input:{channe
   if(at.getTime()>=latestAt){
    const data=structuredClone(record.data);
    data.facts=mergeConsultationFacts(data.facts as ConsultationFacts|undefined,decision,at.toISOString());
+   if(input.channel==='web'&&(decision.subjectChanged||decision.qualification==='withdrawn'||['level','format','schedule','budget','start'].some(field=>
+    !isDeepStrictEqual(record.data.facts?.current?.[field]?.fact.value,data.facts.current[field]?.fact.value)))){
+    data.watchRevision=(Number(data.watchRevision)||0)+1;
+    await db.query("UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind='class_watch' AND state='offered'",[env,record.id,clock]);
+    if(data.offer?.kind==='class_watch'&&data.offer.state==='offered')delete data.offer;
+   }
    if(decision.subjectChanged)data.subjectRevision=(Number(data.subjectRevision)||0)+1;
    Object.assign(data,{summary:decision.summary,subject:decision.subject,nextAction:decision.nextAction,lastDecisionAt:at.toISOString(),lastDecisionIssues:[],lastServiceIssues:[]});
    if(decision.contactInvitation!=='none')data.invitation={...data.invitation,state:decision.contactInvitation,at:clock.toISOString(),evidence:decision.evidence};

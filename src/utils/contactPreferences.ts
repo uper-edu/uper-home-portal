@@ -22,6 +22,14 @@ export function contactPreferences(profile:any):ContactPreferences{
  if(profile?.whatsappContactStoppedAt&&!value.stops.whatsapp)value.stops.whatsapp={channel:'whatsapp',conversationId:'legacy',quote:'',actor:'legacy',at:profile.whatsappContactStoppedAt};
  return value;
 }
+export function withThreadContactStops<T extends object>(profile:T,threadPreferences:unknown){
+ const policy=contactPreferences(profile),local=contactPreferences({contactPreferences:threadPreferences});
+ for(const scope of contactScopes){
+  const stop=local.stops[scope],current=policy.stops[scope];
+  if(stop&&(!current||Date.parse(stop.at)>Date.parse(current.at)))policy.stops[scope]=stop;
+ }
+ return {...profile,contactPreferences:policy};
+}
 export function contactStops(profile:any,channel='whatsapp',marketing=false){
  const stops=contactPreferences(profile).stops;
  return contactScopes.filter(scope=>contactScopeAffects(scope,channel,marketing)&&!!stops[scope])
@@ -55,4 +63,9 @@ export function templateContactBasis(profile:any,category:string,purpose:Contact
 export function contactServiceReplyAllowed(profile:any,replyIds:readonly string[],returned?:{messageIds:string[];stopAt:string;at:string},channel:ContactChannel='whatsapp'){
  const stop=contactStop(profile,channel);if(!stop)return true;
  return !!returned&&returned.stopAt===stop.at&&Date.parse(returned.at)>Date.parse(stop.at)&&replyIds.some(id=>returned.messageIds.includes(id));
+}
+export function contactReplyRestriction(profile:unknown,replyIds:readonly string[],returned:Parameters<typeof contactServiceReplyAllowed>[2],channel:ContactChannel,messages:readonly {id:string;direction:string;data?:{handling?:{state?:string}}}[]){
+ if(contactServiceReplyAllowed(profile,replyIds,returned,channel))return;
+ const answered=messages.filter(message=>message.direction==='in'&&message.data?.handling?.state==='answered').map(message=>message.id);
+ return contactServiceReplyAllowed(profile,answered,returned,channel)?'answered':'stopped';
 }

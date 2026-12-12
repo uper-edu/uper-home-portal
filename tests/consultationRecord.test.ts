@@ -1,10 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {consultationDecisionVersion,readConsultationDecision,mergeConsultationFacts,validConsultationFactValue,type ConsultationDecision,type ConsultationFact} from '../src/utils/consultationRecord.ts';
+import {consultationDecisionVersion,groundRequestedComparison,readConsultationDecision,mergeConsultationFacts,validConsultationFactValue,type ConsultationDecision,type ConsultationFact} from '../src/utils/consultationRecord.ts';
 const messages=[{id:'earlier',text:'I used to want HSK2.'},{id:'current',text:'I want HSK1 on weekends. My budget is IDR 1000000 for the whole course. Send the comparison to rina@example.invalid.'}];
 const evidence={messageId:'current',quote:'I want HSK1 on weekends.'};
 const decision=(extra:Record<string,unknown>={}):ConsultationDecision=>({version:consultationDecisionVersion,qualification:'qualified',subject:'contact',subjectChanged:false,summary:'HSK1 weekends',evidence:[evidence],facts:[],nextAction:'continue',contactInvitation:'none',...extra} as ConsultationDecision);
 const fact=(extra:Partial<ConsultationFact>={}):ConsultationFact=>({field:'level',value:['HSK 1'],operation:'set',certainty:'stated',evidence,...extra});
+
+test('an explicit comparison can reuse the pair shown in the immediately preceding reply',()=>{
+ const offer={kind:'comparison',reason:'Save the comparison',evidence,classIds:[],classReference:'previous_pair',requested:true};
+ const requested=decision({offer});
+ assert.deepEqual(groundRequestedComparison(requested,['second','first'])?.offer?.classIds,['second','first']);
+ for(const pair of [[],['first'],['first','first'],['first','second','third']])assert.equal(groundRequestedComparison(requested,pair),requested);
+ for(const record of [decision({offer:{...offer,classReference:undefined}}),decision({offer:{...offer,kind:'summary'}}),decision({offer:{...offer,requested:false}}),decision({offer:{...offer,classIds:['other']}}),decision({offer:{...offer,existingOfferId:'existing'}}),decision({offer,subjectChanged:true})]){
+  assert.equal(groundRequestedComparison(record,['first','second']),record);
+ }
+});
 
 test('same current evidence contract qualifies an anonymous course enquiry without contacts',()=>{
  const r=readConsultationDecision(decision(),messages,['current']);assert.deepEqual(r.issues,[]);assert.equal(r.decision?.qualification,'qualified');assert.equal(r.decision?.contact,undefined);

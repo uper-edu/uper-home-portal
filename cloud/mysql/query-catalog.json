@@ -4299,12 +4299,6 @@
       "server/portal/receptionDiagnostics.ts"
     ]
   },
-  "SELECT id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1": {
-    "sql": "SELECT id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1",
-    "sources": [
-      "server/portal/receptionDiagnostics.ts"
-    ]
-  },
   "SELECT id,created_at,transfer_details FROM enrollment_proofs\n      WHERE order_id=:p1 AND digest=:p2 ORDER BY created_at,id LIMIT 1": {
     "sql": "SELECT id,created_at,transfer_details FROM enrollment_proofs\n      WHERE order_id=:p1 AND digest=:p2 ORDER BY created_at,id LIMIT 1",
     "sources": [
@@ -4744,6 +4738,12 @@
       "server/portal/consultationDelivery.ts"
     ]
   },
+  "SELECT id,request_id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1": {
+    "sql": "SELECT id,request_id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
+    ]
+  },
   "SELECT id,result FROM hsk_attempts WHERE visitor_id=:p1 AND (lead_id=:p2 OR lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p2))": {
     "sql": "SELECT id,result FROM hsk_attempts WHERE visitor_id=:p1 AND (lead_id=:p2 OR lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p2))",
     "sources": [
@@ -4819,6 +4819,12 @@
   },
   "SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'": {
     "sql": "SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
+    ]
+  },
+  "SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND request_id=:p2 AND role='assistant' AND status='completed' AND model IS NOT NULL AND error IS NULL": {
+    "sql": "SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND request_id=:p2 AND role='assistant' AND status='completed' AND model IS NOT NULL AND error IS NULL",
     "sources": [
       "server/portal/receptionDiagnostics.ts"
     ]
@@ -6557,6 +6563,12 @@
       "server/portal/consultationServices.ts"
     ]
   },
+  "UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind='class_watch' AND state='offered'": {
+    "sql": "UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind='class_watch' AND state='offered'",
+    "sources": [
+      "server/portal/consultationRecords.ts"
+    ]
+  },
   "UPDATE consultation_service_requests SET state='unknown',updated_at=:p2 WHERE environment=:p1 AND state='sending' AND attempted_at<:p3": {
     "sql": "UPDATE consultation_service_requests SET state='unknown',updated_at=:p2 WHERE environment=:p1 AND state='sending' AND attempted_at<:p3",
     "sources": [
@@ -7351,8 +7363,8 @@
       "server/portal/receptionPending.ts"
     ]
   },
-  "UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered') WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)": {
-    "sql": "UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered') WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)",
+  "UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered','$.handling.replyMessageId',:p3) WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)": {
+    "sql": "UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered','$.handling.replyMessageId',:p3) WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)",
     "sources": [
       "server/portal/chat.ts"
     ]

@@ -5,6 +5,38 @@ import {test} from 'node:test';
 import {EventEmitter} from 'node:events';
 import {mysqlConnectionLimit} from '../cloud/mysql/database.mjs';
 import {enrollmentGuideHref} from '../src/utils/enrollmentGuidance.ts';
+import {readReceptionDiagnostics} from '../server/portal/receptionDiagnostics.ts';
+
+test('website diagnostics resolve an old answer only from its own successful request', async () => {
+  const incoming = {id:'user-message', request_id:'learner-request', handling:{state:'answered'}};
+  const matchingReply = {id:'matching-reply', state:'completed'};
+  const calls = [];
+  let failed = false;
+  const db = {query: async (sql, args) => {
+    if (sql.includes('ORDER BY sequence DESC')) return {rows:[incoming]};
+    if (sql.includes('COUNT(*)')) return {rows:[{n:0}]};
+    calls.push(args);
+    if (sql.includes('AND id=:p2')) return {rows:[matchingReply]};
+    assert.match(sql, /request_id=:p2.*status='completed'.*model IS NOT NULL.*error IS NULL/);
+    return {rows:failed ? [] : [matchingReply]};
+  }};
+
+  const result = await readReceptionDiagnostics(db, 'web', 'thread');
+  assert.deepEqual(result.reply, matchingReply);
+  assert.equal(Object.hasOwn(result.incoming, 'request_id'), false);
+  assert.deepEqual(calls.pop(), ['thread','learner-request']);
+
+  failed = true;
+  assert.equal((await readReceptionDiagnostics(db, 'web', 'thread')).reply, null);
+  calls.length = 0;
+  incoming.handling.state = 'deferred';
+  assert.equal((await readReceptionDiagnostics(db, 'web', 'thread')).reply, null);
+  assert.deepEqual(calls, []);
+
+  incoming.handling.replyMessageId = matchingReply.id;
+  assert.deepEqual((await readReceptionDiagnostics(db, 'web', 'thread')).reply, matchingReply);
+  assert.deepEqual(calls, [['thread', matchingReply.id]]);
+});
 
 const fixtureKey = Symbol.for('uper.chatRouteFailover');
 const database = `
@@ -88,7 +120,7 @@ function mountFixture(t, bothFail = false, providers) {
       if(sql.startsWith('UPDATE reception_threads')||sql.startsWith('INSERT INTO reception_activities'))return {rows:[]};
       if(sql.startsWith('SELECT value FROM portal_settings WHERE id=:p1')&&String(args[0]).startsWith('reception_v1:'))return {rows:[]};
       if(sql.startsWith("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling',")){for(const row of messages.filter(m=>m.conversationId===args[0]&&m.requestId===args[1]))row.metadata={...row.metadata,handling:structuredClone(args[2])};return {rows:[]};}
-      if(sql.startsWith("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered')")){for(const row of messages.filter(m=>m.conversationId===args[0]&&m.metadata?.handling?.version===args[1]))row.metadata={...row.metadata,handling:{...row.metadata.handling,state:'answered'}};return {rows:[]};}
+      if(sql.startsWith("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered','$.handling.replyMessageId'")){for(const row of messages.filter(m=>m.conversationId===args[0]&&m.metadata?.handling?.version===args[1]&&['pending','deferred','resume_requested'].includes(m.metadata?.handling?.state)))row.metadata={...row.metadata,handling:{...row.metadata.handling,state:'answered',replyMessageId:args[2]}};return {rows:[]};}
       if(sql.startsWith("UPDATE messages SET status='completed',content=")){const row=messages.find(m=>m.id===args[0]);Object.assign(row,{status:'completed',content:args[1]});return {rows:[]};}
       if (sql.startsWith('SELECT GET_LOCK')) return {rows:[{acquired:fixture.busy?0:1}]};
       if (sql.startsWith('SELECT * FROM messages')) return {rows:messages.filter(row=>row.requestId===args[1])};
@@ -447,7 +479,7 @@ test('website manual pause retains the original turn and only staff-authorised r
  await send({stream:false,resumeReception:true});assert.equal(calls.length,0);
  row.mode='auto';row.owner_id=null;row.data.automation={version:receptionServicePolicy};
  for(const message of messages)message.metadata={...message.metadata,handling:{version:receptionServicePolicy,state:'resume_requested'}};
- const result=await send({stream:false,resumeReception:true});assert.ok(result.reply.modelUsed);assert.equal(messages.length,2);assert.equal(messages[0].metadata.handling.state,'answered');const n=calls.length;
+ const result=await send({stream:false,resumeReception:true});assert.ok(result.reply.modelUsed);assert.equal(messages.length,2);assert.equal(messages[0].metadata.handling.state,'answered');assert.equal(messages[0].metadata.handling.replyMessageId,messages[1].id);const n=calls.length;
  await send({stream:false,resumeReception:true});assert.equal(calls.length,n);assert.equal(messages.length,2);
 });
 

@@ -44,6 +44,7 @@ import { log } from "../logger.ts";
 import { chatFollowupPrompts } from "../../src/utils/chatReplyMetadata.ts";
 import {unifiedConsultationInstruction} from './consultationInstruction.ts';
 import {consultationModelContext,recordConsultationDecision,readConsultationRecord} from './consultationRecords.ts';
+import {groundRequestedComparison} from '../../src/utils/consultationRecord.ts';
 import {recordConsultationAcquisition} from './consultationAcquisition.ts';
 import {lockIdentityRegistry} from './identityConsolidation.ts';
 import {consultationServiceView,actOnConsultationService,confirmConsultationSubscription,consultationSubscriptionPreferences} from './consultationServices.ts';
@@ -709,7 +710,9 @@ export function mountChat(app: Express) {
             onCall:({provider,role},purpose,call)=>log.info('chat.token_usage',{conversationId:conv.id,messageId:assistantId,provider:provider.provider,configuredModel:provider.model,role,purpose,...call}),
             onFailure:failure=>log.warn('chat.consultation_record_failed',{conversationId:conv.id,messageId:assistantId,...failure}),
           });
-          consultationValue=recognized.decision;consultationModelUsed=recognized.model;
+          const lastShown=previousActions[0];
+          const shownTogether=lastShown===previousAssistant?.metadata?.enrollment?lastShown?.rows?.map(row=>row.id)??[]:[];
+          consultationValue=groundRequestedComparison(recognized.decision,shownTogether);consultationModelUsed=recognized.model;
           if(recognized.repair==='failed'&&!helpProposal?.needed)helpProposal={needed:true,blocking:false,category:'knowledge_gap',reason:{zh:'本条咨询需求整理未完成，请核对用户的具体问题。',en:'The enquiry record is incomplete. Review this customer question.',id:'Catatan konsultasi belum lengkap. Periksa pertanyaan pelanggan ini.'}[lang]};
         }
         await transaction(async (c) => {
@@ -747,7 +750,7 @@ export function mountChat(app: Express) {
             ],
           );
           if(canAnswer&&modelUsed){
-            await c.query("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered') WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)",[conv.id,receptionServicePolicy,assistantId]);
+            await c.query("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered','$.handling.replyMessageId',:p3) WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)",[conv.id,receptionServicePolicy,assistantId]);
           }
           if (!modelUsed) {
             await c.query("UPDATE messages SET content=:p2 WHERE id=:p1",[assistantId,receipt]);

@@ -14,7 +14,7 @@ type Db={query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
  * Exact permission and work projections stay shared with detail/mutation code. Full-cohort
  * counts and ranking must not be inferred from the current page. No process cache of ACLs.
  */
-export async function* receptionIndex(db:Db,e:Employee,customerId?:string){
+export async function* receptionIndex(db:Db,e:Employee,customerId?:string,search?:string){
  const env=waEnvironment();
  for(const channel of ['web','whatsapp'] as const){
   let after='';
@@ -22,9 +22,11 @@ export async function* receptionIndex(db:Db,e:Employee,customerId?:string){
    const wa=channel==='whatsapp',table=wa?'whatsapp_conversations':'conversations';
    const source=wa?'whatsapp_messages':'messages',scope=wa?'m.environment=c.environment AND ':'';
    const body=wa?'body':'content',incoming=wa?"direction='in'":"role='user'",auto=wa?"actor='ai' AND direction='out' AND state IN ('accepted','sent','delivered','read','simulated')":"role='assistant' AND model IS NOT NULL AND status='completed'";
+   const searchable=wa?"m.direction IN ('in','out') AND m.kind<>'reaction'":"m.role IN ('user','assistant') AND (m.role='user' AND m.status='saved' OR m.role='assistant' AND m.status='completed')";
    const rows=(await db.query(`SELECT c.id,c.lead_id,c.updated_at,${wa?'c.control':'NULL AS control'},${wa?'NULL AS source':'c.source'},
     JSON_OBJECT('owner',l.profile->'$.owner','fullName',l.profile->'$.fullName','email',l.profile->'$.email','whatsapp',l.profile->'$.whatsapp','identityLifecycle',l.profile->'$.identityLifecycle','identityMergedInto',l.profile->'$.identityMergedInto') AS profile,
     (SELECT SUBSTRING(m.${body},1,240) FROM ${source} m WHERE ${scope}m.conversation_id=c.id ${wa?"AND m.direction<>'note' AND m.kind<>'reaction'":''} ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS preview,
+    ${search?`EXISTS(SELECT 1 FROM ${source} m WHERE ${scope}m.conversation_id=c.id AND ${searchable} AND LOCATE(:p4,LOWER(m.${body}) COLLATE utf8mb4_0900_bin)>0)`:'0'} AS history_match,
     (SELECT MAX(m.created_at) FROM ${source} m WHERE ${scope}m.conversation_id=c.id AND m.${incoming}) AS last_inbound_at,
     (SELECT m.id FROM ${source} m WHERE ${scope}m.conversation_id=c.id AND m.${auto} ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS auto_reply_id,
     (SELECT m.created_at FROM ${source} m WHERE ${scope}m.conversation_id=c.id AND m.${auto} ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS auto_reply_at
@@ -32,7 +34,7 @@ export async function* receptionIndex(db:Db,e:Employee,customerId?:string){
     WHERE ${wa?'c.environment=:p1 AND ':''}c.id>:p2
      AND (:p3 IS NULL OR c.lead_id=:p3 OR l.profile->>'$.identityMergedInto'=:p3 OR EXISTS(SELECT 1 FROM consultation_records cr WHERE cr.environment=:p1 AND cr.channel='${channel}' AND cr.conversation_id=c.id AND cr.lead_id=:p3))
      ${wa?'':"AND EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id)"}
-    ORDER BY c.id LIMIT 200`,[env,after,customerId??null])).rows;
+    ORDER BY c.id LIMIT 200`,[env,after,customerId??null,...(search?[search]:[])])).rows;
    if(!rows.length)break;after=rows.at(-1).id;
    const ids=rows.map(r=>r.id),states=(await db.query("SELECT * FROM reception_threads WHERE environment=:p1 AND channel=:p2 AND conversation_id IN (SELECT id FROM JSON_TABLE(:p3,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked)",[env,channel,JSON.stringify(ids)])).rows;
    const map=new Map(states.map(s=>[s.conversation_id,s]));
@@ -50,7 +52,7 @@ export async function* receptionIndex(db:Db,e:Employee,customerId?:string){
     const state:any=map.get(item.id),help=projectReceptionHelp(state?.data?.help,evidence),queue:any=facts.get(item.id)??{};
     const contact=consultation?.data?.contact;
     yield {...queue,consultation:consultation?{id:consultation.id,qualification:consultation.qualification,qualifiedAt:consultation.first_qualified_at,summary:consultation.data?.summary??'',facts:consultation.data?.facts?.current??{},reachable:channel==='whatsapp'||!!p.email||!!p.whatsapp||!!contact?.email||!!contact?.whatsapp,followup:followupRecords.has(consultation.id)&&consultation.data?.invitation?.state!=='stopped',invitation:consultation.data?.invitation?.state??'none',declined:consultation.data?.invitation?.state==='declined',stopped:consultation.data?.invitation?.state==='stopped'}:null,identityPending:p.identityLifecycle==='pending'||consultation?.data?.identityReview?.state==='pending',automation:state?.data?.automation,control:item.control,channel,id:item.id,leadId:item.lead_id,customerKey:item.lead_id??'visitor:'+item.id,
-     source:channel==='web'?item.source:'whatsapp',name:p.fullName??'Anonymous visitor',email:p.email,phone:p.whatsapp,preview:String(item.preview??''),updatedAt:queue.lastActivityAt??item.updated_at,lastInboundAt:item.last_inbound_at,
+     source:channel==='web'?item.source:'whatsapp',name:p.fullName??'Anonymous visitor',email:p.email,phone:p.whatsapp,preview:String(item.preview??''),historyMatch:Number(item.history_match)===1,updatedAt:queue.lastActivityAt??item.updated_at,lastInboundAt:item.last_inbound_at,
      mode:state?.mode??'auto',ownerId:state?.owner_id??null,help,revision:state?.revision??0,
      service:receptionServiceState({channel,mode:state?.mode,ownerId:state?.owner_id,control:item.control,help,automation:state?.data?.automation}),
      canReply:canWhatsAppReply(e,p)||canClaimRecord(e,p),lastSeenAt:state?.data?.lastSeenAt,lastAutoReplyId:item.auto_reply_id??null,lastAutoReplyAt:item.auto_reply_at??null,
@@ -70,10 +72,10 @@ export async function listReception(db:Db,e:Employee,query:any={}){
  const consultationGroups={anonymous:new Set<string>(),customers:new Set<string>(),noRoute:new Set<string>(),followup:new Set<string>(),declined:new Set<string>(),stopped:new Set<string>()};
  const search=String(query.search??'').toLowerCase().trim().slice(0,191),filter=String(query.filter??'all');
  let followTarget:any;
- for await(const item of receptionIndex(db,e)){
+ for await(const item of receptionIndex(db,e,undefined,search)){
   const target=receptionFollowTarget([item]);if(target&&(!followTarget||(crmInstant(target.lastAutoReplyAt)?.getTime()??0)>(crmInstant(followTarget.lastAutoReplyAt)?.getTime()??0)))followTarget=target;
   if(query.channel&&query.channel!==item.channel)continue;
-  if(search&&![item.name,item.email,item.phone,item.preview,...(item.help?.issues??[]).map((i:any)=>i.reason)].some(v=>String(v??'').toLowerCase().includes(search)))continue;
+  if(search&&!item.historyMatch&&![item.name,item.email,item.phone,...(item.help?.issues??[]).map((i:any)=>i.reason)].some(v=>String(v??'').toLowerCase().includes(search)))continue;
   if(query.level&&!item.consultation?.facts?.level?.fact?.value?.includes(query.level))continue;
   if(query.format&&!item.consultation?.facts?.format?.fact?.value?.includes(query.format))continue;
   if(query.period&&!item.consultation?.facts?.schedule?.fact?.value?.periods?.includes(query.period))continue;
@@ -96,7 +98,7 @@ export async function listReception(db:Db,e:Employee,query:any={}){
  }
  for(const key of ['waiting','mine','assistance'] as const)counts[key]=queueGroups[key].size;
  const total=groups.size,page=Math.min(pageRequested,Math.max(1,Math.ceil(total/pageSize)));
- const safe=(r:any)=>{const {email,phone,threads,...row}=r;return row;};
+ const safe=(r:any)=>{const {email,phone,historyMatch,threads,...row}=r;return row;};
  const items=[...groups.values()].sort((a,b)=>compareReceptionWork(a,b,e.id,sort,now)).slice((page-1)*pageSize,page*pageSize).map(r=>({...safe(r),threads:r.threads.map(safe)}));
  return {items,total,page,pageSize,totalPages:Math.max(1,Math.ceil(total/pageSize)),counts,consultationCounts:Object.fromEntries(Object.entries(consultationGroups).map(([key,set])=>[key,set.size])),followTarget:followTarget?safe(followTarget):null,serverTime:new Date(now).toISOString()};
 }

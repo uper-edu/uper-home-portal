@@ -17,7 +17,7 @@ export function receptionTiming(help:ReceptionHelp,now=Date.now()){
   const expired=help.escalated===true||elapsed>=target;
   return {elapsed,remaining:Math.max(0,target-elapsed),expired,done,percent:Math.min(100,elapsed/(expired?help.claimSeconds:target)*100)};
 }
-export function receptionDuration(seconds:number){const s=Math.max(0,Math.floor(seconds));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+export function receptionDuration(seconds:number){const total=Math.max(0,Math.floor(seconds)),hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),secs=total%60,clock=(value:number)=>String(value).padStart(2,'0');return hours?hours+':'+clock(minutes)+':'+clock(secs):clock(minutes)+':'+clock(secs);}
 export function receptionMessageLink(value:string){try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)?{href:url.href,label:url.hostname}:undefined;}catch{return undefined;}}
 /** Without a baseline, explicitly starting follow opens the latest eligible reply. */
 export function receptionFollowTarget(items:{channel:string;id:string;mode:string;ownerId?:string|null;help?:ReceptionHelp;lastAutoReplyId?:string|null;lastAutoReplyAt?:string|null;service?:{canGenerate:boolean}}[],previous?:Map<string,string>,after?:number){

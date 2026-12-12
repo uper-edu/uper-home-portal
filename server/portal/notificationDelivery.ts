@@ -84,6 +84,16 @@ export function recipients(
 ) {
   return resolveRecipients(rule, lead, employees, leadId).ids;
 }
+
+/** Delivery records store the employee id. Show the directory name without changing that id. */
+export function recipientDisplayName(
+  recipient: string,
+  employees: Array<{ id: string; displayName?: string }>,
+) {
+  const id = recipient.startsWith("personal:") ? recipient.slice(9) : recipient;
+  const name = employees.find((employee) => employee.id === id)?.displayName?.trim();
+  return name || undefined;
+}
 export function priority(event: string, payload: any, lead: any) {
   return (
     payload.priority ||

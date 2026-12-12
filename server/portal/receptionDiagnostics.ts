@@ -21,9 +21,15 @@ export async function readReceptionDiagnostics(db:Db,channel:'web'|'whatsapp',id
   const reply=replyId?(await db.query("SELECT id,state,actor,created_at,claimed_at,NULLIF(data->>'$.reason','null') AS reason,data->'$.failures' AS failures FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='out'",[waEnvironment(),id,replyId])).rows[0]??null:null;
   return {incoming,pendingCount:Number(coverage?.n??0),oldestPendingAt:coverage?.oldest??null,jobs,reply};
  }
- const incoming=(await db.query("SELECT id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1",[id])).rows[0]??null;
+ const [latest]=(await db.query("SELECT id,request_id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1",[id])).rows;
+ const {request_id:requestId,...incoming}=latest??{};
  const coverage=(await db.query("SELECT COUNT(*) AS n,MIN(created_at) AS oldest FROM messages WHERE conversation_id=:p1 AND role='user' AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested','queued')",[id,receptionServicePolicy])).rows[0];
- const replyId=incoming?.handling?.replyMessageId;
- const reply=replyId?(await db.query("SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'",[id,replyId])).rows[0]??null:null;
- return {incoming,pendingCount:Number(coverage?.n??0),oldestPendingAt:coverage?.oldest??null,jobs:[],reply};
+ const replyId=incoming.handling?.replyMessageId;
+ let reply=null;
+ if(replyId){
+  reply=(await db.query("SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'",[id,replyId])).rows[0]??null;
+ }else if(requestId&&incoming.handling?.state==='answered'){
+  reply=(await db.query("SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND request_id=:p2 AND role='assistant' AND status='completed' AND model IS NOT NULL AND error IS NULL",[id,requestId])).rows[0]??null;
+ }
+ return {incoming:latest?incoming:null,pendingCount:Number(coverage?.n??0),oldestPendingAt:coverage?.oldest??null,jobs:[],reply};
 }

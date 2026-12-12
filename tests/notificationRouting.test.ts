@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { defaults } from "../server/portal/policy.ts";
-import { resolveRecipients } from "../server/portal/notificationDelivery.ts";
+import { recipientDisplayName, resolveRecipients } from "../server/portal/notificationDelivery.ts";
 import type { Employee } from "../server/portal/identity.ts";
 const leader: Employee = {
   id: "leader-sales",
@@ -307,3 +307,11 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
     );
   });
 }
+
+test('delivery records show the employee name without changing the stored id', () => {
+  const employees = [{ id: 'ac9c8ec4-8a99-48d1-ab45-0f945c1f969e', displayName: '张英' }];
+  assert.equal(recipientDisplayName(employees[0].id, employees), '张英');
+  assert.equal(recipientDisplayName('personal:' + employees[0].id, employees), '张英');
+  assert.equal(recipientDisplayName('Monite', employees), undefined);
+  assert.equal(recipientDisplayName('personal:', employees), undefined);
+});
