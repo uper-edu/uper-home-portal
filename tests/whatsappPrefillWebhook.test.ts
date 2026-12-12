@@ -6,11 +6,23 @@ after(()=>{for(const [k,v] of Object.entries(before))if(v===undefined)delete pro
 const settings={businessId:'business',wabaId:'waba',phoneNumberId:'phone',displayNumber:'+628000009999'};
 const hook=stubModules([
  ['/cloud/mysql/runtime.mjs',`const fail=()=>{throw Error('Prefill fixture may never open a database or emit events');};export const nativePool={query:(...a)=>globalThis.__waPrefillTest.db.query(...a)},pool=nativePool,initialize=fail,connection=fail,event=fail,id=fail;export const tx=work=>globalThis.__waPrefillTest.tx(work);`],
- ['/server/portal/whatsappSettings.ts',`export const waEnvironment=()=> 'dev',readWhatsAppSettings=async()=>(${JSON.stringify(settings)}),whatsAppCredential=async()=>({appSecret:'synthetic-webhook-secret'}),waCredentialTarget=()=> 'synthetic',waSettingsKey=()=> 'whatsapp_v1:dev',saveWhatsAppSettings=()=>{throw Error('No settings write');};`],
+ ['/server/portal/whatsappSettings.ts',`export const waEnvironment=()=> 'dev',readWhatsAppSettings=async()=>(${JSON.stringify(settings)}),whatsAppVerifySource=async()=>({value:{verifyToken:'synthetic-verify-only-secret'}}),whatsAppCredential=async()=>({appSecret:'synthetic-webhook-secret'}),waCredentialTarget=()=> 'synthetic',waSettingsKey=()=> 'whatsapp_v1:dev',saveWhatsAppSettings=()=>{throw Error('No settings write');};`],
 ]);
 const {mountWhatsAppWebhook}=await import('../server/portal/whatsappWebhook.ts');
 const {prepareWhatsAppPrefill,readWhatsAppPrefill}=await import('../server/portal/whatsappPrefill.ts');
 const {whatsAppPrefillText}=await import('../src/utils/whatsappPrefill.ts');hook.deregister();
+test('callback handshake uses the independent token, not the message signing secret',async()=>{
+  let get:any;
+  mountWhatsAppWebhook({get:(path:string,handler:any)=>{assert.equal(path,'/api/integrations/whatsapp/webhook');get=handler;},post:()=>{}} as any);
+  const verify=async(token:string)=>{
+    let status=200,body='';
+    const response={status:(n:number)=>{status=n;return response;},end:()=>{},type:()=>response,send:(v:string)=>{body=v;}};
+    await get({query:{'hub.mode':'subscribe','hub.verify_token':token,'hub.challenge':'challenge-123'}},response);
+    return {status,body};
+  };
+  assert.deepEqual(await verify('synthetic-verify-only-secret'),{status:200,body:'challenge-123'});
+  assert.deepEqual(await verify('synthetic-webhook-secret'),{status:403,body:''});
+});
 function fixture(){
  let state:any={entries:new Map(),messages:[],receipts:new Set(),failMessage:false};
  const db={query:async(sql:string,a:any[]=[])=>{

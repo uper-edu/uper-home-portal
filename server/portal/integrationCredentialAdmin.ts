@@ -49,13 +49,15 @@ async function targetFor(db: CredentialClient, slot: Slot, lock=false,metaReques
   const id = slot.resource;
   switch (slot.type) {
     case 'whatsapp': {
-      if(id!=='default')return fail(404,'credential_not_found');
-      const {readWhatsAppSettings,waCredentialTarget}=await import('./whatsappSettings.ts');
-      const settings=await readWhatsAppSettings(db);
-      return {id:waCredentialTarget(settings),legacy:()=>undefined,fields:['accessToken','appSecret','verifyToken'],
+      if(id!=='default'&&id!=='webhook')return fail(404,'credential_not_found');
+      const {readWhatsAppSettings,waCredentialTarget,waVerifyTarget}=await import('./whatsappSettings.ts');
+      if(id==='webhook')return {id:waVerifyTarget,legacy:()=>undefined,fields:['verifyToken'],context:[],
+        validation:'manual',validate:async values=>values.verifyToken?.length>=20};
+      const settings=await readWhatsAppSettings(db,lock);
+      return {id:waCredentialTarget(settings),legacy:()=>undefined,fields:['accessToken','appSecret'],
         context:[settings.businessId,settings.appId,settings.wabaId,settings.phoneNumberId],validation:'manual',
         validate:async values=>Boolean(settings.appId&&settings.wabaId&&settings.phoneNumberId&&
-          values.accessToken?.length>=20&&values.appSecret?.length>=16&&values.verifyToken?.length>=20)};
+          values.accessToken?.length>=20&&values.appSecret?.length>=16)};
     }
     case 'meta-capi': {
       if(id!=='default')return fail(404,'credential_not_found');
@@ -162,6 +164,7 @@ function setupValues(slot:Slot,state:Awaited<ReturnType<typeof credentialState>>
   if(Object.keys(supplied).some(field=>!destination.fields.includes(field)))return fail(400,'credential_invalid');
   // Retain secrets only from a decryptable version bound to this exact account.
   // The revision and target are checked under the existing locks in both phases.
+  if(slot.resource==='webhook')return parseValues(destination.fields,input);
   const current=credentialSource(state,slot,destination.id,destination.legacy);
   const values:CredentialValues=Object.assign(Object.create(null),current.source==='managed'?current.value:{});
   let entered=false;
@@ -383,7 +386,10 @@ export function mountIntegrationCredentials(app: Express, {
     await requireAdministrator(q);
     const slot=slotFor(q),state=await credentialState(pool,slot);
     const destination=await target(pool,slot);
-    r.json({...safeCredentialState(state,!usesDirectCredentialSetup(slot.type)),source:credentialSource(state,slot,destination.id,destination.legacy).source,
+    const {source}=slot.type==='whatsapp'&&slot.resource==='webhook'
+      ?await (await import('./whatsappSettings.ts')).whatsAppVerifySource(pool,state)
+      :credentialSource(state,slot,destination.id,destination.legacy);
+    r.json({...safeCredentialState(state,!usesDirectCredentialSetup(slot.type)),source,
       ...(slot.type==='meta-ads'?{metaAds:state.active?.metaAds}:{}),
       ...(slot.type==='meta-capi'?{metaCapi:state.active?.metaCapi}:{}),
       keyringReady:keyringReady(),
@@ -406,9 +412,13 @@ export function mountIntegrationCredentials(app: Express, {
     const actions=directSetup?['set','revoke']:['stage','import','verify','activate','revoke'];
     if (!actions.includes(action) || !Number.isSafeInteger(revision) ||
       typeof requestId!=='string' || !uuid.test(requestId)) return fail(400,'credential_invalid');
+    const checkWhatsAppTarget=(destination:Target)=>{
+      if(slot.type==='whatsapp'&&slot.resource==='default'&&JSON.stringify(q.body.targetContext)!==JSON.stringify(destination.context))
+        return fail(409,'credential_conflict');
+    };
     const opId='integration:'+requestId;
     const setupId=action==='set'?randomUUID():undefined;
-    let fingerprint=createHash('sha256').update(JSON.stringify([slot,action,revision,q.body.version,q.body.confirmed,...(slot.type==='meta-capi'?[q.body.targetContext]:[])])).digest('hex');
+    let fingerprint=createHash('sha256').update(JSON.stringify([slot,action,revision,q.body.version,q.body.confirmed,...(slot.type==='meta-capi'||slot.type==='whatsapp'&&slot.resource==='default'?[q.body.targetContext]:[])])).digest('hex');
     if(action==='stage'||action==='set'){
       if(!keyringReady())return fail(422,'credential_keyring_unavailable');
       const keyring=readCredentialKeyring();
@@ -428,6 +438,7 @@ export function mountIntegrationCredentials(app: Express, {
       }
       if(state.revision!==revision)return fail(409,'credential_conflict');
       const destination=await target(db,slot,true);
+      checkWhatsAppTarget(destination);
       const aiSettings=slot.type==='ai'&&(action==='revoke'||action==='set'&&verification===true)?await aiState(db):undefined;
       const supplierId=isAiSupplierId(slot.resource)?slot.resource:undefined;
       const supplier=supplierId&&aiSettings?.suppliers?.[supplierId];
@@ -511,6 +522,7 @@ export function mountIntegrationCredentials(app: Express, {
         const destination=await target(db,slot,true);
         if(state.revision!==revision)return fail(409,'credential_conflict');
         if(action==='set'&&destination.legacyMiniMaxInUse)return fail(409,'credential_minimax_legacy_in_use');
+        checkWhatsAppTarget(destination);
         if(destination.validation==='manual'&&q.body.confirmed!==true)return fail(403,'credential_manual_confirmation_required');
         if(slot.type==='meta-capi'&&(q.body.confirmed!==true||JSON.stringify(q.body.targetContext)!==JSON.stringify(destination.context)))
           return fail(403,'credential_capi_confirmation_required');

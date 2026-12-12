@@ -36,6 +36,14 @@ const chapters=[
      'Pilih Uji & simpan untuk menerapkan perubahan setelah kedua model lulus. Jika hasil belum jelas, pilih Periksa hasil sebelum mencoba lagi.',
      '修改后点「测试并保存」，主备都通过才生效。结果未确认时，先点「核对本次结果」。'],
   ]},
+  {id:'whatsapp',title:['WhatsApp credentials','Kredensial WhatsApp','WhatsApp 凭证'],steps:[
+    ['In Integrations → WhatsApp, open Manage Verify Token and save a random token of at least 20 characters. Enter the same value in Meta to verify the callback URL.',
+     'Di Integrasi → WhatsApp, buka Kelola Verify Token dan simpan token acak minimal 20 karakter. Masukkan nilai yang sama di Meta untuk memverifikasi URL callback.',
+     '在「集成配置 → WhatsApp」直接点击「管理 Verify Token」，单独保存至少 20 个字符的随机令牌。在 Meta 填写相同的值以验证回调地址。'],
+    ['Set WhatsApp Access Token and Meta App Secret separately under Messaging credentials. Saving the Verify Token alone does not enable messaging.',
+     'Atur WhatsApp Access Token dan Meta App Secret di Kredensial pesan. Menyimpan Verify Token saja tidak mengaktifkan pengiriman pesan.',
+     '在「消息收发凭证」单独管理 WhatsApp Access Token 和 Meta App Secret。只保存 Verify Token 不会启用消息收发。'],
+  ]},
   {id:'environment',title:['Version and test environment','Versi dan lingkungan uji','版本与测试环境'],steps:[
     ['Open Version and environment from your account menu to check the build and source commit.',
      'Buka Versi dan lingkungan dari menu akun untuk memeriksa build dan commit sumber.',
