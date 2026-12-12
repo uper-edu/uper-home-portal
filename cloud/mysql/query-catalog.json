@@ -6719,8 +6719,8 @@
       "server/portal/consultationServices.ts"
     ]
   },
-  "UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind='class_watch' AND state='offered'": {
-    "sql": "UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind='class_watch' AND state='offered'",
+  "UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind IN ('summary','comparison','class_watch') AND state='offered'": {
+    "sql": "UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind IN ('summary','comparison','class_watch') AND state='offered'",
     "sources": [
       "server/portal/consultationRecords.ts"
     ]

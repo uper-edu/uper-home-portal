@@ -7,6 +7,7 @@ import {useReceptionSync,useVisibleReceipt} from '../../hooks/useReceptionSync';
 import {receptionRequest as request} from '../../utils/receptionRefresh';
 import {useReceptionDrafts,useReceptionDeadline} from '../../hooks/useReceptionDrafts';
 import {ReceptionLearnerLinks} from './ReceptionLearnerLinks';
+import {consultationOfferLabel} from '../../utils/consultationPresentation';
 import {AdminSingleSelect} from '../admin/AdminSingleSelect';
 import {useLocation,useNavigate} from 'react-router-dom';
 import {monitorApi,monitorRecordFocus} from '../../utils/consultationMonitor';
@@ -117,6 +118,11 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
  const authorized=c?.contactServiceReturn?.messageIds??[];
  const candidates=c?.channel==='web'?authorizedReceptionIssues(h,authorized):[];
  const explicit=issueTargets[selected]??[];
+ const [replyTarget,setReplyTarget]=useState<{thread:string;id:string}>();
+ const pendingRequests=c?.channel==='web'&&selected==='web/'+c.id?(detail.consultation?.requests??[]).filter((item:any)=>
+   item.state==='requested'&&item.delivery_channel==='current'&&['answer','class_watch'].includes(item.kind)):[];
+ const followupId=replyTarget?.thread===selected?replyTarget.id:undefined;
+ useEffect(()=>setReplyTarget(undefined),[selected]);
  const automatic=!explicit.length&&candidates.length===1;
  const focusedIssues=automatic?[candidates[0].id]:explicit;
  const needsChoice=!explicit.length&&candidates.length>1;
@@ -254,7 +260,37 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
  function locate(id:string){stopFollowing();setPane('chat');const node=messages.current?.querySelector<HTMLElement>('[data-message-id="'+CSS.escape(id)+'"]');if(node){stick.current=false;requestAnimationFrame(()=>{if(node.isConnected&&selectedRef.current===selected){node.scrollIntoView({block:'center',behavior:'smooth'});node.focus({preventScroll:true});}});}else setError('reception_evidence_not_loaded');}
  function updateDraft(value:string){stopFollowing();setDrafts(old=>({...old,[draftKey]:value}));}
  function insertEmoji(value:string){const input=compose.current,result=emojiInsert(draftsRef.current[draftKey]??'',value,input?.selectionStart??d.length,input?.selectionEnd??d.length);if(!result){setError('reception_reply_too_long');return;}updateDraft(result.value);setEmoji(false);requestAnimationFrame(()=>{compose.current?.focus();compose.current?.setSelectionRange(result.caret,result.caret);});}
- async function mutate(kind:'actions'|'messages',extra:any,target=c){if(!target||frozen||busy||uncertain||sending.current)return;stopFollowing();const key=target.channel+'/'+target.id,body={requestId:crypto.randomUUID(),revision:target.revision,...(kind==='messages'&&extra.kind!=='note'?{inReplyTo:receptionIssueReplySources(target.help,issueTargets[key]??[],receptionVisibleReplyIds(detailRef.current?.messages??[]),target.contactServiceReturn?.messageIds??[]),issueIds:issueTargets[key]??[]}:{}),...(kind==='actions'&&['finish','resume','mode','resolve'].includes(extra.action)?{continuePending:true}:{}),...extra};sending.current=true;setBusy(true);setError('');try{await request(base+'/'+key+'/'+kind,body);if(kind==='messages'){if(extra.kind!=='note')setIssueTargets(old=>({...old,[key]:[]}));const writtenKey=key+(extra.kind==='note'?':note':'');setDrafts(old=>old[writtenKey]===extra.text?{...old,[writtenKey]:''}:old);}if(extra.action==='verify'){const issueKey=key+':issue:'+extra.issueId;setDrafts(old=>old[issueKey]===extra.text?{...old,[issueKey]:''}:old);}if(extra.action==='finish')setDialog(null);await Promise.all([load(),read(key)]);return true;}catch(e){if(!(e as any).status||(e as any).status>=500)setUncertain({key,requestId:body.requestId,kind,issueIds:body.issueIds??[],draftKey:extra.template?key+':template':extra.action==='contact_stop'?key+':contact':key+(extra.kind==='note'?':note':''),submitted:extra.template?draftsRef.current[key+':template']:extra.action==='contact_stop'?draftsRef.current[key+':contact']:extra.text});setError((e as Error).message);if([401,403].includes((e as any).status))forget(true);if((e as any).status===409)void read(key);return false;}finally{sending.current=false;setBusy(false);}}
+ async function mutate(kind:'actions'|'messages',extra:any,target=c){
+  if(!target||frozen||busy||uncertain||sending.current)return;
+  stopFollowing();
+  const key=target.channel+'/'+target.id;
+  const replying=kind==='messages'&&extra.kind!=='note';
+  const body={requestId:crypto.randomUUID(),revision:target.revision,...(replying?{
+   inReplyTo:receptionIssueReplySources(target.help,issueTargets[key]??[],receptionVisibleReplyIds(detailRef.current?.messages??[]),target.contactServiceReturn?.messageIds??[]),
+   issueIds:issueTargets[key]??[],
+   ...(key===selected&&followupId?{consultationFollowupId:followupId}:{}),
+  }:{}),...(kind==='actions'&&['finish','resume','mode','resolve'].includes(extra.action)?{continuePending:true}:{}),...extra};
+  sending.current=true;setBusy(true);setError('');
+  try{
+   await request(base+'/'+key+'/'+kind,body);
+   if(replying){
+    setIssueTargets(old=>({...old,[key]:[]}));
+    setReplyTarget(previous=>previous?.thread===key?undefined:previous);
+   }
+   if(kind==='messages'){
+    const writtenKey=key+(extra.kind==='note'?':note':'');
+    setDrafts(old=>old[writtenKey]===extra.text?{...old,[writtenKey]:''}:old);
+   }
+   if(extra.action==='verify'){const issueKey=key+':issue:'+extra.issueId;setDrafts(old=>old[issueKey]===extra.text?{...old,[issueKey]:''}:old);}
+   if(extra.action==='finish')setDialog(null);
+   await Promise.all([load(),read(key)]);return true;
+  }catch(error){
+   if(!(error as any).status||(error as any).status>=500)setUncertain({key,requestId:body.requestId,kind,issueIds:body.issueIds??[],draftKey:extra.template?key+':template':extra.action==='contact_stop'?key+':contact':key+(extra.kind==='note'?':note':''),submitted:extra.template?draftsRef.current[key+':template']:extra.action==='contact_stop'?draftsRef.current[key+':contact']:extra.text});
+   if((error as Error).message==='consultation_followup_unavailable')setReplyTarget(undefined);
+   if([401,403].includes((error as any).status))forget(true);
+   setError((error as Error).message);if((error as any).status===409)void read(key);return false;
+  }finally{sending.current=false;setBusy(false);}
+ }
  async function replyToIssue(issueId:string){
   if(!c||frozen||busy||uncertain||!detail.canReply||c.ownerId&& !mine)return;
   const key=c.channel+'/'+c.id;stopFollowing();
@@ -337,6 +373,12 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
    {recordFocus||!detail.canReply||c.ownerId&&!mine?null:c.mode==='auto'&&!mine?null:<form ref={composerForm} className="reception-composer" aria-describedby={!note&&contactRestrictionText&&(c.channel!=='whatsapp'||customerWindow(c.lastInboundAt))?'reception-contact-reply-restriction':undefined} onSubmit={e=>{e.preventDefault();if(canSend&&d.trim())void mutate('messages',{kind:note?'note':'text',text:d,...(!note&&c.channel==='web'?{issueIds:focusedIssues,inReplyTo:replySources}:{})});}}>
 
      {!note&&<ReceptionReplyFocus selected={issueTargets[selected]??[]} issues={receptionOpenIssues(h)} messages={detail.messages} lang={lang} busy={frozen||busy||!!uncertain} onLocate={locate} onDetails={inspectIssue} onRemove={id=>{stopFollowing();setIssueTargets(old=>({...old,[selected]:(old[selected]??[]).filter(i=>i!==id)}));}}/>}
+     {!frozen&&!note&&canSend&&pendingRequests.map((item:any)=><div key={item.id}>
+      <button className="admin-compact-action" type="button" aria-pressed={followupId===item.id} disabled={busy||!!uncertain}
+       onClick={()=>{stopFollowing();setReplyTarget(followupId===item.id?undefined:{thread:selected,id:item.id});compose.current?.focus();}}>
+       {followupId===item.id?t('正在回复 · 点击取消','Replying · Cancel','Membalas · Batalkan'):t('回复此请求','Reply to this request','Balas permintaan ini')} · {consultationOfferLabel(item.kind,lang)}
+      </button> {item.data?.proposal?.reason}
+     </div>)}
      {!note&&automatic&&<p role="status">{t('正在答复','Replying to','Sedang menjawab')} · {issueCopy(candidates[0],lang).title}</p>}
      {!note&&needsChoice&&<fieldset><legend>{t('选择本次答复的问题','Choose a question to answer','Pilih pertanyaan untuk dijawab')}</legend>{candidates.map(issue=><button type="button" key={issue.id} onClick={()=>void replyToIssue(issue.id)}>{issueCopy(issue,lang).title}</button>)}</fieldset>}
      {(note||c.channel==='whatsapp'&&customerWindow(c.lastInboundAt))&&<WhatsAppCostPreview billing={c.channel==='whatsapp'?detail.billing:null} note={note} lang={lang} now={now}/>}
@@ -349,7 +391,8 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
     </form>}
    </>}</main>
    {c&&<aside className="reception-context reception-context-workspace"><header><button className="reception-mobile-back" onClick={()=>setPane('chat')} title={t('返回对话','Back to chat','Kembali ke chat')} aria-label={t('返回对话','Back to chat','Kembali ke chat')}><ArrowLeft size={21}/></button><h2>{t('客户资料','Customer details','Detail pelanggan')}</h2>{detail.canShareLearnerLinks&&
-      <ReceptionLearnerLinks key={selected} lang={lang} isLight={isLight}/>}<button className="reception-context-close" onClick={()=>setPane('chat')} title={t('关闭资料','Close details','Tutup detail')} aria-label={t('关闭资料','Close details','Tutup detail')}><X size={18}/></button></header><ReceptionCustomerWorkspace issueFocus={issueFocus} detail={detail} lang={lang} isLight={isLight} now={now} onInteract={stopFollowing} onLocate={locate} onDenied={denied} onDiagnostics={records=>{stopFollowing();setAudit({key:selected,records});setDialog('help');}} queueControl={mine&&detail.canReply?<AdminPageAction icon={LogOut} label={t('交回人工队列','Return to staff queue','Kembalikan ke antrean staf')} description={t('交给其他销售接手，保留问题和等待时间，AI保持暂停。','Let another staff member take over. Keep questions and waiting time; AI stays paused.','Biarkan staf lain mengambil alih. Pertanyaan dan waktu tunggu tetap; AI tetap dijeda.')} disabled={frozen||busy||!!uncertain} onClick={()=>void mutate('actions',{action:'release'})}/>:null} issues={<ReceptionIssues key={selected} focus={issueFocus} state={work.state} selected={explicit} windowState={windowState} onLimit={focusTemplate} help={h} messages={detail.messages} lang={lang} canVerify={work.canVerify} busy={frozen||busy||!!uncertain} drafts={Object.fromEntries(receptionOpenIssues(h).map(i=>[i.id,drafts[selected+':issue:'+i.id]??'']))} onEdit={stopFollowing} onDraft={(id,text)=>{stopFollowing();setDrafts(old=>({...old,[selected+':issue:'+id]:text}));}} onVerify={(issueId,text)=>void mutate('actions',{action:'verify',issueId,text})} onLocate={locate} canReply={canTarget} replying={mine} onReply={replyToIssue}/>} contactControls={<ReceptionContactControls key={selected} thread={c} lang={lang} isLight={isLight} canReply={!!detail.canRecordContact} busy={frozen||busy||!!uncertain} draft={drafts[selected+':contact']??''} onDraft={value=>{stopFollowing();setDrafts(old=>({...old,[selected+':contact']:value}));}} onAction={value=>mutate('actions',value)} onOpen={id=>choose('whatsapp/'+id)}/>} emailControl={<>{!frozen&&detail.canReply&&detail.consultation?.subscription?.state==='confirmed'&&<CourseEmailControl key={selected} threadKey={selected} lang={lang} isLight={isLight}/> }</>}/>
+      selected===c.channel+'/'+c.id&&<ReceptionLearnerLinks key={actorId+':'+selected} channel={c.channel} conversationId={c.id} lang={lang} isLight={isLight}/>}
+      <button className="reception-context-close" onClick={()=>setPane('chat')} title={t('关闭资料','Close details','Tutup detail')} aria-label={t('关闭资料','Close details','Tutup detail')}><X size={18}/></button></header><ReceptionCustomerWorkspace issueFocus={issueFocus} detail={detail} lang={lang} isLight={isLight} now={now} onInteract={stopFollowing} onLocate={locate} onDenied={denied} onDiagnostics={records=>{stopFollowing();setAudit({key:selected,records});setDialog('help');}} queueControl={mine&&detail.canReply?<AdminPageAction icon={LogOut} label={t('交回人工队列','Return to staff queue','Kembalikan ke antrean staf')} description={t('交给其他销售接手，保留问题和等待时间，AI保持暂停。','Let another staff member take over. Keep questions and waiting time; AI stays paused.','Biarkan staf lain mengambil alih. Pertanyaan dan waktu tunggu tetap; AI tetap dijeda.')} disabled={frozen||busy||!!uncertain} onClick={()=>void mutate('actions',{action:'release'})}/>:null} issues={<ReceptionIssues key={selected} focus={issueFocus} state={work.state} selected={explicit} windowState={windowState} onLimit={focusTemplate} help={h} messages={detail.messages} lang={lang} canVerify={work.canVerify} busy={frozen||busy||!!uncertain} drafts={Object.fromEntries(receptionOpenIssues(h).map(i=>[i.id,drafts[selected+':issue:'+i.id]??'']))} onEdit={stopFollowing} onDraft={(id,text)=>{stopFollowing();setDrafts(old=>({...old,[selected+':issue:'+id]:text}));}} onVerify={(issueId,text)=>void mutate('actions',{action:'verify',issueId,text})} onLocate={locate} canReply={canTarget} replying={mine} onReply={replyToIssue}/>} contactControls={<ReceptionContactControls key={selected} thread={c} lang={lang} isLight={isLight} canReply={!!detail.canRecordContact} busy={frozen||busy||!!uncertain} draft={drafts[selected+':contact']??''} onDraft={value=>{stopFollowing();setDrafts(old=>({...old,[selected+':contact']:value}));}} onAction={value=>mutate('actions',value)} onOpen={id=>choose('whatsapp/'+id)}/>} emailControl={<>{!frozen&&detail.canReply&&detail.consultation?.subscription?.state==='confirmed'&&<CourseEmailControl key={selected} threadKey={selected} lang={lang} isLight={isLight}/> }</>}/>
    </aside>}
   </div>
   {billingOpen&&<WhatsAppBillingReport lang={lang} isLight={isLight} onClose={()=>setBillingOpen(false)}/>}

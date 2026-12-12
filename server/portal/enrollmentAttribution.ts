@@ -1,4 +1,6 @@
 import {attachWhatsAppEnrollment} from './whatsappEnrollment.ts';
+import {whatsAppMetaSource} from '../../src/utils/metaWhatsApp.ts';
+import {chatLandingPage} from '../../src/utils/chatLanding.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {promotionAttribution,resolvePromotion} from './attribution.ts';
 import type {EnrollmentOrderSalesAssistance,EnrollmentSalesAssistanceRow} from '../../src/utils/crmEnrollmentManagement.ts';
@@ -73,7 +75,7 @@ async function readConsultationReference(c:Client, params:URLSearchParams, now:n
   return source?{reference:refs[0],source}:undefined;
 }
 
-export async function createEnrollmentConsultation(c:Client, query:unknown, visitor:string, now=Date.now(), surfaceInput?:unknown, observation?:string) {
+export async function createEnrollmentConsultation(c:Client, query:unknown, visitor:string, now=Date.now(), surfaceInput?:unknown, observation?:string, receptionVia?:'ai_chat'|'whatsapp') {
   const params=promotionQuery(query);
   const reportedSource=metaSource(params,typeof surfaceInput==='string'?surfaceInput:'/enrollment');
   const observationKey=createHash('sha256').update(JSON.stringify([reportedSource.parameters,reportedSource.conflicts,observation??''])).digest('hex');
@@ -85,6 +87,7 @@ export async function createEnrollmentConsultation(c:Client, query:unknown, visi
   if(!verified&&!surface)return null;
   const source:ConsultationSource={
     ...(verified?attribution:{entry:attribution.entry,lang:attribution.lang,verified:false}),
+    ...(receptionVia&&{via:receptionVia}),
     expiresAt:now+consultationLifetime,consultationSurface:surface,
     reportedSource,observationKey,
     ...(inherited?{firstReportedSource:inherited.source.firstReportedSource??inherited.source.reportedSource,priorConsultationReference:inherited.reference}:{}),
@@ -130,6 +133,30 @@ export async function issueEnrollmentSalesLink(c:Client,reference:unknown,employ
   await c.query(`UPDATE enrollment_record_attribution SET attribution=:p2
     WHERE kind='consultation' AND record_id=:p1`,[reference,{...source,salesLinks:[...links,link]}]);
   return {salesReference:link.reference};
+}
+
+export async function receptionSalesLink(db:Client,channel:'web'|'whatsapp',conversation:any,employee:{id:string;displayName?:string},now=Date.now()) {
+  const touch=conversation.source?.last??conversation.source?.first??conversation.source;
+  const page=new URL(chatLandingPage(conversation.attribution?.page)||'/chat','https://portal.invalid');
+  const evidence=channel==='web'?metaSource(page.searchParams,page.pathname):whatsAppMetaSource(touch);
+  const params=new URLSearchParams(evidence.status==='conflict'?{}:evidence.parameters);
+  const original=channel==='web'?page.searchParams:new URLSearchParams(touch?.parameters??{});
+  const language=original.get('lang');
+  if(language&&['en','zh','id'].includes(language))params.set('lang',language);
+  const entry=promotionEntryPoint(original.get('entry_point'));
+  if(entry)params.set('entry_point',entry);
+  const via=channel==='web'?'ai_chat':'whatsapp';
+  params.set('enrollment_via',via);
+  const surface=channel==='web'?page.pathname:touch?.landingPath;
+  const origin=enrollmentConsultationSurfaces.find(path=>path===surface)??'/chat';
+  const scope=JSON.stringify(['reception',channel,conversation.id,via]);
+  const consultation=await createEnrollmentConsultation(db,params.toString(),scope,now,origin,scope,via);
+  if(!consultation)return null;
+  const link=await issueEnrollmentSalesLink(db,consultation.reference,employee,now);
+  if(!link)return null;
+  const source=await readConsultationReference(db,new URLSearchParams({consult_ref:consultation.reference}),now);
+  if(!source)return null;
+  return {...link,reference:consultation.reference,query:params.toString(),enrollmentLevels:source.source.enrollmentLevels};
 }
 
 function assistedAttribution(assisted:{reference:string;source:ConsultationSource},params:URLSearchParams,kind:string) {

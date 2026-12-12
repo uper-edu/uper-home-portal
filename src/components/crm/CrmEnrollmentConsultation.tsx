@@ -6,7 +6,7 @@ import {AdminSearchField} from '../admin/AdminSearchField';
 import {AdminFieldLabel} from '../AdminForm';
 import {AdminFormFeedback,AdminFormSection,AdminFormSummary} from '../AdminFormLayout';
 import {enrollmentCopy} from '../../utils/enrollmentCatalog';
-import {enrollmentConsultationParameter,enrollmentSalesReferenceParameter} from '../../utils/promotionNavigation';
+import {learnerSalesUrl} from '../../utils/promotionNavigation';
 import type {CrmLanguage} from '../../utils/crmLanguage';
 
 type Consultation={reference:string;verified:boolean;consultationSurface?:string;landingPath?:string;promotionName?:string;campaign?:string;enrollmentLevels?:string[]};
@@ -81,11 +81,7 @@ export function CrmEnrollmentConsultation({lang,light,onClose}:{lang:CrmLanguage
         const {salesReference}=await response.json();
         if(!salesReference)throw Error('Missing enrollment link reference');
         if(controller.signal.aborted)return;
-        const query=new URLSearchParams({
-          [enrollmentConsultationParameter]:result.reference,[enrollmentSalesReferenceParameter]:salesReference,
-        });
-        if(result.enrollmentLevels?.length)query.set('level',result.enrollmentLevels.join(','));
-        link=new URL('/enrollment?'+query,window.location.origin).href;
+        link=learnerSalesUrl(window.location.origin,'/enrollment',{...result,salesReference});
         setBookingLink(link);
       }
       try{

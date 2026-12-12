@@ -16,7 +16,14 @@ const serviceStatuses:Partial<Record<string,[string,string,string]>>={
  failed:['发送失败。您仍可在这里继续咨询。','Sending failed. You can keep chatting here.','Pengiriman gagal. Anda tetap dapat melanjutkan konsultasi di sini.'],
  cancelled:['发送已取消。','Sending was cancelled.','Pengiriman dibatalkan.'],
 };
-export const consultationServiceStatusText=(state:string,lang:string)=>Object.hasOwn(serviceStatuses,state)?serviceStatuses[state]?.[lang==='zh'?0:lang==='id'?2:1]:undefined;
+export function consultationServiceStatusText(state:string,lang:string,offer?:{kind:string;channel?:string},justSubmitted=false){
+ const index=lang==='zh'?0:lang==='id'?2:1;
+ if(offer?.channel==='current'&&['answer','class_watch'].includes(offer.kind)){
+  if(state==='requested')return justSubmitted?['已收到请求，顾问会在这里回复。','Request received. Your advisor will reply here.','Permintaan diterima. Konsultan akan membalas di sini.'][index]:undefined;
+  if(state==='reply_saved'||state==='delivered')return undefined;
+ }
+ return Object.hasOwn(serviceStatuses,state)?serviceStatuses[state]?.[index]:undefined;
+}
 const nextLabels:Record<string,[string,string,string]>={continue:['继续了解需求','Clarify the needs','Pahami kebutuhan'],compare:['帮助比较班次','Help compare classes','Bantu bandingkan kelas'],confirm_answer:['核实具体问题后回复','Verify the question and reply','Periksa pertanyaan lalu balas'],watch_schedule:['按约定核对合适班次','Check suitable classes as requested','Periksa kelas sesuai permintaan'],send_summary:['提供本次咨询摘要','Provide this enquiry summary','Berikan ringkasan konsultasi'],wait_return:['等待用户继续咨询','Wait for the customer to return','Tunggu pelanggan kembali'],respect_stop:['尊重停止联系的要求','Respect the contact restriction','Hormati pembatasan kontak'],payment:['协助完成付款','Help complete payment','Bantu menyelesaikan pembayaran'],balance:['协助核对剩余款项','Help check the remaining payment','Bantu periksa sisa pembayaran'],receipt:['跟进财务核款结果','Follow up the payment review','Tindak lanjuti pemeriksaan pembayaran'],enrolled:['报名已确认，按当前问题提供后续支持','Enrolment confirmed; help with the current question','Pendaftaran dikonfirmasi; bantu pertanyaan saat ini'],refund:['跟进退款处理进展','Follow up the refund progress','Tindak lanjuti proses pengembalian dana'],cancelled:['协助核对原班及后续安排','Check the class and next arrangements','Periksa kelas dan pengaturan selanjutnya']};
 /** Presentation only. Current payment work outranks an older generic enquiry
  * suggestion; paid history cannot hide another current unpaid order. No stage,

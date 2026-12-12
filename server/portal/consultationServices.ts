@@ -1,5 +1,5 @@
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
-import {consultationHash,readConsultationRecord,readConsultationSettings,scopedConsultationInvitation,type ConsultationDb,type ConsultationChannel,type ConsultationRecord} from './consultationRecords.ts';
+import {consultationHash,isConsultationPreferenceOffer,readConsultationRecord,readConsultationSettings,scopedConsultationInvitation,type ConsultationDb,type ConsultationChannel,type ConsultationRecord} from './consultationRecords.ts';
 import type {ConsultationDecision} from '../../src/utils/consultationRecord.ts';
 import {waEnvironment} from './whatsappSettings.ts';
 import {validContactEmail} from '../../src/utils/contactEmail.ts';
@@ -16,14 +16,15 @@ const fail=(code:string,status=400):never=>{throw Object.assign(Error(code),{sta
 const tokenHash=(token:string)=>createHash('sha256').update(token).digest('hex');
 const inChatMaterial=(row:any):string|undefined=>['summary','comparison'].includes(row.kind)&&row.state==='completed'&&row.delivery_channel==='current'&&typeof row.data?.material==='string'?row.data.material:undefined;
 const publicOffer=(row:any)=>({id:row.id,kind:row.kind,state:row.state,reason:row.data?.proposal?.reason??'',channel:row.delivery_channel,requestedAt:row.requested_at,recipient:row.recipient,confirmation:row.data?.confirmationState??null,material:inChatMaterial(row)});
-const staleWatchOffer=(record:ConsultationRecord,row:any)=>record.channel==='web'&&row.kind==='class_watch'&&
- ['offered','declined','stopped'].includes(row.state)&&((row.data?.watchRevision??0)!==(record.data.watchRevision??0));
+const supersededOffer=(record:ConsultationRecord,row:any)=>row.state==='superseded'||(
+ record.channel==='web'&&isConsultationPreferenceOffer(row.kind)&&['offered','declined','stopped'].includes(row.state)&&
+ ((row.data?.watchRevision??0)!==(record.data.watchRevision??0)||(row.data?.subjectRevision??0)!==(record.data.subjectRevision??0)));
 /** Conversation ownership is checked by the caller; no contact or customer history lookup. */
 export async function consultationServiceView(db:ConsultationDb,channel:ConsultationChannel,id:string){
  const record=await readConsultationRecord(db,channel,id);if(!record)return {offers:[],invitation:'none'};
  const rows=(await db.query('SELECT * FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 ORDER BY created_at,id',[waEnvironment(),record.id])).rows;
  const {settings:brand}=await readMailBrandSettings(db);
- return {offers:rows.filter(row=>!staleWatchOffer(record,row)).map(publicOffer),invitation:record.data.invitation?.state??'none',emailLanguage:emailLanguageChoice({saved:record.data.communication?.explicit?record.data.communication.language:undefined,conversation:record.data.communication?.language,fallback:brand.defaultLanguage}).language};
+ return {offers:rows.filter(row=>!supersededOffer(record,row)).map(publicOffer),invitation:record.data.invitation?.state??'none',emailLanguage:emailLanguageChoice({saved:record.data.communication?.explicit?record.data.communication.language:undefined,conversation:record.data.communication?.language,fallback:brand.defaultLanguage}).language};
 }
 /** Explicit purpose is required even if the platform already knows a phone number.
  * A submitted email is not verified identity or permission to access any CRM/order record.
@@ -33,7 +34,7 @@ export async function actOnConsultationService(db:ConsultationDb,channel:Consult
  const offer=(await db.query('SELECT * FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND id=:p3 FOR UPDATE',[env,record.id,offerId])).rows[0];
  if(!offer)fail('consultation_offer_unavailable',404);
  if(!body||!['accept','decline','stop'].includes(body.action)||typeof body.requestId!=='string'||!/^[a-zA-Z0-9:_-]{12,100}$/.test(body.requestId))fail('consultation_request_invalid');
- if(offer.state==='superseded'||staleWatchOffer(record,offer))fail('consultation_offer_superseded',409);
+ if(supersededOffer(record,offer))fail('consultation_offer_superseded',409);
  const fingerprint=consultationHash([body.action,body.channel,body.recipient,body.purpose,body.language,body.emailLanguage]);
  if(offer.request_id===body.requestId){if(offer.data?.fingerprint!==fingerprint)fail('consultation_request_changed',409);return publicOffer(offer);}
  if(body.action==='decline'&&offer.state==='declined'||body.action==='stop'&&record.data.invitation?.state==='stopped')return publicOffer(offer);
