@@ -1,6 +1,6 @@
 import {isInboxPath} from '../utils/receptionNavigation';
 import {ConsultationOverview} from '../components/crm/ConsultationOverview';
-import {Headset} from 'lucide-react';
+import {canOpenSalesOperations,CrmWorkspaceNavigation} from '../components/crm/CrmWorkspaceNavigation';
 import {CrmReception} from '../components/crm/CrmReception';
 import {CrmWhatsAppInbox} from '../components/crm/CrmWhatsAppInbox';
 import {CrmCustomerAreas,CrmEnrollmentIntents} from '../components/crm/CrmEnrollmentIntents';
@@ -13,12 +13,12 @@ import {AdminRecordHeader,type AdminBackTarget} from '../components/admin/AdminR
 import {formatCurrency} from '../utils/currency';
 import {paymentWorkspaceLabel} from '../utils/crmPaymentPresentation';
 import '../components/crm/crm-payments.css';
-import {CrmQueueCount, useCrmQueueSummary} from '../components/crm/CrmQueueCount';
+import {useCrmQueueSummary} from '../components/crm/CrmQueueCount';
 import {CrmEnrollmentManagement} from '../components/crm/CrmEnrollmentManagement';
 import {CrmEnrollmentRules} from '../components/crm/CrmEnrollmentRules';
 import {admissionsMailPath} from '../utils/enrollmentMailNavigation';
 import {AdminRecordBack} from '../components/admin/AdminRecordHeader';
-import {canViewEnrollmentManagement,enrollmentSettingsReturnPath} from '../utils/crmEnrollmentManagement';
+import {enrollmentSettingsReturnPath} from '../utils/crmEnrollmentManagement';
 import {enrollmentNeedsNoSalesClaim} from '../utils/crmEnrollment';
 import {dashboardScopes} from '../utils/crmOperationsDashboard';
 import {canVerifyPayments} from '../utils/crmPaymentWorklist';
@@ -143,7 +143,6 @@ Calendar,
   Award,
   ExternalLink,
   ArrowRight, ArrowLeft,
-  BookOpen,
   Building,
   Check,
   Sparkles,
@@ -159,7 +158,6 @@ Calendar,
   LayoutList,
   Table as TableIcon,
   Globe,
-  Settings,
   ChevronDown,
   Save,
   RotateCcw,
@@ -171,8 +169,6 @@ Calendar,
   Lightbulb,
   HelpCircle,
   Activity,
-  Megaphone,
-  Target,
 } from "lucide-react";
 import {
   CrmLeadRecord,
@@ -238,11 +234,10 @@ function CrmWorkspace({
   setLang: (lang: CrmLanguage) => void;
 }) {
   const navigate=useNavigate();
-  const canManage = employee.permissions.includes("notifications.manage") || employee.permissions.includes("crm.operations.manage") || employee.permissions.includes("notifications.read");
+  const canManage = canOpenSalesOperations(employee);
   const canAssign = employee.permissions.includes("crm.assign");
   const canFinance = canVerifyPayments(employee);
   const canDashboard = dashboardScopes(employee).view;
-  const canEnrollmentManagement=canViewEnrollmentManagement(employee);
   const canEnrollmentSupport=employee.permissions.includes("crm.read")&&employee.permissions.includes("crm.followup");
   const [rulesDirty,setRulesDirty]=useState(false);
   const [insertionDirty,setInsertionDirty]=useState(false);
@@ -1445,17 +1440,7 @@ function CrmWorkspace({
       {/* Top Apple-Style / Dark Navigation Bar - Stable 2-Row Architecture */}
       <a className="admin-skip-link" href="#crm-main">{lang==='zh'?'跳到工作区':lang==='id'?'Lewati ke ruang kerja':'Skip to workspace'}</a>
       <AdminHeader workspace="crm" employee={employee} lang={lang} setLang={setLang} isLight={isLight} toggleTheme={toggleTheme}
-        navigation={<>
-          {canDashboard&&<button type="button" aria-current={crmModule==="dashboard"?"page":undefined} onClick={()=>changeModule("dashboard")}><BarChart3 size={16}/>{adminText(lang,"Operations dashboard","Dasbor operasional","经营看板")}</button>}
-          <button type="button" aria-current={crmModule === "campaigns" ? "page" : undefined} onClick={() => changeModule("campaigns")}><Megaphone size={16} aria-hidden="true"/>{t("Marketing Campaigns", "营销活动中心")}<CrmQueueCount queue="promotion" count={promotionQueue.data?.pendingCount} lang={lang}/></button>
-          <button type="button" aria-current={crmModule === "leads" ? "page" : undefined} onClick={() => changeModule("leads")}><Users size={16}/>{adminText(lang,"Customers","Pelanggan","客户")}<CrmQueueCount queue="identity" count={identityQueue?.pendingCount} lang={lang}/></button>
-          <button type="button" aria-current={crmModule==="whatsapp"?"page":undefined} onClick={()=>changeModule("whatsapp")}><Headset size={16} aria-hidden="true"/>{adminText(lang,"Conversations","Percakapan","客户会话")}</button>
-          <a href={'/monitor?lang='+lang} onClick={event=>{if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();changeContentPage('/monitor?lang='+lang);}}}><BarChart3 size={16} aria-hidden="true"/>{adminText(lang,"Consultation monitor","Pemantauan konsultasi","咨询运营监控")}</a>
-          <button type="button" aria-current={crmModule === "opportunities" ? "page" : undefined} onClick={()=>changeModule("opportunities")}><Target size={16}/>{adminText(lang,"Opportunities","Peluang","商机")}</button>
-          {canEnrollmentManagement&&<button type="button" aria-current={crmModule==="enrollment-management"||crmModule==="enrollment-aftercare"?"page":undefined} onClick={()=>changeModule("enrollment-management")}><ListChecks size={16}/>{adminText(lang,"Enrollment management","Pengelolaan pendaftaran","报名管理")}</button>}
-          {canManage && <button type="button" aria-current={crmModule === "policy" ? "page" : undefined} onClick={() => changeModule("policy")}><Settings size={16}/>{t("Sales Operations", "销售运营")}</button>}
-          <button type="button" aria-current={crmModule === "docs" ? "page" : undefined} onClick={() => changeModule("docs")}><BookOpen size={16}/>{lang==='zh'?'系统文档':lang==='id'?'Dokumentasi':'Documentation'}</button>
-        </>}/>
+        navigation={<CrmWorkspaceNavigation employee={employee} lang={lang} active={crmModule} onModule={changeModule} onMonitor={changeContentPage} identityCount={identityQueue?.pendingCount} promotionCount={promotionQueue.data?.pendingCount}/>}/>
 
       {/* Main Workspace Body */}
       <main id="crm-main" tabIndex={-1} className="admin-workspace-main flex-1 space-y-5">

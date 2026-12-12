@@ -1,9 +1,10 @@
 import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
-import {Activity,AlertCircle,ArrowUpRight,CircleAlert,Clock3,Headset,LayoutDashboard,ListFilter,Settings2} from 'lucide-react';
+import {AlertCircle,ArrowUpRight,CircleAlert,Clock3,ListFilter,Settings2} from 'lucide-react';
 import {Bar,BarChart,CartesianGrid,Line,LineChart,ResponsiveContainer,XAxis,YAxis,Tooltip} from 'recharts';
 import CrmAccess,{type CrmEmployee} from '../components/CrmAccess';
 import {AdminHeader} from '../components/AdminHeader';
+import {CrmWorkspaceNavigation} from '../components/crm/CrmWorkspaceNavigation';
 import {AdminDetailTabs} from '../components/admin/AdminDetailTabs';
 import {AdminDisclosure} from '../components/admin/AdminDisclosure';
 import {AdminSingleSelect} from '../components/admin/AdminSingleSelect';
@@ -24,7 +25,7 @@ import {MonitorOverviewTable,issueScope,issueUnit} from '../components/crm/monit
 import {metricGuide,groupText,word,type Words} from '../components/crm/monitor/monitorText';
 import {useAdminTheme} from '../utils/adminPreferences';
 import {useReceptionUpdates} from '../hooks/useReceptionUpdates';
-import {monitorApi,monitorCalendarDay,monitorPresetRange,monitorGroups,monitorMetricGroups,monitorMetricIds,monitorPath,monitorThreadUrl,monitorTopics,
+import {monitorApi,monitorCalendarDay,monitorPresetRange,monitorGroups,monitorMetricGroups,monitorMetricIds,monitorThreadUrl,monitorTopics,
   type MonitorGroup,type MonitorMetric,type MonitorMetricId,type MonitorPoint,type MonitorSnapshot,type MonitorTopic} from '../utils/consultationMonitor';
 import {formatCrmEventTime} from '../utils/crmOperatingTime';
 import type {CrmLanguage} from '../utils/crmLanguage';
@@ -315,9 +316,7 @@ function MonitorWorkspace({employee,lang,setLang}:{employee:CrmEmployee;lang:Crm
   return <div ref={workspace} className="monitor-workspace" data-admin-workspace="crm" data-theme={isLight?'light':'dark'}>
     <PageMetadata lang={lang} options={{module:'consultation-monitor'}}/>
     <AdminHeader workspace="crm" employee={employee} lang={lang} setLang={setLang} isLight={isLight} toggleTheme={toggleTheme}
-      navigation={<><Link to={'/crm?tab=dashboard&lang='+lang}><LayoutDashboard size={16}/>{t('经营看板','Operations dashboard','Dasbor operasional')}</Link>
-        <Link to={'/inbox?lang='+lang}><Headset size={16}/>{t('客户会话','Conversations','Percakapan')}</Link>
-        <Link to={monitorPath+'?lang='+lang} aria-current="page"><Activity size={16}/>{word(lang,pageTitle)}</Link></>}/>
+      navigation={<CrmWorkspaceNavigation employee={employee} lang={lang} active="monitor"/>}/>
     <main id="monitor-content" className="monitor-content" aria-busy={loading||undefined}>
       <header className="monitor-header">
         <div><h1>{word(lang,pageTitle)}</h1><p>{t('从咨询来信到人工支持、报名和回传，找到需要处理的环节。','Find problems from the first enquiry through staff support, enrollment and attribution.','Temukan masalah dari konsultasi hingga bantuan staf, pendaftaran, dan atribusi.')}</p></div>
