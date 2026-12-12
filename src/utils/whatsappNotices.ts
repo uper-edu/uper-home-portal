@@ -1,4 +1,15 @@
 import type {CrmLanguage} from './crmLanguage';
+const replyCopy={
+  templates:['仅限获批模板','Approved templates only','Hanya templat yang disetujui'],
+  resume:['客户再来信后可回复','Available after the customer writes again','Bisa setelah pelanggan mengirim pesan lagi'],
+  expired:['距客户上次来信已满 24 小时。现在只能发获批模板，客户再次来信后可恢复普通回复。','It has been at least 24 hours since the customer last messaged. Only approved templates can be sent until the customer writes again.','Sudah 24 jam atau lebih sejak pesan terakhir pelanggan. Hanya templat yang disetujui yang dapat dikirim hingga pelanggan mengirim pesan lagi.'],
+  unknown:['无法确认客户上次来信时间。当前仅限获批模板，客户再次来信后可恢复普通回复。','The time of the last customer message is unknown. Only approved templates can be sent until the customer writes again.','Waktu pesan terakhir pelanggan belum diketahui. Hanya templat yang disetujui yang dapat dikirim hingga pelanggan mengirim pesan lagi.'],
+  rule:['客户每次来信后，24 小时内可发普通回复。之后只能发获批模板，直到客户再次来信。','Each customer message allows free-form replies for 24 hours. After that, only approved templates can be sent until the customer writes again.','Setiap pesan pelanggan memungkinkan balasan biasa selama 24 jam. Setelah itu, hanya templat yang disetujui yang dapat dikirim hingga pelanggan mengirim pesan lagi.'],
+} as const;
+export function whatsappReplyText(lang:string,key:keyof typeof replyCopy){
+  return replyCopy[key][lang==='zh'?0:lang==='id'?2:1];
+}
+
 const notices:Record<string,[string,string,string]>={
   whatsapp_ai_template_settings_invalid:['Choose On or Off for AI template sending.','Pilih Aktif atau Nonaktif untuk templat AI.','请选择开启或关闭AI模板自动发送。'],
   ai_template_sending_disabled:['AI template sending is off; this message was not sent. Manual templates remain available.','Pengiriman templat AI nonaktif; pesan ini tidak dikirim. Templat manual tetap tersedia.','AI模板自动发送已关闭，本条未发送；人工模板不受影响。'],
@@ -15,14 +26,14 @@ const notices:Record<string,[string,string,string]>={
   whatsapp_revision_conflict:['This conversation changed. Refresh and review before trying again.','Percakapan berubah. Segarkan dan periksa sebelum mencoba lagi.','会话已更新，请刷新核对后再操作。'],
   whatsapp_owned_by_another:['Another employee has taken over this conversation.','Percakapan telah diambil alih staf lain.','其他员工已接管这段会话。'],
   whatsapp_claim_required:['Take over the conversation before sending a reply.','Ambil alih percakapan sebelum membalas.','请先接管会话，再回复客户。'],
-  whatsapp_template_required:['The 24-hour service window ended. Choose an approved template.','Jendela layanan 24 jam berakhir. Pilih templat yang disetujui.','24小时客服窗口已结束，请选择获批模板。'],
+  whatsapp_template_required:['Only approved templates can be sent until the customer writes again.','Hanya templat yang disetujui yang dapat dikirim hingga pelanggan mengirim pesan lagi.','当前仅限获批模板。客户再次来信后可恢复普通回复。'],
   whatsapp_template_changed:['The approved template changed. Refresh and review the preview.','Templat berubah. Segarkan dan periksa pratinjau.','获批模板已变更，请刷新并重新核对预览。'],
   whatsapp_followup_permission_required:['Record the customer’s explicit follow-up permission first.','Catat izin tindak lanjut yang jelas dari pelanggan terlebih dahulu.','请先根据客户原话记录后续联系许可。'],
   whatsapp_control_forbidden:['You cannot change who handles this conversation.','Anda tidak dapat mengubah penanggung jawab percakapan ini.','当前账号不能调整这段会话的接待方式。'],
   whatsapp_reply_forbidden:['You do not have permission to reply to this customer.','Anda tidak berhak membalas pelanggan ini.','当前账号无权回复这位客户。'],
   whatsapp_conversation_unavailable:['The conversation is unavailable or outside your access.','Percakapan tidak tersedia atau di luar akses Anda.','会话不存在，或不在当前账号可见范围内。'],
   whatsapp_service_unavailable:['The service is temporarily unavailable. Your draft is kept.','Layanan sementara tidak tersedia. Draf tetap tersimpan.','服务暂时不可用，草稿已保留。'],
-  customer_window_closed:['The customer service window has closed.','Jendela layanan pelanggan telah berakhir.','客户的客服窗口已结束。'],
+  customer_window_closed:['Free-form reply not sent. Only approved templates can be sent until the customer writes again.','Balasan biasa tidak terkirim. Hanya templat yang disetujui yang dapat dikirim hingga pelanggan mengirim pesan lagi.','普通回复未发出。客户再次来信前，只能发获批模板。'],
   control_changed:['Handling changed before dispatch; not sent.','Penanganan berubah sebelum pengiriman; tidak dikirim.','发送前接待方式已变更，未发送。'],
   settings_changed:['Connection settings changed; not sent.','Konfigurasi koneksi berubah; tidak dikirim.','发送前连接配置已变更，未发送。'],
   test_recipient_not_allowed:['This contact is outside the test recipient list.','Kontak ini tidak ada di daftar penerima uji.','这位联系人不在测试收件人名单内。'],

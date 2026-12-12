@@ -1181,7 +1181,7 @@ function Acquisition({data,t,lang,isLight,canManageCampaigns,filtered,metaToday,
     <AcquisitionTraffic data={data.traffic} t={t} filtered={filtered}/>
     {data.intentJourney&&<EnrollmentIntentJourney data={data.intentJourney} lang={lang} isLight={isLight}/>}
     <AcquisitionEnrollmentFunnel data={data.enrollmentFunnel} t={t} lang={lang} filtered={filtered}/>
-    {canManageCampaigns&&(metaView||data.metaPerformance)&&<MetaAdsPerformanceDashboard data={metaView??data.metaPerformance!} lang={lang} isLight={isLight} today={metaToday} onRange={onMetaRange} querying={metaLoading} queryFailed={metaFailed}/>}
+    {canManageCampaigns&&(metaView||data.metaPerformance)&&<MetaAdsPerformanceDashboard rangeApplied={!!metaView} data={metaView??data.metaPerformance!} lang={lang} isLight={isLight} today={metaToday} onRange={onMetaRange} querying={metaLoading} queryFailed={metaFailed}/>}
     {canManageCampaigns&&data.metaAds&&<MetaAdsSpendDashboard data={data.metaAds} lang={lang} isLight={isLight}/>}
     {canManageCampaigns&&(!data.metaAds||data.adSpend)&&<AcquisitionAdSpend data={data.adSpend??null} t={t} lang={lang} filtered={filtered}/>}
     <AcquisitionSources data={data} t={t} lang={lang} canManageCampaigns={canManageCampaigns}/>
@@ -1395,13 +1395,13 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
       channel={filter.consultationChannel??'all'} onChannel={consultationChannel=>choose(topic,{...filter,consultationChannel},false)}/>}
     {sections.view&&!outputTopic&&<div className="ops-dash-filters">
       {topic==='sales'&&<button type="button" className="crm-work-button" onClick={()=>{const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);choose(topic,{...filter,period:'custom',from:today,to:today});}}>{lang==='zh'?'今天':lang==='id'?'Hari ini':'Today'}</button>}
-      <AdminSingleSelect label={t('period')} value={filter.period} lang={lang} isLight={isLight}
+      <AdminSingleSelect label={t('period')} value={filter.period} filterBaseline="month" lang={lang} isLight={isLight}
         options={dashboardPeriods.map((value,index)=>({value,label:t(periodOptions[index])}))}
         onChange={value=>openRange(value as DashboardFilters['period'])}/>
-      <AdminSingleSelect label={t('level')} value={filter.level} lang={lang} isLight={isLight}
+      <AdminSingleSelect label={t('level')} value={filter.level} filterBaseline="" lang={lang} isLight={isLight}
         options={[{value:'',label:t('allLevels')},...dashboardLevels.map(value=>({value,label:value}))]}
         onChange={value=>choose(topic,{...filter,level:value as DashboardFilters['level']})}/>
-      <AdminSingleSelect label={t('format')} value={filter.format} lang={lang} isLight={isLight}
+      <AdminSingleSelect label={t('format')} value={filter.format} filterBaseline="" lang={lang} isLight={isLight}
         options={[{value:'',label:t('allFormats')},...dashboardFormats.map(value=>({value,label:t(value)}))]}
         onChange={value=>choose(topic,{...filter,format:value as DashboardFilters['format']})}/>
       {filter.period==='custom'&&<form onSubmit={event=>{event.preventDefault();choose(topic,{...filter,...draft});}}>

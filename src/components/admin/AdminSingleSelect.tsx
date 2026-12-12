@@ -24,7 +24,8 @@ export function AdminSingleSelect({
   isLight,
   searchable = false,
   searchByValue = false,
-  activeFilter = false,
+  filterBaseline,
+  activeFilter = filterBaseline !== undefined && value !== filterBaseline,
   disabled = false,
   className = "",
   multiple = false,
@@ -52,6 +53,9 @@ export function AdminSingleSelect({
   isLight: boolean;
   searchable?: boolean;
   searchByValue?: boolean;
+  /** Unrestricted value, or the baseline for a preset without an "all" option. Omit on form fields. */
+  filterBaseline?: string;
+  /** Explicit state for multi-selects and filters with a separate apply step. */
   activeFilter?: boolean;
   disabled?: boolean;
   className?: string;
@@ -76,6 +80,10 @@ export function AdminSingleSelect({
     lang === "id" ? crmId(en) : lang === "zh" ? zh : en;
   const numberFormat = options.some(option => option.count !== undefined) ? new Intl.NumberFormat(lang) : undefined;
   const selectedValues = multiple ? values : [value];
+  const filterCount = multiple && activeFilter ? values.length : 0;
+  const countLabel = filterCount
+    ? lang === 'zh' ? '已选' + filterCount + '项' : lang === 'id' ? filterCount + ' dipilih' : filterCount + ' selected'
+    : undefined;
   const selected = options.find((option) => option.value === value);
   const visible = options.filter(
     (option) =>
@@ -227,7 +235,7 @@ export function AdminSingleSelect({
         title={TriggerIcon?label+' · '+selected?.label:undefined}
         aria-label={label}
         aria-description={[displayValue||(selected?[selected.label,selected.description].filter(Boolean).join('; '):!multiple?emptyLabel:undefined),
-          activeFilter?(lang==='id'?'Filter aktif':t('Filter applied','筛选已启用')):undefined].filter(Boolean).join('; ')||undefined}
+          countLabel,activeFilter?(lang==='id'?'Filter aktif':t('Filter applied','筛选已启用')):undefined].filter(Boolean).join('; ')||undefined}
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -259,6 +267,7 @@ export function AdminSingleSelect({
                 emptyLabel ||
                 (value ? t("Unavailable option", "选项已失效") : t("Please select", "请选择")))}
         </span>
+        {filterCount > 0 && <b className="crm-choice-filter-count" aria-hidden="true">{filterCount}</b>}
         <span aria-hidden="true">⌄</span>
         </>}
       </button>

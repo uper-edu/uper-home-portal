@@ -723,9 +723,9 @@ export function AccessWorkspace({
       href:recordHref(tab,'',userTab?roleFilter:undefined),onClick:event=>openRecord(event,tab,'')}});
   const searchControl=<AdminSearchField inputRef={listSearch} label={searchLabel} value={query} onChange={setQuery}/>;
   const filterControls=<>
-    <AdminSingleSelect lang={lang} isLight={isLight} label={statusLabel} value={statusFilter} onChange={setStatusFilter}
+    <AdminSingleSelect lang={lang} isLight={isLight} label={statusLabel} value={statusFilter} filterBaseline="" onChange={setStatusFilter}
       options={[{value:'',label:t('All statuses','Semua status','全部状态')},{value:'active',label:activeLabel},{value:'inactive',label:inactiveLabel}]}/>
-    {userTab&&<AdminSingleSelect lang={lang} isLight={isLight} label={rolesLabel} value={roleFilter} onChange={changeRoleFilter}
+    {userTab&&<AdminSingleSelect lang={lang} isLight={isLight} label={rolesLabel} value={roleFilter} filterBaseline="" onChange={changeRoleFilter}
       options={[{value:'',label:t('All roles','Semua peran','全部角色')},...(data?.roles??[]).map(r=>({value:r.id,label:roleName(r.id)}))]}/>}
   </>;
   const permissions=(r:User|Role)=>{

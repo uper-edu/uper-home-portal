@@ -643,11 +643,13 @@ export default function NotificationCenter({
     value: string,
     options: [string, string][],
     onChange: (v: string) => void,
+    filterBaseline?: string,
   ) =>
     field(
       title,
       <AdminSingleSelect
         label={title}
+        filterBaseline={filterBaseline}
         value={value}
         options={options.map(([value, label]) => ({ value, label }))}
         onChange={onChange}
@@ -1949,7 +1951,7 @@ export default function NotificationCenter({
                             ...Object.entries(stateNames).map(([value,name])=>[
                               value,lang==="id"?crmId(name[1]):name[zh?0:1],
                             ] as [string,string]),
-                          ],state=>changeJobsLocation(state,1))}
+                          ],state=>changeJobsLocation(state,1),"all")}
                         </div>}
                         {!targetJob&&<p className="crm-list-meta">
                           {zh?'按当前筛选查看最近 200 条发送记录。':lang==='id'?'Filter berlaku pada 200 catatan pengiriman terakhir.':'Filters apply to the latest 200 delivery records.'}

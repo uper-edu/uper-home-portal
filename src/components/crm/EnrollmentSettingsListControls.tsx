@@ -34,7 +34,7 @@ export function EnrollmentSettingsSelect({lang,isLight,label,all,options,value,o
 }){
   const field=enrollmentListText(lang,label);
   const selected=value&&options.find(option=>option.value===value);
-  return <AdminSingleSelect lang={lang} isLight={isLight} label={field} value={value} onChange={onChange}
+  return <AdminSingleSelect lang={lang} isLight={isLight} label={field} value={value} filterBaseline="" onChange={onChange}
     displayValue={selected?`${field} · ${selected.label}`:undefined}
     options={all?[{value:'',label:enrollmentListText(lang,all)},...options]:options}/>;
 }

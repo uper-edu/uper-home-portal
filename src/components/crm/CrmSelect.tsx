@@ -38,6 +38,7 @@ export function CrmSelect({
   children: ReactNode;
   required?: boolean;
   controlId?: string;
+  filterBaseline?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;

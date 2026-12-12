@@ -125,7 +125,7 @@ export function NotificationPolicyList<T extends PolicyListRow>({
             "Policy status filter",
             "Filter status kebijakan",
           )}
-          value={view.status}
+          value={view.status} filterBaseline="all"
           options={[
             {
               value: "all",

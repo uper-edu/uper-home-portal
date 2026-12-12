@@ -284,14 +284,14 @@ export function CrmEnrollmentSupport({lang,isLight,embedded=false,refreshVersion
   };
   const currency=(value:number)=>formatCurrency(value,lang);
   const orderFilters=(sidebar:boolean)=><>
-        <AdminSingleSelect lang={lang} isLight={isLight} label={t('班次','Class','Kelas')} value={classFilter}
+        <AdminSingleSelect lang={lang} isLight={isLight} label={t('班次','Class','Kelas')} value={classFilter} filterBaseline=""
           onChange={value=>{setClassFilter(value);setOffset(0);}}
           options={[{value:'',label:t('全部班次','All classes','Semua kelas')},...classOptions.map(row=>({
             value:row.id,label:enrollmentClassOptionLabel(row,lang),
           }))]}/>
-        <AdminSingleSelect lang={lang} isLight={isLight} label={t('报名状态','Enrollment status','Status pendaftaran')} value={progressFilter}
+        <AdminSingleSelect lang={lang} isLight={isLight} label={t('报名状态','Enrollment status','Status pendaftaran')} value={progressFilter} filterBaseline=""
           onChange={value=>{setProgressFilter(value);setOffset(0);}} options={recordStatusOptions}/>
-        {sidebar&&<AdminSingleSelect lang={lang} isLight={isLight} label={progressLabel} value={quickFilter}
+        {sidebar&&<AdminSingleSelect lang={lang} isLight={isLight} label={progressLabel} value={quickFilter} filterBaseline=""
           options={quickOptions} onChange={value=>{setQuickFilter(value as SupportFilter);setOffset(0);}}/>}
         {(query||classFilter||progressFilter||quickFilter)&&<button type="button" className="crm-work-link" onClick={()=>{setQuery('');setSearch('');setClassFilter('');setProgressFilter('');setQuickFilter('');setOffset(0);}}>
           {t('清除筛选','Clear filters','Hapus filter')}</button>}

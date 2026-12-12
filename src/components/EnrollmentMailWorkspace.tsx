@@ -653,7 +653,7 @@ function ExistingEnrollmentMailWorkspace({lang,isLight,canManageInfrastructure,c
             placeholder={t('搜索主题或发件账号','Search subject or sender','Cari subjek atau pengirim')}
             value={historySearch} onChange={value=>{setHistorySearch(value);setHistoryPage(1);}}/>
           <AdminSingleSelect lang={lang} isLight={isLight} label={t('发送状态','Delivery status','Status pengiriman')}
-            value={historyStatus} onChange={value=>{setHistoryStatus(value);setHistoryPage(1);}}
+            value={historyStatus} filterBaseline="" onChange={value=>{setHistoryStatus(value);setHistoryPage(1);}}
             options={[{value:'',label:t('全部状态','All statuses','Semua status')},...Object.keys(deliveryTones).map(value=>({value,label:word(value)}))]}/>
         </div>
         {visibleHistory.length?<AdminListTable label={historyTitle} busy={loading} headers={[

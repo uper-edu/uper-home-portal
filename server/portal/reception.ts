@@ -35,11 +35,14 @@ export async function pauseReceptionAutomation(db:any,channel:ReceptionChannel,i
  row.data.automation={version:receptionServicePolicy,paused:{kind,code,at:now.toISOString(),recoverOnInbound}};
  await saveReception(db,row);return row;
 }
-export async function raiseReceptionHelp(db:any,channel:ReceptionChannel,id:string,reason:string,evidenceId:string,leadId?:string|null,now=new Date(),options:{category?:ReceptionHelpCategory;pause?:ReceptionPauseKind;code?:string;recoverOnInbound?:boolean;blocking?:boolean;evidenceIds?:string[]}={}){
+export async function raiseReceptionHelp(db:any,channel:ReceptionChannel,id:string,reason:string,evidenceId:string,leadId?:string|null,now=new Date(),options:{guidance?:Pick<ReceptionIssue,'title'|'nextStep'>;category?:ReceptionHelpCategory;pause?:ReceptionPauseKind;code?:string;recoverOnInbound?:boolean;blocking?:boolean;evidenceIds?:string[]}={}){
  const row=(await receptionThread(db,channel,id,true,true))!;
  row.data.automation??={version:receptionServicePolicy};
  if(options.pause)row.data.automation={version:receptionServicePolicy,paused:{kind:options.pause,code:options.code??options.pause,at:now.toISOString(),recoverOnInbound:options.recoverOnInbound===true}};
- const issue:ReceptionIssue={id:evidenceId+':'+(options.category??'knowledge_gap'),...(options.code?{code:options.code}:{}),evidenceId,evidenceIds:options.evidenceIds??[evidenceId],reason:reason.slice(0,500),category:options.category??'knowledge_gap',createdAt:now.toISOString(),status:'open',blocking:options.blocking===true};
+ const issue:ReceptionIssue={
+  ...(options.guidance?.title?{title:options.guidance.title}:{}),
+  ...(options.guidance?.nextStep?{nextStep:options.guidance.nextStep}:{}),
+  id:evidenceId+':'+(options.category??'knowledge_gap'),...(options.code?{code:options.code}:{}),evidenceId,evidenceIds:options.evidenceIds??[evidenceId],reason:reason.slice(0,500),category:options.category??'knowledge_gap',createdAt:now.toISOString(),status:'open',blocking:options.blocking===true};
  if(row.data.help&&row.data.help.state!=='resolved'){
   row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]))!;
   if(!row.data.help.issues!.some(i=>i.evidenceId===evidenceId&&i.category===issue.category))row.data.help.issues!.push(issue);

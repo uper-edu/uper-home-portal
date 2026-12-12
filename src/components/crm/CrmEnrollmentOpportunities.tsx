@@ -919,21 +919,21 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
   const customerChoices=[...new Map((list??[]).map(row=>[row.customerId,{value:row.customerId,label:row.customerName,description:row.businessNumber}])).values()].sort((a,b)=>a.label.localeCompare(b.label)||a.value.localeCompare(b.value));
   if(customerId&&!customerChoices.some(c=>c.value===customerId))customerChoices.unshift({value:customerId,label:t(lang,['当前客户（暂无可见商机）','Current customer (no visible opportunities)','Pelanggan saat ini (tanpa peluang terlihat)']),description:''});
   const filterControls=<>
-        <AdminSingleSelect label={scopeLabel} value={filters.opportunityStatus} options={scopes} lang={lang} isLight={isLight}
+        <AdminSingleSelect label={scopeLabel} value={filters.opportunityStatus} filterBaseline="all" options={scopes} lang={lang} isLight={isLight}
           onChange={value=>changeFilter('opportunityStatus',value)}/>
-        <AdminSingleSelect label={t(lang,['客户','Customer','Pelanggan'])} value={customerId??''} searchable lang={lang} isLight={isLight} onChange={changeCustomer}
+        <AdminSingleSelect label={t(lang,['客户','Customer','Pelanggan'])} value={customerId??''} filterBaseline="" searchable lang={lang} isLight={isLight} onChange={changeCustomer}
           options={[{value:'',label:t(lang,['全部可见客户','All accessible customers','Semua pelanggan yang dapat diakses'])},...customerChoices]}/>
-        <AdminSingleSelect label={t(lang,['负责人','Owner','Penanggung jawab'])} value={filters.opportunityOwner} lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityOwner',value)} options={[
+        <AdminSingleSelect label={t(lang,['负责人','Owner','Penanggung jawab'])} value={filters.opportunityOwner} filterBaseline="all" lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityOwner',value)} options={[
           {value:'mine',label:t(lang,['我的商机','My opportunities','Peluang saya'])},{value:'all',label:t(lang,['权限内商机','Accessible opportunities','Peluang yang dapat diakses'])},
           {value:'unassigned',label:t(lang,['未分配','Unassigned','Belum ditugaskan'])},...ownerOptions.map(value=>({value,label:employeeName(value)||value})),
         ]}/>
-        <AdminSingleSelect label={t(lang,['级别','Level','Level'])} value={filters.opportunityLevel} lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityLevel',value)}
+        <AdminSingleSelect label={t(lang,['级别','Level','Level'])} value={filters.opportunityLevel} filterBaseline="" lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityLevel',value)}
           options={[{value:'',label:t(lang,['全部级别','All levels','Semua level'])},...levels.map(value=>({value,label:value}))]}/>
-        <AdminSingleSelect label={t(lang,['销售阶段','Sales stage','Tahap penjualan'])} value={filters.opportunityStage} lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityStage',value)}
+        <AdminSingleSelect label={t(lang,['销售阶段','Sales stage','Tahap penjualan'])} value={filters.opportunityStage} filterBaseline="" lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityStage',value)}
           options={[{value:'',label:t(lang,['全部销售阶段','All sales stages','Semua tahap penjualan'])},...salesProgressStages.map(([value])=>({value,label:progressLabel(value,lang)}))]}/>
-        <AdminSingleSelect label={t(lang,['报名状态','Enrollment status','Status pendaftaran'])} value={filters.opportunityState} lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityState',value)}
+        <AdminSingleSelect label={t(lang,['报名状态','Enrollment status','Status pendaftaran'])} value={filters.opportunityState} filterBaseline="" lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityState',value)}
           options={[{value:'',label:t(lang,['全部报名状态','All enrollment statuses','Semua status pendaftaran'])},...businessStates.map(value=>({value,label:states[value]?t(lang,states[value]):value}))]}/>
-        <AdminSingleSelect label={t(lang,['待办','Follow-up','Tindak lanjut'])} value={filters.opportunityFollowup} lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityFollowup',value)}
+        <AdminSingleSelect label={t(lang,['待办','Follow-up','Tindak lanjut'])} value={filters.opportunityFollowup} filterBaseline="" lang={lang} isLight={isLight} onChange={value=>changeFilter('opportunityFollowup',value)}
           options={[{value:'',label:t(lang,['全部待办状态','All follow-up statuses','Semua status tindak lanjut'])},{value:'with',label:t(lang,['已有待办','Has follow-up','Ada tindak lanjut'])},
             {value:'without',label:t(lang,['暂无待办','No follow-up','Belum ada tindak lanjut'])}]}/>
   </>;

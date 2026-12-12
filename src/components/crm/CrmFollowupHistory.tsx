@@ -89,7 +89,7 @@ export function CrmFollowupHistory({
         </h3>
         <AdminSingleSelect
           label={t("Record filter", "Filter catatan", "记录筛选")}
-          value={taskId ? "task" : filter}
+          value={taskId ? "task" : filter} filterBaseline="all"
           onChange={(v) => {
             if (v !== "task") {
               onClearTask();

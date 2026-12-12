@@ -21,7 +21,7 @@ function selectionValid(from:string,to:string,today:string){
   }catch{return false;}
 }
 
-export function MetaAdsPerformanceDashboard({data,lang,isLight,today,onRange,querying=false,queryFailed=false}:{data:MetaPerformanceView;lang:CrmLanguage;isLight:boolean;today?:string;onRange?:(from:string,to:string)=>void;querying?:boolean;queryFailed?:boolean}){
+export function MetaAdsPerformanceDashboard({data,lang,isLight,today,onRange,rangeApplied=false,querying=false,queryFailed=false}:{rangeApplied?:boolean;data:MetaPerformanceView;lang:CrmLanguage;isLight:boolean;today?:string;onRange?:(from:string,to:string)=>void;querying?:boolean;queryFailed?:boolean}){
   const t=(en:string,id:string,zh:string)=>lang==='zh'?zh:lang==='id'?id:en;
   const [campaign,setCampaign]=useState(''),[adset,setAdset]=useState('');
   const [period,setPeriod]=useState<MetaPeriod>('custom');
@@ -63,6 +63,7 @@ export function MetaAdsPerformanceDashboard({data,lang,isLight,today,onRange,que
     <header><h2>{todayOnly?t('Meta ad report today','Laporan iklan Meta hari ini','Meta 广告对照 · 今天'):t('Meta ad report','Laporan iklan Meta','Meta 广告对照')}</h2><span>{data.available?`${rangeLabel} · WIB${data.partial?t(' · still open',' · belum selesai',' · 今天尚未结束'):''}`:t('Not synchronized','Belum disinkronkan','未同步')}</span></header>
     {today&&onRange&&<form className="ops-dash-meta-query" onSubmit={applyRange}>
       <AdminSingleSelect label={t('Period','Periode','期间')} value={period} lang={lang} isLight={isLight}
+        activeFilter={rangeApplied && !querying && !queryFailed && draft.from===data.from && draft.to===data.to}
         options={[{value:'custom',label:t('Custom range','Rentang khusus','自定义')},{value:'7',label:t('Last 7 days','7 hari terakhir','最近 7 天')}]}
         onChange={choosePeriod}/>
       <AdminDateField label={t('Start date','Tanggal mulai','开始日期')} value={draft.from} lang={lang} latest={today} onChange={from=>editDraft({...draft,from})}/>
@@ -71,10 +72,10 @@ export function MetaAdsPerformanceDashboard({data,lang,isLight,today,onRange,que
     </form>}
     {queryFailed&&<p className="ops-dash-caption" role="alert">{t('This query did not finish. The table still shows the previous result.','Pencarian ini belum selesai. Tabel masih menampilkan hasil sebelumnya.','这次查询没有完成，表里仍是上次的结果。')}</p>}
     {data.available&&<div className="ops-dash-filters">
-      <AdminSingleSelect label="Campaign" value={activeCampaign} lang={lang} isLight={isLight} searchable searchByValue
+      <AdminSingleSelect label="Campaign" value={activeCampaign} filterBaseline="" lang={lang} isLight={isLight} searchable searchByValue
         options={[{value:'',label:t('All campaigns','Semua kampanye','全部 Campaign')},...campaigns.map(([value,label])=>({value,label,description:value}))]}
         onChange={setCampaign}/>
-      <AdminSingleSelect label="Ad Set" value={activeSet} lang={lang} isLight={isLight} searchable searchByValue
+      <AdminSingleSelect label="Ad Set" value={activeSet} filterBaseline="" lang={lang} isLight={isLight} searchable searchByValue
         options={[{value:'',label:t('All ad sets','Semua ad set','全部广告组')},...sets.map(([value,label])=>({value,label,description:value}))]}
         onChange={setAdset}/>
     </div>}

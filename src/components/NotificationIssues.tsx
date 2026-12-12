@@ -40,7 +40,7 @@ export function NotificationIssues({lang,isLight,revision=0}:{lang:CrmLanguage;i
    </section>
    <div className="sales-ops-filters">
     <AdminDateField label={t('运营日期','Operating date','Tanggal operasional')} value={day} lang={lang} onChange={v=>{setDay(v);reset();}}/>
-    <AdminSingleSelect label={t('记录范围','Record range','Rentang catatan')} value={view} lang={lang} isLight={isLight} options={['failed','unknown','history'].map(value=>({value,label:labels[value]}))} onChange={v=>{setView(v);reset();}}/>
+    <AdminSingleSelect label={t('记录范围','Record range','Rentang catatan')} value={view} filterBaseline="failed" lang={lang} isLight={isLight} options={['failed','unknown','history'].map(value=>({value,label:labels[value]}))} onChange={v=>{setView(v);reset();}}/>
     {(channel||reason)&&<button type="button" onClick={reset}>{t('清除问题组筛选','Clear group filter','Hapus filter grup')}</button>}
    </div>
    <section><h3>{t('按渠道与原因归并','Grouped by channel and reason','Dikelompokkan menurut kanal dan penyebab')}</h3>

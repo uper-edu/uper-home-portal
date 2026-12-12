@@ -503,7 +503,7 @@ export function CrmEnrollmentFinance({actorId,lang,isLight=true,refreshVersion,o
         <CrmListSearch label={t('搜索报名核款订单','Search enrollment payments','Cari pembayaran pendaftaran')}
           placeholder={t('学员、报名编号、转账备注或班次','Learner, order number, transfer remark or class','Siswa, nomor, catatan transfer, atau kelas')}
           value={search} onChange={setSearch}/>
-        <AdminSingleSelect lang={lang} isLight={isLight} label={t('核款队列','Payment queue','Antrean verifikasi')} value={status}
+        <AdminSingleSelect lang={lang} isLight={isLight} label={t('核款队列','Payment queue','Antrean verifikasi')} value={status} filterBaseline="all"
           options={filters} onChange={next=>{if(next!==status){setList(undefined);setStatus(next);setPage(1);}}}/>
         {list&&<AdminPageAction label={lookupLabel} icon={Landmark} aria-haspopup="dialog" onClick={()=>{
           setBankLookup(true);setLookupNumber('');setReviewTransferId(undefined);setDetailError('');
