@@ -39,7 +39,7 @@ function fixture(){
    if(sql.startsWith('SELECT data FROM whatsapp_messages'))return {rows:[{data:{contactObservation:{subject:'contact',email:'parent@example.invalid',name:'Parent'}}}]};
    if(sql==="SELECT data FROM consultation_records WHERE environment=:p1 AND channel='whatsapp' AND conversation_id=:p2")return {rows:[]};
    if(sql.startsWith('UPDATE whatsapp_entries')){Object.assign(state.entries.get(a[1]),{used_by:a[2],source:a[3]});return {rows:[]};}
-   if(sql.startsWith('INSERT INTO whatsapp_messages')){if(state.failMessage)throw Error('synthetic message insert failure');state.messages.push({id:a[1],providerId:a[3]});return {rows:[]};}
+   if(sql.startsWith('INSERT INTO whatsapp_messages')){if(state.failMessage)throw Object.assign(Error('synthetic message insert failure 628000001234'),{code:'ER_DUP_ENTRY'});state.messages.push({id:a[1],providerId:a[3]});return {rows:[]};}
    if(sql.startsWith('UPDATE whatsapp_conversations SET last_inbound_at'))return {rows:[]};
    throw Error('Unexpected SQL: '+sql);
  }};
@@ -60,6 +60,18 @@ test('real signed webhook handler confirms once, rejects a forged signature and 
 test('wrong WhatsApp identity is ignored without creating a customer, and a failed confirmation can retry atomically',async()=>{
  const f=fixture(),input={context:'t'.repeat(43),nonce:'n'.repeat(32)};await prepareWhatsAppPrefill(f.db,'a'.repeat(64),input);
  assert.equal(await f.call(f.payload('ID.other')),200);assert.equal(f.state.messages.length,0);assert.equal([...f.state.entries.values()][0].used_by,null);
- f.state.failMessage=true;const body=f.payload();assert.equal(await f.call(body),503);assert.equal([...f.state.entries.values()][0].used_by,null);
+ f.state.failMessage=true;const body=f.payload();
+ const records:string[]=[],original=console.error;
+ try{
+  console.error=(line:string)=>records.push(line);
+  assert.equal(await f.call(body),503);
+ }finally{console.error=original;}
+ const record=JSON.parse(records.find(line=>line.includes('whatsapp.webhook.failed'))!);
+ assert.equal(record.stage,'prefill');
+ assert.equal(record.status,503);
+ assert.equal(record.code,'ER_DUP_ENTRY');
+ assert.ok(record.frames.some((frame:string)=>frame.includes('whatsappWebhook.')));
+ assert.doesNotMatch(JSON.stringify(record),/628000001234|synthetic|ID\.contact|wamid/);
+ assert.equal([...f.state.entries.values()][0].used_by,null);
  f.state.failMessage=false;assert.equal(await f.call(body),200);assert.equal(f.state.messages.length,1);
 });

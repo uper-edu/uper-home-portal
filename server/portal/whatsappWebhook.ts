@@ -1,4 +1,5 @@
 import {whatsAppBusinessPhoneLast4} from '../../src/utils/whatsapp.ts';
+import {log} from '../logger.ts';
 import {recordBillingReceipt} from './whatsappBilling.ts';
 import {receptionInbound} from './reception.ts';
 import {receptionServicePolicy,readWhatsAppReaction} from '../../src/utils/receptionService.ts';
@@ -20,12 +21,13 @@ import {recordWhatsAppWindow} from './whatsappWindow.ts';
 export {validWhatsAppSignature,waMessageIdentity} from './whatsappProtocol.ts';
 import {whatsAppChallenge,validWhatsAppSignature,waMessageIdentity} from './whatsappProtocol.ts';
 /** Called inside the same transaction as the durable webhook receipt. */
-export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=new Set<string>()){
+export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=new Set<string>(),progress?: (stage:string)=>void){
   const env=waEnvironment(),settings=await readWhatsAppSettings(db),results:string[]=[];
   if(payload?.object!=='whatsapp_business_account')throw Object.assign(Error('whatsapp_webhook_invalid'),{status:400});
   for(const entry of payload.entry??[]){
     if(entry.id!==settings.wabaId)throw Object.assign(Error('whatsapp_waba_mismatch'),{status:403});
     for(const change of entry.changes??[]){
+      progress?.('change');
       if(change.field==='message_template_status_update'){
         const event=change.value;
         if(typeof event?.message_template_name==='string'&&typeof event.message_template_language==='string'&&['APPROVED','REJECTED','PAUSED','DISABLED','PENDING'].includes(event.event))
@@ -36,6 +38,7 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
       const value=change.value;
       if(value?.metadata?.phone_number_id!==settings.phoneNumberId)throw Object.assign(Error('whatsapp_phone_mismatch'),{status:403});
       for(const status of value.statuses??[]){
+        progress?.('delivery_status');
         if(!['sent','delivered','read','failed'].includes(status.status)||typeof status.id!=='string')continue;
         const callback=typeof status.biz_opaque_callback_data==='string'?status.biz_opaque_callback_data:'';
         if(settings.enrollmentNotices?.enabled||callback.startsWith('enrollment:')){const notice=await receiveEnrollmentWhatsAppNoticeStatus(db,status,now);if(notice?.handled){await recordBillingReceipt(db,settings,status,now,{id:notice.messageId,conversation_id:notice.conversationId,actor:'enrollment'});if(notice.conversationId){await recordWhatsAppWindow(db,notice.conversationId,status,now);changes.add(notice.conversationId);}continue;}}
@@ -54,20 +57,25 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
         }
       }
       for(const message of value.messages??[]){
+        progress?.('message_identity');
         if(typeof message.id!=='string'||message.id.length>191||message.type==='system'||message.group_id||message.context?.group_id||value.group_id)continue;
         if((await db.query('SELECT id FROM whatsapp_messages WHERE environment=:p1 AND provider_id=:p2',[env,message.id])).rows.length)continue;
         const sender=waMessageIdentity(message,(value.contacts??[]).find((c:any)=>c.user_id===message.from_user_id||c.wa_id===message.from));
         const contact=(value.contacts??[]).find((c:any)=>c.user_id===sender.bsuid||c.wa_id===sender.waId)||{};
+        progress?.('enrollment_permission');
         const orderPermission=await confirmEnrollmentWhatsAppPermission(db,message,sender,settings.phoneNumberId,now);
         if(orderPermission){if(orderPermission.conversationId){changes.add(orderPermission.conversationId);if(orderPermission.messageId)results.push(orderPermission.messageId);}continue;}
+        progress?.('prefill');
         const confirmation=await confirmWhatsAppPrefill(db,message,sender,settings.phoneNumberId,now);
         if(confirmation){if(confirmation.conversationId){changes.add(confirmation.conversationId);results.push(confirmation.messageId!);}continue;}
+        progress?.('identity_lookup');
         await lockIdentityRegistry(db);
         if((await db.query('SELECT id FROM whatsapp_messages WHERE environment=:p1 AND provider_id=:p2 FOR UPDATE',[env,message.id])).rows.length)continue;
         const identities=(await db.query("SELECT * FROM whatsapp_identities WHERE environment=:p1 AND business_id=:p2 AND (external_id=:p3 OR external_id=:p4 OR data->>'$.waId'=:p4) FOR UPDATE",[env,settings.businessId,sender.key,sender.waId??''])).rows;
         let identity=identities.find((r:any)=>r.external_id===sender.key)??identities.find((r:any)=>r.external_id===sender.waId&&!r.data?.bsuid);
         if(message.type==='reaction'&&!identity)continue;
         if(!identity){
+          progress?.('create_lead');
           const id=randomUUID(),leadId=randomUUID(),at=now.toISOString();
           // A platform profile name is evidence, not a confirmed legal/contact name.
           const name=String(contact.profile?.name??'WhatsApp').slice(0,191);
@@ -79,11 +87,13 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
           await db.query('INSERT INTO whatsapp_identities(environment,id,business_id,external_id,lead_id,data,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7)',[env,id,settings.businessId,sender.key,leadId,{...sender,displayName:contact.profile?.name??'',binding:'channel_only'},now]);
           identity={id,lead_id:leadId};
           // The legacy visitor_id column records evidence IDs. No website visitor/session is created.
+          progress?.('identity_review');
           if(await discoverIdentity(db,id,leadId,profile))
             await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[leadId,{...profile,identityLifecycle:'pending'}]);
         }else if(sender.bsuid){
           await db.query('UPDATE whatsapp_identities SET external_id=:p3,data=JSON_SET(data,\'$.bsuid\',:p4) WHERE environment=:p1 AND id=:p2',[env,identity.id,sender.key,sender.bsuid]);
         }
+        progress?.('conversation');
         const at=Number(message.timestamp)*1000;
         if(!Number.isFinite(at)||at<=0||at>now.getTime()+300000)throw Object.assign(Error('whatsapp_message_time_invalid'),{status:400});
         let conversation=(await db.query('SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND identity_id=:p2 FOR UPDATE',[env,identity.id])).rows[0];
@@ -103,6 +113,7 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
 
         const body=typeof message.text?.body==='string'?message.text.body.slice(0,16000):
           String(message[message.type]?.caption??message.interactive?.button_reply?.title??message.interactive?.list_reply?.title??'').slice(0,16000);
+        progress?.('store_message');
         const mid=randomUUID(),media=message[message.type];
         await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",[env,mid,conversation.id,message.id,message.type,body,{businessPhoneLast4:whatsAppBusinessPhoneLast4(value.metadata?.display_phone_number),contactReview:{state:body.trim()?'pending':'not_needed'},handling:{version:receptionServicePolicy,state:'pending',receivedAt:now.toISOString()},media:media?.id?{id:media.id,mime:media.mime_type,filename:media.filename}:undefined,referral:message.referral??null,interactive:message.interactive??null,replyTo:typeof message.context?.id==='string'?message.context.id:undefined},new Date(at)]);
         const captured=message.referral?{...message.referral,status:'reported'}:await resolveWhatsAppEntry(db,body,sender.key,settings.phoneNumberId);
@@ -111,6 +122,7 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
         // Provider timestamps cannot reopen an already expired service window via delayed delivery.
         await db.query("UPDATE whatsapp_conversations SET last_inbound_at=GREATEST(last_inbound_at,:p3),updated_at=:p4,revision=revision+1,owner_id=IF(control='closed',NULL,owner_id),control=IF(control='closed','ai',control),source=:p5 WHERE environment=:p1 AND id=:p2",[env,conversation.id,new Date(at),now,source]);
         await db.query("INSERT INTO whatsapp_jobs(environment,id,conversation_id,message_id,state,created_at) VALUES(:p1,:p2,:p3,:p4,'pending',:p5)",[env,mid,conversation.id,mid,now]);
+        progress?.('reception');
         const contactThread=await receptionThread(db,'whatsapp',conversation.id,true);
         if(contactThread&&contactThread.data.contactReviewVersion!==1){contactThread.data.contactReviewVersion=1;await (await import('./reception.ts')).saveReception(db,contactThread);}
         await receptionInbound(db,'whatsapp',conversation.id,mid,identity.lead_id,now);
@@ -120,6 +132,17 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
   }
   return results;
 }
+function reportWebhookFailure(error:unknown,stage:string,traceId:string|undefined,status:number){
+  const code=(error as {code?:unknown}|null)?.code;
+  const frames=error instanceof Error?error.stack?.split('\n').slice(1)
+    .filter(line=>/^\s+at /.test(line))
+    .map(line=>line.match(/\/(?:server|cloud|src)\/[\w./-]+\.(?:mjs|js|ts):\d+:\d+\)?$/)?.[0].replace(/\)$/,''))
+    .filter(Boolean).slice(0,6):undefined;
+  log.error('whatsapp.webhook.failed',{stage,traceId,status,frames,
+    errorType:error instanceof SyntaxError?'SyntaxError':error instanceof TypeError?'TypeError':'Error',
+    code:typeof code==='string'&&/^(?:ER_[A-Z0-9_]{1,64}|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ERR_MODULE_NOT_FOUND)$/.test(code)?code:
+      error instanceof Error&&error.message==='whatsapp_identity_invalid'?'whatsapp_identity_invalid':undefined});
+}
 export function mountWhatsAppWebhook(app:Express){
   const path='/api/integrations/whatsapp/webhook';
   app.get(path,async(q,r)=>{
@@ -128,23 +151,35 @@ export function mountWhatsAppWebhook(app:Express){
       const challenge=whatsAppChallenge(q.query,value?.verifyToken);
       if(challenge===undefined)return void r.status(403).end();
       r.type('text').send(challenge);
-    }catch{r.status(503).end();}
+    }catch(error){reportWebhookFailure(error,'challenge',r.locals?.traceId,503);r.status(503).end();}
   });
   app.post(path,express.raw({type:'application/json',limit:'3mb'}),async(q,r)=>{
+    let stage='credentials';
     try{
       const raw=q.body;
       if(!Buffer.isBuffer(raw))return void r.status(400).end();
       const settings=await readWhatsAppSettings(pool),credential=await whatsAppCredential(pool,settings);
       if(!validWhatsAppSignature(raw,q.get('X-Hub-Signature-256'),credential?.appSecret??''))return void r.status(403).end();
+      stage='parse';
       const payload=JSON.parse(raw.toString('utf8')),hash=createHash('sha256').update(raw).digest('hex'),changes=new Set<string>();
+      stage='transaction';
       await tx(async db=>{
+        stage='receipt_lookup';
         await db.query('SELECT value FROM portal_settings WHERE id=:p1 FOR SHARE',['whatsapp_v1:'+waEnvironment()]);
         if((await db.query('SELECT id FROM whatsapp_webhook_receipts WHERE environment=:p1 AND id=:p2 FOR UPDATE',[waEnvironment(),hash])).rows.length)return;
-        await receiveWhatsApp(db,payload,new Date(),changes);
+        stage='receive';
+        await receiveWhatsApp(db,payload,new Date(),changes,next=>{stage=next;});
+        stage='receipt_write';
         await db.query('INSERT INTO whatsapp_webhook_receipts(environment,id,created_at) VALUES(:p1,:p2,UTC_TIMESTAMP(6))',[waEnvironment(),hash]);
+        stage='commit';
       });
+      stage='publish';
       for(const id of changes)publishReceptionChange('whatsapp',id);
       r.status(200).end();
-    }catch(e){r.status((e as any).status??503).end();}
+    }catch(error){
+      const status=(error as any)?.status??503;
+      if(status>=500)reportWebhookFailure(error,stage,r.locals?.traceId,status);
+      r.status(status).end();
+    }
   });
 }
