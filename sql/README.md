@@ -1,5 +1,9 @@
 # 数据库增量 SQL 目录
 
+## v20261212192159 — WhatsApp 身份查重
+
+2026-12-12 19:21:59 UTC+8，MySQL 8 v20 + WhatsApp。手动执行 `releases/v20261212192159/{dev,test,prod}/sql/increments/v20261212192159_identity_evidence.sql`，仅解除旧官网访客外键，核对主键、客户外键与重复号码入站。见[门禁与回退](../releases/v20261212192159/README.md)。
+
 ## v20261205032613 — enrollment group notices
 
 | Increment | Created (UTC) | Environment / target | Purpose / execution / verification |
