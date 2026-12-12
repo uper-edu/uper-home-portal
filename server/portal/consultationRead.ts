@@ -13,7 +13,7 @@ export async function readConsultationContext(db:ConsultationDb,channel:Consulta
  return {id:record.id,qualification:record.qualification,summary:record.data.summary??'',subject:record.data.subject,identityReview:record.data.identityReview??null,
   facts:record.data.facts??{},contact:record.data.contact??null,invitation:record.data.invitation??{state:'none'},nextAction:record.data.nextAction,
   communication:record.data.communication??null,subscription:subscription?{state:subscription.state,language:subscription.data?.language}:null,
-  requests:requests.map(r=>({...r,data:{proposal:r.data?.proposal,permission:r.data?.permission,confirmationState:r.data?.confirmationState,language:r.data?.language,languageSource:r.data?.languageChoice?.source,deliveryReason:r.data?.deliveryReason}})),
+  requests:requests.map(r=>({...r,data:{proposal:r.data?.proposal,permission:r.data?.permission,confirmationState:r.data?.confirmationState,language:r.data?.language,languageSource:r.data?.languageChoice?.source,deliveryReason:r.data?.deliveryReason,replyMessageId:r.data?.replyMessageId}})),
   acquisition,recognitionIssues:record.data.lastDecisionIssues??[],serviceIssues:record.data.lastServiceIssues??[],issues:[...new Set([...(record.data.lastDecisionIssues??[]),...(record.data.lastServiceIssues??[])])],revision:record.revision};
 }
 export function consultationFilter(item:any,filter:string){

@@ -7,18 +7,19 @@ import {receptionServicePolicy,receptionServiceState,receptionReplyDelivered,typ
 import {continueReceptionMessages,pendingReceptionMessages,validateReceptionReplyIds,markReceptionMessageCoverage,releaseReceptionReplyCoverage,continueWebReception,webReceptionReplyIds,markWebReceptionCoverage} from './receptionPending.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {randomUUID,createHash} from 'node:crypto';
-import {allowed,type Employee} from './identity.ts';
+import {allowed,salesInboxReader,type Employee} from './identity.ts';
 import {canClaimRecord} from '../../src/utils/accessControl.ts';
 import {invalid,operation} from './trustWorkflow.ts';
 import {waEnvironment} from './whatsappSettings.ts';
 import {waConversationAccess,canWhatsAppReply,whatsappReply} from './whatsappConversations.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
 import {readConsultationRecord} from './consultationRecords.ts';
+import {acknowledgeWebConsultationReply,bindWebConsultationReply} from './consultationFollowup.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
 import type {WhatsAppFreeEntryWindow} from '../../src/utils/whatsappWindow.ts';
 import type {ReceptionChannel,ReceptionHelp,ReceptionMode} from '../../src/utils/reception.ts';
 import {receptionResponseAccepted} from '../../src/utils/reception.ts';
-export type ReceptionThread={environment:string;channel:ReceptionChannel;conversation_id:string;mode:ReceptionMode;owner_id:string|null;revision:number;data:{whatsappWindowV1?:WhatsAppFreeEntryWindow;automation?:ReceptionAutomation;help?:ReceptionHelp;draft?:string;draftFor?:string;contactPreferences?:import('../../src/utils/contactPreferences.ts').ContactPreferences;contactReviewVersion?:1;contactServiceReturn?:{messageIds:string[];stopAt:string;at:string};lastSeenAt?:string;reads?:Record<string,string>;verifiedNotes?:{issueId:string;text:string;actor:string;at:string}[]};created_at:Date;updated_at:Date};
+export type ReceptionThread={environment:string;channel:ReceptionChannel;conversation_id:string;mode:ReceptionMode;owner_id:string|null;revision:number;data:{whatsappWindowV1?:WhatsAppFreeEntryWindow;automation?:ReceptionAutomation;help?:ReceptionHelp;draft?:string;draftFor?:string;contactPreferences?:import('../../src/utils/contactPreferences.ts').ContactPreferences;contactReviewVersion?:1;contactServiceReturn?:{messageIds:string[];stopAt:string;at:string};lastSeenAt?:string;reads?:Record<string,string>;readIds?:Record<string,string>;verifiedNotes?:{issueId:string;text:string;actor:string;at:string}[]};created_at:Date;updated_at:Date};
 export async function receptionThread(db:any,channel:ReceptionChannel,id:string,create=false,lock=false):Promise<ReceptionThread|undefined>{
   if(create)await db.query("INSERT INTO reception_threads(environment,channel,conversation_id,mode,owner_id,revision,data,created_at,updated_at) VALUES(:p1,:p2,:p3,'auto',NULL,0,:p4,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE conversation_id=conversation_id",[waEnvironment(),channel,id,{}]);
   return (await db.query('SELECT * FROM reception_threads WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3'+(lock?' FOR UPDATE':''),[waEnvironment(),channel,id])).rows[0];
@@ -53,10 +54,11 @@ export async function raiseReceptionHelp(db:any,channel:ReceptionChannel,id:stri
  await receptionActivity(db,row,'system','help.identified','help:'+row.data.help.id,{helpId:row.data.help.id,evidenceId,reason,category:row.data.help.category,identifiedAt:now.toISOString()},leadId);
  return row;
 }
-export async function receptionAccess(db:any,e:Employee,channel:ReceptionChannel,id:string,lock=false){
+export async function receptionAccess(db:any,e:Employee,channel:ReceptionChannel,id:string,lock=false,inboxRead=false){
   if(!['web','whatsapp'].includes(channel))invalid('reception_not_found',404);
   let source:any;
-  if(channel==='whatsapp')source=await waConversationAccess(db,e,id,lock);
+  const shared=inboxRead&&salesInboxReader(e);
+  if(channel==='whatsapp')source=await waConversationAccess(db,e,id,lock,inboxRead);
   else{
     source=(await db.query('SELECT c.*,l.profile FROM conversations c LEFT JOIN portal_leads l ON l.id=c.lead_id WHERE c.id=:p1'+(lock?' FOR UPDATE':''),[id])).rows[0];
     // A confirmed association must NARROW the former anonymous staff scope.
@@ -66,16 +68,17 @@ export async function receptionAccess(db:any,e:Employee,channel:ReceptionChannel
       const association=await readConsultationRecord(db,'web',id);
       if(association?.lead_id){
         const customer=await canonicalIdentity(db,association.lead_id);
-        if(!customer||!allowed(e,customer.profile))invalid('reception_not_found',404);
+        if(!customer||!(shared||allowed(e,customer.profile)))invalid('reception_not_found',404);
         source={...source,lead_id:customer.id,profile:customer.profile};
       }
     }
     if(source?.lead_id&&source.profile?.identityMergedInto)source.profile=(await canonicalIdentity(db,source.lead_id))?.profile;
-    if(!source||!allowed(e,source.profile??{owner:null,team:'sales'}))invalid('reception_not_found',404);
+    if(!source||!(shared||allowed(e,source.profile??{owner:null,team:'sales'})))invalid('reception_not_found',404);
   }
   const profile=source.profile??{owner:null,team:'sales'};
   const canReply=canWhatsAppReply(e,profile)||canClaimRecord(e,profile);
-  return {source,profile,canReply,row:await receptionThread(db,channel,id,false,lock)};
+  const transcriptOnly=shared&&!allowed(e,profile);
+  return {source,profile,transcriptOnly,canReply:!transcriptOnly&&canReply,row:await receptionThread(db,channel,id,false,lock)};
 }
 export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel,id:string,body:any){
   const access=await receptionAccess(db,e,channel,id,true);
@@ -130,7 +133,11 @@ export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel
       if(row.owner_id!==e.id)invalid('reception_claim_required',409);
       if(!['auto','manual','assist'].includes(body.mode))invalid('reception_mode_invalid');
       if(body.mode==='auto'&&active)invalid('reception_finish_required',409);
-      row.mode=body.mode;if(body.mode==='auto')row.owner_id=null;
+      row.mode=body.mode;
+      if(body.mode==='auto'){
+        row.owner_id=null;
+        if(channel==='web'&&row.data.automation?.paused?.kind==='colleague_queue')row.data.automation={version:receptionServicePolicy,resumedAt:new Date().toISOString(),resumedBy:e.id};
+      }
     }else if(body.action==='release'){
       if(row.owner_id!==e.id)invalid('reception_claim_required',409);
       row.owner_id=null;row.mode='auto';if(active){help.state='waiting';delete help.owner;}
@@ -191,7 +198,12 @@ export async function markReceptionDelivery(db:any,channel:ReceptionChannel,id:s
   }
   if(['ai','service','system','enrollment'].includes(actor))return;
   const row=await receptionThread(db,channel,id,false,true);if(!row)return;
-  if(channel==='web'){const outbound=(await db.query("SELECT metadata FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'",[id,messageId])).rows[0];await markWebReceptionCoverage(db,id,outbound?.metadata?.receptionReplyTo??[],messageId,state);}
+  if(channel==='web'){
+    const outbound=(await db.query("SELECT metadata FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'",[id,messageId])).rows[0];
+    await markWebReceptionCoverage(db,id,outbound?.metadata?.receptionReplyTo??[],messageId,state);
+    const followupId=outbound?.metadata?.consultationFollowupId;
+    if(state==='delivered'&&outbound?.metadata?.humanService===true&&typeof followupId==='string')await acknowledgeWebConsultationReply(db,id,followupId,messageId,now);
+  }
   if(channel==='whatsapp'){const outbound=(await db.query("SELECT data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='out'",[waEnvironment(),id,messageId])).rows[0];await markReceptionMessageCoverage(db,id,messageId,outbound?.data?.receptionReplyTo??[],state);}
   let appliesToHelp=false;
   if(row.data.help&&receptionReplyDelivered(state)){
@@ -228,6 +240,7 @@ export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,
   if(row.data.help)row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]));
   if(channel==='whatsapp')return operation(db,e.id,body,{leadId:a.source.lead_id,kind:'reception.reply:'+channel+':'+id,authorize:async()=>{await receptionAccess(db,e,channel,id);}},async()=>{
     if(!a.canReply)invalid('reception_forbidden',403);
+    if(body.consultationFollowupId!==undefined)invalid('consultation_followup_unavailable',409);
     if(body.revision!==row.revision)invalid('reception_changed',409);
     if(body.kind!=='note'&&(row.owner_id!==e.id||row.mode==='auto'))invalid('reception_claim_required',409);
     if(body.kind!=='note'&&!body.template&&row.data.automation?.paused?.kind==='contact_stopped')invalid('reception_contact_stopped',409);
@@ -246,10 +259,16 @@ export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,
     if(typeof body.text!=='string'||!body.text.trim()||body.text.length>4000)invalid('reception_text_required');
     const issueIds=body.kind==='note'?[]:receptionReplyIssueIds(row.data.help,body.issueIds);
     const mid=randomUUID(),replyTo=body.kind==='note'?[]:await webReceptionReplyIds(db,id,body.inReplyTo);
-    if(body.kind!=='note'&&!contactServiceReplyAllowed(await readThreadContact(db,'web',id,a.source.lead_id),replyTo,row.data.contactServiceReturn,'web'))invalid('reception_contact_stopped',409);
+    const serviceReturn=row.data.contactServiceReturn,returned=new Set(serviceReturn?.messageIds??[]);
+    const authorizedReply=[...new Set([...replyTo,...(body.kind==='note'?[]:receptionOpenIssues(row.data.help).filter(issue=>issueIds.includes(issue.id)).flatMap(issue=>issue.evidenceIds??(issue.evidenceId?[issue.evidenceId]:[])).filter(evidence=>returned.has(evidence)))])];
+    if(body.kind!=='note'&&!contactServiceReplyAllowed(await readThreadContact(db,'web',id,a.source.lead_id),authorizedReply,serviceReturn,'web'))invalid('reception_contact_stopped',409);
+    if(body.consultationFollowupId!==undefined){
+      if(body.kind!=='text')invalid('consultation_followup_unavailable',409);
+      await bindWebConsultationReply(db,id,body.consultationFollowupId,mid);
+    }
     if(body.kind!=='note'){
-      await db.query("INSERT INTO messages(id,conversation_id,request_id,role,content,status,metadata) VALUES(:p1,:p2,:p3,'assistant',:p4,'completed',:p5)",[mid,id,'human:'+body.requestId,body.text.trim(),{humanService:true,receptionReplyTo:replyTo,receptionIssueIds:issueIds,receptionHelpId:row.data.help?.id}]);
-      await markWebReceptionCoverage(db,id,replyTo,mid,'saved',true);
+      await db.query("INSERT INTO messages(id,conversation_id,request_id,role,content,status,metadata) VALUES(:p1,:p2,:p3,'assistant',:p4,'completed',:p5)",[mid,id,'human:'+body.requestId,body.text.trim(),{humanService:true,receptionReplyTo:authorizedReply,receptionIssueIds:issueIds,receptionHelpId:row.data.help?.id,consultationFollowupId:body.consultationFollowupId}]);
+      await markWebReceptionCoverage(db,id,authorizedReply,mid,'saved',true);
       await db.query('UPDATE conversations SET updated_at=UTC_TIMESTAMP(6) WHERE id=:p1',[id]);
     }
     await receptionActivity(db,row,e.id,body.kind==='note'?'note.saved':'message.submitted','submit:'+mid,{messageId:mid,helpId:row.data.help?.id,employeeName:e.displayName??e.id,replyMode:row.mode,aiDraftAvailable:!!row.data.draft,...(body.kind==='note'?{text:body.text.trim()}:{})},a.source.lead_id);

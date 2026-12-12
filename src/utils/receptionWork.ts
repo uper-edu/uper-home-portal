@@ -46,8 +46,7 @@ export function receptionWork(row:any,actorId:string,now=Date.now()):ReceptionWo
  return {state,rank,tone,since,dueAt:due===null?null:new Date(due).toISOString(),expired,issueCount:issues.length,reason,pendingCount:count,canClaim:!!row.canReply&&!owner&&['waiting_human','automatic','assistance','assistance_blocked'].includes(state),canVerify:!!row.canReply&&(!owner||owner===actorId)&&issues.some(i=>['knowledge_gap','business_action'].includes(i.category))};
 }
 /** Queue counts and drill-downs share the same scope; ownership is separate from reply urgency. */
-export function receptionMatchesQueue(row:any,actorId:string,queue:string,now=Date.now()):boolean{
- const work=receptionWork(row,actorId,now);
+export function receptionMatchesQueue(row:any,actorId:string,queue:string,now=Date.now(),work=receptionWork(row,actorId,now)):boolean{
  switch(queue){
   case 'urgent':return work.state==='waiting_human';
   case 'mine':return !!actorId&&row.ownerId===actorId&&row.control!=='closed'&&work.state!=='stopped';
@@ -56,10 +55,10 @@ export function receptionMatchesQueue(row:any,actorId:string,queue:string,now=Da
   default:return queue==='all';
  }
 }
-export function compareReceptionWork(a:any,b:any,actorId:string,mode='priority',now=Date.now()){
+export function compareReceptionWork(a:any,b:any,actorId:string,mode='priority',now=Date.now(),work=(row:any)=>receptionWork(row,actorId,now)){
  const recent=(r:any)=>instant(r.lastActivityAt??r.updatedAt)??0;
  if(mode==='recent')return recent(b)-recent(a)||String(a.channel+'/'+a.id).localeCompare(String(b.channel+'/'+b.id));
- const x=receptionWork(a,actorId,now),y=receptionWork(b,actorId,now);
+ const x=work(a),y=work(b);
  if(x.rank!==y.rank)return x.rank-y.rank;
  if(x.rank<=2){
   if(x.expired!==y.expired)return Number(y.expired)-Number(x.expired);

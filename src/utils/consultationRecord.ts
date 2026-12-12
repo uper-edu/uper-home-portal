@@ -17,12 +17,18 @@ export type ConsultationDecision={
  subjectChanged:boolean;summary:string;evidence:ConsultationEvidence[];facts:ConsultationFact[];
  nextAction:'continue'|'compare'|'confirm_answer'|'watch_schedule'|'send_summary'|'wait_return'|'respect_stop';
  contact?:{owner:'contact';fullName?:string|null;email?:string|null;whatsapp?:string|null;replace?:boolean;evidence:ConsultationEvidence};
- offer?:{kind:ConsultationOfferKind;reason:string;evidence:ConsultationEvidence;classIds:string[];existingOfferId?:string;requested:boolean;deliveryChannel?:'email'|'current'};
+ offer?:{kind:ConsultationOfferKind;reason:string;evidence:ConsultationEvidence;classIds:string[];classReference?:'previous_pair';existingOfferId?:string;requested:boolean;deliveryChannel?:'email'|'current'};
  contactControl?:ContactDecision;
  contactInvitation:'none'|'declined'|'stopped'|'requested';
  communication?:{language:'en'|'id'|'zh'|null;explicit:boolean;evidence:ConsultationEvidence};
 };
 export type ConsultationMessageEvidence={id:string;text:string};
+export function groundRequestedComparison(decision:ConsultationDecision|undefined,shownTogether:readonly string[]){
+ const offer=decision?.offer;
+ if(!decision||decision.subjectChanged||offer?.kind!=='comparison'||offer.classReference!=='previous_pair'||!offer.requested||offer.existingOfferId||offer.classIds.length||shownTogether.length!==2||new Set(shownTogether).size!==2)return decision;
+ const {classReference:_classReference,...groundedOffer}=offer;
+ return {...decision,offer:{...groundedOffer,classIds:[...shownTogether]}};
+}
 const object=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const text=(v:unknown,max=1000):v is string=>typeof v==='string'&&!!v.trim()&&v.length<=max;
 const strings=(v:unknown,max=12):v is string[]=>Array.isArray(v)&&v.length<=max&&v.every(x=>text(x,191));
@@ -96,8 +102,9 @@ export function readConsultationDecision(value:unknown,messages:ConsultationMess
  }
  if(value.offer!==undefined){
   const o=value.offer;
-  check(object(o)&&ownKeys(o,['kind','reason','evidence','classIds','existingOfferId','requested','deliveryChannel'])&&oneOf(o.kind,consultationOfferKinds)&&
+  check(object(o)&&ownKeys(o,['kind','reason','evidence','classIds','classReference','existingOfferId','requested','deliveryChannel'])&&oneOf(o.kind,consultationOfferKinds)&&
    text(o.reason,400)&&consultationEvidence(o.evidence,messages,currentIds)&&strings(o.classIds,10)&&typeof o.requested==='boolean'&&
+   (o.classReference===undefined||o.classReference==='previous_pair'&&o.kind==='comparison'&&o.requested&&o.classIds.length===0&&!o.existingOfferId)&&
    (o.existingOfferId===undefined||text(o.existingOfferId,191))&&(o.deliveryChannel===undefined||oneOf(o.deliveryChannel,['email','current'])),'consultation_offer');
  }
  if(issues.length)return {issues:[...new Set(issues)]};

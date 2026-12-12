@@ -12,5 +12,6 @@
 .consultation-service input[type=email],.consultation-service input[type=tel]{min-height:44px;border:1px solid #a3b3c7;border-radius:8px;padding:8px 12px;font-size:16px}
 .consultation-public-links{padding:4px 0}.consultation-public-links a{display:inline-flex;align-items:center;gap:5px;min-height:40px;color:#087f77;text-decoration:underline;text-underline-offset:3px;margin-right:8px}
 .consultation-service-result{display:flex;gap:6px;align-items:flex-start;color:#52647c}
+.consultation-service-material{white-space:pre-line;overflow-wrap:anywhere;margin:6px 0 0}
 .consultation-service-reopen{justify-self:start;min-height:40px;padding:6px 0;border:0;background:transparent;color:#087f77;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .consultation-services :focus-visible{outline:2px solid #087f77;outline-offset:3px}

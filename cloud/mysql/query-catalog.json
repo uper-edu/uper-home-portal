@@ -3688,6 +3688,12 @@
       "server/portal/consultationAcquisition.ts"
     ]
   },
+  "SELECT id FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND id=:p3 AND kind IN ('answer','class_watch') AND state='requested' AND delivery_channel='current' FOR UPDATE": {
+    "sql": "SELECT id FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND id=:p3 AND kind IN ('answer','class_watch') AND state='requested' AND delivery_channel='current' FOR UPDATE",
+    "sources": [
+      "server/portal/consultationFollowup.ts"
+    ]
+  },
   "SELECT id FROM conversations WHERE id=:p1 AND": {
     "sql": "SELECT id FROM conversations WHERE id=:p1 AND",
     "sources": [
@@ -4325,10 +4331,22 @@
       "server/portal/reception.ts"
     ]
   },
+  "SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND role='user' AND status<>'generating' ORDER BY created_at DESC,sequence DESC,id DESC LIMIT 1": {
+    "sql": "SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND role='user' AND status<>'generating' ORDER BY created_at DESC,sequence DESC,id DESC LIMIT 1",
+    "sources": [
+      "server/portal/receptionRead.ts"
+    ]
+  },
   "SELECT id,created_at FROM messages WHERE id=:p1 AND conversation_id=:p2 AND role='assistant' AND status='failed'": {
     "sql": "SELECT id,created_at FROM messages WHERE id=:p1 AND conversation_id=:p2 AND role='assistant' AND status='failed'",
     "sources": [
       "server/portal/larkNotificationV2.ts"
+    ]
+  },
+  "SELECT id,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1": {
+    "sql": "SELECT id,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1",
+    "sources": [
+      "server/portal/receptionRead.ts"
     ]
   },
   "SELECT id,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3": {
@@ -4345,12 +4363,6 @@
   },
   "SELECT id,created_at,data->'$.handling' AS handling FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1": {
     "sql": "SELECT id,created_at,data->'$.handling' AS handling FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1",
-    "sources": [
-      "server/portal/receptionDiagnostics.ts"
-    ]
-  },
-  "SELECT id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1": {
-    "sql": "SELECT id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1",
     "sources": [
       "server/portal/receptionDiagnostics.ts"
     ]
@@ -4806,6 +4818,12 @@
       "server/portal/consultationDelivery.ts"
     ]
   },
+  "SELECT id,request_id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1": {
+    "sql": "SELECT id,request_id,created_at,metadata->'$.handling' AS handling FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
+    ]
+  },
   "SELECT id,result FROM hsk_attempts WHERE visitor_id=:p1 AND (lead_id=:p2 OR lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p2))": {
     "sql": "SELECT id,result FROM hsk_attempts WHERE visitor_id=:p1 AND (lead_id=:p2 OR lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p2))",
     "sources": [
@@ -4881,6 +4899,12 @@
   },
   "SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'": {
     "sql": "SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND id=:p2 AND role='assistant'",
+    "sources": [
+      "server/portal/receptionDiagnostics.ts"
+    ]
+  },
+  "SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND request_id=:p2 AND role='assistant' AND status='completed' AND model IS NOT NULL AND error IS NULL": {
+    "sql": "SELECT id,status AS state,created_at FROM messages WHERE conversation_id=:p1 AND request_id=:p2 AND role='assistant' AND status='completed' AND model IS NOT NULL AND error IS NULL",
     "sources": [
       "server/portal/receptionDiagnostics.ts"
     ]
@@ -6628,6 +6652,18 @@
       "server/portal/consultationDelivery.ts"
     ]
   },
+  "UPDATE consultation_service_requests SET state='delivered',updated_at=:p5 WHERE environment=:p1 AND record_id=:p2 AND id=:p3 AND kind IN ('answer','class_watch') AND state='reply_saved' AND delivery_channel='current' AND data->>'$.replyMessageId'=:p4": {
+    "sql": "UPDATE consultation_service_requests SET state='delivered',updated_at=:p5 WHERE environment=:p1 AND record_id=:p2 AND id=:p3 AND kind IN ('answer','class_watch') AND state='reply_saved' AND delivery_channel='current' AND data->>'$.replyMessageId'=:p4",
+    "sources": [
+      "server/portal/consultationFollowup.ts"
+    ]
+  },
+  "UPDATE consultation_service_requests SET state='reply_saved',data=JSON_SET(data,'$.replyMessageId',:p4),updated_at=:p5 WHERE environment=:p1 AND record_id=:p2 AND id=:p3": {
+    "sql": "UPDATE consultation_service_requests SET state='reply_saved',data=JSON_SET(data,'$.replyMessageId',:p4),updated_at=:p5 WHERE environment=:p1 AND record_id=:p2 AND id=:p3",
+    "sources": [
+      "server/portal/consultationFollowup.ts"
+    ]
+  },
   "UPDATE consultation_service_requests SET state='requested',data=JSON_SET(data,'$.deliveryReason','classes_changed'),updated_at=:p3 WHERE environment=:p1 AND id=:p2 AND state='sending'": {
     "sql": "UPDATE consultation_service_requests SET state='requested',data=JSON_SET(data,'$.deliveryReason','classes_changed'),updated_at=:p3 WHERE environment=:p1 AND id=:p2 AND state='sending'",
     "sources": [
@@ -6650,6 +6686,12 @@
     "sql": "UPDATE consultation_service_requests SET state='stopped',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND state IN ('offered','requested','queued','confirm_pending')",
     "sources": [
       "server/portal/consultationServices.ts"
+    ]
+  },
+  "UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind='class_watch' AND state='offered'": {
+    "sql": "UPDATE consultation_service_requests SET state='superseded',updated_at=:p3 WHERE environment=:p1 AND record_id=:p2 AND kind='class_watch' AND state='offered'",
+    "sources": [
+      "server/portal/consultationRecords.ts"
     ]
   },
   "UPDATE consultation_service_requests SET state='unknown',updated_at=:p2 WHERE environment=:p1 AND state='sending' AND attempted_at<:p3": {
@@ -7446,8 +7488,8 @@
       "server/portal/receptionPending.ts"
     ]
   },
-  "UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered') WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)": {
-    "sql": "UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered') WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)",
+  "UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered','$.handling.replyMessageId',:p3) WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)": {
+    "sql": "UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered','$.handling.replyMessageId',:p3) WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)",
     "sources": [
       "server/portal/chat.ts"
     ]
@@ -7931,7 +7973,7 @@
     "sql": "UPDATE reception_threads SET data=:p4 WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3",
     "sources": [
       "server/portal/reception.ts",
-      "server/portal/receptionRoutes.ts"
+      "server/portal/receptionRead.ts"
     ]
   },
   "UPDATE reception_threads SET data=JSON_SET(data,'$.whatsappWindowV1',CAST(:p3 AS JSON)) WHERE environment=:p1 AND channel='whatsapp' AND conversation_id=:p2": {

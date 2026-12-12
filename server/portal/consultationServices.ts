@@ -9,15 +9,21 @@ import {consultationEmailLink} from './consultationEmailLink.ts';
 import {portalPublicOrigin} from './enrollmentEmail.ts';
 import {readMailBrandSettings} from './mailBrandSettings.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
+import {consultationMaterial} from './consultationEmail.ts';
+import {whatsAppClassSummary} from '../../src/utils/classMessageSummary.ts';
+import {enrollmentFixedLessonDuration} from '../../src/utils/enrollmentCatalog.ts';
 const fail=(code:string,status=400):never=>{throw Object.assign(Error(code),{status});};
 const tokenHash=(token:string)=>createHash('sha256').update(token).digest('hex');
-const publicOffer=(row:any)=>({id:row.id,kind:row.kind,state:row.state,reason:row.data?.proposal?.reason??'',channel:row.delivery_channel,requestedAt:row.requested_at,recipient:row.recipient,confirmation:row.data?.confirmationState??null});
+const inChatMaterial=(row:any):string|undefined=>['summary','comparison'].includes(row.kind)&&row.state==='completed'&&row.delivery_channel==='current'&&typeof row.data?.material==='string'?row.data.material:undefined;
+const publicOffer=(row:any)=>({id:row.id,kind:row.kind,state:row.state,reason:row.data?.proposal?.reason??'',channel:row.delivery_channel,requestedAt:row.requested_at,recipient:row.recipient,confirmation:row.data?.confirmationState??null,material:inChatMaterial(row)});
+const staleWatchOffer=(record:ConsultationRecord,row:any)=>record.channel==='web'&&row.kind==='class_watch'&&
+ ['offered','declined','stopped'].includes(row.state)&&((row.data?.watchRevision??0)!==(record.data.watchRevision??0));
 /** Conversation ownership is checked by the caller; no contact or customer history lookup. */
 export async function consultationServiceView(db:ConsultationDb,channel:ConsultationChannel,id:string){
  const record=await readConsultationRecord(db,channel,id);if(!record)return {offers:[],invitation:'none'};
  const rows=(await db.query('SELECT * FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 ORDER BY created_at,id',[waEnvironment(),record.id])).rows;
  const {settings:brand}=await readMailBrandSettings(db);
- return {offers:rows.map(publicOffer),invitation:record.data.invitation?.state??'none',emailLanguage:emailLanguageChoice({saved:record.data.communication?.explicit?record.data.communication.language:undefined,conversation:record.data.communication?.language,fallback:brand.defaultLanguage}).language};
+ return {offers:rows.filter(row=>!staleWatchOffer(record,row)).map(publicOffer),invitation:record.data.invitation?.state??'none',emailLanguage:emailLanguageChoice({saved:record.data.communication?.explicit?record.data.communication.language:undefined,conversation:record.data.communication?.language,fallback:brand.defaultLanguage}).language};
 }
 /** Explicit purpose is required even if the platform already knows a phone number.
  * A submitted email is not verified identity or permission to access any CRM/order record.
@@ -27,6 +33,7 @@ export async function actOnConsultationService(db:ConsultationDb,channel:Consult
  const offer=(await db.query('SELECT * FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND id=:p3 FOR UPDATE',[env,record.id,offerId])).rows[0];
  if(!offer)fail('consultation_offer_unavailable',404);
  if(!body||!['accept','decline','stop'].includes(body.action)||typeof body.requestId!=='string'||!/^[a-zA-Z0-9:_-]{12,100}$/.test(body.requestId))fail('consultation_request_invalid');
+ if(offer.state==='superseded'||staleWatchOffer(record,offer))fail('consultation_offer_superseded',409);
  const fingerprint=consultationHash([body.action,body.channel,body.recipient,body.purpose,body.language,body.emailLanguage]);
  if(offer.request_id===body.requestId){if(offer.data?.fingerprint!==fingerprint)fail('consultation_request_changed',409);return publicOffer(offer);}
  if(body.action==='decline'&&offer.state==='declined'||body.action==='stop'&&record.data.invitation?.state==='stopped')return publicOffer(offer);
@@ -47,7 +54,7 @@ export async function actOnConsultationService(db:ConsultationDb,channel:Consult
   return {id:offer.id,kind:offer.kind,state};
  }
  if(['stopped','declined'].includes((await scopedConsultationInvitation(db,record)).state)&&body.reopen!==true)fail('consultation_contact_stopped',409);
- if(['requested','queued','confirm_pending','sending','accepted','simulated','unknown'].includes(offer.state))return publicOffer(offer);
+ if(['requested','queued','confirm_pending','sending','accepted','simulated','unknown','completed','reply_saved','delivered'].includes(offer.state))return publicOffer(offer);
  if(offer.state==='stopped'&&body.reopen!==true)fail('consultation_contact_stopped',409);
  const settings=await readConsultationSettings(db);if(!settings.services.includes(offer.kind))fail('consultation_service_unavailable',409);
  if(body.purpose!==offer.kind||!['email','whatsapp','current'].includes(body.channel))fail('consultation_purpose_required');
@@ -71,6 +78,22 @@ export async function actOnConsultationService(db:ConsultationDb,channel:Consult
  const data:Record<string,any>={...offer.data,fingerprint,permission:{purpose:offer.kind,origin:'explicit_customer_action',at:clock.toISOString(),verified:false},language:lang,languageChoice,deliveryMode:settings.deliveryMode};
  let state=offer.kind==='class_watch'||offer.kind==='answer'?'requested':settings.deliveryMode==='simulation'?'simulated':'queued';
  if(body.channel==='current'||body.channel==='whatsapp')state='requested';
+ if(channel==='web'&&body.channel==='current'&&['summary','comparison'].includes(offer.kind)){
+  if((offer.data?.subjectRevision??0)!==(record.data.subjectRevision??0))fail('consultation_offer_unavailable',409);
+  const displayLanguage=body.language==='zh'||body.language==='id'?body.language:'en';
+  if(offer.kind==='summary')data.material=consultationMaterial(record,displayLanguage);
+  else{
+   const ids:string[]=offer.data?.proposal?.classIds??[];
+   if(ids.length<2||new Set(ids).size!==ids.length)fail('consultation_offer_unavailable',409);
+   const {readPublicEnrollmentClasses}=await import('./enrollmentCatalog.ts');
+   const classes=await readPublicEnrollmentClasses(db,{classIds:ids,includeAvailability:false,summaryOnly:true});
+   data.material=ids.map(classId=>{
+    const row=classes.find(option=>option.id===classId)??fail('consultation_comparison_changed',409);
+    return whatsAppClassSummary(row,displayLanguage)+'\n'+enrollmentFixedLessonDuration(row.sessions,row.minutes,displayLanguage);
+   }).join('\n\n');
+  }
+  state='completed';
+ }
  if(body.channel==='email'){
   const {enrollmentMailDelivery}=await import('./enrollmentMail.ts');data.mailDelivery=await enrollmentMailDelivery(db);
   if(settings.deliveryMode==='configured'&&data.mailDelivery.mode==='disabled')state='requested';
@@ -97,7 +120,7 @@ export async function actOnConsultationService(db:ConsultationDb,channel:Consult
  await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',['visitor','consultation.service.requested',{environment:env,recordId:record.id,offerId:offer.id,kind:offer.kind,channel:body.channel,deliveryMode:settings.deliveryMode}]);
  // No external message is sent in this transaction. Accepted/unknown deliveries
  // cannot be revived by another click or a new request ID.
- return {id:offer.id,kind:offer.kind,state};
+ return {id:offer.id,kind:offer.kind,state,material:inChatMaterial({kind:offer.kind,state,delivery_channel:body.channel,data})};
 }
 /** A normal automatic WhatsApp turn may fulfil an explicit current customer
  * request through the same guarded path as a product button. Never called for

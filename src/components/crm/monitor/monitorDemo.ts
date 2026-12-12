@@ -26,13 +26,18 @@ const samples:readonly [ConversionStage,ConversionStage,ConversionRisk][]=[
 
 export function makeMonitorDemoConversion(snapshot:MonitorSnapshot,lang:CrmLanguage):ConversionSnapshot {
   const {days,now}=sampleDays(snapshot);
+  const compact=snapshot.environment==='test';
   const owners={'demo-support':word(lang,['模拟接待员 A','Demo staff A','Staf simulasi A']),
     'demo-staff':word(lang,['模拟接待员 B','Demo staff B','Staf simulasi B'])};
   const threads:ConversionThread[]=days.flatMap((date,offset)=>{
     return samples.flatMap(([current,seven,risk],scenario)=>{
       const fluctuation=scenario%3===offset%3?demoVolumes[offset%demoVolumes.length]:0;
-      const copies=Math.max(1,1+(offset+scenario*2)%3+fluctuation);
-      return Array.from({length:copies},(_,copy)=>{
+      // Pair adjacent days so the smaller company test sample covers every stage on both channels.
+      const dayPair=Math.floor(offset/2);
+      if(compact&&(dayPair+scenario)%2!==0)return [];
+      const copies=compact?1:Math.max(1,1+(offset+scenario*2)%3+fluctuation);
+      return Array.from({length:copies},(_,index)=>{
+        const copy=compact?(dayPair+scenario)%3:index;
         const first=Math.min(now,date+((scenario*3+offset)%20+1)*hour+copy*120_000);
         const lagHours=(scenario*11+copy*5+offset*5)%(scenario%3===0?22:scenario%3===1?108:190);
         const last=Math.min(now,first+(lagHours>6?lagHours:0)*hour);

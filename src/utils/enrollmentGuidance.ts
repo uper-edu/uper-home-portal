@@ -144,7 +144,8 @@ export function enrollmentDemandPrefill(params:URLSearchParams,lang:EnrollmentGu
   const requested=level==='other'?unlistedLevel(params.get('requestedLevel')):undefined;
   return {
     level:level==='1'?'HSK 1':level==='2'?'HSK 2':level==='3'?'HSK 3':level==='4'?'HSK 4':level==='other'?'other':'unsure',
-    period:period==='weekend'||period==='weekday-evening'||period==='weekday-day'||period==='mixed'?period:'any',
+    period:period==='weekend'||period==='weekday-evening'||period==='mixed'||
+      period==='weekday-day'&&(!windows?.length||isWeekdayDaytime(windows))?period:windows?.length?'other':'any',
     format:format==='standard'||format==='small'||format==='one-on-one'?format:'any',
     notes:[requested,enrollmentPreferenceScheduleText(windows,lang),...constraintsText].filter(Boolean).join('\n'),phone:'',
   } as const;
@@ -160,6 +161,9 @@ const endOfSession=(start:string,duration:number)=>{
 const intentKinds=['recommend','browse','advisor','appointment','demand','quote','inspect','specifications','records','viewing'] as const;
 type EnrollmentIntentKind=typeof intentKinds[number];
 type DayWindow={day:number;earliest?:string;latestStart?:string;latestEnd?:string};
+
+const isWeekdayDaytime=(windows:readonly DayWindow[]|undefined)=>Boolean(windows?.length&&windows.every(window=>
+  window.day<=5&&window.earliest&&window.earliest>='06:00'&&window.latestEnd&&window.latestEnd<='18:00'));
 
 export function enrollmentPreferenceScheduleText(windows:DayWindow[]|undefined,lang:EnrollmentGuideLanguage){
   if(!windows?.length)return '';
@@ -416,13 +420,14 @@ export function matchEnrollmentGuidance(intent:EnrollmentIntent,classes:PublicEn
   const includesWeekend=preferredSchedule?.some(window=>window.day>=6);
   const demandFilters={...filters,preferredSchedule,maximumTotal,earliestDate,latestDate,format:format??(intent.quoteFormats.length===1?intent.quoteFormats[0]:undefined),period:
     includesWeekend?(includesWeekdays?period??'mixed':'weekend'):
-    preferredSchedule?.length&&preferredSchedule.every(window=>window.day<=5&&window.latestEnd&&window.latestEnd<='18:00')?'weekday-day':
+    isWeekdayDaytime(preferredSchedule)?'weekday-day':
     period};
   if(kind==='demand')return {kind,...demandFilters,level:level??(intent.invalidLevel?'other':undefined),
     requestedLevel:intent.requestedLevel,explicitDemand:true,question:intent.question};
   if(intent.invalidLevel&&!level&&!intent.quoteLevels.length)return {kind:'catalog',levelUnavailable:true};
   const convertedSchedule=kind==='recommend'&&intent.timeConversion&&(windows||earliest||latest||latestEnd);
-  if(kind==='browse'||(!level&&!convertedSchedule)||needsReview||!(period||days||earliest||latest||latestEnd||windows||anyTime||earliestDate||latestDate||maximumWeeklySessions))return {kind:'catalog',...filters,question:intent.question};
+  const requestedComparison=kind==='recommend'&&intent.question==='compare_classes';
+  if(kind==='browse'||(!level&&!convertedSchedule)||needsReview||!(period||days||earliest||latest||latestEnd||windows||anyTime||earliestDate||latestDate||maximumWeeklySessions||requestedComparison))return {kind:'catalog',...filters,question:intent.question};
   const candidates=classes.filter(row=>
     (!level||enrollmentLevelMatches(level,row.level))&&
     (!period||row.period===period)&&(!format||row.format===format)&&
@@ -443,7 +448,8 @@ export function matchEnrollmentGuidance(intent:EnrollmentIntent,classes:PublicEn
     const comparison=!intent.referenceIds.length&&formats.length>1;
     const selected=comparison?formats.flatMap(requested=>available.find(row=>row.format===requested)??[]):available;
     return {kind:'class',...filters,question:intent.question,maximumTotal,detailFields:intent.detailFields,
-      rows:enrollmentGuideRows(selected,comparison?formats.length:intent.maxRecommendations)};
+      ...(requestedComparison?{scheduleConfirmed:Boolean(period||days||earliest||latest||latestEnd||windows)}:{}),
+      rows:enrollmentGuideRows(selected,comparison?formats.length:requestedComparison?2:intent.maxRecommendations)};
   }
   if(options.length)return {kind:'waitlist',...filters,question:intent.question,detailFields:intent.detailFields,
     rows:enrollmentGuideRows(options,intent.maxRecommendations)};

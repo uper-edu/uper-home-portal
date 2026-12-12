@@ -1994,7 +1994,7 @@ export default function NotificationCenter({
                                     {(row.systemGroupRecipient || (row.channel === "lark" && row.recipient === historicalSystemGroupId)) ? systemGroupLabel : <>
                                       {crmValue(row.channel, lang)}
                                       <br />
-                                      {row.recipient}
+                                      {row.recipientName || row.recipient}
                                     </>}
                                   </td>
                                   <td>

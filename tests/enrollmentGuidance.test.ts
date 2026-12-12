@@ -5,12 +5,24 @@ import assert from 'node:assert/strict';
 import {enrollmentClassComparison,enrollmentDemandPrefill,enrollmentGuideHref,enrollmentGuideRows,matchEnrollmentGuidance,normalizeEnrollmentIntent,repeatedEnrollmentCards,resolveConsultationRecommendation,resolveEnrollmentComparison,sharedEnrollmentComparison,withExplicitChatAppointmentTime} from '../src/utils/enrollmentGuidance';
 import type {EnrollmentGuideAction} from '../src/utils/enrollmentGuidance';
 import type {PublicEnrollmentClass} from '../src/utils/enrollmentCatalog';
+import {demandMatches} from '../src/utils/enrollmentInterests';
 
 const sample=(overrides:Partial<PublicEnrollmentClass>={}):PublicEnrollmentClass=>({
   id:'fixture-a',level:'HSK 1',format:'standard',period:'weekend',firstLesson:'2026-12-19T15:00',
   price:920000,standardPrice:1150000,availability:'available',
   weeklySchedule:{days:[6,7],start:'15:00',lessons:1},schedule:'',minutes:45,sessions:23,
   learningOutcomes:'',material:'',resources:'',teacher:'',...overrides,
+});
+test('explicit comparison can find two available classes without inferring learner availability',async()=>{
+  const {enrollmentReply}=await import('../server/portal/chatEnrollment');
+  const intent=normalizeEnrollmentIntent({kind:'recommend',question:'compare_classes',level:'HSK 1',format:'standard',fields:['first','weekly','price','duration']})!;
+  const first=sample(), second=sample({id:'second',firstLesson:'2026-12-26T15:00'});
+  const rows=[sample({id:'full',availability:'full'}),sample({id:'small',format:'small'}),second,first];
+  const result=matchEnrollmentGuidance(intent,rows);
+  assert.deepEqual(result.rows?.map(row=>row.id),[first.id,second.id]);
+  assert.doesNotMatch(enrollmentReply(result,'zh'),/符合你给出的时间/);
+  assert.equal(matchEnrollmentGuidance({...intent,question:undefined},rows).kind,'catalog');
+  assert.equal(matchEnrollmentGuidance({...intent,needsReview:true},rows).kind,'catalog');
 });
 test('Chat matches the WAT Friday class against the equivalent Saturday WIB window',()=>{
   const row=sample({timeZone:'Africa/Lagos',period:'weekday-evening',firstLesson:'2026-11-27T19:00',
@@ -113,6 +125,33 @@ test('demand prefill accepts only validated weekdays and clock fields',()=>{
     windows:[{day:1,earliest:'09:00',latestEnd:'10:00'}]})!,[]);
   const url=new URL(enrollmentGuideHref(action,'zh','ai_chat'),'http://localhost');
   assert.equal(enrollmentDemandPrefill(url.searchParams).period,'weekday-day');
+});
+
+test('an exact schedule outside the preset options stays a restricted demand',()=>{
+  const action=matchEnrollmentGuidance(normalizeEnrollmentIntent({kind:'demand',level:'HSK 4',format:'small',
+    windows:[{day:3,earliest:'02:00',latestStart:'02:00'}],maximumTotal:10000})!,[]);
+  const url=new URL(enrollmentGuideHref(action,'zh','ai_chat'),'http://localhost');
+  const prefill=enrollmentDemandPrefill(url.searchParams);
+  assert.equal(prefill.period,'other');
+  assert.match(prefill.notes,/周三 02:00 WIB/);
+  assert.match(prefill.notes,/整门课程预算上限/);
+  assert.equal(demandMatches(prefill,{level:'HSK 4',period:'weekday-evening',format:'small'}),false);
+  assert.equal(enrollmentDemandPrefill(new URLSearchParams({schedule:'[{"day":0,"earliest":"02:00"}]'})).period,'any');
+});
+
+test('an overnight interval is not treated as weekday daytime even on an existing link',()=>{
+  const windows=[{day:3,earliest:'02:00',latestEnd:'03:30'}];
+  const action=matchEnrollmentGuidance(normalizeEnrollmentIntent({kind:'demand',level:'HSK 4',format:'small',windows,maximumTotal:10000})!,[]);
+  assert.equal(action.period,undefined);
+  const url=new URL(enrollmentGuideHref(action,'zh','ai_chat'),'http://localhost');
+  const prefill=enrollmentDemandPrefill(url.searchParams);
+  assert.equal(prefill.period,'other');
+  assert.match(prefill.notes,/周三 从 02:00 起 最晚 03:30 下课 WIB/);
+  url.searchParams.set('period','weekday-day');
+  assert.equal(enrollmentDemandPrefill(url.searchParams).period,'other');
+  assert.equal(demandMatches(prefill,{level:'HSK 4',period:'weekday-day',format:'small'}),false);
+  const endOnly=matchEnrollmentGuidance(normalizeEnrollmentIntent({kind:'demand',level:'HSK 4',windows:[{day:3,latestEnd:'16:00'}]})!,[]);
+  assert.equal(endOnly.period,undefined);
 });
 
 test('assessment next steps respect both the weekly session limit and the existing schedule',()=>{

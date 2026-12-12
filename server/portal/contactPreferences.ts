@@ -1,6 +1,6 @@
 import {readConsultationRecord} from './consultationRecords.ts';
 import {createHash} from 'node:crypto';
-import {contactPreferences,contactStop,contactScopes,contactScopeAffects,contactServiceReplyAllowed,type ContactDecision,type ContactScope,type ContactEvidence,type ContactPurpose} from '../../src/utils/contactPreferences.ts';
+import {contactPreferences,contactStop,contactScopes,contactScopeAffects,contactServiceReplyAllowed,withThreadContactStops,type ContactDecision,type ContactScope,type ContactEvidence,type ContactPurpose} from '../../src/utils/contactPreferences.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
 import {waEnvironment} from './whatsappSettings.ts';
 import {receptionThread,saveReception,receptionActivity} from './reception.ts';
@@ -17,9 +17,7 @@ export async function applyContactDecision(db:any,input:{channel:'web'|'whatsapp
  if(!thread)return;
  const linkedId=input.leadId??(await readConsultationRecord(db,channel,id))?.lead_id;
  const customer=linkedId?await currentContact(db,linkedId):undefined;
- const profile=customer?.profile??{contactPreferences:thread.data.contactPreferences},policy=contactPreferences(profile);
- const local=contactPreferences({contactPreferences:thread.data.contactPreferences});
- for(const scope of contactScopes)if(local.stops[scope]&&(!policy.stops[scope]||Date.parse(local.stops[scope]!.at)>Date.parse(policy.stops[scope]!.at)))policy.stops[scope]=local.stops[scope];
+ const profile=withThreadContactStops(customer?.profile??{},thread.data.contactPreferences),policy=profile.contactPreferences;
  let instructionAt=at;
  if(decision.evidence.length&&(actor==='ai'||!input.manualQuote)){
   const rows=channel==='whatsapp'?(await db.query("SELECT id,created_at,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",[waEnvironment(),id,JSON.stringify(decision.evidence.map(e=>e.messageId))])).rows:
@@ -71,9 +69,7 @@ export async function readThreadContact(db:any,channel:'web'|'whatsapp',id:strin
  const thread=await receptionThread(db,channel,id);
  const linkedId=leadId??(await readConsultationRecord(db,channel,id))?.lead_id;
  const customer=linkedId?await currentContact(db,linkedId):undefined;
- const profile=customer?.profile??{},policy=contactPreferences(profile),local=contactPreferences({contactPreferences:thread?.data.contactPreferences});
- for(const scope of contactScopes)if(local.stops[scope]&&(!policy.stops[scope]||Date.parse(local.stops[scope]!.at)>Date.parse(policy.stops[scope]!.at)))policy.stops[scope]=local.stops[scope];
- return {...profile,contactPreferences:policy};
+ return withThreadContactStops(customer?.profile??{},thread?.data.contactPreferences);
 }
 export async function contactReviewSource(db:any,id:string){
  return (await db.query("SELECT incoming.id,incoming.conversation_id,incoming.data->>'$.contactReview.state' AS review_state FROM whatsapp_messages incoming JOIN whatsapp_conversations sibling ON sibling.environment=incoming.environment AND sibling.id=incoming.conversation_id JOIN portal_leads linked ON linked.id=sibling.lead_id JOIN whatsapp_conversations current ON current.environment=incoming.environment AND current.id=:p2 JOIN portal_leads customer ON customer.id=current.lead_id WHERE incoming.environment=:p1 AND incoming.direction='in' AND incoming.data->>'$.contactReview.state' IN ('pending','needs_review') AND (sibling.id=current.id OR COALESCE(linked.profile->>'$.identityMergedInto',linked.id)=COALESCE(customer.profile->>'$.identityMergedInto',customer.id)) LIMIT 1",[waEnvironment(),id])).rows[0];

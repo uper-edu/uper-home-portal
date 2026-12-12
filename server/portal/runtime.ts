@@ -112,6 +112,7 @@ import {
   channelConnection,
   groupRateLimit,
   CRM_LEADER_ROLE,
+  recipientDisplayName,
 } from "./notificationDelivery.ts";
 import crypto from "node:crypto";
 import { DEFAULT_CRM_POLICY_CONFIG } from "../../src/types/crmPolicyConfig.ts";
@@ -1595,16 +1596,18 @@ export async function mountPortal(app: Express) {
     "/api/crm/notification-jobs",
     wrap(async (req, res) => {
       await staff(req, "notifications.manage");
-      const [jobs, systemGroups] = await Promise.all([
+      const [jobs, systemGroups, directory] = await Promise.all([
         pool.query(
           "SELECT j.*,EXISTS(SELECT 1 FROM notification_migration_holds h WHERE h.kind='job' AND h.id=j.id) AS historicalHold FROM notification_jobs j WHERE (:p1 IS NULL OR j.id=:p1) ORDER BY due_at DESC LIMIT 200",
           [typeof req.query.job === "string" ? req.query.job : null],
         ),
         readSystemLarkGroupIds(pool),
+        platform.employees(),
       ]);
       res.json(jobs.rows.map(job => ({
         ...job,
         systemGroupRecipient: job.channel === "lark" && systemGroups.has(job.recipient),
+        recipientName: recipientDisplayName(job.recipient, directory),
       })));
     }),
   );

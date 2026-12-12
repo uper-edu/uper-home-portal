@@ -1,6 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {contactPreferences,contactStop,contactStops,contactScopeAffects,templateContactBasis,readContactDecision,contactServiceReplyAllowed} from '../src/utils/contactPreferences.ts';
 import {renderWhatsAppTemplate,whatsappTemplateDefinition} from '../src/utils/whatsappTemplate.ts';
+import * as contactPolicy from '../src/utils/contactPreferences.ts';
+import {receptionServicePolicy,receptionVisibleReplyIds} from '../src/utils/receptionService.ts';
 const stopped={channel:'whatsapp',conversationId:'one',actor:'customer',quote:'Do not contact me',at:'2026-12-09T10:00:00Z'};
 const request={...stopped,id:'request',purpose:'schedule' as const,quote:'Let me know when a weekend class opens',at:'2026-12-09T11:00:00Z'};
 test('stops have scoped effects; legacy service contact does not grant marketing',()=>{
@@ -58,6 +60,29 @@ test('website service return answers only current website messages and preserves
  assert.equal(contactServiceReplyAllowed(profile,['wa-new'],undefined,'whatsapp'),true);
  assert.ok(contactStop(profile,'web'));assert.ok(contactStop({whatsappContactStoppedAt:stopped.at},'whatsapp'));
  assert.equal(contactStop({whatsappContactStoppedAt:stopped.at},'web'),undefined);
+});
+test('the reply composer preserves a channel stop after AI answers a returning enquiry',()=>{
+ const profile={contactPreferences:{version:1,stops:{web:stopped},requests:{}}};
+ const returned={messageIds:['web-new'],stopAt:stopped.at,at:request.at};
+ const message=(state:string)=>({id:'web-new',direction:'in',data:{handling:{version:receptionServicePolicy,state}}});
+ const restriction=(state:string,replyIds=receptionVisibleReplyIds([message(state)]))=>contactPolicy.contactReplyRestriction(profile,replyIds,returned,'web',[message(state)]);
+ assert.equal(restriction('answered'),'answered');
+ assert.equal(restriction('deferred'),undefined);
+ assert.equal(restriction('deferred',['unrelated']),'stopped');
+ assert.equal(restriction('queued'),'stopped');
+ assert.equal(contactPolicy.contactReplyRestriction(profile,[],returned,'web',[]),'stopped');
+ assert.equal(contactPolicy.contactReplyRestriction(profile,['unrelated'],undefined,'whatsapp',[]),undefined);
+ assert.equal(contactPolicy.contactReplyRestriction(profile,['web-new'],{...returned,stopAt:'old-stop'},'web',[message('answered')]),'stopped');
+});
+test('a thread-level stop is not hidden by other preferences on an associated customer',()=>{
+ const profile={fullName:'Fixture',contactPreferences:{version:1,stops:{whatsapp:stopped,web:stopped},requests:{schedule:request}}};
+ const recent={...stopped,channel:'web',at:request.at};
+ const scoped=contactPolicy.withThreadContactStops(profile,{version:1,stops:{web:recent},requests:{}});
+ assert.deepEqual(contactStop(scoped,'web'),recent);
+ assert.deepEqual(contactStop(scoped,'whatsapp'),stopped);
+ assert.deepEqual(scoped.contactPreferences.requests.schedule,request);
+ assert.equal(scoped.fullName,'Fixture');
+ assert.deepEqual(contactStop(profile,'web'),stopped);
 });
 test('a website follow-up request cannot authorize a WhatsApp template',()=>{
  const profile={contactPreferences:{version:1,stops:{},requests:{schedule:{...request,channel:'web'}}}};
