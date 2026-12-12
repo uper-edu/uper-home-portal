@@ -136,10 +136,13 @@ function reportWebhookFailure(error:unknown,stage:string,traceId:string|undefine
   const code=(error as {code?:unknown}|null)?.code;
   const frames=error instanceof Error?error.stack?.split('\n').slice(1)
     .filter(line=>/^\s+at /.test(line))
-    .map(line=>line.match(/\/(?:server|cloud|src)\/[\w./-]+\.(?:mjs|js|ts):\d+:\d+\)?$/)?.[0].replace(/\)$/,''))
-    .filter(Boolean).slice(0,6):undefined;
-  log.error('whatsapp.webhook.failed',{stage,traceId,status,frames,
-    errorType:error instanceof SyntaxError?'SyntaxError':error instanceof TypeError?'TypeError':'Error',
+    .map(line=>{
+      const location=line.replaceAll('\\','/').match(/(?:\/(?:server|cloud|src|node_modules|tests)\/[\w@./-]+\.[cm]?[jt]sx?|node:[\w./-]+):\d+:\d+\)?$/)?.[0].replace(/\)$/,'');
+      const method=line.match(/^\s+at ((?:async )?[\w.$<>]+) \(/)?.[1];
+      return location&&method?`${method} (${location})`:location??'[redacted frame]';
+    }):undefined;
+  log[status>=500?'error':'warn']('whatsapp.webhook.failed',{stage,traceId,status,stack:frames?.map(frame=>'    at '+frame).join('\n'),
+    errorType:error instanceof SyntaxError?'SyntaxError':error instanceof TypeError?'TypeError':error instanceof RangeError?'RangeError':error instanceof ReferenceError?'ReferenceError':'Error',
     code:typeof code==='string'&&/^(?:ER_[A-Z0-9_]{1,64}|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ERR_MODULE_NOT_FOUND)$/.test(code)?code:
       error instanceof Error&&error.message==='whatsapp_identity_invalid'?'whatsapp_identity_invalid':undefined});
 }
@@ -178,7 +181,7 @@ export function mountWhatsAppWebhook(app:Express){
       r.status(200).end();
     }catch(error){
       const status=(error as any)?.status??503;
-      if(status>=500)reportWebhookFailure(error,stage,r.locals?.traceId,status);
+      reportWebhookFailure(error,stage,r.locals?.traceId,status);
       r.status(status).end();
     }
   });

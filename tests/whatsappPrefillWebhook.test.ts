@@ -39,7 +39,14 @@ function fixture(){
    if(sql.startsWith('SELECT data FROM whatsapp_messages'))return {rows:[{data:{contactObservation:{subject:'contact',email:'parent@example.invalid',name:'Parent'}}}]};
    if(sql==="SELECT data FROM consultation_records WHERE environment=:p1 AND channel='whatsapp' AND conversation_id=:p2")return {rows:[]};
    if(sql.startsWith('UPDATE whatsapp_entries')){Object.assign(state.entries.get(a[1]),{used_by:a[2],source:a[3]});return {rows:[]};}
-   if(sql.startsWith('INSERT INTO whatsapp_messages')){if(state.failMessage)throw Object.assign(Error('synthetic message insert failure 628000001234'),{code:'ER_DUP_ENTRY'});state.messages.push({id:a[1],providerId:a[3]});return {rows:[]};}
+   if(sql.startsWith('INSERT INTO whatsapp_messages')){
+    if(state.failMessage){
+     const failure=Object.assign(Error('synthetic message insert failure 628000001234'),{code:'ER_DUP_ENTRY'});
+     failure.stack+='\n    at query (/app/node_modules/mysql2/connection.js:15:6)'.repeat(7)+'\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)';
+     throw failure;
+    }
+    state.messages.push({id:a[1],providerId:a[3]});return {rows:[]};
+   }
    if(sql.startsWith('UPDATE whatsapp_conversations SET last_inbound_at'))return {rows:[]};
    throw Error('Unexpected SQL: '+sql);
  }};
@@ -70,7 +77,9 @@ test('wrong WhatsApp identity is ignored without creating a customer, and a fail
  assert.equal(record.stage,'prefill');
  assert.equal(record.status,503);
  assert.equal(record.code,'ER_DUP_ENTRY');
- assert.ok(record.frames.some((frame:string)=>frame.includes('whatsappWebhook.')));
+ assert.match(record.stack,/whatsappWebhook\./);
+ assert.equal(record.stack.match(/connection\.js:15:6/g)?.length,7);
+ assert.match(record.stack,/node:internal\/process\/task_queues:105:5/);
  assert.doesNotMatch(JSON.stringify(record),/628000001234|synthetic|ID\.contact|wamid/);
  assert.equal([...f.state.entries.values()][0].used_by,null);
  f.state.failMessage=false;assert.equal(await f.call(body),200);assert.equal(f.state.messages.length,1);
