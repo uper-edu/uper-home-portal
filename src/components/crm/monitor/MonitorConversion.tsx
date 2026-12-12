@@ -4,7 +4,7 @@ import {AdminDetailTabs} from '../../admin/AdminDetailTabs';
 import {AdminSingleSelect} from '../../admin/AdminSingleSelect';
 import {AdminOperationLayer} from '../../admin/AdminOperationLayer';
 import {AdminMetricHelp} from '../../admin/AdminMetricHelp';
-import {conversionLeadPoints,conversionLevels,conversionPointTime,conversionRiskPriority,conversionSources,conversionStages,conversionThreadKey,
+import {conversionScatterPoints,conversionLevels,conversionPointTime,conversionRiskPriority,conversionSources,conversionStages,conversionThreadKey,
   type ConversionEvidence,type ConversionRisk,type ConversionSnapshot,type ConversionStage,type ConversionThread,type ConversionTimeAxis,type ConversionView} from '../../../utils/consultationConversion';
 import {monitorApi,monitorThreadUrl} from '../../../utils/consultationMonitor';
 import {enrollmentPaymentPath} from '../../../utils/financeNavigation';
@@ -18,9 +18,9 @@ import {ConversionChartPreview,ConversionTimeScatter,levelName,matchesConversion
 import './monitor-conversion.css';
 
 const stageNames:Record<ConversionStage,Words>={
-  missing_v3:['缺少 V3 记录','No V3 record','Catatan V3 belum ada'],
-  not_qualified:['已判断为非有效咨询','Assessed as unqualified','Dinilai bukan konsultasi valid'],
-  unqualified:['尚未确认有效咨询','Enquiry not confirmed','Konsultasi belum dikonfirmasi'],
+  missing_v3:['未记录咨询判断','No enquiry assessment recorded','Belum ada catatan penilaian konsultasi'],
+  not_qualified:['未发现明确需求','No clear need identified','Belum ditemukan kebutuhan yang jelas'],
+  unqualified:['待确认咨询需求','Enquiry need pending confirmation','Kebutuhan konsultasi menunggu konfirmasi'],
   anonymous:['有效咨询·身份待关联','Qualified · identity pending','Konsultasi valid · identitas tertunda'],
   linked:['有效咨询·已关联客户','Qualified · linked customer','Konsultasi valid · pelanggan tertaut'],
   order:['已建单·待足额','Order · awaiting full payment','Pesanan · menunggu pelunasan'],
@@ -30,7 +30,7 @@ const stageNames:Record<ConversionStage,Words>={
 };
 const sourceNames:Record<typeof conversionSources[number],Words>={
   meta_direct:['Meta广告直达WhatsApp','Meta ad direct to WhatsApp','Iklan Meta langsung ke WhatsApp'],
-  meta_chat:['Meta来源·官网Chat','Meta source · website Chat','Sumber Meta · Chat situs'],
+  meta_chat:['Meta广告·官网Chat','Meta ads · website Chat','Iklan Meta · Chat situs'],
   web_handoff:['网页中转至WhatsApp','Website to WhatsApp','Situs ke WhatsApp'],
   organic:['自然或直接入口','Organic or direct','Organik atau langsung'],
   other:['其他已记录来源','Other recorded sources','Sumber tercatat lainnya'],
@@ -115,18 +115,17 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
   );
   const filtered=scoped.filter(row=>matchesFacets(row,'stage'));
   const matches=filtered.filter(row=>(!focusDay||row.day===focusDay)&&(!focusStage||row.stages[view]===focusStage));
-  const points=chart==='leads'?conversionLeadPoints(matches,[...threads,...(snapshot?.peers??[])],view):[];
-  const reviewOnly=focusStage==='missing_v3'||focusStage==='not_qualified';
+  const points=chart==='leads'?conversionScatterPoints(matches,[...threads,...(snapshot?.peers??[])],view):[];
   const drill=search.get('conversionRecord');
   useEffect(()=>{
     if(!snapshot||!restoring)return;
     setRestoring(false);
     if(!drill||!matches.some(row=>key(row)===drill))return;
     const point=points.find(point=>matchesConversionLevel(point,level)&&point.threads.some(row=>key(row)===drill));
-    if(chart==='leads'&&!point&&!reviewOnly)return;
+    if(chart==='leads'&&!point)return;
     setDrawer({
       title:focusDay&&focusStage?focusDay+' · '+stageName(focusStage):t('线索详情','Lead details','Detail prospek'),
-      keys:(point?.threads??matches).map(key),axis:point?axis:undefined,leads:point?1:undefined,
+      keys:(point?.threads??matches).map(key),axis:point?axis:undefined,leads:point?.isLead?1:undefined,
     });
     document.getElementById('consultation-conversion')?.scrollIntoView({block:'start'});
   },[snapshot,restoring,drill,focusDay,focusStage]);
@@ -175,10 +174,10 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
           label={t('解读咨询转化与线索图','Explain conversion and leads','Jelaskan konversi dan prospek')} closeLabel={t('关闭','Close','Tutup')}>
           <p>{t('柱图按首次来信的印尼西部时间归入当天。一段会话只占一格，后续建单和付款更新原来那天。','Bars group each conversation by its first inbound day in WIB. An order or payment updates that original day.','Batang mengelompokkan percakapan menurut hari pesan pertama di WIB. Pesanan dan pembayaran memperbarui hari asal.')}</p>
           <p>{t('例：周一来信，周五核验全额付款，计入周一的7天成果。下周二才核验，当前进度会更新，7天成果仍为待足额。','Example: a Monday enquiry paid on Friday counts on Monday within 7 days. Payment the next Tuesday changes current progress only.','Contoh: konsultasi Senin lunas Jumat dihitung pada Senin dalam 7 hari. Pelunasan Selasa berikutnya hanya mengubah progres terkini.')}</p>
-          <p>{t('散点按已确认的客户关联去重，未关联的有效咨询各自保留。例：同一客户分别用官网Chat和WhatsApp咨询，柱图有两段会话，散点图有一个菱形。','The scatter plot combines confirmed customer links. For example, a customer using both channels has two conversations and one diamond.','Grafik sebar menggabungkan identitas terkonfirmasi. Dua kanal untuk satu pelanggan tampil sebagai dua percakapan dan satu wajik.')}</p>
+          <p>{t('有线索的会话按已确认的客户关联归并，没有有效线索的会话各自保留。例：同一客户用官网Chat和WhatsApp发起两次有效咨询，柱图有两段会话，散点图有一个菱形。','The plot groups leads with confirmed customer links and shows each conversation without a lead separately. Two qualified conversations from one confirmed customer on two channels appear as two conversations in the bars and one diamond in the plot.','Grafik menggabungkan prospek dengan identitas pelanggan terkonfirmasi. Percakapan tanpa prospek tetap satu titik per percakapan. Dua konsultasi valid dari satu pelanggan di dua kanal tampil sebagai dua percakapan pada grafik batang dan satu wajik pada grafik sebar.')}</p>
           <p>{t('散点的横轴是首次来信。纵轴默认是客户最近来信；切换到最近有效沟通后，只有已确认展示的官网Chat回复或有送达回执的WhatsApp回复才能把点向上移。','The horizontal axis shows first contact. The vertical axis defaults to the latest customer message. In the confirmed communication view, only replies shown in website Chat or delivered on WhatsApp move the point up.','Sumbu horizontal menunjukkan kontak pertama. Sumbu vertikal secara default menunjukkan pesan pelanggan terakhir. Dalam tampilan komunikasi terkonfirmasi, hanya balasan Chat yang telah tampil atau WhatsApp yang telah diterima yang menggeser titik ke atas.')}</p>
-          <p>{t('上排下拉显示会话数，散点图下拉显示线索数。每个筛选选项的数字表示保留同组其他条件后，选中它会显示多少条。','The top menus count conversations. Scatter plot menus count leads. Each filter option shows the result count with other filters in its group applied.','Menu atas menghitung percakapan. Menu grafik sebar menghitung prospek. Setiap opsi menunjukkan jumlah hasil dengan filter lain dalam kelompoknya tetap berlaku.')}</p>
-          <p>{t('「缺少 V3 记录」表示有来信、尚无统一咨询记录。「已判断为非有效咨询」表示已有明确判断，例如仅打招呼。记录已有但判断仍待确认时，显示「尚未确认有效咨询」。已有凭据的订单仍显示实际进度。','“No V3 record” means the conversation has inbound messages and no unified enquiry record. “Assessed as unqualified” means an explicit decision exists, such as for a greeting. An inconclusive record shows “Enquiry not confirmed”. Orders with evidence still show their actual progress.','“Catatan V3 belum ada” berarti ada pesan masuk dan belum ada catatan konsultasi terpadu. “Dinilai bukan konsultasi valid” berarti penilaian sudah dibuat, misalnya untuk sapaan. Hasil yang masih belum pasti tampil sebagai “Konsultasi belum dikonfirmasi”. Pesanan dengan bukti tetap menampilkan progresnya.')}</p>
+          <p>{t('上排筛选显示会话数，散点图筛选显示点数。每个选项的数字表示保留其他条件后，选中它会显示多少条。','The top filters count conversations. Plot filters count points. Each option shows how many items match with the other filters still applied.','Filter atas menghitung percakapan. Filter grafik sebar menghitung titik. Angka pada opsi menunjukkan jumlah hasil saat filter lain tetap berlaku.')}</p>
+          <p>{t('「未记录咨询判断」表示有来信，但系统没有保存对此会话的咨询判定。「待确认咨询需求」表示已有咨询记录，需求仍待核对。「未发现明确需求」表示已做过判断，例如客户只打了招呼。已有凭据的订单仍显示实际进度。','“No enquiry assessment recorded” means messages exist but no assessment was saved. “Enquiry need pending confirmation” means an enquiry record exists and the need is still unclear. “No clear need identified” means a decision was made, for example when the customer only said hello. Orders with evidence show their actual progress.','“Belum ada catatan penilaian konsultasi” berarti sudah ada pesan, tetapi penilaian belum tersimpan. “Kebutuhan konsultasi menunggu konfirmasi” berarti catatan sudah ada dan kebutuhannya perlu dikonfirmasi. “Belum ditemukan kebutuhan yang jelas” berarti penilaian sudah dibuat, misalnya pelanggan hanya menyapa. Pesanan dengan bukti menampilkan progresnya.')}</p>
           <p>{t('订单需要有明确的会话来源。旧App号码以及缺少会话凭据的订单不计入转化。','An order must have conversation evidence to count. Legacy App activity and orders without that evidence are excluded.','Pesanan memerlukan bukti percakapan. Aktivitas App lama dan pesanan tanpa bukti tidak dihitung.')}</p>
         </AdminMetricHelp>
       </div>
@@ -232,15 +231,11 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
               show(day+' · '+stageName(stage),items);
             }}/>
           <p className="conversion-foot">{t('印尼西部时间（WIB） · 点击柱段查看对应会话','WIB · Select a bar segment for its conversations','WIB · Pilih segmen batang untuk melihat percakapan')}</p>
-        </>:!points.length&&reviewOnly&&matches.length?
-          <p className="conversion-empty">{t('此状态可按会话核对。','Review this status by conversation.','Periksa status ini menurut percakapan.')}{' '}
-            <button type="button" className="monitor-inline" onClick={()=>show(stageName(focusStage),matches)}>
-              {t('查看对应会话','View matching conversations','Lihat percakapan terkait')}<ArrowUpRight size={13} aria-hidden="true"/>
-            </button>
-          </p>:<ConversionTimeScatter points={points} now={snapshot.now} days={snapshot.days} axis={axis} mode={color} level={level} view={view}
+        </>:<ConversionTimeScatter points={points} now={snapshot.now} days={snapshot.days} axis={axis} mode={color} level={level} view={view}
           lang={lang} isLight={isLight} stageLabel={stageName} riskLabel={value=>word(lang,riskNames[value])} change={change}
           demo={!!demo} onNavigate={rememberConversation}
-          onSelect={(title,items)=>setDrawer({title,axis,leads:items.length,selected:items.length===1?items[0].orderThread:undefined,keys:items.flatMap(point=>point.threads)
+          onSelect={(title,items)=>setDrawer({title,axis,leads:items.filter(point=>point.isLead).length||undefined,
+            selected:items.length===1?items[0].orderThread:undefined,keys:items.flatMap(point=>point.threads)
             .sort((a,b)=>conversionRiskPriority[b.risk]-conversionRiskPriority[a.risk]||b.last-a.last).map(key)})}/>}
       </div>
     </>}

@@ -54,6 +54,7 @@ const reasonLabels:Record<string,Words>={
   reply_open:['尚无确认回复','Reply not yet confirmed','Balasan belum dikonfirmasi'],
   meta_direct:['Meta广告直达','Direct from Meta ad','Langsung dari iklan Meta'],
   meta_chat:['Meta广告进入Chat','Meta ad to Chat','Iklan Meta ke Chat'],
+  organic_web:['官网Chat自然入口','Organic website Chat','Chat situs organik'],
   via_website:['网页中转','Website handoff','Peralihan dari situs'],
   source_recorded:['其他已记录来源','Other recorded source','Sumber lain tercatat'],
   unknown_source:['来源未知','Unknown source','Sumber tidak diketahui'],

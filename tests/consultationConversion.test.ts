@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {conversionCustomTimeRange,conversionPresetTimeRange,conversionWibTimeInput,conversionStage,conversionConversationThreads,conversionDisplayIdentity,conversionDisplayOrder,conversionLeadPoints,boundConversionRange,conversionPointDiameter,conversionPointTime,consultationStatedLevels,confirmedConversionOutbound,uniqueConversionOrigins,conversionDayMs,conversionWindowMs,
+import {conversionCustomTimeRange,conversionPresetTimeRange,conversionWibTimeInput,conversionStage,conversionConversationThreads,conversionDisplayIdentity,conversionDisplayOrder,conversionScatterPoints,boundConversionRange,conversionPointDiameter,conversionPointTime,consultationStatedLevels,confirmedConversionOutbound,uniqueConversionOrigins,conversionDayMs,conversionWindowMs,
   type ConversionEvidenceInput,type ConversionOrder,type ConversionThread} from '../src/utils/consultationConversion.ts';
 const first=Date.parse('2026-12-01T16:59:59Z'),now=first+11*conversionDayMs;
 const order=(extra:Partial<ConversionOrder>={}):ConversionOrder=>({
@@ -41,19 +41,24 @@ test('missing V3, explicit negative, and pending are distinct without hiding kno
   assert.equal(conversionStage(evidence({v3State:'missing',qualified:undefined}),'current'),'paid');
   assert.equal(conversionStage(evidence({v3State:'missing',qualified:undefined}),'seven'),'paid');
   const statuses=['missing_v3','not_qualified','unqualified'] as const;
-  const threads=statuses.map((stage):ConversionThread=>({id:stage,channel:'web',group:stage,day:'2026-12-01',
+  const threads=statuses.map((stage):ConversionThread=>({id:stage,channel:'web',group:'same-verified-customer',day:'2026-12-01',
     first,last:first,recent:1,stages:{current:stage,seven:stage},source:'organic',observing:false,risk:'normal'}));
-  assert.deepEqual(conversionLeadPoints(threads,threads,'current'),[]);
+  const points=conversionScatterPoints(threads,threads,'current');
+  assert.deepEqual(points.map(point=>point.stage),statuses);
+  assert.ok(points.every(point=>!point.isLead&&point.threads.length===1&&point.recent===1));
 });
 test('deduplicates only a confirmed customer group, retains both conversations and never guesses using the source',()=>{
   const row=(id:string,channel:'web'|'whatsapp',group:string):ConversionThread=>({id,channel,group,day:'2026-12-01',first,last:first,
     recent:2,stages:{current:'linked',seven:'linked'},source:'unknown',observing:false,risk:'normal'});
-  const threads=[row('a','web','confirmed'),row('b','whatsapp','confirmed'),row('c','web','web/c'),row('c','whatsapp','wa/c')];
-  const points=conversionLeadPoints(threads,threads,'current');
-  assert.equal(points.length,3);
+  const unassessed={...row('old','web','confirmed'),stages:{current:'missing_v3',seven:'missing_v3'} as const};
+  const threads=[row('a','web','confirmed'),row('b','whatsapp','confirmed'),row('c','web','web/c'),row('c','whatsapp','wa/c'),unassessed];
+  const points=conversionScatterPoints(threads,threads,'current');
+  assert.equal(points.filter(point=>point.isLead).length,3);
+  assert.equal(points.length,4);
+  assert.deepEqual(points.find(point=>point.id==='web/old')?.threads,[unassessed]);
   assert.deepEqual(points.find(p=>p.id==='confirmed')?.threads.map(t=>t.id),['a','b']);
   assert.equal(points[0].shape,'both');
-  assert.equal(conversionLeadPoints(threads.slice(0,1),threads,'current')[0].shape,'both');
+  assert.equal(conversionScatterPoints(threads.slice(0,1),threads,'current')[0].shape,'both');
 });
 test('an order has at most one origin and conflicting origins are withheld',()=>{
   assert.deepEqual(uniqueConversionOrigins([{order:'one',thread:'web/a'},{order:'one',thread:'web/a'},
@@ -86,7 +91,7 @@ test('a confirmed peer outside the selected cohort enriches time and level witho
     recent:1,levels:['HSK 1'],risk:'support',stages:{current:'linked',seven:'linked'},source:'organic',observing:false};
   const peer={...base,id:'b',channel:'whatsapp' as const,first:first-500,last:first+10,outbound:first+20,recent:3,
     levels:consultationStatedLevels({fact:{certainty:'stated',value:['HSK 2','HSK 2','Other']}})};
-  const [point]=conversionLeadPoints([base],[base,peer],'current');
+  const [point]=conversionScatterPoints([base],[base,peer],'current');
   assert.deepEqual(point.threads,[base]);
   assert.equal(point.first,peer.first);
   assert.equal(point.latest,peer.last);
@@ -139,12 +144,12 @@ test('a cross-channel point uses the order on the conversation responsible for i
     orderAmounts:{current:{due:2_760_000,received:0}}};
   const paid:ConversionThread={...linked,id:'b',channel:'whatsapp',stages:{current:'paid',seven:'paid'},
     orderAmounts:{current:{due:920_000,received:920_000}}};
-  const [point]=conversionLeadPoints([linked,paid],[linked,paid],'current');
+  const [point]=conversionScatterPoints([linked,paid],[linked,paid],'current');
   assert.equal(point.shape,'both');
   assert.equal(point.stage,'paid');
   assert.equal(point.orderThread,'whatsapp/b');
   assert.deepEqual(point.orderAmounts,paid.orderAmounts?.current);
-  const [restricted]=conversionLeadPoints([linked],[linked,paid],'current');
+  const [restricted]=conversionScatterPoints([linked],[linked,paid],'current');
   assert.equal(restricted.orderThread,'web/a');
   assert.deepEqual(restricted.orderAmounts,linked.orderAmounts?.current);
 });
@@ -164,7 +169,7 @@ test('conversation shortcuts select the latest visible thread independently for 
   const earlier={...selected,id:'older-web',last:first};
   const whatsapp={...selected,id:'recent-wa',channel:'whatsapp' as const};
   assert.deepEqual(conversionConversationThreads([earlier,whatsapp,selected]).map(row=>row.id),[selected.id,whatsapp.id]);
-  const [point]=conversionLeadPoints([selected],[selected,whatsapp],'current');
+  const [point]=conversionScatterPoints([selected],[selected,whatsapp],'current');
   assert.equal(point.shape,'both');
   assert.deepEqual(conversionConversationThreads(point.threads),[selected]);
 });
