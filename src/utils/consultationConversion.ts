@@ -1,7 +1,8 @@
 import {validContactEmail} from './contactEmail';
 import {parseContactPhone} from './contactPhone';
 import {maskEnrollmentEmail} from './enrollmentEmailIdentity';
-import type {MonitorChannel} from './consultationMonitor';
+import {monitorCalendarDay,type MonitorChannel} from './consultationMonitor';
+import {formatCrmOperatingTime} from './crmOperatingTime';
 
 export const conversionDayMs=86_400_000;
 export const conversionWindowMs=7*conversionDayMs;
@@ -241,8 +242,35 @@ export function conversionPointDiameter(messages:number){
 
 export type ConversionTimeRange=readonly [number,number];
 
-export function boundConversionRange(requested:ConversionTimeRange,limit:ConversionTimeRange):ConversionTimeRange {
-  const minRange=15*60_000;
+export const conversionMinTimeRange=15*60_000;
+export type ConversionTimePreset='today'|'six_hours'|'day';
+
+export function conversionPresetTimeRange(preset:ConversionTimePreset,now:number,extent:ConversionTimeRange):ConversionTimeRange {
+  const end=Math.max(extent[0]+1,Math.min(now,extent[1]));
+  const start=preset==='today'?Date.parse(monitorCalendarDay(now)+'T00:00:00+07:00'):
+    now-(preset==='six_hours'?6:24)*3_600_000;
+  return [Math.max(extent[0],Math.min(start,end-1)),end];
+}
+
+export function conversionWibTimeInput(at:number){
+  return formatCrmOperatingTime(new Date(at).toISOString(),'Asia/Jakarta').slice(0,16).replace(' ','T');
+}
+
+export function conversionCustomTimeRange(from:string,to:string,extent:ConversionTimeRange):
+  {range:ConversionTimeRange}|{issue:'incomplete'|'reversed'|'outside'|'too_short'} {
+  const parse=(input:string)=>{
+    const at=Date.parse(input+'+07:00');
+    return Number.isFinite(at)&&conversionWibTimeInput(at)===input?at:NaN;
+  };
+  const start=parse(from),end=parse(to);
+  if(!Number.isFinite(start)||!Number.isFinite(end))return {issue:'incomplete'};
+  if(end<=start)return {issue:'reversed'};
+  if(start<extent[0]||end>extent[1])return {issue:'outside'};
+  if(end-start<conversionMinTimeRange)return {issue:'too_short'};
+  return {range:[start,end]};
+}
+
+export function boundConversionRange(requested:ConversionTimeRange,limit:ConversionTimeRange,minRange=conversionMinTimeRange):ConversionTimeRange {
   const span=Math.min(limit[1]-limit[0],Math.max(minRange,requested[1]-requested[0]));
   const left=(requested[0]+requested[1]-span)/2;
   const start=Math.max(limit[0],Math.min(left,limit[1]-span));

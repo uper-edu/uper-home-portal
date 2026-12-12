@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {conversionStage,conversionConversationThreads,conversionDisplayIdentity,conversionDisplayOrder,conversionLeadPoints,boundConversionRange,conversionPointDiameter,conversionPointTime,consultationStatedLevels,confirmedConversionOutbound,uniqueConversionOrigins,conversionDayMs,conversionWindowMs,
+import {conversionCustomTimeRange,conversionPresetTimeRange,conversionWibTimeInput,conversionStage,conversionConversationThreads,conversionDisplayIdentity,conversionDisplayOrder,conversionLeadPoints,boundConversionRange,conversionPointDiameter,conversionPointTime,consultationStatedLevels,confirmedConversionOutbound,uniqueConversionOrigins,conversionDayMs,conversionWindowMs,
   type ConversionEvidenceInput,type ConversionOrder,type ConversionThread} from '../src/utils/consultationConversion.ts';
 const first=Date.parse('2026-12-01T16:59:59Z'),now=first+11*conversionDayMs;
 const order=(extra:Partial<ConversionOrder>={}):ConversionOrder=>({
@@ -167,4 +167,27 @@ test('conversation shortcuts select the latest visible thread independently for 
   const [point]=conversionLeadPoints([selected],[selected,whatsapp],'current');
   assert.equal(point.shape,'both');
   assert.deepEqual(conversionConversationThreads(point.threads),[selected]);
+});
+
+
+test('hourly presets use WIB midnight and preserve the moving six-hour window across midnight',()=>{
+  const now=Date.parse('2026-12-12T02:10:00+07:00');
+  const extent=[Date.parse('2026-12-09T00:00:00+07:00'),now] as const;
+  assert.deepEqual(conversionPresetTimeRange('today',now,extent),[Date.parse('2026-12-12T00:00:00+07:00'),now]);
+  assert.deepEqual(conversionPresetTimeRange('six_hours',now,extent),[Date.parse('2026-12-11T20:10:00+07:00'),now]);
+  assert.deepEqual(conversionPresetTimeRange('six_hours',now,[now-3_600_000,now]),[now-3_600_000,now]);
+  const midnight=Date.parse('2026-12-12T00:00:00+07:00');
+  assert.deepEqual(conversionPresetTimeRange('today',midnight+1,extent),[midnight,midnight+1]);
+});
+
+test('custom chart range accepts exact WIB minutes and rejects incomplete or invalid windows',()=>{
+  const from='2026-12-12T09:00',to='2026-12-12T11:30';
+  const start=Date.parse(from+'+07:00'),end=Date.parse(to+'+07:00');
+  const extent=[start-3_600_000,end+3_600_000] as const;
+  assert.equal(conversionWibTimeInput(start),from);
+  assert.deepEqual(conversionCustomTimeRange(from,to,extent),{range:[start,end]});
+  assert.deepEqual(conversionCustomTimeRange(to,from,extent),{issue:'reversed'});
+  assert.deepEqual(conversionCustomTimeRange(from,'2026-12-12T09:01',extent),{issue:'too_short'});
+  assert.deepEqual(conversionCustomTimeRange(from,'2026-12-12T13:00',extent),{issue:'outside'});
+  assert.deepEqual(conversionCustomTimeRange('2026-02-30T09:00',to,extent),{issue:'incomplete'});
 });

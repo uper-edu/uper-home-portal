@@ -8,11 +8,9 @@
 .monitor-header p{margin-top:8px}
 .monitor-header-actions,.monitor-filter,.monitor-dialog footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .monitor-filter{padding:12px;background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:12px}
-.monitor-date-filter,.monitor-date-custom{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.monitor-date-period{color:var(--admin-muted);white-space:nowrap}
-.monitor-date-custom{align-items:flex-end;padding-inline-start:8px;border-inline-start:1px solid var(--admin-border)}
-.monitor-date-custom .admin-field{margin:0}
-.monitor-date-custom .monitor-inline{min-height:38px}
+.monitor-date-filter{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.monitor-date-filter .admin-calendar-trigger{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.monitor-date-filter .admin-calendar-trigger svg{color:var(--admin-muted);flex:none}
 .monitor-filter label,.monitor-rules label{display:flex;align-items:center;gap:6px;color:var(--admin-muted);font-size:13px}
 .monitor-filter input,.monitor-rules input,.monitor-review-note textarea{border:1px solid var(--admin-border);border-radius:8px;background:var(--admin-surface);color:var(--admin-text);padding:7px 9px;min-height:38px}
 [data-theme=dark] .monitor-filter input{color-scheme:dark}

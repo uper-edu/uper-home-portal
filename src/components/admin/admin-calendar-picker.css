@@ -98,3 +98,12 @@
 }
 .admin-calendar-legend li { display: inline-flex; align-items: center; gap: 4px; color: var(--calendar-mark); }
 .admin-calendar-preview { font-size: 12px; color: var(--admin-muted); }
+
+.admin-calendar-range-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 2px 4px 8px; font-size: 14px; }
+.admin-calendar-range-heading small { color: var(--admin-muted); font-size: 12px; white-space: nowrap; }
+.admin-calendar-popup[data-range] { padding: 12px; }
+.admin-calendar-popup td[data-range-day=inside] button { color: var(--admin-text); background: var(--admin-selected); border-color: transparent; border-radius: 3px; }
+.admin-calendar-popup td[data-range-day=edge] button { color: var(--admin-on-action); background: var(--admin-action-fill); border-color: var(--admin-action-fill); font-weight: 650; }
+.admin-calendar-range-footer { flex-wrap: wrap; }
+.admin-calendar-range-footer .admin-calendar-range-summary { width: 100%; padding-inline: 4px; font-variant-numeric: tabular-nums; }
+.admin-calendar-range-actions { display: flex; gap: 8px; margin-inline-start: auto; }

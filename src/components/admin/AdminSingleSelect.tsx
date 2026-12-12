@@ -11,6 +11,7 @@ export interface AdminSelectChoice {
   description?: string;
   count?: number;
   disabled?: boolean;
+  activateWhenSelected?: boolean;
   group?: string;
 }
 /** Reuses the CRM filter trigger, popover, option and focus styles for editing. */
@@ -303,7 +304,7 @@ export function AdminSingleSelect({
                             : [...values, option.value],
                         );
                       else {
-                        if (option.value !== value) onChange(option.value);
+                        if (option.value !== value || option.activateWhenSelected) onChange(option.value);
                         close();
                       }
                     }}

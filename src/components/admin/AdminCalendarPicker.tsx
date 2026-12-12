@@ -1,4 +1,4 @@
-import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject} from 'react';
 import {CalendarDays, Check, ChevronLeft, ChevronRight, Circle, Plus, X} from 'lucide-react';
 import type {CrmLanguage} from '../../utils/crmLanguage';
 
@@ -42,11 +42,17 @@ type Props = {
   isDateSelectable?: (day: string, mark: AdminCalendarDayMark|undefined) => boolean;
   legend?: readonly AdminCalendarDayMark[];
   selectionPreview?: (selection: readonly string[]) => ReactNode;
+  range?: {
+    triggerRef?: RefObject<HTMLButtonElement|null>;
+    hint: string;
+    validate: (start: string, end: string) => string|undefined;
+  };
 };
 
-export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multiple=false,anchorDate,disabled,invalid,describedBy,dayMarks,isDateSelectable,legend,selectionPreview}:Props) {
+export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multiple=false,anchorDate,disabled,invalid,describedBy,dayMarks,isDateSelectable,legend,selectionPreview,range}:Props) {
   const id = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
+  const internalTrigger = useRef<HTMLButtonElement>(null);
+  const trigger = range?.triggerRef??internalTrigger;
   const panel = useRef<HTMLDivElement>(null);
   const focusDay = useRef(false);
   const [active,setActive] = useState('');
@@ -56,6 +62,14 @@ export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multi
   const canSelect = (day:string) => !isDateSelectable||isDateSelectable(day,marks?.get(day))||
     (multiple&&selected.includes(day));
   const ui = copy[lang];
+  const rangeCopy = {
+    zh:{first:'请选择开始日期',last:'请选择结束日期',apply:'应用',cancel:'取消'},
+    en:{first:'Choose the start date',last:'Choose the end date',apply:'Apply',cancel:'Cancel'},
+    id:{first:'Pilih tanggal mulai',last:'Pilih tanggal akhir',apply:'Terapkan',cancel:'Batal'},
+  }[lang];
+  const [rangeStart,rangeEnd] = range?selected:[];
+  const rangeError = range&&rangeStart&&rangeEnd?range.validate(rangeStart,rangeEnd):undefined;
+  const rangeCaption = (start?:string,end?:string) => start&&end ? start===end?start:start+' – '+end : start?rangeCopy.last:rangeCopy.first;
   const format = (day:string, options:Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(calendarLocale[lang],{...options,timeZone:'UTC'}).format(readDay(day));
   const focusActiveDay = () => panel.current?.querySelector<HTMLButtonElement>('button[data-current-day]')?.focus({preventScroll:true});
 
@@ -80,6 +94,18 @@ export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multi
     Object.assign(popup.style,{left:`${left}px`,top:`${top}px`});
   }
 
+  const isRange=!!range;
+  useEffect(()=>{
+    if(!isRange)return;
+    const reposition=()=>{if(panel.current?.matches(':popover-open'))position();};
+    window.addEventListener('scroll',reposition,{capture:true,passive:true});
+    window.addEventListener('resize',reposition);
+    return ()=>{
+      window.removeEventListener('scroll',reposition,true);
+      window.removeEventListener('resize',reposition);
+    };
+  },[isRange]);
+
   function close() {
     panel.current?.hidePopover();
     trigger.current?.focus({preventScroll:true});
@@ -88,6 +114,10 @@ export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multi
   function select(day:string) {
     if(!canSelect(day))return;
     setActive(day);
+    if(range){
+      setSelected(days=>days.length===1?[days[0],day].sort():[day]);
+      return;
+    }
     if(!multiple){
       onChange([day]);
       close();
@@ -119,14 +149,14 @@ export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multi
     <button ref={trigger} type="button" className="admin-calendar-trigger" onClick={()=>{
       if(!panel.current?.matches(':popover-open')){
         setSelected([...value]);
-        setActive(value[0]||anchorDate||dayKey(new Date()));
+        setActive((range?value.at(-1):value[0])||anchorDate||dayKey(new Date()));
       }
-    }} popoverTarget={id} disabled={disabled} aria-label={`${label} · ${multiple ? ui.selected(value.length) : value[0] || placeholder}`}
+    }} popoverTarget={id} disabled={disabled} aria-label={`${label} · ${range?rangeCaption(value[0],value[1]):multiple?ui.selected(value.length):value[0]||placeholder}`}
       aria-haspopup="dialog" aria-invalid={invalid||undefined} aria-describedby={describedBy}>
       <CalendarDays size={16} aria-hidden="true"/>
-      {multiple?placeholder:value[0]||placeholder}
+      {range?placeholder:multiple?placeholder:value[0]||placeholder}
     </button>
-    <div id={id} ref={panel} popover="auto" className="admin-calendar-popup" role="dialog" aria-label={label}
+    <div id={id} ref={panel} popover="auto" className="admin-calendar-popup" role="dialog" aria-label={label} data-range={isRange||undefined}
       onToggle={event=>{
         if(!event.currentTarget.matches(':popover-open'))return;
         position();
@@ -139,6 +169,7 @@ export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multi
         close();
       }}>
       {month&&<>
+        {range&&<div className="admin-calendar-range-heading"><strong>{label}</strong><small>{range.hint}</small></div>}
         <header className="admin-calendar-month">
           <button type="button" className="admin-compact-action" aria-label={ui.previous}
             onClick={()=>setActive(moveMonth(active,-1))}><ChevronLeft size={18} aria-hidden="true"/></button>
@@ -146,7 +177,7 @@ export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multi
           <button type="button" className="admin-compact-action" aria-label={ui.next}
             onClick={()=>setActive(moveMonth(active,1))}><ChevronRight size={18} aria-hidden="true"/></button>
         </header>
-        <table role="grid" aria-labelledby={id+'-month'} aria-multiselectable={multiple||undefined}>
+        <table role="grid" aria-labelledby={id+'-month'} aria-multiselectable={multiple||isRange||undefined}>
           <thead><tr>{Array.from({length:7},(_,index)=>{
             const day=dayOffset('2024-01-01',index);
             return <th key={day} scope="col" abbr={format(day,{weekday:'long'})}>{format(day,{weekday:'short'})}</th>;
@@ -154,11 +185,13 @@ export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multi
           <tbody>{Array.from({length:6},(_,week)=><tr key={week}>
             {Array.from({length:7},(_,index)=>{
               const day=dayOffset(month,week*7+index-weekday(month));
-              const checked=selected.includes(day);
+              const interior=!!rangeStart&&!!rangeEnd&&day>rangeStart&&day<rangeEnd;
+              const edge=day===rangeStart||day===rangeEnd;
+              const checked=interior||selected.includes(day);
               const mark=marks?.get(day);
               const MarkIcon=mark&&dayMarkIcons[mark.tone];
               const dateLabel=format(day,{dateStyle:'full'});
-              return <td key={day} aria-selected={checked}>
+              return <td key={day} aria-selected={checked} data-range-day={edge?'edge':interior?'inside':undefined}>
                 <button type="button" tabIndex={day===active?0:-1} data-current-day={day===active||undefined}
                   data-adjacent={monthStart(day)!==month||undefined} data-mark={mark?.tone}
                   aria-disabled={!canSelect(day)||undefined}
@@ -166,7 +199,7 @@ export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multi
                   onKeyDown={event=>navigate(event,day)} onClick={()=>select(day)}>
                   {readDay(day).getUTCDate()}
                   {MarkIcon&&<MarkIcon size={11} className="admin-calendar-mark" aria-hidden="true"/>}
-                  {checked&&mark?.tone!=='warning'&&<Check size={10} className="admin-calendar-check" aria-hidden="true"/>}
+                  {checked&&!range&&mark?.tone!=='warning'&&<Check size={10} className="admin-calendar-check" aria-hidden="true"/>}
                 </button>
               </td>;
             })}
@@ -178,7 +211,15 @@ export function AdminCalendarPicker({label,placeholder,value,onChange,lang,multi
             return <li key={mark.label} data-mark={mark.tone}><Icon size={13} aria-hidden="true"/>{mark.label}</li>;
           })}
         </ul>}
-        {multiple&&<footer className="admin-calendar-footer">
+        {range&&<footer className="admin-calendar-footer admin-calendar-range-footer">
+          <span className="admin-calendar-range-summary" role="status">{rangeError??rangeCaption(rangeStart,rangeEnd)}</span>
+          <div className="admin-calendar-range-actions">
+            <button type="button" className="crm-work-button" onClick={close}>{rangeCopy.cancel}</button>
+            <button type="button" className="crm-work-button" data-primary disabled={!rangeEnd||!!rangeError}
+              onClick={()=>{onChange(selected);close();}}>{rangeCopy.apply}</button>
+          </div>
+        </footer>}
+        {multiple&&!range&&<footer className="admin-calendar-footer">
           <div className="admin-calendar-footer-summary">
             <span role="status">{ui.selected(selected.length)}</span>
             {selectionPreview&&<span className="admin-calendar-preview" aria-live="polite">{selectionPreview(selected)}</span>}
