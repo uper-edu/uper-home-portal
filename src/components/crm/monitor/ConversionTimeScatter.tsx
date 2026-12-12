@@ -59,7 +59,7 @@ function Dot({shape='web',size=13,risk='normal',stage,level,outlineOnly=false,pu
     <circle cx="12" cy="9" r="7.9"/>
     {size>=11&&<path className="conversion-medal-check" d="m8.7 9.1 2.1 2.1 4.5-4.5"/>}
   </>:shape==='web'?<circle cx="12" cy="12" r="10.3"/>:shape==='whatsapp'?
-    <rect x="2.9" y="2.9" width="18.2" height="18.2" rx="2"/>:<path d="M12 1.5 22.5 12 12 22.5 1.5 12Z" strokeLinejoin="round"/>;
+    <path d="M12 1.8 22.5 20.1 1.5 20.1Z" strokeLinejoin="round"/>:<path d="M12 1.5 22.5 12 12 22.5 1.5 12Z" strokeLinejoin="round"/>;
   const border=paid?<circle cx="12" cy="9" r="9.1"/>:mark;
   return <svg className="conversion-time-dot" width={size} height={size} viewBox="0 0 24 24" data-shape={paid?'medal':shape}
     data-risk={risk} data-point-stage={stage} data-point-level={level} data-hollow={hollow} data-outline-only={outlineOnly||undefined} aria-hidden="true">
