@@ -1,5 +1,5 @@
-import {useState} from 'react';
-import {Copy} from 'lucide-react';
+import {useId,useRef,useState} from 'react';
+import {Check,ChevronDown,Copy} from 'lucide-react';
 import type {CrmLanguage} from '../../utils/crmLanguage';
 
 export const learnerDestinations = [
@@ -11,16 +11,34 @@ export const learnerDestinations = [
   ['/faq', '常见问题', 'Frequently asked questions', 'Pertanyaan umum'],
 ] as const;
 
-export function ReceptionLearnerLinks({origin,lang}:{origin?:string;lang:CrmLanguage}){
-  const [result,setResult]=useState<{url:string;copied:boolean}>();
+export function ReceptionLearnerLinks({lang}:{lang:CrmLanguage}){
+  const [result,setResult]=useState<{url:string;path:string;copied:boolean}>();
+  const [expanded,setExpanded]=useState(false);
+  const previewId=useId();
+  const lastAttempt=useRef(0);
   const label=(zh:string,en:string,id:string)=>lang==='zh'?zh:lang==='id'?id:en;
-  async function copy(url:string){
-    try { await navigator.clipboard.writeText(url); setResult({url,copied:true}); }
-    catch { setResult({url,copied:false}); }
+  async function copy(path:string){
+    const attempt=++lastAttempt.current;
+    const url=new URL(path,window.location.origin).href;
+    let copied=false;
+    try { await navigator.clipboard.writeText(url); copied=true; } catch { /* Allow manual copying from the preview. */ }
+    if(attempt!==lastAttempt.current)return;
+    setResult({url,path,copied});
+    setExpanded(!copied);
   }
-  return <section className="reception-context-section"><h3>{label('学员常用链接','Learner links','Tautan siswa')}</h3>
-    {origin?learnerDestinations.map(([path,zh,en,id])=><button key={path} type="button" className="reception-customer-action" onClick={()=>void copy(new URL(path,origin).href)}>
-      <Copy size={14} aria-hidden="true"/>{label(zh,en,id)}</button>):<p>{label('学员站点地址尚未配置','Learner site address is unavailable','Alamat situs siswa belum tersedia')}</p>}
-    {result&&<div role="status">{result.copied?label('已复制','Copied','Disalin'):label('请选择并复制链接','Select and copy the link','Pilih dan salin tautan')} <input readOnly value={result.url} aria-label={label('学员链接','Learner link','Tautan siswa')} onFocus={event=>event.currentTarget.select()}/></div>}
+  const destination=learnerDestinations.find(([path])=>path===result?.path);
+  return <section className="reception-context-section reception-learner-links"><h3>{label('学员常用链接','Learner links','Tautan siswa')}</h3>
+    <div className="learner-link-grid">{learnerDestinations.map(([path,zh,en,id])=>{
+      const copied=result?.copied&&result.path===path;
+      const Icon=copied?Check:Copy;
+      return <button key={path} type="button" data-copied={copied||undefined} onClick={()=>void copy(path)}>
+        <Icon size={14} aria-hidden="true"/>{label(zh,en,id)}</button>;
+    })}</div>
+    {result&&destination&&<div className="learner-link-result">
+      <div className="learner-link-feedback"><span role="status">{result.copied?label('已复制','Copied','Disalin'):label('请手动复制','Copy manually','Salin manual')} · {label(destination[1],destination[2],destination[3])}</span>
+        <button type="button" aria-expanded={expanded} aria-controls={previewId} onClick={()=>setExpanded(!expanded)}>{expanded?label('收起','Hide','Tutup'):label('查看链接','View link','Lihat tautan')}<ChevronDown size={14} aria-hidden="true"/></button>
+      </div>
+      <code id={previewId} hidden={!expanded} tabIndex={expanded?0:undefined}>{result.url}</code>
+    </div>}
   </section>;
 }

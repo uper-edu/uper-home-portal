@@ -18,7 +18,6 @@ import {readReceptionCustomerProgress} from './enrollmentCrm.ts';
 import {publishReceptionChange,subscribeReceptionChanges,trackReceptionStream} from './receptionEvents.ts';
 import type {Express,Request,Response} from 'express';
 import {platform,salesInboxReader,type Employee} from './identity.ts';
-import {portalPublicOrigin} from './enrollmentEmail.ts';
 import {validMutationOrigin} from './accessTransport.ts';
 import {pool,tx} from './store.ts';
 import {invalid} from './trustWorkflow.ts';
@@ -114,7 +113,7 @@ export function mountReceptionRoutes(app:Express){
   app.get(base+'/:channel/:id',wrap(async(q,r)=>{
     const employee=await actor(q), detail=await receptionDetail(pool,employee,q.params.channel as ReceptionChannel,String(q.params.id));
     const canShareLearnerLinks=salesInboxReader(employee)||employee.permissions.includes('crm.assign');
-    r.set('Cache-Control','no-store').json({...detail,canShareLearnerLinks,learnerOrigin:canShareLearnerLinks?portalPublicOrigin():undefined});
+    r.set('Cache-Control','no-store').json({...detail,canShareLearnerLinks});
   }));
   app.post(base+'/:channel/:id/read',wrap(async(q,r)=>{const e=await actor(q);await tx(async db=>{const a=await receptionAccess(db,e,q.params.channel as ReceptionChannel,String(q.params.id),true,true);const state=a.row??(await receptionThread(db,q.params.channel as ReceptionChannel,String(q.params.id),true,true))!;const at=String(a.source.last_inbound_at instanceof Date?a.source.last_inbound_at.toISOString():a.source.updated_at instanceof Date?a.source.updated_at.toISOString():a.source.updated_at);if(state.data.reads?.[e.id]!==at){state.data.reads={...state.data.reads,[e.id]:at};await db.query('UPDATE reception_threads SET data=:p4 WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3',[waEnvironment(),state.channel,state.conversation_id,state.data]);}});r.json({saved:true});}));
   app.post(base+'/:channel/:id/actions',wrap(async(q,r)=>{const e=await actor(q);const result=await tx(db=>receptionAction(db,e,q.params.channel as ReceptionChannel,String(q.params.id),q.body));publishReceptionChange(q.params.channel as ReceptionChannel,String(q.params.id));r.json(result);}));
