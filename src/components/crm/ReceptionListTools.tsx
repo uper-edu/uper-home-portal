@@ -1,10 +1,10 @@
-import {useId,useLayoutEffect,useRef,useState,type Ref} from 'react';
-import {ArrowDownWideNarrow,Check,Clock3,Globe,SlidersHorizontal,X} from 'lucide-react';
+import {useId,useLayoutEffect,useRef,useState} from 'react';
+import {Search,ArrowDownWideNarrow,Check,Clock3,Globe,SlidersHorizontal,X} from 'lucide-react';
 import {AdminSearchField} from '../admin/AdminSearchField';
 import {AdminSingleSelect} from '../admin/AdminSingleSelect';
 import {SocialProfileIcon} from '../SocialProfileIcon';
 import type {CrmLanguage} from '../../utils/crmLanguage';
-import {ReceptionLegend,type ReceptionLegendHandle} from './ReceptionLegend';
+
 import {useReceptionPopover} from './useReceptionPopover';
 
 type Translate=(zh:string,en:string,id:string)=>string;
@@ -22,7 +22,7 @@ export function initialReceptionFilters(query:string):Filters {
 }
 
 type ListToolsProps={
- lang:CrmLanguage;isLight:boolean;legend:Ref<ReceptionLegendHandle>;total?:number;
+ lang:CrmLanguage;isLight:boolean;mobile:boolean;total?:number;
  search:string;onSearch:(value:string)=>void;sort:string;onSort:(value:string)=>void;
  filters:Filters;onChange:(values:Filters)=>void;
 };
@@ -60,9 +60,11 @@ function FilterTags({tags,showAll,clear,t}:{tags:Tag[];showAll:()=>void;clear:()
  </div>;
 }
 
-export function ReceptionListTools({lang,isLight,legend,total,search,onSearch,sort,onSort,filters,onChange}:ListToolsProps){
+export function ReceptionListTools({lang,isLight,mobile,total,search,onSearch,sort,onSort,filters,onChange}:ListToolsProps){
  const t:Translate=(zh,en,id)=>lang==='zh'?zh:lang==='id'?id:en;
  const pop=useReceptionPopover(), searchRef=useRef<HTMLInputElement>(null);
+ const [searching,setSearching]=useState(false),launcher=useRef<HTMLButtonElement>(null);
+ const dismiss=()=>{setSearching(false);launcher.current?.focus()};
  const scopeId=useId(),queues=scopes(t);
  const bar=useRef<HTMLDivElement>(null);
  const fields=[
@@ -74,7 +76,7 @@ export function ReceptionListTools({lang,isLight,legend,total,search,onSearch,so
  function remove(next:Filters){
    onChange(next);pop.trigger.current?.focus({preventScroll:true});
  }
- if(scope&&filters.filter!=='all')active.push({key:'filter',name:scope.label,remove:()=>remove({...filters,filter:'all'})});
+ if(scope&&!['all','mine','urgent','assistance'].includes(filters.filter))active.push({key:'filter',name:scope.label,remove:()=>remove({...filters,filter:'all'})});
  for(const {key,options} of fields){
    if(filters[key])active.push({key,name:options.find(o=>o.value===filters[key])?.label??filters[key],remove:()=>remove({...filters,[key]:''})});
  }
@@ -94,22 +96,27 @@ export function ReceptionListTools({lang,isLight,legend,total,search,onSearch,so
  const activeLabel=active.length?t('已选 '+active.length+' 项',active.length+' filters',active.length+' filter')+' · '+active.map(tag=>tag.name).join('、'):t('筛选会话 · 处理范围、渠道和课程需求','Filter by queue, channel and course needs','Filter antrean, kanal, dan kebutuhan kursus');
  return <div className="reception-list-tools">
    <div className="reception-list-search" ref={bar}>
-     <div className="reception-search-wrap" data-filled={!!search||undefined} style={{'--count-digits':count.length} as React.CSSProperties}>
+     {mobile&&<button ref={launcher} type="button" className="reception-icon-tool" data-active={!!search||undefined} aria-label={t('搜索客户或消息','Search conversations','Cari percakapan')} title={search} onClick={()=>{setSearching(true);requestAnimationFrame(()=>searchRef.current?.focus())}}><Search size={18}/></button>}
+     <div hidden={mobile&&!searching} onKeyDown={e=>{if(mobile&&e.key==='Escape')dismiss()}} className="reception-search-wrap" data-filled={!!search||undefined} style={{'--count-digits':count.length} as React.CSSProperties}>
+       {mobile&&<button type="button" onClick={dismiss} aria-label={t('关闭搜索','Close search','Tutup pencarian')}><X size={18}/></button>}
        <AdminSearchField inputRef={searchRef} label={t('搜索客户和消息','Search customers and messages','Cari pelanggan dan pesan')} placeholder={t('搜客户或消息','Search','Cari')} value={search} onChange={onSearch}/>
        <div className="reception-search-end">
          {!!search&&<button type="button" aria-label={t('清除搜索','Clear search','Hapus pencarian')} onClick={clearSearch}><X size={14}/></button>}
          <span className="reception-list-count" role="status" aria-live="polite" aria-label={result} title={t('同一位已确认客户只计一组。','Confirmed customers count once across channels.','Pelanggan terkonfirmasi dihitung sekali lintas kanal.')}>{count}</span>
        </div>
      </div>
-     <button type="button" ref={pop.trigger} className="reception-icon-tool" aria-label={title+(active.length?' · '+active.length:'')} aria-haspopup="dialog" popoverTarget={pop.id} aria-expanded={pop.open} data-hint={activeLabel} data-active={!!active.length||undefined}>
+     <button type="button" ref={pop.trigger} className="reception-icon-tool" aria-label={title+(active.length?' · '+active.length:'')} aria-haspopup="dialog" popoverTarget={pop.id} aria-expanded={pop.open} data-hint={activeLabel} data-active={!!active.length||mobile&&sort!=='priority'||undefined}>
        <SlidersHorizontal size={18}/>{!!active.length&&<span aria-hidden="true">{active.length}</span>}
      </button>
      <div className="reception-float reception-filter-panel" id={pop.id} ref={pop.panel} popover="auto" role="dialog" aria-labelledby={pop.id+'-title'} onToggle={pop.onToggle} data-admin-select-host="">
        <header><h3 id={pop.id+'-title'}>{title}</h3><output>{result}</output>
-        <button type="button" disabled={!active.length} onClick={()=>{onChange(emptyFilters);document.getElementById(scopeId)?.focus({preventScroll:true})}}>{clear}</button>
+        <button type="button" disabled={!active.length&&filters.filter==='all'&&(!mobile||sort==='priority')} onClick={()=>{onChange(emptyFilters);if(mobile)onSort("priority");document.getElementById(scopeId)?.focus({preventScroll:true})}}>{clear}</button>
         <button type="button" data-initial-focus onClick={pop.close} aria-label={t('关闭筛选','Close filters','Tutup filter')}><X size={16}/></button>
        </header>
        <div className="reception-filter-body">
+         {mobile&&<div className="reception-filter-row"><span>{t('排序','Sort','Urutan')}</span>
+           <AdminSingleSelect label={t('排序','Sort','Urutan')} value={sort} options={sortOptions} onChange={onSort} lang={lang} isLight={isLight} activeFilter={sort!=='priority'}/>
+         </div>}
          <div className="reception-filter-row"><span>{t('处理范围','Queue','Antrean')}</span>
            <AdminSingleSelect controlId={scopeId} label={t('处理范围','Queue','Antrean')} value={filters.filter} onChange={filter=>onChange({...filters,filter})} options={queues} lang={lang} isLight={isLight} activeFilter={filters.filter!=='all'}/>
          </div>
@@ -133,9 +140,9 @@ export function ReceptionListTools({lang,isLight,legend,total,search,onSearch,so
          </div>)}
        </div>
      </div>
-     <AdminSingleSelect className="reception-sort" beside={bar} label={t('排序','Sort','Urutan')} triggerIcon={sort==='recent'?Clock3:ArrowDownWideNarrow} activeFilter={sort==='recent'} value={sort} options={sortOptions} onChange={onSort} lang={lang} isLight={isLight}/>
-     <ReceptionLegend ref={legend} lang={lang}/>
+     {!mobile&&<AdminSingleSelect className="reception-sort" beside={bar} label={t('排序','Sort','Urutan')} triggerIcon={sort==='recent'?Clock3:ArrowDownWideNarrow} activeFilter={sort==='recent'} value={sort} options={sortOptions} onChange={onSort} lang={lang} isLight={isLight}/>}
+
    </div>
-   {!!active.length&&<FilterTags tags={active} clear={clearAll} showAll={()=>{if(!pop.open)pop.trigger.current?.click();pop.trigger.current?.focus({preventScroll:true})}} t={t}/>}
+   {!mobile&&!!active.length&&<FilterTags tags={active} clear={clearAll} showAll={()=>{if(!pop.open)pop.trigger.current?.click();pop.trigger.current?.focus({preventScroll:true})}} t={t}/>}
  </div>;
 }

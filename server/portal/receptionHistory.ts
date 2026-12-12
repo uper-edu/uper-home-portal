@@ -49,9 +49,14 @@ export async function readReceptionHistory(db:Db,channel:'web'|'whatsapp',id:str
  const hasOlder=around===undefined&&rows.length>limit;if(hasOlder)rows.pop();
  if(channel==='web'&&rows.length){
   const origins=(await db.query("SELECT actor,kind,data FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind IN ('message.submitted','message.delivered') AND JSON_CONTAINS(:p3,JSON_QUOTE(data->>'$.messageId'))",[waEnvironment(),id,JSON.stringify(rows.map(m=>m.id))])).rows;
-  for(const m of rows){if(m.direction!=='out')continue;const origin=origins.find(a=>a.kind==='message.submitted'&&a.data.messageId===m.id);if(origin){m.actor=origin.actor;m.data={...m.data,employeeName:origin.data.employeeName??origin.actor,replyMode:origin.data.replyMode};if(origins.some(a=>a.kind==='message.delivered'&&a.data.messageId===m.id))m.state='delivered';}}
+  const submitted=new Map<string,any>(),delivered=new Set<string>();
+  for(const entry of origins){
+   if(entry.kind==='message.submitted'&&!submitted.has(entry.data.messageId))submitted.set(entry.data.messageId,entry);
+   if(entry.kind==='message.delivered')delivered.add(entry.data.messageId);
+  }
+  for(const m of rows){if(m.direction!=='out')continue;const origin=submitted.get(m.id);if(origin){m.actor=origin.actor;m.data={...m.data,employeeName:origin.data.employeeName??origin.actor,replyMode:origin.data.replyMode};if(delivered.has(m.id))m.state='delivered';}}
  }
- if(channel==='whatsapp'&&rows.length){const fees=(await db.query('SELECT * FROM whatsapp_billing_messages WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(message_id))',[waEnvironment(),id,JSON.stringify(rows.map(m=>m.id))])).rows;for(const m of rows){const fee=fees.find(f=>f.message_id===m.id);if(fee)m.billing=billingMessageProjection(fee);else{const stored=billingStoredMessageProjection(m);if(stored)m.billing=stored;}}}
+ if(channel==='whatsapp'&&rows.length){const fees=(await db.query('SELECT * FROM whatsapp_billing_messages WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(message_id))',[waEnvironment(),id,JSON.stringify(rows.map(m=>m.id))])).rows;const byMessage=new Map(fees.map(f=>[f.message_id,f] as const));for(const m of rows){const fee=byMessage.get(m.id);if(fee)m.billing=billingMessageProjection(fee);else{const stored=billingStoredMessageProjection(m);if(stored)m.billing=stored;}}}
  const oldest=rows.at(-1);
  const nextBefore=hasOlder&&oldest?Buffer.from(JSON.stringify({channel,thread:id,at:oldest.cursor_at,key:oldest.sort_key})).toString('base64url'):null;
  return {messages:rows.reverse().map(({sort_key,cursor_at,...m})=>{const row={...m,historyKey:sort_key,historyAt:cursor_at};return channel==='whatsapp'?whatsAppMessageProjection(row):row;}),hasOlder,nextBefore};

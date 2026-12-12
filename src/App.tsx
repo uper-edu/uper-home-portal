@@ -50,6 +50,7 @@ function loadStandaloneChat() {
   });
 }
 const StandAloneChat = lazyWithRetry(loadStandaloneChat);
+const Inbox = lazyWithRetry(() => import('./pages/Inbox'));
 const CrmWorkbench = lazyWithRetry(() => import('./pages/CrmWorkbench'));
 const AcademicWorkbench = lazyWithRetry(() => import('./pages/AcademicWorkbench'));
 const FinanceWorkbench = lazyWithRetry(() => import('./pages/FinanceWorkbench'));
@@ -139,7 +140,7 @@ export default function App() {
 
                 {/* Sales & Telemarketing CRM Workbench */}
                 <Route path="crm" element={<CrmWorkbench key="crm" />} />
-                <Route path="inbox" element={<CrmWorkbench key="inbox" />} />
+                <Route path="inbox" element={<Inbox />} />
                 <Route path={monitorPath} element={<ConsultationMonitor/>}/>
                 <Route path="academics" element={<AcademicWorkbench />} />
                 <Route path="finance" element={<FinanceWorkbench />} />

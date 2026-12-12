@@ -38,7 +38,7 @@ export const ReceptionLegend=forwardRef<ReceptionLegendHandle,{lang:CrmLanguage}
    </li>);
  }
  return <>
-  <button type="button" className="reception-icon-tool" popoverTarget={pop.id} ref={pop.trigger} aria-expanded={pop.open} aria-haspopup="dialog" aria-label={title} data-hint={title} onClick={()=>{pop.anchor.current=null;setHighlight('')}}><CircleHelp size={18}/></button>
+  <button type="button" className="reception-icon-tool" popoverTarget={pop.id} ref={pop.trigger} aria-expanded={pop.open} aria-haspopup="dialog" aria-label={title} data-hint={title} onClick={()=>{pop.anchor.current=null;setHighlight('')}}><CircleHelp size={16}/>{title}</button>
   <div ref={pop.panel} id={pop.id} popover="auto" className="reception-float reception-legend" role="dialog" aria-labelledby={pop.id+'-title'} onToggle={pop.onToggle}
     onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();pop.close()}}}>
    <header><h3 id={pop.id+'-title'}>{title}</h3><button type="button" data-initial-focus aria-label={t('关闭图标说明','Close icon guide','Tutup panduan ikon')} onClick={pop.close}><X size={16}/></button></header>

@@ -4331,10 +4331,22 @@
       "server/portal/reception.ts"
     ]
   },
+  "SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND role='user' AND status<>'generating' ORDER BY created_at DESC,sequence DESC,id DESC LIMIT 1": {
+    "sql": "SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND role='user' AND status<>'generating' ORDER BY created_at DESC,sequence DESC,id DESC LIMIT 1",
+    "sources": [
+      "server/portal/receptionRead.ts"
+    ]
+  },
   "SELECT id,created_at FROM messages WHERE id=:p1 AND conversation_id=:p2 AND role='assistant' AND status='failed'": {
     "sql": "SELECT id,created_at FROM messages WHERE id=:p1 AND conversation_id=:p2 AND role='assistant' AND status='failed'",
     "sources": [
       "server/portal/larkNotificationV2.ts"
+    ]
+  },
+  "SELECT id,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1": {
+    "sql": "SELECT id,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1",
+    "sources": [
+      "server/portal/receptionRead.ts"
     ]
   },
   "SELECT id,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3": {
@@ -7961,7 +7973,7 @@
     "sql": "UPDATE reception_threads SET data=:p4 WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3",
     "sources": [
       "server/portal/reception.ts",
-      "server/portal/receptionRoutes.ts"
+      "server/portal/receptionRead.ts"
     ]
   },
   "UPDATE reception_threads SET data=JSON_SET(data,'$.whatsappWindowV1',CAST(:p3 AS JSON)) WHERE environment=:p1 AND channel='whatsapp' AND conversation_id=:p2": {
