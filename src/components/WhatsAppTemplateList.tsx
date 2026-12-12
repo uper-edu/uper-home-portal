@@ -1,4 +1,5 @@
 import type {CrmLanguage} from '../utils/crmLanguage';
+import {whatsappTemplateScenario} from '../utils/whatsappTemplateScenario';
 import {AdminCopyAction} from './admin/AdminRecordActions';
 import {AdminDisclosure} from './admin/AdminDisclosure';
 
@@ -32,6 +33,7 @@ export function WhatsAppTemplateList({templates,lang}:{templates:TemplatePreview
     {templates.map(template=><div key={template.name+'|'+template.language} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
       <AdminDisclosure density="compact" className="min-w-0" heading={<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-left">
         <strong className="select-text [overflow-wrap:anywhere]">{template.name}</strong>
+        {whatsappTemplateScenario(template.name,lang)}
         <span>{languageName(template.language)} · {labels[template.category]??template.category}</span>
         <span className="admin-status" data-tone={template.status==='APPROVED'?'success':template.status==='REJECTED'?'danger':'muted'}>{labels[template.status]??template.status}</span>
       </span>}>

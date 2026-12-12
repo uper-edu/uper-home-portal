@@ -1,4 +1,5 @@
 import {whatsappReplyText} from '../../utils/whatsappNotices';
+import {whatsappTemplateScenario} from '../../utils/whatsappTemplateScenario';
 import {whatsAppWindowState} from '../../utils/whatsappWindow';
 import {useEffect,useId,useRef,useState} from 'react';
 import {ExternalLink,Send,FileWarning,CheckCircle2,Link as LinkIcon,ChevronDown,Info} from 'lucide-react';
@@ -57,7 +58,7 @@ export function ReceptionTemplateComposer({lastInboundAt,conversationId,canManag
   <p className="reception-template-instruction">{restriction}</p>
   <div className="reception-template-body"><fieldset className="reception-template-editor" disabled={busy||submitting||linkBusy}><legend className="sr-only">{t('模板与内容','Template and content','Templat dan konten')}</legend>
    <h3>{t('模板与内容','Template and content','Templat dan konten')}</h3>
-   <AdminField required><AdminFieldLabel required>{t('获批模板','Approved template','Templat disetujui')}</AdminFieldLabel><AdminSingleSelect label={t('获批模板','Approved template','Templat disetujui')} required value={value.selected} disabled={locked} searchable options={[{value:'',label:t('选择模板','Choose a template','Pilih templat')},...usable.map(x=>({value:x.name+'|'+x.language,label:x.name+' · '+x.language,description:undefined}))]} onChange={selected=>{setError('');update({selected,parameters:[],buttonParameters:{},bindings:{},classLink:undefined,linkClassId:undefined});}} lang={lang} isLight={isLight}/></AdminField>
+   <AdminField required><AdminFieldLabel required>{t('获批模板','Approved template','Templat disetujui')}</AdminFieldLabel><AdminSingleSelect label={t('获批模板','Approved template','Templat disetujui')} required value={value.selected} disabled={locked} searchable options={[{value:'',label:t('选择模板','Choose a template','Pilih templat')},...usable.map(template=>({value:template.name+'|'+template.language,label:template.name+' · '+template.language,description:whatsappTemplateScenario(template.name,lang)}))]} onChange={selected=>{setError('');update({selected,parameters:[],buttonParameters:{},bindings:{},classLink:undefined,linkClassId:undefined});}} lang={lang} isLight={isLight}/></AdminField>
    <AdminField><AdminFieldLabel>{t('本次联系用途','Purpose','Tujuan')}</AdminFieldLabel><AdminSingleSelect label={t('本次联系用途','Purpose','Tujuan')} value={value.purpose} disabled={locked} options={contactPurposes.map(p=>({value:p,label:label(p)}))} onChange={purpose=>update({purpose:purpose as ContactPurpose})} lang={lang} isLight={isLight}/></AdminField>
    {definition&&<><div className="reception-template-category"><span className="admin-status" data-tone="success"><CheckCircle2 size={13}/>{t('已获批','Approved','Disetujui')}</span><span>{current.category==='MARKETING'?t('营销类','Marketing','Pemasaran'):t('服务通知类','Utility','Notifikasi layanan')}</span></div>
    <div className="reception-template-subheading">{t('填写变量','Fill variables','Isi variabel')}</div>
