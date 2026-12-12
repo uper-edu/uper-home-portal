@@ -10,7 +10,8 @@ import {AdminListState} from './admin/AdminList';
 import {AdminSingleSelect} from './admin/AdminSingleSelect';
 import {AdminDisclosure} from './admin/AdminDisclosure';
 import {AdminForm,AdminField,AdminRequiredNote} from './AdminForm';
-import {AdminFormSection,AdminFormGrid,AdminFormSummary,AdminFormFeedback,type AdminFeedbackState} from './AdminFormLayout';
+import {AdminFormSection,AdminFormGrid,AdminFormFeedback,type AdminFeedbackState} from './AdminFormLayout';
+import {WhatsAppTemplateList,type TemplatePreview} from './WhatsAppTemplateList';
 import type {CrmLanguage} from '../utils/crmLanguage';
 import {emptyWhatsAppSettings,waIdPattern,type WhatsAppSettings} from '../utils/whatsapp';
 import {whatsappNotice} from '../utils/whatsappNotices';
@@ -19,21 +20,22 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
   const t=(en:string,id:string,zh:string)=>lang==='zh'?zh:lang==='id'?id:en;
   const [environment,setEnvironment]=useState('');
   const [recipientText,setRecipientText]=useState('');
-  const [enrollmentTemplates,setEnrollmentTemplates]=useState<{name:string;language:string;status:string;compatible:boolean}[]>([]);
+  const [enrollmentTemplates,setEnrollmentTemplates]=useState<TemplatePreview[]>([]);
   const [credentialConfigured,setCredentialConfigured]=useState(false);
   const [saved,setSaved]=useState<WhatsAppSettings>(),[draft,setDraft]=useState(emptyWhatsAppSettings());
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[readFailure,setReadFailure]=useState<'error'|'denied'>();
-  const [pending,setPending]=useState(''),[feedback,setFeedback]=useState<AdminFeedbackState>(),[discard,setDiscard]=useState(false),[templateCount,setTemplateCount]=useState<number>();
+  const [pending,setPending]=useState(''),[feedback,setFeedback]=useState<AdminFeedbackState>(),[discard,setDiscard]=useState(false),[syncFailed,setSyncFailed]=useState(false);
   const form=useRef<HTMLFormElement>(null),changed=!!saved&&JSON.stringify(saved)!==JSON.stringify(draft),changedRef=useRef(changed);changedRef.current=changed;
   useEffect(()=>{onDraftChange(changed||!!pending);return()=>onDraftChange(false);},[changed,pending,onDraftChange]);
   useEffect(()=>{onBusyChange(busy);return()=>onBusyChange(false);},[busy,onBusyChange]);
-  async function load(){
+  async function load(afterSync=false){
     setLoading(true);
     try{
       const r=await fetch('/api/admin/whatsapp',{cache:'no-store'}),data=await r.json();
-      if(!r.ok){if(r.status===401||r.status===403){setSaved(undefined);setDraft(emptyWhatsAppSettings());setRecipientText('');setReadFailure('denied');}else setReadFailure('error');throw Error(data.error);}
+      if(!r.ok){if(r.status===401||r.status===403){setEnrollmentTemplates([]);setSaved(undefined);setDraft(emptyWhatsAppSettings());setRecipientText('');setReadFailure('denied');return;}throw Error(data.error);}
+      setSyncFailed(false);
       setEnrollmentTemplates(data.enrollmentTemplates??[]);setEnvironment(data.environment);setCredentialConfigured(data.credentialConfigured===true);setSaved(data.settings);if(!changedRef.current){setDraft(data.settings);setRecipientText(data.settings.testRecipients.join('\n'));}setReadFailure(undefined);setError('');
-    }catch(e){setReadFailure(current=>current??'error');setError((e as Error).message);}finally{setLoading(false);}
+    }catch(e){if(afterSync)setSyncFailed(true);else{setReadFailure(current=>current??'error');setError((e as Error).message);}}finally{setLoading(false);}
   }
   useEffect(()=>{void load();},[]);
   async function save(){
@@ -53,8 +55,13 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
   }
   async function syncTemplates(){
     setBusy(true);setError('');setFeedback(undefined);
-    try{const r=await fetch('/api/admin/whatsapp/templates/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),data=await r.json();if(!r.ok)throw Error(data.error);setTemplateCount(data.count);await load();}
-    catch(e){setError((e as Error).message);setFeedback('error');}finally{setBusy(false);}
+    setSyncFailed(false);
+    try{
+      const response=await fetch('/api/admin/whatsapp/templates/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      if(response.status===401||response.status===403){setEnrollmentTemplates([]);setSaved(undefined);setReadFailure('denied');return;}
+      if(!response.ok)throw Error('whatsapp_template_read_failed');
+      await load(true);
+    }catch{setSyncFailed(true);}finally{setBusy(false);}
   }
   const blocked=busy||loading||!!pending||!!readFailure;
   const edit=(key:keyof WhatsAppSettings,value:unknown)=>{setDraft(current=>({...current,[key]:value}));setError('');setFeedback(undefined);};
@@ -142,10 +149,12 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
       {!accountReady&&<p className="integration-note" role="status">{t('Save the account and number before editing messaging credentials.',
         'Simpan akun dan nomor sebelum mengedit kredensial pesan.','请先保存账号与号码，再设置消息收发凭证。')}</p>}
       {credential(saved.revision,()=>void load(),accountReady&&!blocked)}
-      <AdminFormSection titleId="whatsapp-approved-templates" title={t('Approved message templates','Templat pesan yang disetujui','获批消息模板')} variant="card"
+      <AdminFormSection titleId="whatsapp-approved-templates" title={t('Message templates','Templat pesan','消息模板')} variant="card"
         actions={<AdminRefreshAction label={t('Refresh templates','Perbarui templat','刷新模板')} loading={busy&&feedback!=='saving'} disabled={blocked||changed||!saved.wabaId||!saved.appId||!credentialConfigured} onClick={()=>void syncTemplates()}/>}
         description={t('Reads template status from Meta. Does not create templates or send messages.','Membaca status templat dari Meta. Tidak membuat templat atau mengirim pesan.','从 Meta 读取模板状态，不创建模板、不发送消息。')}>
-        {templateCount===undefined?<p className="integration-note">{credentialConfigured?t('Templates have not been read yet.','Templat belum dibaca.','尚未读取模板。'):t('Save the account and credentials before refreshing.','Simpan akun dan kredensial sebelum memperbarui.','保存账号和凭证后，可刷新获批模板。')}</p>:<AdminFormSummary fields={[[t('Templates read','Templat dibaca','已读取模板'),templateCount]]}/>}
+        {syncFailed&&<p role="alert">{t('Refresh failed. Showing the previous list.','Gagal memperbarui. Daftar sebelumnya tetap ditampilkan.','刷新失败，仍显示上次读取的模板。')}</p>}
+        <WhatsAppTemplateList lang={lang} templates={enrollmentTemplates}/>
+        {!credentialConfigured&&<p className="integration-note">{t('Save the account and credentials before refreshing.','Simpan akun dan kredensial sebelum memperbarui.','保存账号和凭证后可刷新模板。')}</p>}
       </AdminFormSection>
       <AdminPageAction href="/crm?tab=whatsapp" icon={MessagesSquare} label={t('Open shared inbox','Buka kotak masuk bersama','打开共享收件箱')}/>
     </>}
