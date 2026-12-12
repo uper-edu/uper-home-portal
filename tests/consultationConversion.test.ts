@@ -29,6 +29,22 @@ test('unknown historic evidence and restricted finances do not become assumed co
   assert.equal(conversionStage(evidence({finance:false}),'current'),'order');
   assert.equal(conversionStage(evidence({finance:false}),'seven'),'order');
 });
+test('missing V3, explicit negative, and pending are distinct without hiding known orders or backdating decisions',()=>{
+  const pending=evidence({orders:[],qualified:undefined});
+  assert.equal(conversionStage({...pending,v3State:'missing'},'current'),'missing_v3');
+  assert.equal(conversionStage({...pending,v3State:'missing'},'seven'),'missing_v3');
+  assert.equal(conversionStage(pending,'current'),'unqualified');
+  const negative={...pending,v3State:'not_qualified' as const,v3DecisionAt:first+500};
+  assert.equal(conversionStage(negative,'current'),'not_qualified');
+  assert.equal(conversionStage(negative,'seven'),'not_qualified');
+  assert.equal(conversionStage({...negative,v3DecisionAt:first+conversionWindowMs+1},'seven'),'unqualified');
+  assert.equal(conversionStage(evidence({v3State:'missing',qualified:undefined}),'current'),'paid');
+  assert.equal(conversionStage(evidence({v3State:'missing',qualified:undefined}),'seven'),'paid');
+  const statuses=['missing_v3','not_qualified','unqualified'] as const;
+  const threads=statuses.map((stage):ConversionThread=>({id:stage,channel:'web',group:stage,day:'2026-12-01',
+    first,last:first,recent:1,stages:{current:stage,seven:stage},source:'organic',observing:false,risk:'normal'}));
+  assert.deepEqual(conversionLeadPoints(threads,threads,'current'),[]);
+});
 test('deduplicates only a confirmed customer group, retains both conversations and never guesses using the source',()=>{
   const row=(id:string,channel:'web'|'whatsapp',group:string):ConversionThread=>({id,channel,group,day:'2026-12-01',first,last:first,
     recent:2,stages:{current:'linked',seven:'linked'},source:'unknown',observing:false,risk:'normal'});

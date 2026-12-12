@@ -18,6 +18,8 @@ import {ConversionChartPreview,ConversionTimeScatter,levelName,matchesConversion
 import './monitor-conversion.css';
 
 const stageNames:Record<ConversionStage,Words>={
+  missing_v3:['缺少 V3 记录','No V3 record','Catatan V3 belum ada'],
+  not_qualified:['已判断为非有效咨询','Assessed as unqualified','Dinilai bukan konsultasi valid'],
   unqualified:['尚未确认有效咨询','Enquiry not confirmed','Konsultasi belum dikonfirmasi'],
   anonymous:['有效咨询·身份待关联','Qualified · identity pending','Konsultasi valid · identitas tertunda'],
   linked:['有效咨询·已关联客户','Qualified · linked customer','Konsultasi valid · pelanggan tertaut'],
@@ -114,13 +116,14 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
   const filtered=scoped.filter(row=>matchesFacets(row,'stage'));
   const matches=filtered.filter(row=>(!focusDay||row.day===focusDay)&&(!focusStage||row.stages[view]===focusStage));
   const points=chart==='leads'?conversionLeadPoints(matches,[...threads,...(snapshot?.peers??[])],view):[];
+  const reviewOnly=focusStage==='missing_v3'||focusStage==='not_qualified';
   const drill=search.get('conversionRecord');
   useEffect(()=>{
     if(!snapshot||!restoring)return;
     setRestoring(false);
     if(!drill||!matches.some(row=>key(row)===drill))return;
     const point=points.find(point=>matchesConversionLevel(point,level)&&point.threads.some(row=>key(row)===drill));
-    if(chart==='leads'&&!point)return;
+    if(chart==='leads'&&!point&&!reviewOnly)return;
     setDrawer({
       title:focusDay&&focusStage?focusDay+' · '+stageName(focusStage):t('线索详情','Lead details','Detail prospek'),
       keys:(point?.threads??matches).map(key),axis:point?axis:undefined,leads:point?1:undefined,
@@ -152,6 +155,7 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
   const mature=filtered.filter(row=>!row.observing);
   const maturePaid=mature.filter(row=>row.stages.seven==='paid').length;
   const matureUnknown=mature.filter(row=>row.stages.seven==='unknown').length;
+  const missingV3=matches.filter(row=>row.stages[view]==='missing_v3').length;
   const observing=filtered.length-mature.length;
   const label=(row:ConversionThread)=>row.channel==='web'?t('官网Chat','Website Chat','Chat situs'):
     row.number?'WhatsApp ····'+row.number:'WhatsApp';
@@ -174,6 +178,7 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
           <p>{t('散点按已确认的客户关联去重，未关联的有效咨询各自保留。例：同一客户分别用官网Chat和WhatsApp咨询，柱图有两段会话，散点图有一个菱形。','The scatter plot combines confirmed customer links. For example, a customer using both channels has two conversations and one diamond.','Grafik sebar menggabungkan identitas terkonfirmasi. Dua kanal untuk satu pelanggan tampil sebagai dua percakapan dan satu wajik.')}</p>
           <p>{t('散点的横轴是首次来信。纵轴默认是客户最近来信；切换到最近有效沟通后，只有已确认展示的官网Chat回复或有送达回执的WhatsApp回复才能把点向上移。','The horizontal axis shows first contact. The vertical axis defaults to the latest customer message. In the confirmed communication view, only replies shown in website Chat or delivered on WhatsApp move the point up.','Sumbu horizontal menunjukkan kontak pertama. Sumbu vertikal secara default menunjukkan pesan pelanggan terakhir. Dalam tampilan komunikasi terkonfirmasi, hanya balasan Chat yang telah tampil atau WhatsApp yang telah diterima yang menggeser titik ke atas.')}</p>
           <p>{t('上排下拉显示会话数，散点图下拉显示线索数。每个筛选选项的数字表示保留同组其他条件后，选中它会显示多少条。','The top menus count conversations. Scatter plot menus count leads. Each filter option shows the result count with other filters in its group applied.','Menu atas menghitung percakapan. Menu grafik sebar menghitung prospek. Setiap opsi menunjukkan jumlah hasil dengan filter lain dalam kelompoknya tetap berlaku.')}</p>
+          <p>{t('「缺少 V3 记录」表示有来信、尚无统一咨询记录。「已判断为非有效咨询」表示已有明确判断，例如仅打招呼。记录已有但判断仍待确认时，显示「尚未确认有效咨询」。已有凭据的订单仍显示实际进度。','“No V3 record” means the conversation has inbound messages and no unified enquiry record. “Assessed as unqualified” means an explicit decision exists, such as for a greeting. An inconclusive record shows “Enquiry not confirmed”. Orders with evidence still show their actual progress.','“Catatan V3 belum ada” berarti ada pesan masuk dan belum ada catatan konsultasi terpadu. “Dinilai bukan konsultasi valid” berarti penilaian sudah dibuat, misalnya untuk sapaan. Hasil yang masih belum pasti tampil sebagai “Konsultasi belum dikonfirmasi”. Pesanan dengan bukti tetap menampilkan progresnya.')}</p>
           <p>{t('订单需要有明确的会话来源。旧App号码以及缺少会话凭据的订单不计入转化。','An order must have conversation evidence to count. Legacy App activity and orders without that evidence are excluded.','Pesanan memerlukan bukti percakapan. Aktivitas App lama dan pesanan tanpa bukti tidak dihitung.')}</p>
         </AdminMetricHelp>
       </div>
@@ -206,6 +211,9 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
         </button>}
         <div className="conversion-totals" aria-live="polite">
           <span><b>{count(filtered.length)}</b> {t('段会话','conversations','percakapan')}</span>
+          {!!missingV3&&<span className="admin-status conversion-coverage-count" data-tone="warning">
+            <b>{count(missingV3)}</b> {stageName('missing_v3')}
+          </span>}
           {view==='seven'&&<><span><b>{count(mature.length)}</b> {t('段已满7天','reached 7 days','mencapai 7 hari')}</span>
             <span><Clock3 size={14}/><b>{count(observing)}</b> {t('段观察中','still observing','masih diamati')}</span>
             {snapshot.finance&&<span><b>{count(maturePaid)}</b> {word(lang,conversionPaidWithinSevenLabel)+' · '+t('已观察满7天','Observed for 7 days','Diamati selama 7 hari')}</span>}
@@ -224,7 +232,12 @@ export function MonitorConversion({lang,isLight,filterKey,revision,search,change
               show(day+' · '+stageName(stage),items);
             }}/>
           <p className="conversion-foot">{t('印尼西部时间（WIB） · 点击柱段查看对应会话','WIB · Select a bar segment for its conversations','WIB · Pilih segmen batang untuk melihat percakapan')}</p>
-        </>:<ConversionTimeScatter points={points} now={snapshot.now} days={snapshot.days} axis={axis} mode={color} level={level} view={view}
+        </>:!points.length&&reviewOnly&&matches.length?
+          <p className="conversion-empty">{t('此状态可按会话核对。','Review this status by conversation.','Periksa status ini menurut percakapan.')}{' '}
+            <button type="button" className="monitor-inline" onClick={()=>show(stageName(focusStage),matches)}>
+              {t('查看对应会话','View matching conversations','Lihat percakapan terkait')}<ArrowUpRight size={13} aria-hidden="true"/>
+            </button>
+          </p>:<ConversionTimeScatter points={points} now={snapshot.now} days={snapshot.days} axis={axis} mode={color} level={level} view={view}
           lang={lang} isLight={isLight} stageLabel={stageName} riskLabel={value=>word(lang,riskNames[value])} change={change}
           demo={!!demo} onNavigate={rememberConversation}
           onSelect={(title,items)=>setDrawer({title,axis,leads:items.length,selected:items.length===1?items[0].orderThread:undefined,keys:items.flatMap(point=>point.threads)

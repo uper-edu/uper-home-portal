@@ -2,7 +2,6 @@
 .reception-availability[data-tone=success]{border-color:var(--admin-success-border);background:var(--admin-success-bg)}
 .reception-availability[data-tone=warning]{border-color:var(--admin-warning-border);background:var(--admin-warning-bg)}
 .reception-availability-row,.reception-availability .reception-availability-control{display:flex;align-items:center;gap:8px;margin:0}
-.reception-availability-label{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--admin-muted);white-space:nowrap}
 .reception-availability-status{font-size:13px;white-space:nowrap}
 .reception-availability[data-tone=success] .reception-availability-status{color:var(--admin-success)}
 .reception-availability[data-tone=warning] .reception-availability-status{color:var(--admin-warning)}
@@ -20,6 +19,4 @@
 .reception-availability button:focus-visible,.reception-availability input:focus-visible{outline:2px solid var(--admin-focus);outline-offset:2px}
 .reception-title-actions:has(.reception-availability){gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .reception-title:has(.reception-availability){flex-wrap:wrap}
-@media(max-width:760px){.reception-availability{padding:4px 6px}.reception-availability .reception-availability-control{gap:6px}.reception-availability-label{font-size:12px}.reception-availability-status{font-size:12px}.reception-availability-guide{width:290px}}
-
-.reception-availability-label>.admin-field-label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+@media(max-width:760px){.reception-availability{padding:4px 6px}.reception-availability .reception-availability-control{gap:6px}.reception-availability-status{font-size:12px}.reception-availability-guide{width:290px}}

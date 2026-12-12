@@ -1,4 +1,4 @@
-import {conversionDayMs as day,conversionLevels,conversionStages,conversionThreadKey,type ConversionEvidence,
+import {conversionDayMs as day,conversionHasTrackedProgress,conversionLevels,conversionStages,conversionThreadKey,type ConversionEvidence,
   type ConversionRisk,type ConversionSnapshot,type ConversionStage,type ConversionThread,type ConversionView} from '../../../utils/consultationConversion';
 import {monitorGroups,monitorMetricGroups,monitorMetricIds,type MonitorChannel,type MonitorGroup,type MonitorMetricId,
   type MonitorPoint,type MonitorSnapshot,type MonitorTopic} from '../../../utils/consultationMonitor';
@@ -21,6 +21,7 @@ const samples:readonly [ConversionStage,ConversionStage,ConversionRisk][]=[
   ['linked','linked','staff'],['order','order','support'],
   ['paid','paid','normal'],['closed','paid','normal'],['unknown','unknown','support'],
   ['paid','order','staff'],['linked','unknown','urgent'],
+  ['missing_v3','missing_v3','support'],['not_qualified','not_qualified','normal'],
 ];
 
 export function makeMonitorDemoConversion(snapshot:MonitorSnapshot,lang:CrmLanguage):ConversionSnapshot {
@@ -102,8 +103,8 @@ export function makeMonitorDemo(snapshot:MonitorSnapshot,topic:MonitorTopic,chan
   const operators:Partial<Record<MonitorMetricId,(row:ConversionThread)=>boolean>>={
     new_threads:()=>true,known_source:r=>r.source!=='unknown',unknown_source:r=>r.source==='unknown',
     meta_direct:r=>r.source==='meta_direct',organic_web:r=>r.channel==='web'&&r.source==='organic',
-    via_website:r=>r.source==='web_handoff',qualified:r=>r.stages.current!=='unqualified',
-    linked:r=>!['anonymous','unqualified','unknown'].includes(r.stages.current),
+    via_website:r=>r.source==='web_handoff',qualified:r=>conversionHasTrackedProgress(r.stages.current),
+    linked:r=>conversionHasTrackedProgress(r.stages.current)&&!['anonymous','unknown'].includes(r.stages.current),
     anonymous:r=>r.stages.current==='anonymous',orders:r=>['order','paid','closed'].includes(r.stages.current),
     awaiting:r=>r.stages.current==='order',paid:r=>r.stages.current==='paid',
   };

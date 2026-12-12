@@ -12,6 +12,10 @@
 .conversion-swatch{width:10px;height:10px;border-radius:2px;background:var(--conversion-bar-fill,var(--conversion-fill))}
 /* The cohort bars, scatter points and popover legend share the stage colors. */
 [data-stage=unqualified]{--conversion-fill:var(--admin-border);--conversion-ink:var(--admin-text)}
+[data-stage=not_qualified]{--conversion-fill:color-mix(in srgb,var(--admin-muted) 32%,var(--admin-surface));--conversion-ink:var(--admin-text)}
+[data-stage=missing_v3]{--conversion-fill:var(--admin-warning-bg);--conversion-ink:var(--admin-warning)}
+:is(.conversion-swatch,.conversion-bar-segment)[data-stage=missing_v3]{box-shadow:inset 0 0 0 1px var(--admin-warning-border)}
+.conversion-totals .conversion-coverage-count b{color:inherit}
 :is([data-stage=anonymous],[data-point-stage=anonymous]){--conversion-fill:var(--admin-info);--conversion-ink:var(--admin-info)}
 :is([data-stage=linked],[data-point-stage=linked]){--conversion-fill:color-mix(in srgb,var(--admin-success) 75%,var(--admin-surface));--conversion-ink:var(--admin-text)}
 :is([data-stage=order],[data-point-stage=order]){--conversion-fill:var(--admin-success);--conversion-ink:var(--admin-surface)}

@@ -5,7 +5,7 @@ import type {MonitorChannel} from './consultationMonitor';
 
 export const conversionDayMs=86_400_000;
 export const conversionWindowMs=7*conversionDayMs;
-export const conversionStages=['unqualified','anonymous','linked','order','paid','closed','unknown'] as const;
+export const conversionStages=['missing_v3','not_qualified','unqualified','anonymous','linked','order','paid','closed','unknown'] as const;
 export type ConversionStage=typeof conversionStages[number];
 export const conversionSources=['meta_direct','meta_chat','web_handoff','organic','other','unknown'] as const;
 export type ConversionSource=typeof conversionSources[number];
@@ -86,6 +86,8 @@ export interface ConversionEvidenceInput {
   now:number;
   qualified?:number;
   historicQualified?:number;
+  v3State?:'missing'|'not_qualified';
+  v3DecisionAt?:number;
   qualifiedWithoutDate?:boolean;
   identity:boolean;
   linkedAt?:number;
@@ -139,8 +141,12 @@ export function conversionStage(input:ConversionEvidenceInput, view:ConversionVi
     // Closed status has no single historical effective timestamp. An order existed by the deadline.
     return 'order';
   }
+  if(input.v3State==='missing')return 'missing_v3';
   if(qualifiedWithoutDate&&view==='seven')return 'unknown';
-  if(!qualifiedWithoutDate&&!(qualified!==undefined&&qualified>=first&&qualified<=cutoff))return 'unqualified';
+  if(!qualifiedWithoutDate&&!(qualified!==undefined&&qualified>=first&&qualified<=cutoff)){
+    const negativeIsInWindow=view==='current'||(input.v3DecisionAt!==undefined&&input.v3DecisionAt>=first&&input.v3DecisionAt<=cutoff);
+    return input.v3State==='not_qualified'&&negativeIsInWindow?'not_qualified':'unqualified';
+  }
   if(!identity)return 'anonymous';
   if(view==='seven'&&cutoff<now){
     if(linkedAt===undefined)return 'unknown';
@@ -162,7 +168,8 @@ export function uniqueConversionOrigins<T extends {order:string;thread:string}>(
 }
 
 export const conversionRiskPriority:Record<ConversionRisk,number>={normal:0,staff:1,support:2,urgent:3};
-const stagePriority:Record<ConversionStage,number>={unqualified:0,anonymous:1,linked:2,closed:3,unknown:4,order:5,paid:6};
+const stagePriority:Record<ConversionStage,number>={missing_v3:0,not_qualified:0,unqualified:0,anonymous:1,linked:2,closed:3,unknown:4,order:5,paid:6};
+export const conversionHasTrackedProgress=(stage:ConversionStage)=>stagePriority[stage]>0;
 
 export function consultationStatedLevels(record:{fact?:{certainty?:string;value?:unknown}}|null|undefined):ConversionLevel[]{
   const value=record?.fact?.value;
@@ -187,7 +194,7 @@ export function conversionLeadPoints(selected:readonly ConversionThread[],all:re
   const complete=groups(all),visible=groups(selected);
   return [...visible].flatMap(([id,threads])=>{
     const stage=threads.reduce((best,t)=>stagePriority[t.stages[view]]>stagePriority[best]?t.stages[view]:best,'unqualified' as ConversionStage);
-    if(stage==='unqualified')return [];
+    if(!conversionHasTrackedProgress(stage))return [];
     const related=complete.get(id)??threads;
     const channels=[...new Set(related.map(t=>t.channel))];
     const risk=threads.reduce((best,t)=>conversionRiskPriority[t.risk]>conversionRiskPriority[best]?t.risk:best,'normal' as ConversionRisk);

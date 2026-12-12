@@ -141,7 +141,10 @@ export async function readConversionOverview(db:DB,e:Employee,selection:ReturnTy
         const key=conversionThreadKey(channel,row.id);
         const linked=identity?orders.filter(order=>order.thread===key&&order.customer===row.leadId):[];
         // The cohort ends at the date filter; activity age and 7-day sizing always use the latest known customer message.
-        const facts={first,now,identity,finance,orders:linked,
+        const facts={
+          first,now,identity,finance,orders:linked,
+          v3State:!row.consultation?'missing' as const:row.consultation.qualification==='not_qualified'?'not_qualified' as const:undefined,
+          v3DecisionAt:stamp(row.consultation?.decisionAt),
           qualified:row.consultation?.qualification==='qualified'?stamp(row.consultation.qualifiedAt):undefined,
           historicQualified:stamp(row.consultation?.qualifiedAt),linkedAt:stamp(row.consultation?.identityLinkedAt),
           qualifiedWithoutDate:row.consultation?.qualification==='qualified'&&stamp(row.consultation.qualifiedAt)===undefined};
