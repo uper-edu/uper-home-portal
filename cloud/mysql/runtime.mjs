@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { openTrialDatabase } from "./database.mjs";
+import { openTrialDatabase, reportMysqlFailure } from "./database.mjs";
 import { bindSql, validateSql } from "./sql.mjs";
 import { verifyStartupDatabase } from "./startup-database.mjs";
 const raw = await openTrialDatabase(process.env);
@@ -120,7 +120,8 @@ export async function connection() {
           for (const key of transactionLocks) {
             try {
               await releaseLock(key);
-            } catch {
+            } catch (failure) {
+              reportMysqlFailure('mysql.cleanup_failed',failure);
               broken = true;
             }
           }
@@ -406,13 +407,15 @@ export async function connection() {
     discard() { broken = true; },
     async release() {
       if (inTransaction)
-        await c.rollback().catch(() => {
+        await c.rollback().catch(failure => {
+          reportMysqlFailure('mysql.rollback_failed',failure);
           broken = true;
         });
       for (const key of new Set([...sessionLocks, ...transactionLocks]))
         try {
           await releaseLock(key);
-        } catch {
+        } catch (failure) {
+          reportMysqlFailure('mysql.cleanup_failed',failure);
           broken = true;
         }
       if (broken) c.destroy();
@@ -454,7 +457,7 @@ export async function tx(operation, options = {}) {
     return value;
   } catch (error) {
     if(options.isolation && !begun)lease.discard();
-    await lease.client.query("ROLLBACK").catch(() => {});
+    await lease.client.query("ROLLBACK").catch(failure=>reportMysqlFailure('mysql.rollback_failed',failure));
     throw error;
   } finally {
     delete lease.client.transactionIsolation;

@@ -2,6 +2,10 @@ import {classifyClientFailure, diagnosticFrames, sanitizeClientDiagnostic, type 
 declare const __UPER_BUILD__: {buildId:string} | null;
 const recent = new Map<string,{at:number;id:string}>();
 let sent = 0;
+export function reportRequestFailure(error:unknown){
+  if(error instanceof TypeError||error instanceof SyntaxError||(error instanceof Error&&error.name==='TimeoutError'))
+    reportClientFailure(error,'promise');
+}
 export function reportClientFailure(error: unknown, source: DiagnosticSource, componentStack?: string) {
   if(typeof window==='undefined') return '';
   try {

@@ -1,3 +1,4 @@
+import {reportRequestFailure} from '../services/clientDiagnostics';
 import {enrollmentWhatsAppDefaults,enrollmentNoticeTemplateBody,type EnrollmentNoticeLanguage} from '../utils/enrollmentWhatsAppNotifications';
 import {parseWhatsAppTestRecipients} from '../utils/whatsappRecipients';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
@@ -35,7 +36,7 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
       if(!r.ok){if(r.status===401||r.status===403){setEnrollmentTemplates([]);setSaved(undefined);setDraft(emptyWhatsAppSettings());setRecipientText('');setReadFailure('denied');return;}throw Error(data.error);}
       setSyncFailed(false);
       setEnrollmentTemplates(data.enrollmentTemplates??[]);setEnvironment(data.environment);setCredentialConfigured(data.credentialConfigured===true);setSaved(data.settings);if(!changedRef.current){setDraft(data.settings);setRecipientText(data.settings.testRecipients.join('\n'));}setReadFailure(undefined);setError('');
-    }catch(e){if(afterSync)setSyncFailed(true);else{setReadFailure(current=>current??'error');setError((e as Error).message);}}finally{setLoading(false);}
+    }catch(e){reportRequestFailure(e);if(afterSync)setSyncFailed(true);else{setReadFailure(current=>current??'error');setError((e as Error).message);}}finally{setLoading(false);}
   }
   useEffect(()=>{void load();},[]);
   async function save(){
@@ -46,12 +47,12 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
       const r=await fetch('/api/admin/whatsapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,settings:draft}),signal:AbortSignal.timeout(20000)}),data=await r.json();
       if(!r.ok){if(r.status>=500)setPending(requestId);setFeedback(r.status>=500?'unknown':'error');throw Error(data.error);}
       setSaved(data.settings);setDraft(data.settings);setRecipientText(data.settings.testRecipients.join('\n'));setFeedback('saved');await load();
-    }catch(e){if((e as Error).name==='TimeoutError'||e instanceof TypeError){setPending(requestId);setFeedback('unknown');}else setFeedback(current=>current==='unknown'?'unknown':'error');setError((e as Error).message);}
+    }catch(e){reportRequestFailure(e);if((e as Error).name==='TimeoutError'||e instanceof TypeError){setPending(requestId);setFeedback('unknown');}else setFeedback(current=>current==='unknown'?'unknown':'error');setError((e as Error).message);}
     finally{setBusy(false);}
   }
   async function reconcile(){
     if(busy||!pending)return;setBusy(true);
-    try{const r=await fetch('/api/admin/whatsapp/results/'+pending,{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error(data.error);setSaved(data.settings);setDraft(data.settings);setRecipientText(data.settings.testRecipients.join('\n'));setPending('');setError('');setFeedback('saved');}catch(e){setError((e as Error).message);setFeedback('unknown');}finally{setBusy(false);}
+    try{const r=await fetch('/api/admin/whatsapp/results/'+pending,{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error(data.error);setSaved(data.settings);setDraft(data.settings);setRecipientText(data.settings.testRecipients.join('\n'));setPending('');setError('');setFeedback('saved');}catch(e){reportRequestFailure(e);setError((e as Error).message);setFeedback('unknown');}finally{setBusy(false);}
   }
   async function syncTemplates(){
     setBusy(true);setError('');setFeedback(undefined);
@@ -61,7 +62,7 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
       if(response.status===401||response.status===403){setEnrollmentTemplates([]);setSaved(undefined);setReadFailure('denied');return;}
       if(!response.ok)throw Error('whatsapp_template_read_failed');
       await load(true);
-    }catch{setSyncFailed(true);}finally{setBusy(false);}
+    }catch(error){reportRequestFailure(error);setSyncFailed(true);}finally{setBusy(false);}
   }
   const blocked=busy||loading||!!pending||!!readFailure;
   const edit=(key:keyof WhatsAppSettings,value:unknown)=>{setDraft(current=>({...current,[key]:value}));setError('');setFeedback(undefined);};

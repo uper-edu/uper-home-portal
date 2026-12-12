@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {extendConversionSourceProjection,type ConversionSourceProjection} from '../../src/utils/conversionSourceProjection.ts';
 import {customerAwaitingEmailQualification} from '../../src/utils/crmEmailVerification.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
@@ -129,12 +130,12 @@ async function writeTouch(db:MetaDb,kind:string,id:string,leadId:string|null,sou
   // Match the submitting contact, never a consolidated student profile.
   let payload:string|null=null;
   if(Object.keys(contact).length){try{
-    let previous:Record<string,string>={};if(old?.payload)try{previous=openMetaData(env,touchId,old.payload);}catch{/* a fresh capture can replace unreadable old data */}
+    let previous:Record<string,string>={};if(old?.payload)try{previous=openMetaData(env,touchId,old.payload);}catch(error){reportFailure('meta.history_unreadable',error,'warn');/* a fresh capture can replace unreadable old data */}
     preserveMetaBrowser(contact,previous);
     if(contact.ctwa_clid&&!usableCtwaMatching(contact))contact=withoutCtwaMatching(contact);
     const externalId=metaContactId(env,contact);
     payload=sealMetaData(env,touchId,{...contact,...(externalId?{external_id:externalId}:{})});
-  }catch{/* unavailable matching encryption must not block enrollment/payment */}}
+  }catch(error){reportFailure('meta.matching_failed',error);/* unavailable matching encryption must not block enrollment/payment */}}
   if(usableCtwaMatching(contact))last.whatsappMatchingExpiresAt=new Date(Date.parse(contact.ctwa_observed_at)+metaRetentionMs).toISOString();else delete last.whatsappMatchingExpiresAt;
   await db.query(`INSERT INTO meta_conversion_touches(environment,id,business_kind,business_id,lead_id,first_source,last_source,consent_id,payload,created_at,updated_at)
     VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
@@ -150,7 +151,7 @@ function withCourse(contact:Record<string,string>,course:unknown){
 }
 const browserEvent=(event:MetaEventName):event is MetaBrowserEvent=>event==='PageView'||event==='ViewContent';
 function browserSnapshot(env:string,id:string,path:string){
- try{return {id,payload:sealMetaData(env,id,anonymousRequestMatching()),last_source:metaSource('',path)};}catch{return undefined;}
+ try{return {id,payload:sealMetaData(env,id,anonymousRequestMatching()),last_source:metaSource('',path)};}catch(error){reportFailure('meta.anonymous_matching_failed',error,'warn');return undefined;}
 }
 export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string;anonymousConsultation?:boolean;eventId?:string;path?:string}={}){
   if(event==='Lead'&&key.startsWith('lead:')){
@@ -165,7 +166,7 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
   let payload:string|null=null;
   if(!reason){
     let contact:Record<string,string>={},browser:Record<string,string>={};
-    try{contact=openMetaData(env,snapshot.id,snapshot.payload);browser=contact;}catch{reason='matching_unavailable';}
+    try{contact=openMetaData(env,snapshot.id,snapshot.payload);browser=contact;}catch(error){reportFailure('meta.snapshot_unreadable',error,'warn');reason='matching_unavailable';}
     if(contact.capturedAt&&at.getTime()-Date.parse(contact.capturedAt)>metaRetentionMs)reason='matching_expired';
     else if(!contact.em&&!contact.ph&&event!=='SubmitApplication'&&!browserEvent(event)&&!(options.anonymousConsultation&&event==='Lead'&&key.startsWith('consultation:')&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp)))&&!(contact.unresolvedIdentity==='true'&&['InitiateCheckout','Purchase'].includes(event)&&(options.actionSource??'website')==='website'&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp))))reason='no_contact';
     else if((event==='SubmitApplication'||browserEvent(event))&&!usableMetaIdentifier(browser.fbc,'fbc',at.getTime())&&!usableMetaIdentifier(browser.fbp,'fbp',at.getTime())&&!metaClientIp(browser.clientIp))reason='browser_context_missing';
@@ -185,7 +186,7 @@ export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,to
       const eventPayload={event_name:event,event_id:id,event_time:Math.floor(at.getTime()/1000),action_source:source,user_data:userData,
         ...(source==='website'?{event_source_url:'https://uperedu.com'+(snapshot.last_source?.landingPath||'/enrollment')} : {}),
         ...(Object.keys(customData).length?{custom_data:customData}:{})};
-      try{payload=sealMetaData(env,id,{event:JSON.stringify(eventPayload),...(ctwaObservedAt?{ctwaObservedAt}:{})});}catch{reason='matching_unavailable';}
+      try{payload=sealMetaData(env,id,{event:JSON.stringify(eventPayload),...(ctwaObservedAt?{ctwaObservedAt}:{})});}catch(error){reportFailure('meta.event_seal_failed',error);reason='matching_unavailable';}
     }
   }
   await db.query(`INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)
@@ -279,7 +280,7 @@ export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unkno
     const previous=openMetaData(config.env,intent.id,intent.payload);
     for(const key of ['fbc','fbp'] as const)if(!usableMetaIdentifier(matching[key],key)&&usableMetaIdentifier(previous[key],key))matching[key]=previous[key];
     preserveCtwaMatching(matching,previous);
-  }catch{/* An unavailable snapshot cannot replace current verified contact data. */}
+  }catch(error){reportFailure('meta.snapshot_unreadable',error,'warn');/* An unavailable snapshot cannot replace current verified contact data. */}
   const selectedSource=hasMetaSource(acquisition.last)?acquisition.last:intent?.last_source??history.last??acquisition.last;
   const touch=await writeTouch(db,'lead',id,id,selectedSource,consent,withCourse(matching,course),config.env,firstConversionSource(intent?.first_source,history.first,acquisition.first),history.projection);
   if(input.isNew&&!pending)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
@@ -292,7 +293,7 @@ export async function releaseMetaCustomer(db:MetaDb,id:string){
   const touch=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,id])).rows[0];
   if(!touch)return;
   const previous=await claimedMetaLead(db,config.env,id,'either');
-  let course:MetaCourseContext={};if(touch.payload)try{course=capturedCourse(openMetaData(config.env,touch.id,touch.payload));}catch{/* keep the existing matching failure classification */}
+  let course:MetaCourseContext={};if(touch.payload)try{course=capturedCourse(openMetaData(config.env,touch.id,touch.payload));}catch(error){reportFailure('meta.course_unreadable',error,'warn');/* keep the existing matching failure classification */}
   if(!previous)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
 }
 async function metaOrder(db:MetaDb,orderId:string){
@@ -326,7 +327,7 @@ export async function recordMetaOrder(db:MetaDb,orderId:string,query:unknown,opt
   if(history)preserveMetaBrowser(matching,history.matching);
   if(order.lead_id&&!knownChild){
     const previous=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,order.lead_id])).rows[0];
-    if(previous?.payload)try{preserveMetaBrowser(matching,openMetaData(config.env,previous.id,previous.payload));}catch{/* unreadable history cannot replace current contact data */}
+    if(previous?.payload)try{preserveMetaBrowser(matching,openMetaData(config.env,previous.id,previous.payload));}catch(error){reportFailure('meta.history_unreadable',error,'warn');/* unreadable history cannot replace current contact data */}
   }
   const course=orderCourse(order);
   const touch=await writeTouch(db,'order',orderId,order.lead_id??null,{...(hasMetaSource(source)?source:history?.last??source),...(knownChild?{matchingStatus:'known_child'}:{})} as MetaSource,consent,withCourse(matching,course),config.env,firstConversionSource(history?.first,acquisition.first),history?.projection);
@@ -345,7 +346,7 @@ async function snapshotMetaBusiness(db:MetaDb,leadId:string,kind:'project'|'orde
   const matchingStatus=!customer||profile.identityLifecycle==='pending'?'identity_unconfirmed':typeof profile.age==='number'&&profile.age<18?'known_child':conflict?'identity_conflict':'confirmed';
   const allowed=matchingStatus==='confirmed';
   const contact:Record<string,string>=allowed?{...metaContact({email:profile.email,phone:profile.whatsapp??profile.phone,age:profile.age}),capturedAt:new Date().toISOString()}:{};
-  let previous:Record<string,string>={};try{previous=touch?.payload?openMetaData(config.env,touch.id,touch.payload):{};}catch{/* unreadable evidence does not authorize matching */}
+  let previous:Record<string,string>={};try{previous=touch?.payload?openMetaData(config.env,touch.id,touch.payload):{};}catch(error){reportFailure('meta.touch_unreadable',error,'warn');/* unreadable evidence does not authorize matching */}
   if(allowed&&sameConversionContact(contact,previous)&&freshConversionMatching(previous))preserveMetaBrowser(contact,previous);
   const history=allowed?await conversionHistory(db,customer.id,contact):undefined;
   if(history)preserveMetaBrowser(contact,history.matching);
@@ -368,7 +369,7 @@ export async function snapshotMetaEnrollmentInterest(db:MetaDb,kind:'demand'|'wa
  const existing=(await db.query('SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3 FOR UPDATE',[config.env,kind,id])).rows[0];
  if(existing)return existing;
  const previous=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,record.lead_id])).rows[0];
- let matching:Record<string,string>={};try{if(previous?.payload)matching=openMetaData(config.env,previous.id,previous.payload);}catch{/* source evidence remains visible without matching data */}
+ let matching:Record<string,string>={};try{if(previous?.payload)matching=openMetaData(config.env,previous.id,previous.payload);}catch(error){reportFailure('meta.history_unreadable',error,'warn');/* source evidence remains visible without matching data */}
  const profile=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[record.lead_id])).rows[0]?.profile;
  const conflicts=(await db.query("SELECT lead_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared')",[record.lead_id])).rows;
  const allowed=profile&&profile.identityLifecycle!=='pending'&&!(typeof profile.age==='number'&&profile.age<18)&&!conflicts.length;
@@ -394,7 +395,7 @@ export async function snapshotMetaAssistedOrder(db:MetaDb,orderId:string){
 /** A newly verified payment may use a now-resolved contact. Previously sent
  * event payloads remain immutable; this does not resend the earlier Checkout. */
 async function resolvedMetaOrderTouch(db:MetaDb,config:{env:MetaEnvironment},orderId:string,touch:any){
- let previous:Record<string,string>={};try{if(touch?.payload)previous=openMetaData(config.env,touch.id,touch.payload);}catch{return touch;}
+ let previous:Record<string,string>={};try{if(touch?.payload)previous=openMetaData(config.env,touch.id,touch.payload);}catch(error){reportFailure('meta.touch_unreadable',error,'warn');return touch;}
  if(previous.unresolvedIdentity!=='true'&&!['identity_unconfirmed','identity_conflict'].includes(touch?.last_source?.matchingStatus))return touch;
  const order=await metaOrder(db,orderId);if(!order?.lead_id)return touch;
  const {canonicalIdentity}=await import('./identityConsolidation.ts'),customer=await canonicalIdentity(db,order.lead_id);
@@ -423,7 +424,7 @@ export async function queueMetaPurchase(db:MetaDb,kind:'order'|'project',id:stri
   // Read the original business snapshot; the unique event key prevents a second purchase.
   let touch=(await db.query('SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3',[config.env,actualKind,actualId])).rows[0];
   if(actualKind==='order'&&touch)touch=await resolvedMetaOrderTouch(db,config,actualId,touch);
-  let course:MetaCourseContext={};if(touch?.payload)try{course=capturedCourse(openMetaData(config.env,touch.id,touch.payload));}catch{/* queueMetaEvent reports matching failures */}
+  let course:MetaCourseContext={};if(touch?.payload)try{course=capturedCourse(openMetaData(config.env,touch.id,touch.payload));}catch(error){reportFailure('meta.course_unreadable',error,'warn');/* queueMetaEvent reports matching failures */}
   if(!Object.keys(course).length)course=metaCourseContext(typeof courseInput==='string'?{courseId:courseInput}:courseInput);
   await queueMetaEvent(db,'Purchase',actualKind+':'+actualId,touch,{amount,course,occurredAt:at,actionSource:actualKind==='order'&&touch?.last_source?.conversionChannel!=='other'?'website':'other'});
 }

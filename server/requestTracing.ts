@@ -2,6 +2,7 @@ import type {Express,Request,Response} from 'express';
 import {randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {log} from './logger.ts';
+import {failureTrace} from './failures.ts';
 
 function enrollmentRoute(request: Pick<Request,'path'|'route'>) {
   if(!request.path.startsWith('/api/enrollment/')&&!request.path.startsWith('/api/crm/enrollment/'))return undefined;
@@ -48,6 +49,7 @@ export function mountRequestTracing(app: Express) {
     const incoming=String(q.headers['x-trace-id']||'');
     const traceId=/^[A-Za-z0-9_-]{8,64}$/.test(incoming)?incoming:randomUUID().replaceAll('-','').slice(0,16);
     r.locals.traceId=traceId;
+    const trace={traceId,method:q.method,reported:false,route:()=>typeof q.route?.path==='string'?q.route.path:undefined};
     r.setHeader('X-Trace-Id',traceId);
     const started=performance.now();
     // A mounted middleware that answers without calling next() leaves its mount prefix stripped
@@ -56,15 +58,19 @@ export function mountRequestTracing(app: Express) {
     let logged=false;
     const access=(outcome:'finished'|'aborted')=>{
       const promotion=/^\/s\/[^/]+\/?$/.test(path);
-      if(logged||!promotion&&!path.startsWith('/api'))return;
+      if(logged||!promotion&&!path.startsWith('/api')&&r.statusCode<500)return;
       logged=true;
       const enrollment=enrollmentRoute({path,route:q.route});
+      if(r.statusCode>=500&&!trace.reported){
+        log.error('http.unreported_5xx',{traceId,method:q.method,status:r.statusCode,outcome,
+          route:typeof q.route?.path==='string'?q.route.path:undefined});
+      }
       log.info('http.request',{method:q.method,path:promotion?'/s/:code':enrollment??path,status:outcome==='finished'?r.statusCode:undefined,
         durationMs:Math.round(performance.now()-started),outcome,traceId,actor:enrollment?undefined:r.locals.crmEmployee?.id,
         ...(enrollment&&r.locals.enrollmentTimings ? {phases:r.locals.enrollmentTimings} : {})});
     };
     r.on('finish',()=>access('finished'));
     r.on('close',()=>access(r.writableFinished?'finished':'aborted'));
-    next();
+    failureTrace.run(trace,next);
   });
 }

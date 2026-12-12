@@ -1,3 +1,4 @@
+import {reportRequestFailure} from '../services/clientDiagnostics';
 import{useEffect,useRef,useState}from'react';
 import{receptionPresenceHeartbeatMs,type ReceptionPresenceSnapshot}from'../utils/receptionPresence';
 
@@ -17,7 +18,7 @@ export function useReceptionPresence(actorId:string,version:number){
     if(action==='refresh'&&eligible&&!released&&(!registered||!value.self.online))return send('heartbeat');
     if(action==='heartbeat')registered=true;
     state.current=value;setSnapshot(value);setConnected(true);setError('');
-   }catch(e){if(!disposed&&serial>=applied){applied=serial;setConnected(false);setError((e as Error).message);if([401,403].includes((e as any).status)){setSnapshot(undefined);eligible=undefined;}}}
+   }catch(e){reportRequestFailure(e);if(!disposed&&serial>=applied){applied=serial;setConnected(false);setError((e as Error).message);if([401,403].includes((e as any).status)){setSnapshot(undefined);eligible=undefined;}}}
   };
   command.current=async(action,available)=>{
    if(action==='availability'){setBusy(true);try{await send(action,available);}finally{if(!disposed)setBusy(false);}}

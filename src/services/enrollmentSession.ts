@@ -1,3 +1,4 @@
+import {reportRequestFailure} from '../services/clientDiagnostics';
 import {marketingHeaders,settleMarketingCapture} from './metaMarketing';
 import {createBrowserUuid} from '../utils/browserUuid';
 import {visitorScope} from './visitorScope';
@@ -170,9 +171,13 @@ async function postEnrollmentBody(path:string,body:BodyInit,headers:Record<strin
   Object.assign(headers,marketingHeaders());
   if(owner)headers['X-Visitor-Scope']=owner;
   if(expectedEmail)headers['X-Enrollment-Email']=expectedEmail;
-  const response = await fetch(path, { method: 'POST', headers, body, ...(signal&&{signal}) });
+  const response = await fetch(path, { method: 'POST', headers, body, ...(signal&&{signal}) }).catch(error=>{
+    reportRequestFailure(error);
+    throw error;
+  });
   if(owner&&owner!==visitorScope())throw Error('enrollment_verification_required');
   const data = await response.json().catch(error=>{
+    reportRequestFailure(error);
     if(response.ok)throw error;
   });
   if(owner&&owner!==visitorScope())throw Error('enrollment_verification_required');

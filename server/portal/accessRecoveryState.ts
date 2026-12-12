@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import { pool } from "./store.ts";
 export {administratorPermissions,fullAdministrator} from "./accessAdministrator.ts";
 export async function restoreState(c: any = pool) {
@@ -30,7 +31,7 @@ export async function accessRestoreGate(q: any, r: any, next: any) {
       return;
     }
     next();
-  } catch {
+  } catch(error){reportHttpFailure(error,'accessRecoveryState',503);
     r.status(503).json({ error: "access_unavailable" });
   }
 }

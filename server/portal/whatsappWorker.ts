@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {recordMonitorCalls} from './consultationMonitorTelemetry.ts';
 import {contactServiceReplyAllowed} from '../../src/utils/contactPreferences.ts';
 import {currentContact} from './contactPreferences.ts';
@@ -95,7 +96,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
   if(job.contactReviewOnly){
     let decision:Awaited<ReturnType<typeof reviewContactInstructions>>|undefined;
     let reviewFailure:any;
-    try{decision=await transaction(db=>contactReview(db,job.messages,job.pendingMessageIds));}catch(error){reviewFailure=error;/* Visible review, never a guessed permission. */}
+    try{decision=await transaction(db=>contactReview(db,job.messages,job.pendingMessageIds));}catch(error){reportFailure('whatsapp.contact_review_failed',error);reviewFailure=error;/* Visible review, never a guessed permission. */}
     const outcome=await transaction(async db=>{
       const row=(await db.query('SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,job.conversation.id])).rows[0];
       if(!row)return {state:'superseded'};
@@ -127,7 +128,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     }else result=await transaction(async db=>consult(db,job.messages,undefined,{currentMessageIds:job.pendingMessageIds,verifiedContext:job.verifiedContext,
       consultationContext:await consultationModelContext(db,'whatsapp',job.conversation.id)}));
     if(result&&attachments.length&&written.length)result.reply=attachmentUnsupportedNotice(result.language??'id',true)+'\n\n'+result.reply;
-  }catch(error){failureUsage=(error as any).usage??[];failures=(error as any).failures??[{code:receptionFailureCode(error)}];/* Keep a visible human queue state; never guess intent. */}
+  }catch(error){reportFailure('whatsapp.ai_failed',error);failureUsage=(error as any).usage??[];failures=(error as any).failures??[{code:receptionFailureCode(error)}];/* Keep a visible human queue state; never guess intent. */}
   if(result){failures=result.failures??[];if(job.contactPolicyReviewed)result.stopContact=false;}
   // A verified menu action is an explicit product choice, not free-text inference.
   // Preserve the learner already discussed; do not derive demographics or a new contact.
@@ -232,7 +233,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
       if(!record||record.revision!==input.record.revision||record.latest_message_id!==input.record.latest_message_id)return;
       const applied=await applyWhatsAppConsultationService(db,record,input.decision,input.messageId,input.language,clock);
       if(applied&&'reason' in applied)throw Object.assign(Error(applied.reason),{status:409});
-    });}catch(error){
+    });}catch(error){reportFailure('whatsapp.service_failed',error);
       await transaction(async db=>{
         const row=(await db.query('SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,job.conversation.id])).rows[0];
         const record=await readConsultationRecord(db,'whatsapp',job.conversation.id,true);
@@ -245,7 +246,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     }
   }
   const calls=result?.usage??failureUsage;
-  if(calls.length)await transaction(db=>recordMonitorCalls(db,'whatsapp',job.conversation.id,job.pendingMessageIds[0],calls,job.monitorMode,!result?'failed':outcome?.state==='queued'?'completed':'deferred')).catch(()=>{});
+  if(calls.length)await transaction(db=>recordMonitorCalls(db,'whatsapp',job.conversation.id,job.pendingMessageIds[0],calls,job.monitorMode,!result?'failed':outcome?.state==='queued'?'completed':'deferred')).catch(error=>reportFailure('whatsapp.monitor_failed',error,'warn'));
   publishReceptionChange('whatsapp',job.conversation.id);return outcome;
 }
 let lastPrivacyCheck=0;

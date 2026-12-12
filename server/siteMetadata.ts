@@ -1,3 +1,4 @@
+import {reportHttpFailure,reportFailure} from './failures.ts';
 import {renderPublicDocument} from './publicPageRenderer.tsx';
 import {privateDiscoveryRequest,publicCourseLevel,courseDiscoverySchema,type PublicCourse} from '../src/utils/publicDiscovery.ts';
 import type {PublicHomeContent} from "../src/utils/publicHomeContent.ts";
@@ -103,7 +104,7 @@ export function mountMetadataHtml(app: Express, directory: string, db: any, read
         .find((v) => v.startsWith(cookieName))
         ?.slice(cookieName.length);
       let promotionLanguage:'id'|'en'|'zh'|undefined;
-      if(readers?.promotion&&params.get('p')&&!params.has('lang')){try{promotionLanguage=await readers.promotion(params.get('p')!);}catch{r.status(503).send('Public information temporarily unavailable');return;}}
+      if(readers?.promotion&&params.get('p')&&!params.has('lang')){try{promotionLanguage=await readers.promotion(params.get('p')!);}catch(error){reportHttpFailure(error,'siteMetadata',503);r.status(503).send('Public information temporarily unavailable');return;}}
       const lang = resolveSiteLanguage(
         new URLSearchParams(typeof q.query.lang==='string'?{lang:q.query.lang}:{}).toString(),preference,promotionLanguage,
       );
@@ -134,7 +135,7 @@ export function mountMetadataHtml(app: Express, directory: string, db: any, read
                 type: dynamic[1] === "news" ? "article" : "website",
               }
             : { notFound: true };
-        } catch {
+        } catch(error){reportFailure('site.content_failed',error);
           options = { unavailable: true };
         }
       }
@@ -157,12 +158,12 @@ export function mountMetadataHtml(app: Express, directory: string, db: any, read
           if(route==='/enrollment'){
             [discovery.classes,discovery.appointments]=await Promise.all([readers.catalog(),readers.appointments?.()??Promise.resolve([])]);
           }
-        }catch{discovery.unavailable=true;options={unavailable:true};}
+        }catch(error){reportFailure('site.discovery_failed',error);discovery.unavailable=true;options={unavailable:true};}
       }
       // A class URL must be backed by the same public catalogue filter as its API.
       if(readers&&/^\/enrollment\/[a-zA-Z0-9-]{1,64}$/.test(route)&&!['mine','payment','assist','interest','recover'].includes(route.split('/')[2])&&!params.has('order')){
         try{if(!(await readers.catalog()).some(row=>row.id===route.split('/')[2]))options={notFound:true};}
-        catch{options={unavailable:true};}
+        catch(error){reportFailure('site.metadata_failed',error);options={unavailable:true};}
       }
       const meta = resolveMetadata(route, lang, options);
       if(privateDiscoveryRequest(route,params)){meta.indexable=false;meta.canonical=undefined;meta.alternates=[];meta.schema=[];meta.image=undefined;}

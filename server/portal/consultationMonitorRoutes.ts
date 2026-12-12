@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import {createHash} from 'node:crypto';
 import {monitorLayoutOrder,readMonitorLayout} from '../../src/utils/consultationMonitorLayout.ts';
 import type {Express,Request,Response} from 'express';
@@ -28,7 +29,7 @@ async function actor(q:Request){
 }
 const wrap=(fn:(q:Request,r:Response)=>Promise<unknown>)=>(q:Request,r:Response)=>{
   r.set('Cache-Control','private, no-store');
-  void fn(q,r).catch(error=>r.status(error.status??503).json({error:error.status?error.message:'monitor_unavailable'}));
+  void fn(q,r).catch(error=>{reportHttpFailure(error,'consultationMonitorRoutes');return r.status(error.status??503).json({error:error.status?error.message:'monitor_unavailable'});});
 };
 
 async function reviewEvidence(db:typeof pool,e:Awaited<ReturnType<typeof actor>>,ch:MonitorChannel,thread:string,message:string){

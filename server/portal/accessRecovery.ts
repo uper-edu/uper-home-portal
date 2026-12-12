@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import crypto from "node:crypto";
 import { auditLog } from "./audit.ts";
 import { pool, tx } from "./store.ts";
@@ -19,11 +20,12 @@ export const authorizationStamp = (u: any) =>
     .digest("hex");
 export function mountAccessRecovery(app: any) {
   const wrap = (fn: any) => (q: any, r: any) =>
-    Promise.resolve(fn(q, r)).catch((e: any) =>
+    Promise.resolve(fn(q, r)).catch((e: any) => {
+      reportHttpFailure(e,'accessRecovery');
       r
         .status(e.status || 503)
-        .json({ error: e.status ? e.message : "access_unavailable" }),
-    );
+        .json({ error: e.status ? e.message : "access_unavailable" });
+    });
   app.get(
     "/api/admin/access/restore",
     wrap(async (q: any, r: any) => {

@@ -1,3 +1,4 @@
+import {failureTrace} from '../failures.ts';
 import {whatsAppBusinessPhoneLast4} from '../../src/utils/whatsapp.ts';
 import {log} from '../logger.ts';
 import {recordBillingReceipt} from './whatsappBilling.ts';
@@ -141,6 +142,8 @@ function reportWebhookFailure(error:unknown,stage:string,traceId:string|undefine
       const method=line.match(/^\s+at ((?:async )?[\w.$<>]+) \(/)?.[1];
       return location&&method?`${method} (${location})`:location??'[redacted frame]';
     }):undefined;
+  const trace=failureTrace.getStore();
+  if(status>=500&&trace)trace.reported=true;
   log[status>=500?'error':'warn']('whatsapp.webhook.failed',{stage,traceId,status,stack:frames?.map(frame=>'    at '+frame).join('\n'),
     errorType:error instanceof SyntaxError?'SyntaxError':error instanceof TypeError?'TypeError':error instanceof RangeError?'RangeError':error instanceof ReferenceError?'ReferenceError':'Error',
     code:typeof code==='string'&&/^(?:ER_[A-Z0-9_]{1,64}|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ERR_MODULE_NOT_FOUND)$/.test(code)?code:
