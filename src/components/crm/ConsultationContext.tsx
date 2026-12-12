@@ -1,3 +1,4 @@
+import {whatsappReplyText} from '../../utils/whatsappNotices';
 import {BadgeCheck,ContactRound,Mail,MessageCircle,ShieldQuestion,BookOpen,CalendarDays,Wallet,ArrowRight} from 'lucide-react';
 import {AdminDisclosure} from '../admin/AdminDisclosure';
 import {formatCrmEventTime} from '../../utils/crmOperatingTime';
@@ -29,7 +30,7 @@ export function ConsultationContext({value,thread,progress,lang,now}:{value:any;
  {value.serviceIssues?.length>0&&<p className="admin-status" data-tone="warning">{t('资料请求未完成，请核对用户的具体请求；正常咨询可继续。','The information request did not complete. Review the request; normal replies can continue.','Permintaan informasi belum selesai. Periksa permintaan; balasan biasa tetap dapat dilanjutkan.')}</p>}
  </section>}
  {windows&&<section className="reception-context-section consultation-windows"><h3>{t('WhatsApp沟通窗口','WhatsApp messaging windows','Jendela pesan WhatsApp')}</h3><dl>
- <div><dt>{t('普通回复','Free-form replies','Balasan biasa')}</dt><dd>{windows.service.state==='open'?remaining(windows.service.remainingMs):windows.service.state==='closed'?t('已结束，需获批模板','Closed; approved template required','Berakhir; perlu templat disetujui'):t('时间未确认','Time unconfirmed','Waktu belum dipastikan')}</dd></div>
- <div><dt>{t('广告入口免费期','Free ad-entry window','Periode gratis masuk iklan')}</dt><dd>{windows.freeEntry.state==='open'?remaining(windows.freeEntry.remainingMs):windows.freeEntry.state==='expired'?t('已结束','Expired','Berakhir'):t('尚未获得平台确认','Not confirmed by Meta','Belum dikonfirmasi Meta')}</dd></div></dl><small>{t('免费期不延长普通回复窗口；AI等服务费用另计。','The free window does not extend free-form replies; AI and other service fees are separate.','Periode gratis tidak memperpanjang balasan biasa; biaya AI dan layanan lain terpisah.')}</small></section>}
+ <div><dt>{t('普通回复','Free-form replies','Balasan biasa')}</dt><dd>{windows.service.state==='open'?remaining(windows.service.remainingMs):windows.service.state==='closed'?whatsappReplyText(lang,'templates'):t('时间未确认','Time unconfirmed','Waktu belum dipastikan')}</dd></div>
+ <div><dt>{t('广告入口免费期','Free ad-entry window','Periode gratis masuk iklan')}</dt><dd>{windows.freeEntry.state==='open'?remaining(windows.freeEntry.remainingMs):windows.freeEntry.state==='expired'?t('已结束','Expired','Berakhir'):t('尚未获得平台确认','Not confirmed by Meta','Belum dikonfirmasi Meta')}</dd></div></dl><small>{t('广告免费期不延长普通回复的 24 小时限制。AI 等服务另计费。','The free window does not extend free-form replies; AI and other service fees are separate.','Periode gratis tidak memperpanjang balasan biasa; biaya AI dan layanan lain terpisah.')}</small></section>}
  </>;
 }

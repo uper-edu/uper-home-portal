@@ -727,7 +727,7 @@ export function mountChat(app: Express) {
           let currentReception=await receptionThread(c,'web',conv.id,false,true);
           if(!modelUsed||helpProposal?.needed){
             const pause=!modelUsed?'ai_failure':helpProposal?.category==='human_requested'?'human_requested':undefined;
-            await raiseReceptionHelp(c,'web',conv.id,helpProposal?.reason||'AI service unavailable',userEvidenceId,conv.lead_id,new Date(),{category:!modelUsed?'ai_failure':helpProposal?.category??'knowledge_gap',blocking:helpProposal?.blocking,...(pause?{pause,code:pause,recoverOnInbound:!modelUsed}:{})});
+            await raiseReceptionHelp(c,'web',conv.id,helpProposal?.reason||'AI service unavailable',userEvidenceId,conv.lead_id,new Date(),{category:!modelUsed?'ai_failure':helpProposal?.category??'knowledge_gap',blocking:helpProposal?.blocking,guidance:modelUsed&&helpProposal?.needed?helpProposal:undefined,...(pause?{pause,code:pause,recoverOnInbound:!modelUsed}:{})});
             currentReception=await receptionThread(c,'web',conv.id,false,true);
           }
           const currentContactProfile=await readThreadContact(c,'web',conv.id,conv.lead_id);

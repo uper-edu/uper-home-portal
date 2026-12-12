@@ -212,7 +212,7 @@ export function CrmFaculty({lang,isLight,canEdit,canRates,canReadRates=canRates,
   const updateFilter=(patch:Parameters<typeof change>[0])=>{change(patch);setPage(1);};
   const filterSelect=(filter:Exclude<keyof typeof defaultFilters,'search'|'sort'>,label:string,all:Word,options:{value:string;label:string}[])=>{
     const selected=options.find(option=>option.value===filters[filter]);
-    return <AdminSingleSelect lang={lang} isLight={isLight} label={label} value={filters[filter]}
+    return <AdminSingleSelect lang={lang} isLight={isLight} label={label} value={filters[filter]} filterBaseline=""
       displayValue={selected?`${label} · ${selected.label}`:undefined}
       onChange={value=>updateFilter({[filter]:value})} options={[{value:'',label:t(all)},...options]}/>;
   };

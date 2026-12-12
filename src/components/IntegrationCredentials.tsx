@@ -61,6 +61,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const meta=kind==='meta-ads';
   const capi=kind==='meta-capi';
   const whatsapp=kind==='whatsapp';
+  const waWebhook=whatsapp&&resource==='webhook';
   const canReplace=canReplaceCurrentCredential(kind);
   const directSetup=usesDirectCredentialSetup(kind);
   const manualSetup=directSetup&&(kind==='lark-group'||kind==='ga'||kind==='whatsapp');
@@ -133,7 +134,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     sessionStorage.setItem(pendingKey+':started',String(Date.now()));
     setPending(requestId);
     try{
-      const result=await request(path,{action,requestId,revision:data.revision,version:data.candidate?.version,...(capi?{targetContext:data.context}:{}),...extra});
+      const result=await request(path,{action,requestId,revision:data.revision,version:data.candidate?.version,...(capi||whatsapp&&!waWebhook?{targetContext:data.context}:{}),...extra});
       await showResult(result);
     }catch(error){
       const failure=error as Error & {status?:number};
@@ -165,7 +166,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
     return ()=>window.removeEventListener('beforeunload',protect);
   },[unsaved]);
   const hasCurrent=!!data&&directSetup&&!['revoked','missing'].includes(data.source);
-  const retainWhatsApp=whatsapp&&data?.source==='managed';
+  const retainWhatsApp=whatsapp&&!waWebhook&&data?.source==='managed';
   const editCredential=()=>{
     setNotice('');setDiagnostic(undefined);
     if(meta){
@@ -224,7 +225,8 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   const failureReason=diagnosticMessages[(directSetup?diagnostic:candidate?.diagnostic)?.kind??''];
   const notices:Record<string,string>={
     credential_capi_confirmation_required:t('The confirmed target changed. Refresh and confirm the test destination again.','Tujuan yang dikonfirmasi berubah. Segarkan dan konfirmasikan tujuan uji lagi.','已确认的目标发生变化，请刷新并重新确认测试目的地。'),
-    verification_failed:directSetup&&failureReason?failureReason:smtp?t('SMTP verification failed. Check the password.',
+    verification_failed:waWebhook?t('Use a token of at least 20 characters.',
+      'Gunakan token minimal 20 karakter.','请使用至少 20 个字符的验证令牌。'):directSetup&&failureReason?failureReason:smtp?t('SMTP verification failed. Check the password.',
       'Verifikasi SMTP gagal. Periksa kata sandi.','SMTP 核验失败，请核对密码。'):ai?t('API key verification failed.',
       'Verifikasi kunci API gagal.','API 密钥核验失败。'):
       larkApp?hasCurrent?t('Could not verify the new key. The current configuration is unchanged.',
@@ -247,12 +249,12 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
   };
   const cancel=t('Cancel','Batal','取消');
   const label=t('Credentials','Kredensial','凭证');
-  const stage=ai?t('Set API key','Atur kunci API','设置 API 密钥'):smtp?t('Set password','Atur kata sandi','设置密码'):
+  const stage=waWebhook?t('Set Verify Token','Atur Verify Token','设置 Verify Token'):ai?t('Set API key','Atur kunci API','设置 API 密钥'):smtp?t('Set password','Atur kata sandi','设置密码'):
     meta?t('Set access token','Atur access token','设置 Access Token'):
     larkApp?t('Set app key','Atur kunci aplikasi','设置密钥'):manualSetup?t('Set credential','Atur kredensial','设置凭证'):
     capi?t('Enter and verify token','Masukkan dan verifikasi token','录入并核验 Token'):t('Enter candidate','Masukkan kredensial calon','录入候选凭证');
-  const replaceKey=whatsapp?t('Update credentials','Perbarui kredensial','更新凭证'):capi?t('Replace and verify token','Ganti dan verifikasi token','更换并核验 Token'):t('Replace key','Ganti kunci','更换密钥');
-  const manage=meta?t('Manage ad reporting token','Kelola token laporan iklan','管理广告报表 Token'):
+  const replaceKey=waWebhook?t('Update Verify Token','Perbarui Verify Token','更新 Verify Token'):whatsapp?t('Update credentials','Perbarui kredensial','更新凭证'):capi?t('Replace and verify token','Ganti dan verifikasi token','更换并核验 Token'):t('Replace key','Ganti kunci','更换密钥');
+  const manage=waWebhook?t('Manage Verify Token','Kelola Verify Token','管理 Verify Token'):meta?t('Manage ad reporting token','Kelola token laporan iklan','管理广告报表 Token'):
     capi?t('Manage conversion token','Kelola token konversi','管理转化回传 Token'):
     t('Manage credentials','Kelola kredensial','管理凭证');
   const currentCredential=t('Current credential','Kredensial saat ini','当前凭证');
@@ -320,11 +322,14 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       onChange={event=>setValues({...values,[field]:event.target.value})}/>
   </AdminField>);
   const confirmAndSave=t('Confirm and save','Konfirmasi dan simpan','核对并保存');
-  const saveCredential=<button type="submit" data-primary disabled={busy||!!pending||disabled||!!setupBlockedReason||whatsapp&&!Object.values(values).some(value=>value.trim())||capi&&(!data?.context[0]||!data.context[1])}>{capi?t('Send test and save','Kirim uji dan simpan','发送测试并保存'):manualSetup?confirmAndSave:directSetup?
+  const waInputMissing=whatsapp&&(waWebhook
+    ?!values.verifyToken?.trim()||values.verifyToken.length<20
+    :retainWhatsApp?!Object.values(values).some(value=>value.trim()):!values.accessToken?.trim()||!values.appSecret?.trim());
+  const saveCredential=<button type="submit" data-primary disabled={busy||!!pending||disabled||!!setupBlockedReason||waInputMissing||capi&&(!data?.context[0]||!data.context[1])}>{waWebhook?t('Save Verify Token','Simpan Verify Token','保存 Verify Token'):capi?t('Send test and save','Kirim uji dan simpan','发送测试并保存'):manualSetup?confirmAndSave:directSetup?
     t('Verify and save','Verifikasi dan simpan','核验并保存'):t('Save candidate','Simpan kredensial calon','保存候选凭证')}</button>;
   const submitCredential=(event:React.FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
-    if(disabled||setupBlockedReason)return;
+    if(disabled||setupBlockedReason||waInputMissing)return;
     if(meta&&expiryError)return;
     if(manualSetup||capi)setConfirm('set');
     else void change(directSetup?'set':'stage',{values});
@@ -368,7 +373,7 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       </>}>
       {editing?<>{(manualSetup||larkApp||capi)&&showTarget&&<AdminFormSummary fields={[
         [kind==='ga'?t('Measurement ID','ID Pengukuran','衡量 ID'):targetLabel,target,'wide'],
-      ]}/>}<div data-admin-stack>{whatsapp?<WhatsAppCredentialFields lang={lang} values={values} retaining={retainWhatsApp} busy={busy}
+      ]}/>}<div data-admin-stack>{whatsapp?<WhatsAppCredentialFields webhook={waWebhook} lang={lang} values={values} retaining={retainWhatsApp} busy={busy}
         onChange={(field,value)=>setValues(previous=>({...previous,[field]:value}))}/>:meta?<AdminFormSection title={t('Connection settings','Pengaturan koneksi','连接设置')} variant="subgroup"
         description={t('Use an ads_read token with View performance access to this account. Verification only reads Meta data.',
           'Gunakan token ads_read dengan akses View performance ke akun ini. Verifikasi hanya membaca data Meta.',
@@ -388,7 +393,10 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
       cancelLabel={t('Keep editing','Lanjutkan pengeditan','继续编辑')} confirmLabel={t('Discard','Buang','放弃')}
       onCancel={()=>setDiscard(false)} onConfirm={clearEditor}/>}
     {confirm&&<AdminConfirmation light={isLight} danger={confirm==='revoke'} title={t('Confirm credential operation','Konfirmasi operasi kredensial','确认凭证操作')}
-      description={confirm==='set'&&whatsapp?t(
+      description={confirm==='set'&&waWebhook?t(
+        'Only the Webhook Verify Token for this environment will change. Messaging credentials and delivery mode stay unchanged.',
+        'Hanya Webhook Verify Token lingkungan ini yang berubah. Kredensial pesan dan mode pengiriman tetap sama.',
+        '仅更新当前环境的 Webhook Verify Token。消息收发凭证和发送模式保持不变。'):confirm==='set'&&whatsapp?t(
         `Update: ${data?.fields.filter(field=>values[field]?.trim()).map(field=>labels[field as keyof typeof labels]).join(', ')}. Blank fields keep their saved values. This does not send messages.`,
         `Perbarui: ${data?.fields.filter(field=>values[field]?.trim()).map(field=>labels[field as keyof typeof labels]).join(', ')}. Kolom kosong mempertahankan nilai tersimpan. Tidak ada pesan yang dikirim.`,
         `本次更新：${data?.fields.filter(field=>values[field]?.trim()).map(field=>labels[field as keyof typeof labels]).join('、')}。未填写项保留已保存值，不发送消息。`):confirm==='set'&&capi?t(`Send one synthetic UPERConnectionCheck to ${target}. It uses a fictional hashed contact and no customer data. Meta acceptance verifies upload only, not matching or attribution. The saved credential changes only on acceptance.`,
@@ -398,7 +406,10 @@ export function IntegrationCredentialControl({kind,resource,lang,isLight,rowLabe
         '请确认衡量 ID 和 API Secret 属于同一个 GA 数据流。保存不会发送 GA 事件。'):
         confirm==='set'||confirm==='verify'?t('Confirm the displayed target and the credential from its provider. This check does not send a message or event.',
         'Konfirmasikan tujuan dan kredensial penyedia. Pemeriksaan ini tidak mengirim pesan atau peristiwa.','请核对显示的目标及供应商凭证。此核对不会发送消息或事件。'):
-        confirm==='revoke'?ai?t('This provider will be unavailable until a new API key is verified and saved. A configured alternative may still handle requests.',
+        confirm==='revoke'?waWebhook?t('Meta will no longer be able to verify the callback URL. Messaging credentials stay unchanged.',
+          'Meta tidak dapat memverifikasi URL callback lagi. Kredensial pesan tidak berubah.','撤销后 Meta 将无法验证回调地址。消息收发凭证保持不变。'):
+          whatsapp?t('Sending and incoming message signature checks will stop. The Verify Token stays unchanged.',
+          'Pengiriman dan pemeriksaan tanda tangan pesan masuk akan berhenti. Verify Token tidak berubah.','撤销后将无法发送消息或校验来信签名。Verify Token 保持不变。'):ai?t('This provider will be unavailable until a new API key is verified and saved. A configured alternative may still handle requests.',
           'Penyedia ini tidak tersedia sampai kunci API baru diverifikasi dan disimpan. Penyedia alternatif yang telah dikonfigurasi masih dapat menangani permintaan.',
           '撤销后，此供应商将暂停服务，直到新的 API 密钥核验并保存。已配置的其他供应商仍可处理请求。'):
           smtp?t('This sender cannot send mail until a new password is verified and saved.',
@@ -762,6 +773,7 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
   const llm=t(...integrationTopics.llm.labels),cos=t(...integrationTopics.cos.labels);
   const credentialStatus=t('Credential status','Status kredensial','凭证状态');
   const [visited,setVisited]=useState<IntegrationTopic[]>([topic]);
+  const [waVerifyDraft,setWaVerifyDraft]=useState(false),[waVerifyBusy,setWaVerifyBusy]=useState(false);
   const [waDraft,setWaDraft]=useState(false),[waBusy,setWaBusy]=useState(false),[waCredentialDraft,setWaCredentialDraft]=useState(false),[waCredentialBusy,setWaCredentialBusy]=useState(false);
   const [larkDraft,setLarkDraft]=useState(false);
   const [aiDraft,setAiDraft]=useState(false);
@@ -770,7 +782,7 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
   const [metaDraft,setMetaDraft]=useState(false),[metaBusy,setMetaBusy]=useState(false);
   const [metaSyncBusy,setMetaSyncBusy]=useState(false);
   const [conversionDirty,setConversionDirty]=useState(false),[conversionBusy,setConversionBusy]=useState(false);
-  const dirty=waCredentialDraft||waDraft||larkDraft||aiDraft||metaDraft||conversionDirty,busy=waCredentialBusy||waBusy||larkBusy||aiBusy||metaBusy||metaSyncBusy||conversionBusy;
+  const dirty=waVerifyDraft||waCredentialDraft||waDraft||larkDraft||aiDraft||metaDraft||conversionDirty,busy=waVerifyBusy||waCredentialBusy||waBusy||larkBusy||aiBusy||metaBusy||metaSyncBusy||conversionBusy;
   useEffect(()=>{
     setVisited(previous=>previous.includes(topic)?previous:[...previous,topic]);
   },[topic]);
@@ -790,7 +802,7 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
         {(Object.entries(integrationTopics) as [IntegrationTopic,(typeof integrationTopics)[IntegrationTopic]][]).map(([id,{icon:Icon,labels}])=>
           <button key={id} type="button" aria-current={id===topic?'page':undefined} onClick={()=>onTopicChange(id)}>
             <Icon size={16} aria-hidden="true"/>{labels[languageIndex]}
-            {(id==='whatsapp'&&(waDraft||waCredentialDraft)||id==='lark'&&larkDraft||id==='llm'&&aiDraft||id==='meta'&&metaDraft)&&<span aria-label={t('Unsaved changes','Perubahan belum disimpan','有未保存修改')}> ●</span>}
+            {(id==='whatsapp'&&(waDraft||waCredentialDraft||waVerifyDraft)||id==='lark'&&larkDraft||id==='llm'&&aiDraft||id==='meta'&&metaDraft)&&<span aria-label={t('Unsaved changes','Perubahan belum disimpan','有未保存修改')}> ●</span>}
           </button>)}
       </nav>
     }>
@@ -805,12 +817,33 @@ export function IntegrationCredentialsOverview({lang,isLight,topic,onTopicChange
               onChange={()=>void refresh()}/>}/>}
         </AiServicePanel>
       </div>}
-      {show('whatsapp')&&<div hidden={topic!=='whatsapp'} className="integration-settings-body"><WhatsAppIntegrationPanel lang={lang} isLight={isLight} onDraftChange={setWaDraft} onBusyChange={setWaBusy}
-        credential={(revision,refresh)=><IntegrationCredentialControl refreshKey={revision} onChange={refresh} onDraftChange={setWaCredentialDraft} onBusyChange={setWaCredentialBusy} kind="whatsapp" resource="default" subject="WhatsApp" lang={lang} isLight={isLight}
-          renderSummary={({status,manage})=><AdminFormSection title={t('Credentials','Kredensial','凭证')} variant="card" actions={manage}
-            description={t('Encrypted storage. Saving does not send a probe message.','Penyimpanan terenkripsi. Penyimpanan tidak mengirim pesan uji.','凭证加密托管，保存时不发送探测消息。')}>
-            <AdminFormSummary fields={[[t('Current credential','Kredensial saat ini','当前凭证'),status]]}/>
-          </AdminFormSection>}/>}/></div>}
+      {show('whatsapp')&&<div hidden={topic!=='whatsapp'} className="integration-settings-body">
+          <IntegrationCredentialControl onDraftChange={setWaVerifyDraft} onBusyChange={setWaVerifyBusy}
+            kind="whatsapp" resource="webhook" subject="WhatsApp · Webhook" lang={lang} isLight={isLight}
+            renderSummary={({status,manage})=><AdminFormSection title="Webhook Verify Token" variant="card" actions={manage}
+              description={t('Only for verifying the callback URL with Meta. Save independently without enabling messaging.',
+                'Hanya untuk verifikasi URL callback di Meta. Simpan terpisah tanpa mengaktifkan pengiriman pesan.',
+                '仅用于 Meta 验证回调地址。无需先配置账号、号码或消息收发凭证。')}>
+              <AdminFormSummary fields={[
+                [t('Webhook address','Alamat webhook','Webhook 地址'),<code>{location.origin}/api/integrations/whatsapp/webhook</code>,'wide'],
+                [t('Verify Token status','Status Verify Token','验证令牌状态'),status],
+              ]}/>
+              {(location.protocol!=='https:'||['localhost','127.0.0.1','[::1]'].includes(location.hostname))&&
+                <p className="integration-note">{t('Meta needs a public HTTPS callback URL. This address is for local use only.',
+                  'Meta memerlukan URL callback HTTPS publik. Alamat ini hanya untuk penggunaan lokal.',
+                  'Meta 验证需要公网 HTTPS 回调地址，此地址仅供本地配置。')}</p>}
+            </AdminFormSection>}/>
+          <WhatsAppIntegrationPanel lang={lang} isLight={isLight} onDraftChange={setWaDraft} onBusyChange={setWaBusy}
+        credential={(revision,refresh,accountReady)=><>
+          <IntegrationCredentialControl refreshKey={revision} onChange={refresh} onDraftChange={setWaCredentialDraft} onBusyChange={setWaCredentialBusy}
+            disabled={!accountReady} kind="whatsapp" resource="default" subject="WhatsApp" lang={lang} isLight={isLight}
+            renderSummary={({status,manage})=><AdminFormSection title={t('Messaging credentials','Kredensial pesan','消息收发凭证')} variant="card" actions={manage}
+              description={t('WhatsApp Access Token and Meta App Secret. Saving does not send a message.',
+                'WhatsApp Access Token dan Meta App Secret. Menyimpan tidak mengirim pesan.',
+                '管理 WhatsApp Access Token 和 Meta App Secret。保存不发送消息。')}>
+              <AdminFormSummary fields={[[t('Current credential','Kredensial saat ini','当前凭证'),status]]}/>
+            </AdminFormSection>}/>
+        </>}/></div>}
       {show('lark')&&<div hidden={topic!=='lark'} className="integration-settings-body">
         <LarkIntegration lang={lang} isLight={isLight} onDraftChange={setLarkDraft} onBusyChange={setLarkBusy}/>
       </div>}

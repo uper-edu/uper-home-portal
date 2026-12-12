@@ -22,7 +22,7 @@ import {chatCourseContentInstruction,normalizeChatCourseContent,chatCourseConten
 import {enrollmentConsultationPolicy} from './enrollmentConsultationPolicy.ts';
 import {chatWorkspaceEntry,type ChatWorkspaceEntry} from '../../src/utils/chatWorkspaceAction.ts';
 export type WhatsAppConsultation={
-  reply:string;receptionHelp?:{needed:boolean;reason:string;blocking?:boolean;category?:'knowledge_gap'|'human_requested'|'business_action'};humanRequested:boolean;courseEnquiry:boolean;stopContact:boolean;
+  reply:string;receptionHelp?:ReturnType<typeof receptionHelpProposal>;humanRequested:boolean;courseEnquiry:boolean;stopContact:boolean;
   contact?:{name?:string;email?:string};classIds:string[];evidenceMessageIds:string[];
   language?:WhatsAppLanguage;
   enrollmentBrowse?:WhatsAppEnrollmentBrowse;

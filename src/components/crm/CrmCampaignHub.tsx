@@ -674,10 +674,10 @@ export function CrmCampaignHub({
             onClear={()=>{setSearchQuery('');setSelectedStatus('All');setSelectedType('All');}}
             search={{label:u('Search campaigns'),placeholder:u('Search name, code, venue or organizer…'),value:searchQuery,onChange:setSearchQuery}}
             sort={{value:listSort==='review'&&(!canManageCampaigns||!promotionReviews.available)?'updated':listSort,onChange:value=>setListSort(campaignListSort(value)),options:[{value:'updated',label:u('Recently updated')},{value:'review',label:u('Most attribution reviews'),disabled:!canManageCampaigns||!promotionReviews.available},{value:'start',label:u('Campaign start date')}]}}>
-            <CrmSelect label={u('Campaign status filter')} lang={lang} isLight={isLight} value={selectedStatus} onChange={setSelectedStatus}>
+            <CrmSelect label={u('Campaign status filter')} lang={lang} isLight={isLight} value={selectedStatus} filterBaseline="All" onChange={setSelectedStatus}>
               <option value="All">{u('All statuses')}</option>{CAMPAIGN_STATUS_OPTIONS.map(o=><option key={o.value} value={o.value}>{u(o.labelEn)}</option>)}
             </CrmSelect>
-            <CrmSelect label={u('Campaign type filter')} lang={lang} isLight={isLight} value={selectedType} onChange={setSelectedType}>
+            <CrmSelect label={u('Campaign type filter')} lang={lang} isLight={isLight} value={selectedType} filterBaseline="All" onChange={setSelectedType}>
               <option value="All">{u('All campaign types')}</option>{CAMPAIGN_TYPE_OPTIONS.map(o=><option key={o.value} value={o.value}>{u(o.labelEn)}</option>)}
             </CrmSelect>
             <AdminSingleSelect label={u('Visible columns')} displayValue={u('Visible columns')} lang={lang} isLight={isLight} value="" onChange={()=>{}} multiple
@@ -739,12 +739,12 @@ export function CrmCampaignHub({
                 search={<CrmRecordSearch label={u("Search campaigns")}
                   placeholder={u("Search name or code…")} value={searchQuery} onChange={setSearchQuery}/>}>
                 <CrmSelect label={u("Campaign status filter")} lang={lang} isLight={isLight}
-                  value={selectedStatus} onChange={setSelectedStatus}>
+                  value={selectedStatus} filterBaseline="All" onChange={setSelectedStatus}>
                   <option value="All">{u("All statuses")}</option>
                   {CAMPAIGN_STATUS_OPTIONS.map(o=><option key={o.value} value={o.value}>{u(o.labelEn)}</option>)}
                 </CrmSelect>
                 <CrmSelect label={u("Campaign type filter")} lang={lang} isLight={isLight}
-                  value={selectedType} onChange={setSelectedType}>
+                  value={selectedType} filterBaseline="All" onChange={setSelectedType}>
                   <option value="All">{u("All campaign types")}</option>
                   {CAMPAIGN_TYPE_OPTIONS.map(o=><option key={o.value} value={o.value}>{u(o.labelEn)}</option>)}
                 </CrmSelect>

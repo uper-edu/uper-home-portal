@@ -15,7 +15,7 @@ import type {CrmLanguage} from '../utils/crmLanguage';
 import {emptyWhatsAppSettings,waIdPattern,type WhatsAppSettings} from '../utils/whatsapp';
 import {whatsappNotice} from '../utils/whatsappNotices';
 
-export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChange,credential}:{lang:CrmLanguage;isLight:boolean;onDraftChange:(v:boolean)=>void;onBusyChange:(v:boolean)=>void;credential:(revision:number,onChanged:()=>void)=>ReactNode}){
+export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChange,credential}:{lang:CrmLanguage;isLight:boolean;onDraftChange:(v:boolean)=>void;onBusyChange:(v:boolean)=>void;credential:(revision:number,onChanged:()=>void,accountReady:boolean)=>ReactNode}){
   const t=(en:string,id:string,zh:string)=>lang==='zh'?zh:lang==='id'?id:en;
   const [environment,setEnvironment]=useState('');
   const [recipientText,setRecipientText]=useState('');
@@ -59,6 +59,8 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
   const blocked=busy||loading||!!pending||!!readFailure;
   const edit=(key:keyof WhatsAppSettings,value:unknown)=>{setDraft(current=>({...current,[key]:value}));setError('');setFeedback(undefined);};
   const field=(key:keyof WhatsAppSettings,label:string,fullWidth=false,required=false)=><AdminField key={key} required={required} data-admin-full-width={fullWidth||undefined}>{label}<input className="admin-text-input" value={String(draft[key])} disabled={blocked} maxLength={key==='displayNumber'?64:100} onChange={e=>edit(key,e.target.value)}/></AdminField>;
+  const accountReady=!!(saved?.appId&&saved.wabaId&&saved.phoneNumberId)&&
+    saved.businessId===draft.businessId&&saved.appId===draft.appId&&saved.wabaId===draft.wabaId&&saved.phoneNumberId===draft.phoneNumberId;
   const requiredConnection=draft.mode!=='simulation';
   const enrollmentNotices=draft.enrollmentNotices??enrollmentWhatsAppDefaults();
   const selectedTemplateReady=enrollmentTemplates.some(item=>item.compatible&&Object.values(enrollmentNotices.templates).some(value=>value.name===item.name&&value.language===item.language));
@@ -94,7 +96,7 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
             {value:'cloud_api',label:t('Configured Cloud API number','Nomor Cloud API yang dikonfigurasi','当前配置的 Cloud API 号码'),disabled:!draft.phoneNumberId||!draft.displayNumber,description:draft.displayNumber||t('Configure the API number first','Konfigurasikan nomor API dahulu','请先配置 API 号码')},
           ]} onChange={value=>edit('websiteDestination',value)} lang={lang} isLight={isLight} disabled={blocked}/>
         </AdminFormSection>
-        <AdminFormSection title={t('Delivery and webhook','Pengiriman dan webhook','发送与回调')} variant="card"
+        <AdminFormSection title={t('Message delivery','Pengiriman pesan','消息发送')} variant="card"
           description={t('Simulation does not send messages. Saving credentials does not enable delivery.','Simulasi tidak mengirim pesan. Menyimpan kredensial tidak mengaktifkan pengiriman.','仅模拟不发送消息；保存凭证不会启用发送。')}>
           <AdminSingleSelect label={t('Delivery mode','Mode pengiriman','发送模式')} value={draft.mode} options={[
             {value:'simulation',label:t('Simulate only','Hanya simulasi','仅模拟')},
@@ -102,8 +104,6 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
             {value:'live',label:t('Production delivery','Pengiriman produksi','正式发送'),disabled:environment!=='prod',description:environment!=='prod'?t('Available only in production','Hanya tersedia di produksi','仅生产环境可用'):undefined},
           ]} onChange={v=>edit('mode',v)} lang={lang} isLight={isLight} disabled={blocked}/>
           {(draft.mode==='test')&&<AdminField required={draft.mode==='test'}>{t('Allowed test recipients (commas or new lines)','Penerima uji yang diizinkan (pisahkan dengan koma atau baris baru)','允许测试的收件人（逗号或换行分隔）')}<textarea className="admin-text-input" value={recipientText} disabled={blocked} onChange={e=>{setRecipientText(e.target.value);edit('testRecipients',parseWhatsAppTestRecipients(e.target.value));}}/><small>{t('Phone numbers need a country code without +, spaces or dashes. Commas and new lines are supported.','Nomor harus memakai kode negara tanpa +, spasi, atau tanda hubung. Pisahkan dengan koma atau baris baru.','手机号请带国家号，不加 +、空格或横线；支持逗号或换行。')}</small></AdminField>}
-          <AdminFormSummary fields={[[t('Webhook address','Alamat webhook','Webhook 地址'),<code>{location.origin}/api/integrations/whatsapp/webhook</code>,'wide']]}/>
-          <p className="integration-note">{t('Meta requires a public HTTPS webhook. This localhost address is for local configuration only.','Meta memerlukan webhook HTTPS publik. Alamat localhost ini hanya untuk konfigurasi lokal.','Meta 回调需要公网 HTTPS 地址；当前 localhost 地址仅用于本地配置。')}</p>
         </AdminFormSection>
         <AdminFormSection title={t('AI template messages','Pesan templat AI','AI模板自动发送')} variant="card"
           description={t('Controls AI-originated approved templates only. Proactive follow-up scenarios are not enabled yet; this switch does not schedule contact.','Hanya mengatur templat disetujui yang dikirim AI. Skenario tindak lanjut proaktif belum diaktifkan; sakelar ini tidak menjadwalkan kontak.','只控制AI发送获批模板的权限。主动跟进场景尚未启用，此开关不会安排联系客户。')}>
@@ -116,7 +116,7 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
             {value:'disabled',label:t('Off','Nonaktif','关闭')},
             {value:'enabled',label:t('Use the current delivery mode','Ikuti mode pengiriman saat ini','按当前发送模式发送'),disabled:!selectedTemplateReady,description:!selectedTemplateReady?t('Select at least one compatible approved template first','Pilih minimal satu templat disetujui yang sesuai','请先选择至少一个格式匹配的获批模板'):undefined},
           ]} onChange={value=>edit('enrollmentNotices',{...enrollmentNotices,enabled:value==='enabled'})} lang={lang} isLight={isLight} disabled={blocked}/>
-          <p className="integration-note">{t('Uses the account delivery mode and test recipients above. Does not change automatic or staff handling. Missing language templates block that language outside the service window.','Mengikuti mode akun dan penerima uji di atas. Tidak mengubah penanganan otomatis atau staf. Bahasa tanpa templat tidak dikirim di luar jendela layanan.','沿用上方发送模式和测试名单，不改变自动／人工接待。超出客服窗口时，该语言缺少获批模板就不发送。')}</p>
+          <p className="integration-note">{t('Uses the account delivery mode and test recipients above. Does not change automatic or staff handling. After 24 hours without a new customer message, delivery requires an approved template in that language.','Mengikuti mode akun dan penerima uji di atas. Tidak mengubah penanganan otomatis atau staf. Setelah 24 jam tanpa pesan baru dari pelanggan, pengiriman memerlukan templat yang disetujui dalam bahasa tersebut.','沿用上方发送模式和测试名单，不改变自动／人工接待。距客户上次来信满 24 小时后，缺少对应语言的获批模板就不发送。')}</p>
           <AdminDisclosure heading={t('Notification templates','Templat notifikasi','通知模板')} density="compact">
             <AdminFormGrid>{(['en','id','zh'] as const).map(language=>{
               const current=enrollmentNotices.templates[language],value=current.name+'|'+current.language;
@@ -139,7 +139,9 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
           </AdminFormGrid>
         </AdminDisclosure>
       </AdminForm>
-      {credential(saved.revision,()=>void load())}
+      {!accountReady&&<p className="integration-note" role="status">{t('Save the account and number before editing messaging credentials.',
+        'Simpan akun dan nomor sebelum mengedit kredensial pesan.','请先保存账号与号码，再设置消息收发凭证。')}</p>}
+      {credential(saved.revision,()=>void load(),accountReady&&!blocked)}
       <AdminFormSection titleId="whatsapp-approved-templates" title={t('Approved message templates','Templat pesan yang disetujui','获批消息模板')} variant="card"
         actions={<AdminRefreshAction label={t('Refresh templates','Perbarui templat','刷新模板')} loading={busy&&feedback!=='saving'} disabled={blocked||changed||!saved.wabaId||!saved.appId||!credentialConfigured} onClick={()=>void syncTemplates()}/>}
         description={t('Reads template status from Meta. Does not create templates or send messages.','Membaca status templat dari Meta. Tidak membuat templat atau mengirim pesan.','从 Meta 读取模板状态，不创建模板、不发送消息。')}>

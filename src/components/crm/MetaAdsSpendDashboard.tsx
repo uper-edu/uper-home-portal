@@ -36,7 +36,7 @@ export function MetaAdsSpendDashboard({data,lang,isLight}:{data:MetaSpendDashboa
     <div className="ops-dash-filters">
       <AdminSingleSelect label={t('Advertising level','Tingkat iklan','广告层级')} value={level} lang={lang} isLight={isLight}
         options={(['campaign','adset','ad'] as const).map(value=>({value,label:labels[value]}))} onChange={value=>setLevel(value as MetaSpendLevel)}/>
-      <AdminSingleSelect label="Campaign" value={activeCampaign} lang={lang} isLight={isLight} searchable searchByValue
+      <AdminSingleSelect label="Campaign" value={activeCampaign} filterBaseline="" lang={lang} isLight={isLight} searchable searchByValue
         options={[{value:'',label:t('All campaigns','Semua kampanye','全部 Campaign')},...campaigns.map(([value,label])=>({value,label,description:value}))]}
         onChange={setCampaign}/>
     </div>

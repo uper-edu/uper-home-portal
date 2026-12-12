@@ -51,3 +51,17 @@ test('uncertain link creation can still be checked after its class leaves the av
  const html=render({conversationId:'test-conversation',draft:JSON.stringify({selected:'course_update|id',purpose:'schedule',classId:'unavailable-class',parameters:['Nadia','HSK1','Sabtu'],pendingLink:{requestId:'original-request',classId:'unavailable-class'}})});
  assert.ok(html.includes('核对链接结果'));assert.match(html,/class="crm-work-button reception-template-send-button" disabled=""/);
 });
+
+test('ordinary reply limit is explained only when known, with and without approved templates',()=>{
+ const now=Date.parse('2026-12-10T12:00:00Z');
+ for(const templates of [[template],[]]){
+  const closed=render({now,lastInboundAt:'2026-12-09T12:00:00Z',templates});
+  assert.match(closed,/距客户上次来信已满 24 小时/);
+  assert.match(closed,/只能发获批模板/);
+  assert.match(closed,/客户再次来信后可恢复普通回复/);
+  assert.doesNotMatch(closed,/窗口已结束/);
+  const unknown=render({now,templates});
+  assert.match(unknown,/无法确认客户上次来信时间/);
+  assert.doesNotMatch(unknown,/已满 24 小时/);
+ }
+});

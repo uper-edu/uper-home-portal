@@ -288,23 +288,23 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
   const classFilterCount=[classFilters.search.trim(),classFilters.level,classFilters.format,classFilters.period,
     classFilters.status,classFilters.seats,classFilters.date].filter(Boolean).length;
   const classFilterControls=<>
-    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['级别','Level','Level'])} value={classFilters.level}
+    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['级别','Level','Level'])} value={classFilters.level} filterBaseline=""
       onChange={level=>changeClassFilters({level})} options={classOptions('level',['全部级别','All levels','Semua level'])}/>
-    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['班型','Class format','Tipe kelas'])} value={classFilters.format}
+    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['班型','Class format','Tipe kelas'])} value={classFilters.format} filterBaseline=""
       onChange={format=>changeClassFilters({format})} options={classOptions('format',['全部班型','All formats','Semua tipe kelas'])}/>
-    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['时段','Schedule','Jadwal'])} value={classFilters.period}
+    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['时段','Schedule','Jadwal'])} value={classFilters.period} filterBaseline=""
       onChange={period=>changeClassFilters({period})} options={classOptions('period',['全部时段','All schedules','Semua jadwal'])}/>
-    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['班次状态','Class status','Status kelas'])} value={classFilters.status}
+    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['班次状态','Class status','Status kelas'])} value={classFilters.status} filterBaseline=""
       onChange={status=>changeClassFilters({status})} options={[{value:'',label:t(['全部班次状态','All class statuses','Semua status kelas'])},
         ...Object.entries(statuses).map(([value,copy])=>({value,label:t(copy)}))]}/>
-    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['招生余位','Seat availability','Kursi tersedia'])} value={classFilters.seats}
+    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['招生余位','Seat availability','Kursi tersedia'])} value={classFilters.seats} filterBaseline=""
       onChange={seats=>changeClassFilters({seats})} options={[
         {value:'',label:t(['全部余位状态','All seat statuses','Semua status kursi'])},
         {value:'available',label:t(['可报名 · 有余位','Enrollment open · Seats available','Pendaftaran dibuka · Kursi tersedia'])},
         {value:'full',label:t(['已满班','Full','Kelas penuh'])},
         {value:'closed',label:t(['自助报名已截止','Self-service closed','Pendaftaran mandiri ditutup'])},
       ]}/>
-    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['首课日期（班次当地时间）','First-session date (class time zone)','Tanggal pertemuan pertama (zona kelas)'])} value={classFilters.date}
+    <AdminSingleSelect lang={lang} isLight={isLight} label={t(['首课日期（班次当地时间）','First-session date (class time zone)','Tanggal pertemuan pertama (zona kelas)'])} value={classFilters.date} filterBaseline=""
       onChange={date=>changeClassFilters({date})} options={[
         {value:'',label:t(['全部首课日期','All first-session dates','Semua tanggal pertemuan pertama'])},
         {value:'7',label:t(['未来 7 天（含今天）','Next 7 days including today','7 hari ke depan termasuk hari ini'])},

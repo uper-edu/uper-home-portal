@@ -100,18 +100,14 @@ export function CrmLeadFilters({
       value=""
       multiple
       values={source[k]}
+      activeFilter={source[k].length > 0}
       options={filterDimensions[k].options.map((o) => ({
         value: o[0],
         label: optionLabel(k, o[0]),
       }))}
       displayValue={
-        dimLabel(k) +
-        " · " +
-        (source[k].length === 1
-          ? optionLabel(k, source[k][0])
-          : source[k].length
-            ? t(`${source[k].length} selected`, `已选${source[k].length}项`)
-            : t("Any", "不限"))
+        source[k].length > 1 ? dimLabel(k) :
+          dimLabel(k) + " · " + (source[k].length ? optionLabel(k, source[k][0]) : t("Any", "不限"))
       }
       onChange={() => {}}
       onValuesChange={(values) => change({ [k]: values })}
@@ -169,7 +165,7 @@ export function CrmLeadFilters({
           <AdminSingleSelect
             className="crm-filter-owner"
             label={t("Owner", "负责人")}
-            value={ownerValue}
+            value={ownerValue} filterBaseline="all"
             options={ownerOptions}
             searchable
             displayValue={t("Owner", "负责人") + " · " + ownerLabel}
@@ -188,7 +184,7 @@ export function CrmLeadFilters({
           <div className="crm-filter-task">
             <AdminSingleSelect
               label={t("First contact requirement", "首次联系")}
-              value={f.task}
+              value={f.task} filterBaseline="all"
               options={firstOptions}
               displayValue={t("First contact", "首次联系") + " · " + firstLabel}
               onChange={(v) => update({ task: v })}

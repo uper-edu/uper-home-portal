@@ -14,6 +14,15 @@ export async function whatsAppCredential(db:CredentialClient,s:WhatsAppSettings)
   const slot=credentialSlot('whatsapp','default');
   return credentialSource(await credentialState(db,slot),slot,waCredentialTarget(s),()=>undefined).value;
 }
+// The environment and resource already isolate this callback. Older standalone
+// versions used the account hash as authenticated encryption metadata.
+export const waVerifyTarget=credentialTarget(['whatsapp','webhook']);
+export async function whatsAppVerifySource(db:CredentialClient,saved?:Awaited<ReturnType<typeof credentialState>>){
+  const slot=credentialSlot('whatsapp','webhook');
+  const state=saved??await credentialState(db,slot);
+  return credentialSource(state,slot,state.active?.target??waVerifyTarget,()=>undefined);
+}
+
 export async function saveWhatsAppSettings(db:CredentialClient,input:unknown,actor:string){
   const next=whatsAppSettings(input),old=await readWhatsAppSettings(db,true);
   if(next.revision!==old.revision)throw Object.assign(Error('whatsapp_revision_conflict'),{status:409});

@@ -9,16 +9,16 @@ import {confirmWhatsAppPrefill} from './whatsappPrefill.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {markReceptionDelivery,receptionThread,raiseReceptionHelp} from './reception.ts';
 import {resolveWhatsAppEntry} from './whatsappEntry.ts';
-import {createHash,timingSafeEqual,randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import express,{type Express} from 'express';
 import {pool,tx} from './store.ts';
-import {readWhatsAppSettings,whatsAppCredential,waEnvironment} from './whatsappSettings.ts';
+import {readWhatsAppSettings,whatsAppVerifySource,whatsAppCredential,waEnvironment} from './whatsappSettings.ts';
 import {advanceDelivery,type WhatsAppDelivery} from '../../src/utils/whatsapp.ts';
 import {lockIdentityRegistry} from './identityConsolidation.ts';
 import {discoverIdentity} from './identityReview.ts';
 import {recordWhatsAppWindow} from './whatsappWindow.ts';
 export {validWhatsAppSignature,waMessageIdentity} from './whatsappProtocol.ts';
-import {validWhatsAppSignature,waMessageIdentity} from './whatsappProtocol.ts';
+import {whatsAppChallenge,validWhatsAppSignature,waMessageIdentity} from './whatsappProtocol.ts';
 /** Called inside the same transaction as the durable webhook receipt. */
 export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=new Set<string>()){
   const env=waEnvironment(),settings=await readWhatsAppSettings(db),results:string[]=[];
@@ -124,11 +124,10 @@ export function mountWhatsAppWebhook(app:Express){
   const path='/api/integrations/whatsapp/webhook';
   app.get(path,async(q,r)=>{
     try{
-      const settings=await readWhatsAppSettings(pool),credential=await whatsAppCredential(pool,settings);
-      const supplied=String(q.query['hub.verify_token']??''),expected=credential?.verifyToken??'';
-      const equal=expected&&supplied.length===expected.length&&timingSafeEqual(Buffer.from(supplied),Buffer.from(expected));
-      if(q.query['hub.mode']!=='subscribe'||!equal)return void r.status(403).end();
-      r.type('text').send(String(q.query['hub.challenge']??''));
+      const {value}=await whatsAppVerifySource(pool);
+      const challenge=whatsAppChallenge(q.query,value?.verifyToken);
+      if(challenge===undefined)return void r.status(403).end();
+      r.type('text').send(challenge);
     }catch{r.status(503).end();}
   });
   app.post(path,express.raw({type:'application/json',limit:'3mb'}),async(q,r)=>{

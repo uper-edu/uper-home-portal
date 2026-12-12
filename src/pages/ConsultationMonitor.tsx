@@ -502,7 +502,7 @@ const ruleLabels:Record<keyof MonitorSnapshot['rules'],Words>={
   slowSeconds:['回复偏慢（秒）','Slow reply (seconds)','Balasan lambat (detik)'],
   overdueSeconds:['回复超目标（秒）','Reply overdue (seconds)','Balasan lewat target (detik)'],
   staffWarningPercent:['人工期限临近（%）','Staff deadline used (%)','Tenggat staf terpakai (%)'],
-  windowMinutes:['普通回复窗口临近（分钟）','Reply window near end (minutes)','Jendela hampir tutup (menit)'],
+  windowMinutes:['普通回复剩余时间（分钟）','Free-form reply time left (minutes)','Sisa waktu balasan biasa (menit)'],
   sampleMinimum:['失败率最少样本','Minimum failure-rate sample','Sampel minimum rasio gagal'],
   failureWarningPercent:['失败率提示（%）','Failure warning (%)','Peringatan kegagalan (%)'],
   failureCriticalPercent:['失败率重点预警（%）','Critical failure rate (%)','Rasio gagal kritis (%)'],

@@ -11,3 +11,10 @@ export function waMessageIdentity(message:any,contact:any={}){
   if(typeof key!=='string'||key.length>191||!/^[A-Za-z0-9._:-]+$/.test(key))throw Error('whatsapp_identity_invalid');
   return {key,bsuid:typeof bsuid==='string'?bsuid:undefined,waId:typeof waId==='string'?waId:undefined};
 }
+
+export function whatsAppChallenge(query:Record<string,unknown>,token?:string){
+  const supplied=query['hub.verify_token'],challenge=query['hub.challenge'];
+  if(!token||query['hub.mode']!=='subscribe'||typeof supplied!=='string'||typeof challenge!=='string')return;
+  const actual=Buffer.from(supplied),expected=Buffer.from(token);
+  if(actual.length===expected.length&&timingSafeEqual(actual,expected))return challenge;
+}
