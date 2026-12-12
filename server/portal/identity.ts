@@ -98,3 +98,8 @@ export function allowed(
       (access === "read" && !profile.owner && e.roles?.includes("sales")))
   );
 }
+
+export function salesInboxReader(employee:Employee){
+  return employee.active!==false && employee.permissions.includes('crm.read') &&
+    (employee.roles?.includes('sales') || employee.permissions.includes('crm.own') || employee.permissions.includes('crm.leader'))===true;
+}

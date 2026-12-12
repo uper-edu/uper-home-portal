@@ -17,7 +17,8 @@ import {whatsAppPublicSource} from './whatsappAttribution.ts';
 import {readReceptionCustomerProgress} from './enrollmentCrm.ts';
 import {publishReceptionChange,subscribeReceptionChanges,trackReceptionStream} from './receptionEvents.ts';
 import type {Express,Request,Response} from 'express';
-import {platform,type Employee} from './identity.ts';
+import {platform,salesInboxReader,type Employee} from './identity.ts';
+import {portalPublicOrigin} from './enrollmentEmail.ts';
 import {validMutationOrigin} from './accessTransport.ts';
 import {pool,tx} from './store.ts';
 import {invalid} from './trustWorkflow.ts';
@@ -34,10 +35,13 @@ import type {ReceptionChannel} from '../../src/utils/reception.ts';
 const wrap=(fn:(q:Request,r:Response)=>Promise<any>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>r.status(e.status??503).json({error:e.status?e.message:'reception_unavailable'}));
 async function actor(q:Request){const e=await platform.authenticate(q);if(!e||e.active===false)invalid('login_required',401);if(!e.permissions.includes('crm.read'))invalid('reception_forbidden',403);if(q.method!=='GET'&&!validMutationOrigin(q))invalid('reception_origin_forbidden',403);return e;}
 export async function receptionDetail(db:any,e:Employee,ch:ReceptionChannel,id:string){
-  const a=await receptionAccess(db,e,ch,id),row=a.row;
+  const a=await receptionAccess(db,e,ch,id,false,true),row=a.row;
   const history=await readReceptionHistory(db,ch,id),messages=history.messages;
   const customerId=a.source.lead_id?(a.profile.id??a.source.lead_id):null;
-  const peers=await receptionPeers(db,e,customerId,ch,id);
+  const peers=await receptionPeers(db,e,customerId,ch,id,true);
+  if(a.transcriptOnly){
+    return {...history,thread:{id,channel:ch,name:a.profile.fullName??'Anonymous visitor',profile:{owner:a.profile.owner},control:a.source.control,ownerId:row?.owner_id,mode:row?.mode??'auto',revision:row?.revision??0,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at},peers,activities:[],orders:[],pending:[],templates:[],canReply:false,actorId:e.id};
+  }
   const customerProgress=customerId?await readReceptionCustomerProgress(db,{...a.profile,id:customerId}):{records:[],opportunities:[],summary:null};
   const orders=customerProgress.records.filter(record=>record.kind==='order').map(record=>({...record,class_id:record.class?.id,student:record.learnerName,opportunity_id:record.opportunityId,created_at:record.createdAt}));
   const activities=(await db.query('SELECT * FROM reception_activities WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3 ORDER BY created_at DESC,id DESC LIMIT 200',[waEnvironment(),ch,id])).rows;
@@ -77,7 +81,7 @@ export function mountReceptionRoutes(app:Express){
       try{
         const e=await actor(q);
         for(const change of changes){
-          try{await receptionAccess(pool,e,change.channel,change.id);}catch(error){if([403,404].includes((error as any).status))continue;throw error;}
+          try{await receptionAccess(pool,e,change.channel,change.id,false,true);}catch(error){if([403,404].includes((error as any).status))continue;throw error;}
           if(closed)break;
           if(r.writableLength>65536){r.end();break;}
           r.write('event: change\ndata: '+JSON.stringify(change)+'\n\n');
@@ -89,7 +93,7 @@ export function mountReceptionRoutes(app:Express){
     const heartbeat=setInterval(()=>{if(!closed){if(r.writableLength>65536)r.end();else r.write(': heartbeat\n\n');}},20000);heartbeat.unref();
     r.on('close',()=>{closed=true;stopPresence();unsubscribe();untrack();clearInterval(heartbeat);if(batch)clearTimeout(batch);pending.clear();});
   }));
-  app.get(base+'/:channel/:id/history',wrap(async(q,r)=>{const e=await actor(q),ch=q.params.channel as ReceptionChannel,id=String(q.params.id);await receptionAccess(pool,e,ch,id);r.set('Cache-Control','no-store').json(await readReceptionHistory(pool,ch,id,q.query.before,q.query.around));}));
+  app.get(base+'/:channel/:id/history',wrap(async(q,r)=>{const e=await actor(q),ch=q.params.channel as ReceptionChannel,id=String(q.params.id);await receptionAccess(pool,e,ch,id,false,true);r.set('Cache-Control','no-store').json(await readReceptionHistory(pool,ch,id,q.query.before,q.query.around));}));
   app.get(base+'/:channel/:id/course-email',wrap(async(q,r)=>{
     const e=await actor(q),a=await receptionAccess(pool,e,q.params.channel as ReceptionChannel,String(q.params.id));if(!a.canReply)invalid('reception_forbidden',403);
     const record=await readConsultationRecord(pool,q.params.channel as ReceptionChannel,String(q.params.id));if(!record)invalid('consultation_unavailable',404);
@@ -107,8 +111,12 @@ export function mountReceptionRoutes(app:Express){
     const record=await readConsultationRecord(pool,q.params.channel as ReceptionChannel,String(q.params.id));if(!record)invalid('consultation_unavailable',404);
     const saved=(await pool.query("SELECT id,state FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND kind='course_update' AND ((request_id=:p3 AND data->>'$.actor'=:p4) OR JSON_CONTAINS(COALESCE(data->'$.requestAliases',JSON_ARRAY()),:p5))",[waEnvironment(),record.id,q.params.requestId,e.id,JSON.stringify({actor:e.id,requestId:q.params.requestId})])).rows[0];return r.set('Cache-Control','no-store').json(saved??{state:'unconfirmed'});
   }));
-  app.get(base+'/:channel/:id',wrap(async(q,r)=>{const e=await actor(q);r.set('Cache-Control','no-store').json(await receptionDetail(pool,e,q.params.channel as ReceptionChannel,String(q.params.id)));}));
-  app.post(base+'/:channel/:id/read',wrap(async(q,r)=>{const e=await actor(q);await tx(async db=>{const a=await receptionAccess(db,e,q.params.channel as ReceptionChannel,String(q.params.id),true);const state=a.row??(await receptionThread(db,q.params.channel as ReceptionChannel,String(q.params.id),true,true))!;const at=String(a.source.last_inbound_at instanceof Date?a.source.last_inbound_at.toISOString():a.source.updated_at instanceof Date?a.source.updated_at.toISOString():a.source.updated_at);if(state.data.reads?.[e.id]!==at){state.data.reads={...state.data.reads,[e.id]:at};await db.query('UPDATE reception_threads SET data=:p4 WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3',[waEnvironment(),state.channel,state.conversation_id,state.data]);}});r.json({saved:true});}));
+  app.get(base+'/:channel/:id',wrap(async(q,r)=>{
+    const employee=await actor(q), detail=await receptionDetail(pool,employee,q.params.channel as ReceptionChannel,String(q.params.id));
+    const canShareLearnerLinks=salesInboxReader(employee)||employee.permissions.includes('crm.assign');
+    r.set('Cache-Control','no-store').json({...detail,canShareLearnerLinks,learnerOrigin:canShareLearnerLinks?portalPublicOrigin():undefined});
+  }));
+  app.post(base+'/:channel/:id/read',wrap(async(q,r)=>{const e=await actor(q);await tx(async db=>{const a=await receptionAccess(db,e,q.params.channel as ReceptionChannel,String(q.params.id),true,true);const state=a.row??(await receptionThread(db,q.params.channel as ReceptionChannel,String(q.params.id),true,true))!;const at=String(a.source.last_inbound_at instanceof Date?a.source.last_inbound_at.toISOString():a.source.updated_at instanceof Date?a.source.updated_at.toISOString():a.source.updated_at);if(state.data.reads?.[e.id]!==at){state.data.reads={...state.data.reads,[e.id]:at};await db.query('UPDATE reception_threads SET data=:p4 WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3',[waEnvironment(),state.channel,state.conversation_id,state.data]);}});r.json({saved:true});}));
   app.post(base+'/:channel/:id/actions',wrap(async(q,r)=>{const e=await actor(q);const result=await tx(db=>receptionAction(db,e,q.params.channel as ReceptionChannel,String(q.params.id),q.body));publishReceptionChange(q.params.channel as ReceptionChannel,String(q.params.id));r.json(result);}));
   app.post(base+'/:channel/:id/messages',wrap(async(q,r)=>{const e=await actor(q);const result=await tx(db=>receptionReply(db,e,q.params.channel as ReceptionChannel,String(q.params.id),q.body));publishReceptionChange(q.params.channel as ReceptionChannel,String(q.params.id));r.json(result);}));
   app.get(base+'/:channel/:id/results/:requestId',wrap(async(q,r)=>{const e=await actor(q);const a=await receptionAccess(pool,e,q.params.channel as ReceptionChannel,String(q.params.id));const result=(await pool.query('SELECT result FROM crm_operations WHERE actor=:p1 AND request_id=:p2',[e.id,q.params.requestId])).rows[0]?.result;if(!result||result.leadId!==(a.source.lead_id??'visitor:'+q.params.id))invalid('reception_result_unavailable',404);r.json(result);}));

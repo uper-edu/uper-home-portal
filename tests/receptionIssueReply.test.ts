@@ -1,13 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {receptionReplyIssueIds,markReceptionIssueReplies,receptionIssueReplySources} from '../src/utils/receptionIssueReply.ts';
+import {authorizedReceptionIssues,receptionReplyIssueIds,markReceptionIssueReplies,receptionIssueReplySources} from '../src/utils/receptionIssueReply.ts';
 import {receptionNeedsAttention,receptionTiming} from '../src/utils/reception.ts';
 import {receptionWork} from '../src/utils/receptionWork.ts';
 const at='2026-12-09T12:00:00Z';
 const make=():any=>({id:'h',reason:'Two questions',createdAt:at,state:'claimed',owner:'staff',claimSeconds:60,replySeconds:180,issues:[{id:'a',evidenceId:'ma',reason:'Confirm class policy',category:'knowledge_gap',status:'open',createdAt:at},{id:'b',evidenceId:'mb',reason:'Confirm private timetable',category:'business_action',status:'open',createdAt:at}]});
 const reply={helpId:'h',messageId:'reply',actor:'staff',at:'2026-12-09T12:01:00Z',text:'Verified class policy answer'};
+test('only open issues matching authorised return messages are offered for this reply',()=>{
+ const help=make();
+ assert.deepEqual(authorizedReceptionIssues(help,['other']),[]);
+ assert.deepEqual(authorizedReceptionIssues(help,['ma']).map(issue=>issue.id),['a']);
+ assert.deepEqual(authorizedReceptionIssues(help,['ma','mb']).map(issue=>issue.id),['a','b']);
+ markReceptionIssueReplies(help,['a'],'delivered',reply);
+ assert.deepEqual(authorizedReceptionIssues(help,['ma','mb']).map(issue=>issue.id),['b']);
+});
 test('selecting one issue limits pending-message coverage to that issue, while an ordinary reply retains its scope',()=>{
- const h=make();assert.deepEqual(receptionIssueReplySources(h,['a'],['ma','mb','new']),['ma']);assert.deepEqual(receptionIssueReplySources(h,['a'],['mb','new']),[]);assert.deepEqual(receptionIssueReplySources(h,[],['ma','mb']),['ma','mb']);assert.deepEqual(receptionIssueReplySources(h,['a'],[],['ma']),['ma']);assert.deepEqual(receptionIssueReplySources(h,['a'],[],['mb']),[]);
+ const h=make();assert.deepEqual(receptionIssueReplySources(h,['a'],['ma','mb','new']),['ma']);assert.deepEqual(receptionIssueReplySources(h,['a'],['mb','new']),[]);assert.deepEqual(receptionIssueReplySources(h,[],['ma','mb']),['ma','mb']);assert.deepEqual(receptionIssueReplySources(h,['a'],[],['ma']),['ma']);assert.deepEqual(receptionIssueReplySources(h,['a'],[],['mb']),[]);assert.deepEqual(receptionIssueReplySources(h,[],[],['ma']),['ma']);assert.deepEqual(receptionIssueReplySources(h,[],['new'],['ma']),['new','ma']);assert.deepEqual(receptionIssueReplySources(h,[],[],['other']),[]);
 });
 test('staff issue selection rejects another conversation, closed issues and malformed IDs',()=>{
  const h=make();assert.deepEqual(receptionReplyIssueIds(h,['a','a']),['a']);assert.deepEqual(receptionReplyIssueIds(h,undefined),[]);

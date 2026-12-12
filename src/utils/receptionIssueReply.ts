@@ -12,9 +12,14 @@ export function receptionReplyIssueIds(help:ReceptionHelp|undefined,value:unknow
 }
 /** A focused issue reply must not mark unrelated pending customer questions answered. */
 export function receptionIssueReplySources(help:ReceptionHelp|undefined,selected:string[],pending:string[],authorized:readonly string[]=[]){
- if(!selected.length)return pending;
- const sources=new Set(receptionOpenIssues(help).filter(i=>selected.includes(i.id)).flatMap(i=>i.evidenceIds??(i.evidenceId?[i.evidenceId]:[])));
- return [...new Set([...pending.filter(id=>sources.has(id)),...authorized.filter(id=>sources.has(id))])];
+ const open=receptionOpenIssues(help).filter(i=>!selected.length||selected.includes(i.id));
+ const sources=new Set(open.flatMap(i=>i.evidenceIds??(i.evidenceId?[i.evidenceId]:[])));
+ const returned=authorized.filter(id=>sources.has(id));
+ if(!selected.length)return [...new Set([...pending,...returned])];
+ return [...new Set([...pending.filter(id=>sources.has(id)),...returned])];
+}
+export function authorizedReceptionIssues(help:ReceptionHelp|undefined,authorized:readonly string[]){
+ return receptionOpenIssues(help).filter(issue=>(issue.evidenceIds??[issue.evidenceId]).some(source=>source&&authorized.includes(source)));
 }
 export function markReceptionIssueReplies(help:ReceptionHelp|undefined,ids:string[],state:string,reply:{helpId?:string;messageId:string;actor:string;at:string;text?:string}){
  if(!help||reply.helpId!==help.id||!receptionReplyDelivered(state))return [];

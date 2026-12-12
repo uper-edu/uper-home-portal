@@ -1,4 +1,4 @@
-import {allowed,type Employee} from './identity.ts';
+import {allowed,salesInboxReader,type Employee} from './identity.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
 import {waEnvironment} from './whatsappSettings.ts';
 import {canWhatsAppReply} from './whatsappConversations.ts';
@@ -14,8 +14,9 @@ type Db={query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
  * Exact permission and work projections stay shared with detail/mutation code. Full-cohort
  * counts and ranking must not be inferred from the current page. No process cache of ACLs.
  */
-export async function* receptionIndex(db:Db,e:Employee,customerId?:string,search?:string){
+export async function* receptionIndex(db:Db,e:Employee,customerId?:string,search?:string,inboxRead=false){
  const env=waEnvironment();
+ const shared=inboxRead&&salesInboxReader(e);
  for(const channel of ['web','whatsapp'] as const){
   let after='';
   for(;;){
@@ -46,9 +47,9 @@ export async function* receptionIndex(db:Db,e:Employee,customerId?:string,search
    const facts=await receptionQueueFacts(db,channel,ids);
    for(const item of rows){
     const consultation=consultationMap.get(item.id);
-    if(!item.lead_id&&consultation?.lead_id){const root=await canonicalIdentity(db,consultation.lead_id);if(!root||!allowed(e,root.profile))continue;item.lead_id=root.id;item.profile=root.profile;}
+    if(!item.lead_id&&consultation?.lead_id){const root=await canonicalIdentity(db,consultation.lead_id);if(!root||!(shared||allowed(e,root.profile)))continue;item.lead_id=root.id;item.profile=root.profile;}
     if(item.profile?.identityMergedInto){const root=await canonicalIdentity(db,item.lead_id);if(!root)continue;item.profile=root.profile;item.lead_id=root.id;}
-    const p=item.profile??{owner:null,team:'sales'};if(!allowed(e,p))continue;
+    const p=item.profile??{owner:null,team:'sales'};if(!(shared||allowed(e,p)))continue;
     const state:any=map.get(item.id),help=projectReceptionHelp(state?.data?.help,evidence),queue:any=facts.get(item.id)??{};
     const contact=consultation?.data?.contact;
     yield {...queue,consultation:consultation?{id:consultation.id,qualification:consultation.qualification,qualifiedAt:consultation.first_qualified_at,decisionAt:consultation.data?.lastDecisionAt,identityLinkedAt:consultation.data?.identityLinkedAt,summary:consultation.data?.summary??'',facts:consultation.data?.facts?.current??{},reachable:channel==='whatsapp'||!!p.email||!!p.whatsapp||!!contact?.email||!!contact?.whatsapp,followup:followupRecords.has(consultation.id)&&consultation.data?.invitation?.state!=='stopped',invitation:consultation.data?.invitation?.state??'none',declined:consultation.data?.invitation?.state==='declined',stopped:consultation.data?.invitation?.state==='stopped'}:null,identityPending:p.identityLifecycle==='pending'||consultation?.data?.identityReview?.state==='pending',automation:state?.data?.automation,control:item.control,channel,id:item.id,leadId:item.lead_id,customerKey:item.lead_id??'visitor:'+item.id,
@@ -72,7 +73,7 @@ export async function listReception(db:Db,e:Employee,query:any={}){
  const consultationGroups={anonymous:new Set<string>(),customers:new Set<string>(),noRoute:new Set<string>(),followup:new Set<string>(),declined:new Set<string>(),stopped:new Set<string>()};
  const search=String(query.search??'').toLowerCase().trim().slice(0,191),filter=String(query.filter??'all');
  let followTarget:any;
- for await(const item of receptionIndex(db,e,undefined,search)){
+ for await(const item of receptionIndex(db,e,undefined,search,true)){
   const target=receptionFollowTarget([item]);if(target&&(!followTarget||(crmInstant(target.lastAutoReplyAt)?.getTime()??0)>(crmInstant(followTarget.lastAutoReplyAt)?.getTime()??0)))followTarget=target;
   if(query.channel&&query.channel!==item.channel)continue;
   if(search&&!item.historyMatch&&![item.name,item.email,item.phone,...(item.help?.issues??[]).map((i:any)=>i.reason)].some(v=>String(v??'').toLowerCase().includes(search)))continue;
@@ -102,8 +103,8 @@ export async function listReception(db:Db,e:Employee,query:any={}){
  const items=[...groups.values()].sort((a,b)=>compareReceptionWork(a,b,e.id,sort,now)).slice((page-1)*pageSize,page*pageSize).map(r=>({...safe(r),threads:r.threads.map(safe)}));
  return {items,total,page,pageSize,totalPages:Math.max(1,Math.ceil(total/pageSize)),counts,consultationCounts:Object.fromEntries(Object.entries(consultationGroups).map(([key,set])=>[key,set.size])),followTarget:followTarget?safe(followTarget):null,serverTime:new Date(now).toISOString()};
 }
-export async function receptionPeers(db:Db,e:Employee,customerId:string|null,channel:string,id:string){
+export async function receptionPeers(db:Db,e:Employee,customerId:string|null,channel:string,id:string,inboxRead=false){
  if(!customerId)return [];
- const rows=[];for await(const item of receptionIndex(db,e,customerId))rows.push(item);
+ const rows=[];for await(const item of receptionIndex(db,e,customerId,undefined,inboxRead))rows.push(item);
  return rows.sort((a,b)=>compareReceptionWork(a,b,e.id));
 }

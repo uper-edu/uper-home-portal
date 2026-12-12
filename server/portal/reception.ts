@@ -7,7 +7,7 @@ import {receptionServicePolicy,receptionServiceState,receptionReplyDelivered,typ
 import {continueReceptionMessages,pendingReceptionMessages,validateReceptionReplyIds,markReceptionMessageCoverage,releaseReceptionReplyCoverage,continueWebReception,webReceptionReplyIds,markWebReceptionCoverage} from './receptionPending.ts';
 import {publishReceptionChange} from './receptionEvents.ts';
 import {randomUUID,createHash} from 'node:crypto';
-import {allowed,type Employee} from './identity.ts';
+import {allowed,salesInboxReader,type Employee} from './identity.ts';
 import {canClaimRecord} from '../../src/utils/accessControl.ts';
 import {invalid,operation} from './trustWorkflow.ts';
 import {waEnvironment} from './whatsappSettings.ts';
@@ -54,10 +54,11 @@ export async function raiseReceptionHelp(db:any,channel:ReceptionChannel,id:stri
  await receptionActivity(db,row,'system','help.identified','help:'+row.data.help.id,{helpId:row.data.help.id,evidenceId,reason,category:row.data.help.category,identifiedAt:now.toISOString()},leadId);
  return row;
 }
-export async function receptionAccess(db:any,e:Employee,channel:ReceptionChannel,id:string,lock=false){
+export async function receptionAccess(db:any,e:Employee,channel:ReceptionChannel,id:string,lock=false,inboxRead=false){
   if(!['web','whatsapp'].includes(channel))invalid('reception_not_found',404);
   let source:any;
-  if(channel==='whatsapp')source=await waConversationAccess(db,e,id,lock);
+  const shared=inboxRead&&salesInboxReader(e);
+  if(channel==='whatsapp')source=await waConversationAccess(db,e,id,lock,inboxRead);
   else{
     source=(await db.query('SELECT c.*,l.profile FROM conversations c LEFT JOIN portal_leads l ON l.id=c.lead_id WHERE c.id=:p1'+(lock?' FOR UPDATE':''),[id])).rows[0];
     // A confirmed association must NARROW the former anonymous staff scope.
@@ -67,16 +68,17 @@ export async function receptionAccess(db:any,e:Employee,channel:ReceptionChannel
       const association=await readConsultationRecord(db,'web',id);
       if(association?.lead_id){
         const customer=await canonicalIdentity(db,association.lead_id);
-        if(!customer||!allowed(e,customer.profile))invalid('reception_not_found',404);
+        if(!customer||!(shared||allowed(e,customer.profile)))invalid('reception_not_found',404);
         source={...source,lead_id:customer.id,profile:customer.profile};
       }
     }
     if(source?.lead_id&&source.profile?.identityMergedInto)source.profile=(await canonicalIdentity(db,source.lead_id))?.profile;
-    if(!source||!allowed(e,source.profile??{owner:null,team:'sales'}))invalid('reception_not_found',404);
+    if(!source||!(shared||allowed(e,source.profile??{owner:null,team:'sales'})))invalid('reception_not_found',404);
   }
   const profile=source.profile??{owner:null,team:'sales'};
   const canReply=canWhatsAppReply(e,profile)||canClaimRecord(e,profile);
-  return {source,profile,canReply,row:await receptionThread(db,channel,id,false,lock)};
+  const transcriptOnly=shared&&!allowed(e,profile);
+  return {source,profile,transcriptOnly,canReply:!transcriptOnly&&canReply,row:await receptionThread(db,channel,id,false,lock)};
 }
 export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel,id:string,body:any){
   const access=await receptionAccess(db,e,channel,id,true);

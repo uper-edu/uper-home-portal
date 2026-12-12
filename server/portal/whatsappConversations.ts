@@ -4,20 +4,20 @@ import {assertContactReply,currentContact,claimContactRequest,applyContactDecisi
 import {receptionServicePolicy} from '../../src/utils/receptionService.ts';
 import {releaseReceptionReplyCoverage} from './receptionPending.ts';
 import {randomUUID} from 'node:crypto';
-import {allowed,type Employee} from './identity.ts';
+import {allowed,salesInboxReader,type Employee} from './identity.ts';
 import {canClaimRecord,permittedRecord} from '../../src/utils/accessControl.ts';
 import {invalid,operation,fact} from './trustWorkflow.ts';
 import {customerWindow,whatsAppTemplateText} from '../../src/utils/whatsapp.ts';
 import {waEnvironment,readWhatsAppSettings} from './whatsappSettings.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
-export async function waConversationAccess(db:any,employee:Employee,id:string,lock=false){
+export async function waConversationAccess(db:any,employee:Employee,id:string,lock=false,inboxRead=false){
   const row=(await db.query('SELECT c.*,l.profile FROM whatsapp_conversations c JOIN portal_leads l ON l.id=c.lead_id WHERE c.environment=:p1 AND c.id=:p2'+(lock?' FOR UPDATE':''),[waEnvironment(),id])).rows[0];
   if(row?.profile.identityMergedInto){
     const root=await canonicalIdentity(db,row.lead_id);
     if(!root)invalid('whatsapp_conversation_unavailable',404);
     row.profile=root.profile;
   }
-  if(!row||!allowed(employee,row.profile))invalid('whatsapp_conversation_unavailable',404);
+  if(!row||!(allowed(employee,row.profile)||inboxRead&&salesInboxReader(employee)))invalid('whatsapp_conversation_unavailable',404);
   return row;
 }
 export function canWhatsAppReply(employee:Employee,profile:any){

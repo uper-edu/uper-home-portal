@@ -9,7 +9,7 @@ import {ReceptionReplyFocus} from './ReceptionReplyFocus';
 import {CrmOperationLayer} from './CrmOperationLayer';
 import {WhatsAppFeeBadge,WhatsAppCostPreview,WhatsAppBillingReport} from './WhatsAppBilling';
 import {CourseEmailControl} from './CourseEmailControl';
-import {receptionIssueReplySources} from '../../utils/receptionIssueReply';
+import {authorizedReceptionIssues,receptionIssueReplySources} from '../../utils/receptionIssueReply';
 import {ReceptionContactControls} from './ReceptionContactControls';
 import {ReceptionTemplateComposer} from './ReceptionTemplateComposer';
 import {AdminDisclosure} from '../admin/AdminDisclosure';
@@ -79,14 +79,20 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
  const draftKey=selected+(note?':note':'');const d=drafts[draftKey]??'',c=detail?.thread,h:ReceptionHelp|undefined=c?.help,activeHelp=!!h&&h.state!=='resolved',work=receptionWork({...c,canReply:detail?.canReply},actorId,now);
  const mine=c?.ownerId===actorId,canReturn=!!c&&(!activeHelp||(h?.response?receptionReplyDelivered(h.response.state):!!h?.firstReplyAt));
  const replyTo=receptionVisibleReplyIds(detail?.messages??[]);
- const replySources=receptionIssueReplySources(h,issueTargets[selected]??[],replyTo,c?.contactServiceReturn?.messageIds??[]);
+ const authorized=c?.contactServiceReturn?.messageIds??[];
+ const candidates=c?.channel==='web'?authorizedReceptionIssues(h,authorized):[];
+ const explicit=issueTargets[selected]??[];
+ const automatic=!explicit.length&&candidates.length===1;
+ const focusedIssues=automatic?[candidates[0].id]:explicit;
+ const needsChoice=!explicit.length&&candidates.length>1;
+ const replySources=receptionIssueReplySources(h,focusedIssues,replyTo,authorized);
  const contactRestriction=c?.channel==='web'?contactReplyRestriction(c.profile,replySources,c.contactServiceReturn,'web',detail.messages):undefined;
  const contactRestrictionText=contactRestriction==='answered'
   ?t('客户已要求停止主动联系，重新咨询的问题已答复。不能追加消息；仍可保存内部备注。','The customer stopped proactive contact and their new enquiry has been answered. You can still save an internal note.','Pelanggan meminta agar tidak dihubungi secara proaktif dan pertanyaan barunya telah dijawab. Anda masih bisa menyimpan catatan internal.')
   :contactRestriction||work.state==='stopped'
    ?t('客户已要求停止主动联系，当前没有可回复的新问题。仍可保存内部备注。','The customer stopped proactive contact and there is no new enquiry to reply to. You can still save an internal note.','Pelanggan meminta agar tidak dihubungi secara proaktif dan tidak ada pertanyaan baru untuk dibalas. Anda masih bisa menyimpan catatan internal.')
    :undefined;
- const canSend=!!detail?.canReply&&(note||mine&&c.mode!=='auto'&&!contactRestrictionText&&(c.channel!=='whatsapp'||customerWindow(c.lastInboundAt)&&!c.contactReviewPending));
+ const canSend=!!detail?.canReply&&(note||mine&&c.mode!=='auto'&&!needsChoice&&!contactRestrictionText&&(c.channel!=='whatsapp'||customerWindow(c.lastInboundAt)&&!c.contactReviewPending));
  const replyMode=receptionModeControl({...c,canReply:detail?.canReply},actorId);
  function changeReplyMode(manual:boolean){const action=receptionModeAction({...c,canReply:detail?.canReply},actorId,manual,!!activeHelp,canReturn);if(action==='confirm'){stopFollowing();setReturnAuto(true);}else if(action)void mutate('actions',{action,mode:manual?'manual':'auto'});}
  const shortTime=(value:unknown)=>{const date=value instanceof Date?value:typeof value==='string'?crmInstant(value):null;if(!date)return '—';const same=date.toDateString()===new Date(now).toDateString();return same?date.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false}):date.toLocaleDateString('en-CA',{month:'2-digit',day:'2-digit'})+' '+date.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false});};
@@ -218,9 +224,11 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
      <div className="reception-message-content">{isReceptionAttachment(m)&&<div className="reception-attachment"><FileX size={19}/><div><strong>{m.data?.media?.filename||({image:t('图片','Image','Gambar'),audio:t('语音','Audio','Audio'),video:t('视频','Video','Video'),sticker:t('贴纸','Sticker','Stiker')} as Record<string,string>)[m.kind]||t('附件','Attachment','Lampiran')}</strong><small>{t('暂不支持读取内容','Content cannot be read yet','Isi belum dapat dibaca')}{m.data?.media?.mime?' · '+m.data.media.mime:''}</small></div></div>}{m.body&&<MessageBody text={m.body}/>}{m.direction==='out'&&m.kind==='interactive'&&<WhatsAppInteractiveMessage value={m.data?.interactive}/>} {m.direction!=='note'&&<span className="reception-message-meta">{m.direction!=='in'&&<span className="reception-author" title={m.actor==='ai'?t('AI自动生成回复，详见后台记录','AI-generated reply; retained in the backend record','Balasan dibuat AI; tersimpan di catatan backend'):(m.data?.employeeName??m.actor)+' · '+m.actor}>{m.actor==='ai'?t('自动','Auto','Otomatis'):m.actor==='enrollment'?t('报名通知','Enrollment update','Pembaruan pendaftaran'):m.actor==='service'?t('系统','System','Sistem'):m.data?.employeeName??m.actor}</span>}{m.direction==='out'&&c.channel==='whatsapp'&&<WhatsAppFeeBadge value={m.billing??(m.state==='simulated'?{state:'simulation'}:undefined)} lang={lang}/>}<time title={formatCrmEventTime(m.created_at)}>{shortTime(m.created_at)}</time>{m.direction==='out'&&<span title={stateName(m.state)}>{stateName(m.state)} {['delivered','read'].includes(m.state)&&<CheckCheck size={13}/>}</span>}</span>}{reactions.get(m.provider_id)?.emoji&&<span className="reception-reaction" title={t('客户表情回应','Customer reaction','Reaksi pelanggan')} aria-label={t('客户表情回应','Customer reaction','Reaksi pelanggan')}>{reactions.get(m.provider_id).emoji}</span>}</div>
     </article>;})}</div>
 
-   {recordFocus||!detail.canReply||c.ownerId&&!mine?null:c.mode==='auto'&&!mine?null:<form className="reception-composer" aria-describedby={!note&&contactRestrictionText&&(c.channel!=='whatsapp'||customerWindow(c.lastInboundAt))?'reception-contact-reply-restriction':undefined} onSubmit={e=>{e.preventDefault();if(canSend&&d.trim())void mutate('messages',{kind:note?'note':'text',text:d});}}>
+   {recordFocus||!detail.canReply||c.ownerId&&!mine?null:c.mode==='auto'&&!mine?null:<form className="reception-composer" aria-describedby={!note&&contactRestrictionText&&(c.channel!=='whatsapp'||customerWindow(c.lastInboundAt))?'reception-contact-reply-restriction':undefined} onSubmit={e=>{e.preventDefault();if(canSend&&d.trim())void mutate('messages',{kind:note?'note':'text',text:d,...(!note&&c.channel==='web'?{issueIds:focusedIssues,inReplyTo:replySources}:{})});}}>
 
      {!note&&<ReceptionReplyFocus selected={issueTargets[selected]??[]} issues={receptionOpenIssues(h)} messages={detail.messages} lang={lang} busy={busy||!!uncertain} onLocate={locate} onDetails={()=>{stopFollowing();setPane('context');}} onRemove={id=>{stopFollowing();setIssueTargets(old=>({...old,[selected]:(old[selected]??[]).filter(i=>i!==id)}));}}/>}
+     {!note&&automatic&&<p role="status">{t('正在答复','Replying to','Sedang menjawab')} · {candidates[0].reason}</p>}
+     {!note&&needsChoice&&<fieldset><legend>{t('选择本次答复的问题','Choose a question to answer','Pilih pertanyaan untuk dijawab')}</legend>{candidates.map(issue=><button type="button" key={issue.id} onClick={()=>void replyToIssue(issue.id)}>{issue.reason}</button>)}</fieldset>}
      {(note||c.channel==='whatsapp'&&customerWindow(c.lastInboundAt))&&<WhatsAppCostPreview billing={c.channel==='whatsapp'?detail.billing:null} note={note} lang={lang} now={now}/>}
      {emoji&&<ReceptionEmojiPicker lang={lang} isLight={isLight} actorId={actorId} onSelect={insertEmoji} onClose={()=>{setEmoji(false);compose.current?.focus();}}/>}
      {!note&&c.channel==='whatsapp'&&!customerWindow(c.lastInboundAt)&&<ReceptionTemplateComposer key={selected} conversationId={c.id} canManageTemplates={detail.canManageTemplates===true} billing={detail.billing} now={now} templates={detail.templates??[]} profile={c.profile} lang={lang} isLight={isLight} busy={busy||!!uncertain} draft={drafts[selected+':template']??''} onDraft={value=>setDrafts(old=>({...old,[selected+':template']:value}))} onSend={value=>mutate('messages',value)}/>}

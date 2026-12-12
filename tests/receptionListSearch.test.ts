@@ -3,7 +3,7 @@ import test from 'node:test';
 import {listReception} from '../server/portal/receptionList.ts';
 import type {Employee} from '../server/portal/identity.ts';
 
-const actor:Employee={id:'sales',scope:'own',roles:['sales'],teams:['sales'],permissions:['crm.read','crm.write']};
+const actor:Employee={id:'sales',scope:'own',roles:[],teams:['sales'],permissions:['crm.read','crm.write']};
 const time='2026-12-12T00:00:00Z';
 
 function searchFixture(){
@@ -42,4 +42,8 @@ test('list searches historical messages by literal text and never returns inacce
  assert.equal((await listReception(db,actor,{search:'older %_ message',channel:'web'})).total,1);
  assert.equal((await listReception(db,actor,{search:'newer answer'})).total,2);
  assert.equal((await listReception(db,actor)).total,2);
+ const shared=await listReception(db,{...actor,roles:['sales']},{search:'older %_ message'});
+ assert.equal(shared.total,4);
+ assert.ok(shared.items.filter(item=>item.id.endsWith('-hidden')).every(item=>!item.canReply));
+ assert.equal((await listReception(db,{...actor,active:false,roles:['sales']})).total,0);
 });
