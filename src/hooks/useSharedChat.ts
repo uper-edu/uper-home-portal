@@ -240,7 +240,7 @@ export function useSharedChat(source: ChatSource, paused: boolean, legacyThreadI
       if(inFlight){again=again||changed;return;}inFlight=true;
       try{
         const {receptionHeartbeat,resumeReceptionChat}=await import('../services/portalChat');
-        const result=await receptionHeartbeat(conversationId,liveThread.current?.messages.filter(m=>m.role==='assistant'&&m.metadata?.humanService).slice(-100).map(m=>m.request_id)??[]);
+        const result=await receptionHeartbeat(conversationId,liveThread.current?.messages.filter(m=>m.role==='assistant'&&(m.metadata?.humanService||m.status==='completed'&&m.metadata?.monitorCompletedAt)).slice(-100).map(m=>m.request_id)??[]);
         if(result.resume&&!stopped&&visitorScope()===owner)await resumeReceptionChat(conversationId,result.resume);
         if(!stopped&&(changed||result.resume))refreshInBackground();
       }catch{/* Same request ID remains server-owned for reconnect; never create a replacement message. */}

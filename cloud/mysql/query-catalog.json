@@ -246,6 +246,18 @@
       "server/portal/consultationRecords.ts"
     ]
   },
+  "INSERT INTO consultation_monitor_calls\n      (environment,id,channel,conversation_id,message_id,mode,outcome,created_at,provider,model,provider_role,purpose,status,error_code,elapsed_ms,input_tokens,output_tokens)\n      SELECT :p1,c.id,:p2,:p3,:p4,:p5,:p6,UTC_TIMESTAMP(6),c.provider,c.model,c.provider_role,c.purpose,c.status,c.error_code,c.elapsed_ms,c.input_tokens,c.output_tokens\n      FROM JSON_TABLE(:p7,'$[*]' COLUMNS(id CHAR(36) PATH '$.id',provider VARCHAR(32) PATH '$.provider',model VARCHAR(100) PATH '$.model',\n        provider_role VARCHAR(12) PATH '$.role',purpose VARCHAR(40) PATH '$.purpose',status VARCHAR(12) PATH '$.status',\n        error_code VARCHAR(64) PATH '$.error',elapsed_ms INT PATH '$.duration',input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) c": {
+    "sql": "INSERT INTO consultation_monitor_calls\n      (environment,id,channel,conversation_id,message_id,mode,outcome,created_at,provider,model,provider_role,purpose,status,error_code,elapsed_ms,input_tokens,output_tokens)\n      SELECT :p1,c.id,:p2,:p3,:p4,:p5,:p6,UTC_TIMESTAMP(6),c.provider,c.model,c.provider_role,c.purpose,c.status,c.error_code,c.elapsed_ms,c.input_tokens,c.output_tokens\n      FROM JSON_TABLE(:p7,'$[*]' COLUMNS(id CHAR(36) PATH '$.id',provider VARCHAR(32) PATH '$.provider',model VARCHAR(100) PATH '$.model',\n        provider_role VARCHAR(12) PATH '$.role',purpose VARCHAR(40) PATH '$.purpose',status VARCHAR(12) PATH '$.status',\n        error_code VARCHAR(64) PATH '$.error',elapsed_ms INT PATH '$.duration',input_tokens INT PATH '$.input',output_tokens INT PATH '$.output')) c",
+    "sources": [
+      "server/portal/consultationMonitorTelemetry.ts"
+    ]
+  },
+  "INSERT INTO consultation_monitor_reviews\n            (environment,channel,conversation_id,message_id,reviewer,request_id,verdict,categories,note,created_at)\n            VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,CAST(:p8 AS JSON),:p9,UTC_TIMESTAMP(6))": {
+    "sql": "INSERT INTO consultation_monitor_reviews\n            (environment,channel,conversation_id,message_id,reviewer,request_id,verdict,categories,note,created_at)\n            VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,CAST(:p8 AS JSON),:p9,UTC_TIMESTAMP(6))",
+    "sources": [
+      "server/portal/consultationMonitorRoutes.ts"
+    ]
+  },
   "INSERT INTO consultation_records(environment,id,channel,conversation_id,visitor_scope,lead_id,qualification,first_qualified_at,latest_message_id,revision,data,created_at,updated_at)\n  VALUES(:p1,:p2,:p3,:p4,:p5,:p6,'uncertain',NULL,NULL,0,:p7,:p8,:p8) ON DUPLICATE KEY UPDATE id=id": {
     "sql": "INSERT INTO consultation_records(environment,id,channel,conversation_id,visitor_scope,lead_id,qualification,first_qualified_at,latest_message_id,revision,data,created_at,updated_at)\n  VALUES(:p1,:p2,:p3,:p4,:p5,:p6,'uncertain',NULL,NULL,0,:p7,:p8,:p8) ON DUPLICATE KEY UPDATE id=id",
     "sources": [
@@ -1102,6 +1114,18 @@
       "server/portal/trustRoutes.ts"
     ]
   },
+  "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'monitor.review.saved',:p2)": {
+    "sql": "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'monitor.review.saved',:p2)",
+    "sources": [
+      "server/portal/consultationMonitorRoutes.ts"
+    ]
+  },
+  "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'monitor.rules.saved',:p2)": {
+    "sql": "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'monitor.rules.saved',:p2)",
+    "sources": [
+      "server/portal/consultationMonitorRoutes.ts"
+    ]
+  },
   "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'record.amend',:p2)": {
     "sql": "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'record.amend',:p2)",
     "sources": [
@@ -1268,6 +1292,7 @@
   "INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE id=id": {
     "sql": "INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE id=id",
     "sources": [
+      "server/portal/consultationMonitorRoutes.ts",
       "server/portal/enrollmentCatalog.ts",
       "server/portal/enrollmentMail.ts",
       "server/portal/faculty.ts",
@@ -3010,6 +3035,12 @@
       "server/portal/reception.ts"
     ]
   },
+  "SELECT created_at FROM portal_audit WHERE actor='manual-sql' AND action='schema.consultation-monitor.20261211204926' AND data->>'$.environment'=:p1 ORDER BY id LIMIT 1": {
+    "sql": "SELECT created_at FROM portal_audit WHERE actor='manual-sql' AND action='schema.consultation-monitor.20261211204926' AND data->>'$.environment'=:p1 ORDER BY id LIMIT 1",
+    "sources": [
+      "server/portal/consultationMonitor.ts"
+    ]
+  },
   "SELECT created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='in'": {
     "sql": "SELECT created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='in'",
     "sources": [
@@ -3350,6 +3381,12 @@
     "sql": "SELECT e.id,e.event_name,e.mode,e.state,e.occurred_at,t.first_source\n    FROM meta_conversion_events e LEFT JOIN meta_conversion_touches t ON t.environment=e.environment AND t.id=e.touch_id\n    WHERE e.environment=:p1 AND e.mode='live' AND e.state='accepted' AND e.event_name IN ('Lead','InitiateCheckout','Purchase')\n      AND e.occurred_at>=:p2 AND e.occurred_at<:p3",
     "sources": [
       "server/portal/metaAdsPerformance.ts"
+    ]
+  },
+  "SELECT e.id,e.event_name,e.state,e.reason,e.attempts,e.mode,e.occurred_at,\n            SUBSTRING(e.business_key,7) AS order_id FROM meta_conversion_events e\n            WHERE e.environment=:p1 AND e.business_key IN (\n              SELECT CONCAT('order:',id) FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) monitor_orders\n            ) AND (e.occurred_at>=:p3 AND e.occurred_at<:p4 OR e.state IN ('pending','sending','unknown'))": {
+    "sql": "SELECT e.id,e.event_name,e.state,e.reason,e.attempts,e.mode,e.occurred_at,\n            SUBSTRING(e.business_key,7) AS order_id FROM meta_conversion_events e\n            WHERE e.environment=:p1 AND e.business_key IN (\n              SELECT CONCAT('order:',id) FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) monitor_orders\n            ) AND (e.occurred_at>=:p3 AND e.occurred_at<:p4 OR e.state IN ('pending','sending','unknown'))",
+    "sources": [
+      "server/portal/consultationMonitor.ts"
     ]
   },
   "SELECT e.kind,e.interest_id,\n        DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_waitlist w JOIN enrollment_interest_events e ON e.kind='vacancy' AND e.interest_id=w.id\n        WHERE w.email=:p1 GROUP BY e.kind,e.interest_id\n        UNION ALL\n        SELECT e.kind,e.interest_id,DATE_FORMAT(MAX(e.created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS updatedAt\n        FROM enrollment_demands d JOIN enrollment_interest_events e ON e.kind='match' AND e.interest_id=d.id\n        WHERE d.email=:p1 GROUP BY e.kind,e.interest_id": {
@@ -3848,6 +3885,13 @@
     "sql": "SELECT id FROM hsk_attempts WHERE id=:p1 AND",
     "sources": [
       "server/portal/notificationTarget.ts"
+    ]
+  },
+  "SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked": {
+    "sql": "SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked",
+    "sources": [
+      "server/portal/consultationConversion.ts",
+      "server/portal/consultationMonitor.ts"
     ]
   },
   "SELECT id FROM messages WHERE conversation_id=:p1 AND role='user' AND JSON_CONTAINS(:p2,JSON_QUOTE(id)) AND metadata->>'$.handling.version'=:p3": {
@@ -4551,6 +4595,18 @@
       "server/portal/promotionReviews.ts"
     ]
   },
+  "SELECT id,LEFT(body,240) AS question,MIN(created_at) OVER () AS first_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1": {
+    "sql": "SELECT id,LEFT(body,240) AS question,MIN(created_at) OVER () AS first_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 1",
+    "sources": [
+      "server/portal/consultationConversion.ts"
+    ]
+  },
+  "SELECT id,LEFT(content,240) AS question,MIN(created_at) OVER () AS first_at FROM messages WHERE :p1 IS NOT NULL AND conversation_id=:p2 AND role='user' ORDER BY created_at DESC,id DESC LIMIT 1": {
+    "sql": "SELECT id,LEFT(content,240) AS question,MIN(created_at) OVER () AS first_at FROM messages WHERE :p1 IS NOT NULL AND conversation_id=:p2 AND role='user' ORDER BY created_at DESC,id DESC LIMIT 1",
+    "sources": [
+      "server/portal/consultationConversion.ts"
+    ]
+  },
   "SELECT id,message_id,created_at FROM whatsapp_jobs WHERE environment=:p1 AND conversation_id=:p2 AND state='pending' FOR UPDATE": {
     "sql": "SELECT id,message_id,created_at FROM whatsapp_jobs WHERE environment=:p1 AND conversation_id=:p2 AND state='pending' FOR UPDATE",
     "sources": [
@@ -5138,6 +5194,18 @@
       "cloud/mysql/runtime.mjs"
     ]
   },
+  "SELECT m.body AS reply,m.created_at,(SELECT GROUP_CONCAT(u.body ORDER BY u.created_at,u.id SEPARATOR ' / ') FROM whatsapp_messages u WHERE u.environment=m.environment AND u.conversation_id=m.conversation_id AND u.direction='in' AND JSON_CONTAINS(m.data->'$.receptionReplyTo',JSON_QUOTE(u.id))) AS question FROM whatsapp_messages m WHERE m.environment=:p1 AND m.conversation_id=:p2 AND m.id=:p3 AND m.direction='out' AND m.actor='ai' AND m.state IN ('delivered','read')": {
+    "sql": "SELECT m.body AS reply,m.created_at,(SELECT GROUP_CONCAT(u.body ORDER BY u.created_at,u.id SEPARATOR ' / ') FROM whatsapp_messages u WHERE u.environment=m.environment AND u.conversation_id=m.conversation_id AND u.direction='in' AND JSON_CONTAINS(m.data->'$.receptionReplyTo',JSON_QUOTE(u.id))) AS question FROM whatsapp_messages m WHERE m.environment=:p1 AND m.conversation_id=:p2 AND m.id=:p3 AND m.direction='out' AND m.actor='ai' AND m.state IN ('delivered','read')",
+    "sources": [
+      "server/portal/consultationMonitorRoutes.ts"
+    ]
+  },
+  "SELECT m.content AS reply,m.created_at,(SELECT u.content FROM messages u WHERE u.conversation_id=m.conversation_id AND u.request_id=m.request_id AND u.role='user') AS question FROM messages m WHERE :p1 IS NOT NULL AND m.conversation_id=:p2 AND m.id=:p3 AND m.role='assistant' AND m.model IS NOT NULL AND m.error IS NULL AND m.status='completed' AND COALESCE(m.metadata->>'$.monitorOutcome','completed')<>'deferred'": {
+    "sql": "SELECT m.content AS reply,m.created_at,(SELECT u.content FROM messages u WHERE u.conversation_id=m.conversation_id AND u.request_id=m.request_id AND u.role='user') AS question FROM messages m WHERE :p1 IS NOT NULL AND m.conversation_id=:p2 AND m.id=:p3 AND m.role='assistant' AND m.model IS NOT NULL AND m.error IS NULL AND m.status='completed' AND COALESCE(m.metadata->>'$.monitorOutcome','completed')<>'deferred'",
+    "sources": [
+      "server/portal/consultationMonitorRoutes.ts"
+    ]
+  },
   "SELECT m.content,m.created_at FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.conversation_id=:p1 AND (m.id=:p2 OR m.request_id=:p2) AND m.role='user' AND (c.lead_id=:p3 OR c.lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p3)) ORDER BY m.created_at LIMIT 1": {
     "sql": "SELECT m.content,m.created_at FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.conversation_id=:p1 AND (m.id=:p2 OR m.request_id=:p2) AND m.role='user' AND (c.lead_id=:p3 OR c.lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p3)) ORDER BY m.created_at LIMIT 1",
     "sources": [
@@ -5184,6 +5252,18 @@
     "sql": "SELECT m.id,m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.id=:p1 AND (c.lead_id=:p2 OR c.lead_id IN (SELECT id FROM portal_leads WHERE profile->>'$.identityMergedInto'=:p2))",
     "sources": [
       "server/portal/notificationTarget.ts"
+    ]
+  },
+  "SELECT m.id,m.conversation_id,LEFT(m.body,220) AS preview,\n                m.data->>'$.businessPhoneLast4' AS recorded_number,\n                (SELECT b.data->>'$.businessPhoneLast4' FROM whatsapp_billing_messages b\n                 WHERE b.environment=m.environment AND b.message_id=m.id AND b.conversation_id=m.conversation_id\n                 ORDER BY b.updated_at DESC,b.id DESC LIMIT 1) AS billed_number,\n                (SELECT b.phone_number_id FROM whatsapp_billing_messages b\n                 WHERE b.environment=m.environment AND b.message_id=m.id AND b.conversation_id=m.conversation_id\n                 ORDER BY b.updated_at DESC,b.id DESC LIMIT 1) AS billed_number_id,\n                EXISTS(\n                SELECT 1 FROM whatsapp_messages recovered WHERE recovered.environment=m.environment AND recovered.conversation_id=m.conversation_id\n                AND recovered.direction='out' AND recovered.state IN ('read','delivered')\n                AND (recovered.created_at>m.created_at OR (recovered.created_at=m.created_at AND recovered.id<>m.id))\n                AND JSON_OVERLAPS(recovered.data->'$.receptionReplyTo',m.data->'$.receptionReplyTo')\n              ) AS recovered FROM whatsapp_messages m WHERE m.environment=:p1 AND m.id IN (SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) focus_ids)": {
+    "sql": "SELECT m.id,m.conversation_id,LEFT(m.body,220) AS preview,\n                m.data->>'$.businessPhoneLast4' AS recorded_number,\n                (SELECT b.data->>'$.businessPhoneLast4' FROM whatsapp_billing_messages b\n                 WHERE b.environment=m.environment AND b.message_id=m.id AND b.conversation_id=m.conversation_id\n                 ORDER BY b.updated_at DESC,b.id DESC LIMIT 1) AS billed_number,\n                (SELECT b.phone_number_id FROM whatsapp_billing_messages b\n                 WHERE b.environment=m.environment AND b.message_id=m.id AND b.conversation_id=m.conversation_id\n                 ORDER BY b.updated_at DESC,b.id DESC LIMIT 1) AS billed_number_id,\n                EXISTS(\n                SELECT 1 FROM whatsapp_messages recovered WHERE recovered.environment=m.environment AND recovered.conversation_id=m.conversation_id\n                AND recovered.direction='out' AND recovered.state IN ('read','delivered')\n                AND (recovered.created_at>m.created_at OR (recovered.created_at=m.created_at AND recovered.id<>m.id))\n                AND JSON_OVERLAPS(recovered.data->'$.receptionReplyTo',m.data->'$.receptionReplyTo')\n              ) AS recovered FROM whatsapp_messages m WHERE m.environment=:p1 AND m.id IN (SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) focus_ids)",
+    "sources": [
+      "server/portal/consultationMonitorRoutes.ts"
+    ]
+  },
+  "SELECT m.id,m.conversation_id,LEFT(m.content,220) AS preview FROM messages m WHERE :p1 IS NOT NULL AND m.id IN (SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) focus_ids)": {
+    "sql": "SELECT m.id,m.conversation_id,LEFT(m.content,220) AS preview FROM messages m WHERE :p1 IS NOT NULL AND m.id IN (SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) focus_ids)",
+    "sources": [
+      "server/portal/consultationMonitorRoutes.ts"
     ]
   },
   "SELECT m.id,m.created_at,m.data->>'$.handling.state' AS handling_state,j.state AS job_state FROM whatsapp_messages m LEFT JOIN whatsapp_jobs j ON j.environment=m.environment AND j.message_id=m.id AND j.conversation_id=m.conversation_id WHERE m.environment=:p1 AND m.conversation_id=:p2 AND m.direction='in' AND m.kind<>'reaction' AND m.data->>'$.handling.version'=:p3 AND m.data->>'$.handling.state' IN ('pending','deferred','queued','delivery_unknown','delivery_failed') ORDER BY m.created_at,m.id LIMIT 100": {
@@ -6213,6 +6293,8 @@
   "SELECT value FROM portal_settings WHERE id=:p1": {
     "sql": "SELECT value FROM portal_settings WHERE id=:p1",
     "sources": [
+      "server/portal/consultationMonitor.ts",
+      "server/portal/consultationMonitorRoutes.ts",
       "server/portal/consultationRecords.ts",
       "server/portal/faculty.ts",
       "server/portal/gaSettings.ts",
@@ -6243,6 +6325,7 @@
   "SELECT value FROM portal_settings WHERE id=:p1 FOR UPDATE": {
     "sql": "SELECT value FROM portal_settings WHERE id=:p1 FOR UPDATE",
     "sources": [
+      "server/portal/consultationMonitorRoutes.ts",
       "server/portal/enrollmentCatalog.ts",
       "server/portal/enrollmentMail.ts",
       "server/portal/enrollmentTemplates.ts",
@@ -6338,6 +6421,12 @@
     "sql": "SELECT value->>'$.teaching.level' AS level, JSON_EXTRACT(value,'$.teaching.introduction') AS introduction\n    FROM crm_courses\n    WHERE JSON_EXTRACT(value,'$.active')=true AND value->>'$.teaching.level' IN (:p1)",
     "sources": [
       "server/portal/chatCourseContent.ts"
+    ]
+  },
+  "SELECT verdict,categories,note,created_at FROM consultation_monitor_reviews WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3 AND message_id=:p4": {
+    "sql": "SELECT verdict,categories,note,created_at FROM consultation_monitor_reviews WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3 AND message_id=:p4",
+    "sources": [
+      "server/portal/consultationMonitorRoutes.ts"
     ]
   },
   "SELECT verified_at FROM enrollment_email_attempts WHERE environment=:p1 AND id=:p2 AND email=:p3 AND verification_state='verified'": {
@@ -7339,8 +7428,8 @@
       "server/portal/chat.ts"
     ]
   },
-  "UPDATE messages SET content=:p2,status=:p3,model=:p4,error=:p5,metadata=JSON_SET(metadata,'$.priceCatalogueVersion',:p6,'$.enrollment',CAST(:p7 AS JSON),'$.consultationConstraints',CAST(:p8 AS JSON),'$.recommendationDeferral',CAST(:p9 AS JSON),'$.suggestedPrompts',CAST(:p10 AS JSON),'$.workspaceEntry',CAST(:p11 AS JSON)) WHERE id=:p1": {
-    "sql": "UPDATE messages SET content=:p2,status=:p3,model=:p4,error=:p5,metadata=JSON_SET(metadata,'$.priceCatalogueVersion',:p6,'$.enrollment',CAST(:p7 AS JSON),'$.consultationConstraints',CAST(:p8 AS JSON),'$.recommendationDeferral',CAST(:p9 AS JSON),'$.suggestedPrompts',CAST(:p10 AS JSON),'$.workspaceEntry',CAST(:p11 AS JSON)) WHERE id=:p1",
+  "UPDATE messages SET content=:p2,status=:p3,model=:p4,error=:p5,metadata=JSON_SET(metadata,'$.priceCatalogueVersion',:p6,'$.enrollment',CAST(:p7 AS JSON),'$.consultationConstraints',CAST(:p8 AS JSON),'$.recommendationDeferral',CAST(:p9 AS JSON),'$.suggestedPrompts',CAST(:p10 AS JSON),'$.workspaceEntry',CAST(:p11 AS JSON),'$.monitorCompletedAt',:p12,'$.monitorOutcome',:p13) WHERE id=:p1": {
+    "sql": "UPDATE messages SET content=:p2,status=:p3,model=:p4,error=:p5,metadata=JSON_SET(metadata,'$.priceCatalogueVersion',:p6,'$.enrollment',CAST(:p7 AS JSON),'$.consultationConstraints',CAST(:p8 AS JSON),'$.recommendationDeferral',CAST(:p9 AS JSON),'$.suggestedPrompts',CAST(:p10 AS JSON),'$.workspaceEntry',CAST(:p11 AS JSON),'$.monitorCompletedAt',:p12,'$.monitorOutcome',:p13) WHERE id=:p1",
     "sources": [
       "server/portal/chat.ts"
     ]
@@ -7367,6 +7456,12 @@
     "sql": "UPDATE messages SET metadata=JSON_SET(metadata,'$.handling',CAST(:p3 AS JSON)) WHERE conversation_id=:p1 AND request_id=:p2",
     "sources": [
       "server/portal/receptionPending.ts"
+    ]
+  },
+  "UPDATE messages SET metadata=JSON_SET(metadata,'$.monitorDisplayedAt',:p3)\n      WHERE conversation_id=:p1 AND role='assistant' AND status='completed' AND model IS NOT NULL\n      AND NULLIF(metadata->>'$.monitorCompletedAt','null') IS NOT NULL AND metadata->>'$.monitorDisplayedAt' IS NULL\n      AND request_id IN (SELECT request_id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(request_id VARCHAR(191) PATH '$')) j)": {
+    "sql": "UPDATE messages SET metadata=JSON_SET(metadata,'$.monitorDisplayedAt',:p3)\n      WHERE conversation_id=:p1 AND role='assistant' AND status='completed' AND model IS NOT NULL\n      AND NULLIF(metadata->>'$.monitorCompletedAt','null') IS NOT NULL AND metadata->>'$.monitorDisplayedAt' IS NULL\n      AND request_id IN (SELECT request_id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(request_id VARCHAR(191) PATH '$')) j)",
+    "sources": [
+      "server/portal/reception.ts"
     ]
   },
   "UPDATE messages SET metadata=JSON_SET(metadata,'$.taskId',:p2,'$.taskOperation',:p3) WHERE id=:p1": {
@@ -7816,6 +7911,7 @@
   "UPDATE portal_settings SET value=:p2 WHERE id=:p1": {
     "sql": "UPDATE portal_settings SET value=:p2 WHERE id=:p1",
     "sources": [
+      "server/portal/consultationMonitorRoutes.ts",
       "server/portal/enrollmentCatalog.ts",
       "server/portal/enrollmentMail.ts",
       "server/portal/faculty.ts",

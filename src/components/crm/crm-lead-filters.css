@@ -458,6 +458,10 @@
   color:var(--admin-text);
   background:var(--admin-surface);
 }
+.crm-detail-choice > .crm-filter-dimension-button.is-selected{
+  border-color:var(--cf-accent);background:var(--cf-selected);font-weight:600;
+}
+.crm-detail-choice .crm-choice-active-mark{flex:none;color:var(--cf-accent)}
 .crm-detail-choice-popup button.crm-filter-option {
   min-height:36px;
   align-items:center;
@@ -467,6 +471,8 @@
 .crm-detail-choice-popup .crm-filter-option:has(.crm-choice-detail){align-items:flex-start}
 .crm-detail-choice-popup .crm-filter-option[aria-selected="true"]{font-weight:600}
 .crm-detail-choice-popup .crm-filter-selection-mark{color:var(--admin-action)}
+.crm-detail-choice-popup .crm-choice-count{flex:none;margin-inline-start:auto;text-align:end;white-space:nowrap;
+  color:var(--admin-muted);font-variant-numeric:tabular-nums}
 .crm-detail-choice-popup .crm-filter-option:focus-visible,
 .crm-detail-choice-popup .crm-filter-option-search:focus-visible,
 .crm-detail-choice > .crm-filter-dimension-button:focus-visible{outline:2px solid var(--admin-focus);outline-offset:-2px}

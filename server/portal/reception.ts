@@ -258,12 +258,18 @@ export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,
   });
 }
 export async function receptionVisitorSeen(db:any,id:string,receivedRequests:string[]=[]){
-  const row=await receptionThread(db,'web',id,false,true);if(!row)return;
+  const shown=receivedRequests.length?await db.query(
+    `UPDATE messages SET metadata=JSON_SET(metadata,'$.monitorDisplayedAt',:p3)
+      WHERE conversation_id=:p1 AND role='assistant' AND status='completed' AND model IS NOT NULL
+      AND NULLIF(metadata->>'$.monitorCompletedAt','null') IS NOT NULL AND metadata->>'$.monitorDisplayedAt' IS NULL
+      AND request_id IN (SELECT request_id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(request_id VARCHAR(191) PATH '$')) j)`,
+    [id,JSON.stringify(receivedRequests),new Date().toISOString()]):undefined;
+  const row=await receptionThread(db,'web',id,false,true);if(!row)return Number(shown?.rowCount??0);
   row.data.lastSeenAt=new Date().toISOString();
   await db.query('UPDATE reception_threads SET data=:p4 WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3',[waEnvironment(),'web',id,row.data]);
   const pending=(await db.query("SELECT a.actor,a.data FROM reception_activities a WHERE a.environment=:p1 AND a.channel='web' AND a.conversation_id=:p2 AND a.kind='message.submitted' AND EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=:p2 AND m.id=a.data->>'$.messageId' AND JSON_CONTAINS(:p3,JSON_QUOTE(m.request_id))) AND NOT EXISTS(SELECT 1 FROM reception_activities d WHERE d.environment=a.environment AND d.event_key=CONCAT('message:',a.data->>'$.messageId',':delivered'))",[waEnvironment(),id,JSON.stringify(receivedRequests)])).rows;
   for(const m of pending)await markReceptionDelivery(db,'web',id,m.data.messageId,m.actor,'delivered');
-  return pending.length;
+  return pending.length+Number(shown?.rowCount??0);
 }
 export async function storeReceptionDraft(db:any,channel:ReceptionChannel,id:string,text:string,evidence:string){
   const row=await receptionThread(db,channel,id,true,true);

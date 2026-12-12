@@ -1,3 +1,4 @@
+import {Check} from 'lucide-react';
 import {AdminSearchField} from './AdminSearchField';
 import {adminFieldName,useAdminField} from '../AdminForm';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -8,6 +9,7 @@ export interface AdminSelectChoice {
   value: string;
   label: string;
   description?: string;
+  count?: number;
   disabled?: boolean;
   group?: string;
 }
@@ -21,6 +23,7 @@ export function AdminSingleSelect({
   isLight,
   searchable = false,
   searchByValue = false,
+  activeFilter = false,
   disabled = false,
   className = "",
   multiple = false,
@@ -46,6 +49,7 @@ export function AdminSingleSelect({
   isLight: boolean;
   searchable?: boolean;
   searchByValue?: boolean;
+  activeFilter?: boolean;
   disabled?: boolean;
   className?: string;
   multiple?: boolean;
@@ -64,6 +68,7 @@ export function AdminSingleSelect({
   const [position, setPosition] = useState({ top: 0, left: 0, width: 240 });
   const t = (en: string, zh: string) =>
     lang === "id" ? crmId(en) : lang === "zh" ? zh : en;
+  const numberFormat = options.some(option => option.count !== undefined) ? new Intl.NumberFormat(lang) : undefined;
   const selectedValues = multiple ? values : [value];
   const selected = options.find((option) => option.value === value);
   const visible = options.filter(
@@ -73,9 +78,19 @@ export function AdminSingleSelect({
         .toLocaleLowerCase()
         .includes(query.trim().toLocaleLowerCase()),
   );
+  const focusPopupItem = (item?: HTMLElement | null) => {
+    if (!item) return;
+    item.focus({ preventScroll: true });
+    const list = item.closest<HTMLElement>('.crm-filter-options');
+    if (!list) return;
+    const bounds = list.getBoundingClientRect();
+    const choice = item.getBoundingClientRect();
+    if (choice.top < bounds.top) list.scrollTop += choice.top - bounds.top;
+    else if (choice.bottom > bounds.bottom) list.scrollTop += choice.bottom - bounds.bottom;
+  };
   const close = () => {
     setOpen(false);
-    trigger.current?.focus();
+    trigger.current?.focus({ preventScroll: true });
   };
   useLayoutEffect(() => {
     if (!open) return;
@@ -119,7 +134,7 @@ export function AdminSingleSelect({
         setOpen(false);
     };
     document.addEventListener("pointerdown", dismiss);
-    (
+    focusPopupItem(
       popup.current?.querySelector<HTMLElement>('input[type="search"]') ||
       popup.current?.querySelector<HTMLElement>(
         '[aria-selected="true"]:not(:disabled)',
@@ -127,7 +142,7 @@ export function AdminSingleSelect({
       popup.current?.querySelector<HTMLElement>(
         '[role="option"]:not(:disabled)',
       )
-    )?.focus();
+    );
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [open]);
   useEffect(() => {
@@ -155,7 +170,7 @@ export function AdminSingleSelect({
           : (event.target === field ? firstChoice ?? footerButtons[0] : footerButtons[0]);
       if (next) {
         event.preventDefault();
-        next.focus();
+        focusPopupItem(next);
       } else close();
       return;
     }
@@ -181,7 +196,7 @@ export function AdminSingleSelect({
             ? (current + 1) % items.length
             : (current <= 0 ? items.length : current) - 1;
     event.preventDefault();
-    items[next]?.focus();
+    focusPopupItem(items[next]);
   };
   return (
     <div
@@ -191,7 +206,7 @@ export function AdminSingleSelect({
       <button
         ref={trigger}
         type="button"
-        className="crm-filter-dimension-button"
+        className={'crm-filter-dimension-button'+(activeFilter?' is-selected':'')}
         id={controlId||field?.id}
         role={!multiple||required?'combobox':undefined}
         aria-required={required||undefined}
@@ -199,7 +214,8 @@ export function AdminSingleSelect({
         aria-describedby={describedBy}
         data-admin-has-value={multiple?values.length>0:!!value}
         aria-label={label}
-        aria-description={displayValue||(selected?[selected.label,selected.description].filter(Boolean).join('; '):!multiple?emptyLabel:undefined)}
+        aria-description={[displayValue||(selected?[selected.label,selected.description].filter(Boolean).join('; '):!multiple?emptyLabel:undefined),
+          activeFilter?(lang==='id'?'Filter aktif':t('Filter applied','筛选已启用')):undefined].filter(Boolean).join('; ')||undefined}
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -216,6 +232,7 @@ export function AdminSingleSelect({
           } else keyboard(event);
         }}
       >
+        {activeFilter&&<Check size={14} className="crm-choice-active-mark" aria-hidden="true"/>}
         <span className={'crm-filter-dimension-value'+(selected?.description&&!displayValue?' crm-choice-detail':'')}>
           {selected?.description&&!displayValue&&!multiple?<><span className="crm-choice-title">{selected.label}</span><span className="crm-choice-description">{selected.description}</span></>:displayValue ??
             (multiple
@@ -310,6 +327,7 @@ export function AdminSingleSelect({
                       </span>
                     )}
                     <span className={option.description?'crm-choice-detail':undefined}>{option.description?<><span className="crm-choice-title">{option.label}</span><span className="crm-choice-description">{option.description}</span></>:option.label}</span>
+                    {option.count !== undefined && <span className="crm-choice-count">{numberFormat?.format(option.count)}</span>}
                   </button>
                  </Fragment>
                 ))}

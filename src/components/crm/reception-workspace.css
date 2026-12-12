@@ -286,3 +286,13 @@ body:has(.reception-workspace[data-standalone]) .admin-header,body:has(.receptio
 [data-admin-workspace="crm"]:has(.reception-workspace),
 .reception-workspace,
 .reception-workspace :where(*){transition-property:transform,opacity}
+
+.reception-record-bar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--admin-border);font-size:13px}
+.reception-record-bar>button{display:inline-flex;align-items:center;gap:5px;color:var(--admin-action)}
+.reception-record-bar>button:last-child{margin-inline-start:auto}
+.reception-record-notice{padding:8px 14px;margin:0}
+.reception-message[data-monitor-focus] .reception-message-content{outline:2px solid var(--admin-info);outline-offset:2px}
+.reception-record-marker{display:inline-flex;align-items:center;gap:4px;color:var(--admin-info);font-size:12px;font-weight:700;margin-bottom:5px}
+.reception-diagnostic-content>.reception-event-focus[data-monitor-focus]{border:1px solid var(--admin-danger-border);border-inline-start:3px solid var(--admin-danger);background:var(--admin-danger-bg);padding:12px;border-radius:8px}
+
+.reception-record-reason{display:block;margin:0 0 6px;color:var(--admin-danger);font-size:12px}

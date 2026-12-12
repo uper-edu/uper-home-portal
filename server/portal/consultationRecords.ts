@@ -149,6 +149,7 @@ export async function linkConsultationCustomer(db:ConsultationDb,visitorId:strin
   if(contact?.email&&!aliases.some(p=>typeof p.email==='string'&&contact.email.toLowerCase()===p.email.trim().toLowerCase()))continue;
   if(contact?.whatsapp){const {parseContactPhone}=await import('../../src/utils/contactPhone.ts');const current=parseContactPhone(contact.whatsapp);if(!current||!aliases.some(p=>parseContactPhone(p.whatsapp)?.number===current.number))continue;}
   const data={...record.data};
+  if(!record.lead_id)data.identityLinkedAt=new Date().toISOString();
   if(data.identityReview?.reason==='unverified_contact_matches_existing')data.identityReview={...data.identityReview,state:'resolved',resolvedBy:'normal_identity_flow'};
   await db.query('UPDATE consultation_records SET lead_id=:p3,data=:p4 WHERE environment=:p1 AND id=:p2',[env,record.id,customer.id,data]);
   await db.query('UPDATE consultation_acquisitions SET lead_id=:p3 WHERE environment=:p1 AND record_id=:p2 AND lead_id IS NULL',[env,record.id,customer.id]);

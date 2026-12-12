@@ -240,7 +240,7 @@ publicPages['/privacy']={title:['Privacy and ad measurement','Privasi dan penguk
 publicPages['/chat']={title:['Mandarin Course Advice','Konsultasi Kursus Mandarin','中文课程咨询'],description:['Ask UPER about HSK levels, live online Mandarin classes, tuition and enrollment. Start an AI consultation or contact a human advisor.','Tanyakan kepada UPER tentang level HSK, kelas Mandarin online langsung, biaya, dan pendaftaran. Mulai konsultasi AI atau hubungi konsultan.','咨询 UPER 的 HSK 级别、在线中文直播课、学费和报名，开始 AI 咨询或联系人工顾问。']};
 export function isPrivatePath(pathname: string) {
   if (/^\/enrollment\//i.test(pathname)||/^\/chat\//i.test(pathname)) return true;
-  return /^\/(?:crm|inbox|academics|finance|sales|cms|system|studio|consult|style-guide|api)(?:\/|$)/i.test(pathname);
+  return /^\/(?:crm|inbox|monitor|academics|finance|sales|cms|system|studio|consult|style-guide|api)(?:\/|$)/i.test(pathname);
 }
 export function cleanPath(pathname: string) {
   const p = pathname.replace(/\/{2,}/g, "/").replace(/\/$/, "") || "/";
@@ -329,7 +329,7 @@ export function resolveMetadata(
       !!page ||
       enrollmentHelp ||
       dynamic ||
-      /^\/(crm|inbox|academics|finance|sales|cms|system|chat|consult|style-guide|chat\/session)$/i.test(path);
+      /^\/(crm|inbox|monitor|academics|finance|sales|cms|system|chat|consult|style-guide|chat\/session)$/i.test(path);
   let title: string, description: string;
   if (workspaceNames[workspace])
     ({ title, description } = workspaceMetadata(
@@ -349,6 +349,9 @@ export function resolveMetadata(
     const info=page??publicPages["/enrollment"];
     title = `${metadataWords(info.title, lang)} | UPER`;
     description = metadataWords(info.description, lang);
+  } else if (path.toLowerCase() === "/monitor") {
+    title = metadataWords(["Consultation monitor", "Pemantauan konsultasi", "咨询运营监控"], lang) + " | UPER";
+    description = metadataWords(["Employee consultation operations.", "Operasi konsultasi staf.", "员工咨询运营监控。"], lang);
   } else if (path.toLowerCase() === "/sales") {
     title = metadataWords(["Sales Wallboard", "Layar Penjualan", "销售大屏"], lang) + " | UPER";
     description = metadataWords(["Course operations dashboard.", "Dasbor operasional kursus.", "课程经营看板。"], lang);

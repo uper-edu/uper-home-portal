@@ -58,3 +58,12 @@
 | `rpt_daily_cash` | `kind`、`level`、`format` | `amount`、`movements` | 与经营看板 `cashRows` 相同；净收款 = 实收 − 退款 + 退回 |
 | `rpt_daily_ga_traffic` | `environment` | `sessions` | GA4 日同步 |
 | `rpt_daily_ga_funnel` | `environment` | `landed`、`viewed_class`、`started`、`reserved`、`saved_proof` | BigQuery 日同步，按活动汇总 |
+
+## 咨询运营监控
+
+销售管理的 [咨询运营监控](/monitor) 按雅加达营业日查看官网 Chat 与 WhatsApp API。页面每个指标旁的问号给出单位、例子、适用范围和下钻入口。页面的口径集中在 [监控指标定义](../../src/components/crm/monitor/monitorText.ts) 与服务端统计读取层，独立于 Prometheus 告警。
+
+- 来信按消息，会话按首次来信，订单按订单编号，模型调用按实际请求。回复关联依据采用已记录的原消息与回复关系。
+- 等待和人工队列显示当前状态。付款率按足额核实记录与已满七天观察的关联订单计算。模拟请求及消息单列。
+- CRM事件接受与平台处理、广告归因分别核验。旧App的聊天、没有展示证据的历史Chat及无法核对的费用不得补记。
+- 预警阈值按环境储存。优先问题链接到已有业务处理入口。技术告警继续使用原监控体系。

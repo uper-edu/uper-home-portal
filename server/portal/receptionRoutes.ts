@@ -87,7 +87,7 @@ export function mountReceptionRoutes(app:Express){
     const heartbeat=setInterval(()=>{if(!closed){if(r.writableLength>65536)r.end();else r.write(': heartbeat\n\n');}},20000);heartbeat.unref();
     r.on('close',()=>{closed=true;stopPresence();unsubscribe();untrack();clearInterval(heartbeat);if(batch)clearTimeout(batch);pending.clear();});
   }));
-  app.get(base+'/:channel/:id/history',wrap(async(q,r)=>{const e=await actor(q),ch=q.params.channel as ReceptionChannel,id=String(q.params.id);await receptionAccess(pool,e,ch,id);r.set('Cache-Control','no-store').json(await readReceptionHistory(pool,ch,id,q.query.before));}));
+  app.get(base+'/:channel/:id/history',wrap(async(q,r)=>{const e=await actor(q),ch=q.params.channel as ReceptionChannel,id=String(q.params.id);await receptionAccess(pool,e,ch,id);r.set('Cache-Control','no-store').json(await readReceptionHistory(pool,ch,id,q.query.before,q.query.around));}));
   app.get(base+'/:channel/:id/course-email',wrap(async(q,r)=>{
     const e=await actor(q),a=await receptionAccess(pool,e,q.params.channel as ReceptionChannel,String(q.params.id));if(!a.canReply)invalid('reception_forbidden',403);
     const record=await readConsultationRecord(pool,q.params.channel as ReceptionChannel,String(q.params.id));if(!record)invalid('consultation_unavailable',404);
