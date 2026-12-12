@@ -1,9 +1,9 @@
 import {createHash} from 'node:crypto';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
-import {metaSource} from '../../src/utils/metaConversions.ts';
+import {consultationEntrySource} from './consultationEntrySource.ts';
 import {receptionNeedsAttention,receptionTiming} from '../../src/utils/reception.ts';
 import {confirmedConversionOutbound,consultationStatedLevels,conversionDayMs,conversionDisplayIdentity,conversionDisplayOrder,conversionStage,conversionThreadKey,conversionWindowMs,uniqueConversionOrigins,
-  type ConversionActivity,type ConversionView,type ConversionEvidence,type ConversionSnapshot,type ConversionSource,type ConversionThread,type ConversionOrder} from '../../src/utils/consultationConversion.ts';
+  type ConversionActivity,type ConversionView,type ConversionEvidence,type ConversionSnapshot,type ConversionThread,type ConversionOrder} from '../../src/utils/consultationConversion.ts';
 import {monitorDay,monitorScopes,monitorSelection} from './consultationMonitor.ts';
 import {receptionIndex} from './receptionList.ts';
 import {receptionAccess} from './reception.ts';
@@ -19,28 +19,7 @@ type DB=Parameters<typeof receptionIndex>[0];
 type Thread=ReturnType<typeof receptionIndex> extends AsyncGenerator<infer T,any,any>?T:never;
 const stamp=(v:unknown)=>v instanceof Date?v.getTime():crmInstant(typeof v==='string'?v:undefined)?.getTime();
 const idsTable="SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked";
-const publicPath=(v:unknown)=>typeof v==='string'&&/^\/(?:chat|enrollment)(?:\/[\w-]+)?$/.test(v)?v:undefined;
 const lastFour=(v:unknown)=>typeof v==='string'&&/^\d{4}$/.test(v)?v:undefined;
-
-function entry(channel:MonitorChannel, raw:any):{source:ConversionSource;sourcePath?:string}{
-  const touch=raw?.first??raw;
-  if(channel==='whatsapp'){
-    if(touch?.source_type==='ad')return {source:'meta_direct'};
-    if(touch?.kind==='first_party_entry')return {source:'web_handoff',sourcePath:publicPath(touch.landingPath??touch.path??touch.surface)};
-    if(touch?.kind==='direct')return {source:'organic'};
-    return {source:touch?.source_type||touch?.kind?'other':'unknown'};
-  }
-  const page=typeof touch?.page==='string'?touch.page:'';
-  const [path,params]=page.split('?');
-  const attribution=metaSource(params??'',path||'/chat');
-  const sourcePath=publicPath(path);
-  const sourceInfo=touch?.parameters??attribution.parameters;
-  const medium=String(sourceInfo?.utm_medium??'');
-  if(/^(organic|referral)$/i.test(medium)||touch?.kind==='direct')return {source:'organic',sourcePath};
-  if(touch?.platform==='meta'||attribution.platform==='meta'||sourceInfo?.meta_ad_id||
-     /^(meta|facebook|instagram|fb|ig)$/i.test(sourceInfo?.utm_source??''))return {source:'meta_chat',sourcePath};
-  return {source:Object.values(sourceInfo??{}).some(Boolean)?'other':'unknown',sourcePath};
-}
 
 function inboundQuery(channel:MonitorChannel,cohort:boolean){
   const wa=channel==='whatsapp';
@@ -162,7 +141,7 @@ export async function readConversionOverview(db:DB,e:Employee,selection:ReturnTy
         results.threads.push({...activity,id:row.id,day:monitorDay(first),orderAmounts,
           displayIdentity:conversionDisplayIdentity({confirmed:identity,name:row.name,phone:row.phone,email:row.email}),
           stages:{current:conversionStage(facts,'current'),seven:conversionStage(facts,'seven')},
-          observing:now-first<conversionWindowMs,...entry(channel,input.source),number:lastFour(input.phone_last4),
+          observing:now-first<conversionWindowMs,...consultationEntrySource(channel,input.source),number:lastFour(input.phone_last4),
           owner:row.ownerId??undefined,risk});
       }
     }

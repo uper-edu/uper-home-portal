@@ -6,7 +6,7 @@ import {AdminField} from '../../AdminForm';
 import {AdminMetricHelp} from '../../admin/AdminMetricHelp';
 import {boundConversionRange,conversionConversationThreads,conversionCustomTimeRange,conversionDayMs,conversionLevels,conversionPointDiameter,
   conversionPointTime,conversionPresetTimeRange,conversionRiskPriority,conversionWibTimeInput,
-  conversionStages,type ConversionLeadPoint,type ConversionLevelGroup,
+  conversionStages,type ConversionScatterPoint,type ConversionLevelGroup,
   type ConversionRisk,type ConversionStage,type ConversionThread,type ConversionTimeAxis,type ConversionTimePreset,type ConversionTimeRange,type ConversionView} from '../../../utils/consultationConversion';
 import {monitorCalendarDay,monitorThreadUrl} from '../../../utils/consultationMonitor';
 import type {CrmLanguage} from '../../../utils/crmLanguage';
@@ -15,12 +15,12 @@ import {word,type Words} from './monitorText';
 import './monitor-time-scatter.css';
 
 const channels={web:['官网Chat','Website Chat','Chat situs'],whatsapp:['WhatsApp','WhatsApp','WhatsApp'],
-  both:['跨渠道','Cross-channel','Lintas kanal']} satisfies Record<ConversionLeadPoint['shape'],Words>;
+  both:['跨渠道','Cross-channel','Lintas kanal']} satisfies Record<ConversionScatterPoint['shape'],Words>;
 const hour=3_600_000;
 const wib=7*hour;
 const allLevels=[...conversionLevels,'multiple','unknown'] as const;
 
-export function matchesConversionLevel(point:ConversionLeadPoint,level:string){
+export function matchesConversionLevel(point:ConversionScatterPoint,level:string){
   return level==='all'||point.levelGroup===level||point.levels.some(value=>value===level);
 }
 
@@ -49,10 +49,11 @@ function timeTicks(start:number,end:number,maxTicks:number){
 }
 
 function Dot({shape='web',size=13,risk='normal',stage,level,outlineOnly=false,pulse=false}:{
-  shape?:ConversionLeadPoint['shape'];size?:number;risk?:ConversionRisk;stage?:ConversionStage;level?:ConversionLevelGroup;outlineOnly?:boolean;pulse?:boolean;
+  shape?:ConversionScatterPoint['shape'];size?:number;risk?:ConversionRisk;stage?:ConversionStage;level?:ConversionLevelGroup;outlineOnly?:boolean;pulse?:boolean;
 }){
   const paid=stage==='paid';
-  const hollow=paid?undefined:stage==='anonymous'?'identity':level==='unknown'||(!level&&stage==='unknown')?'unknown':undefined;
+  const hollow=paid?undefined:stage==='anonymous'?'identity':stage==='missing_v3'?'unassessed':stage==='unqualified'?'pending':
+    level==='unknown'||(!level&&stage==='unknown')?'unknown':undefined;
   const outline=risk==='urgent'||risk==='support';
   const mark=paid?<>
     <path className="conversion-medal-ribbons" d="M7.3 10.6 3.7 22l4.1-1.8 2.4 2.8 2.2-7.2ZM16.7 10.6 20.3 22l-4.1-1.8-2.4 2.8-2.2-7.2Z"/>
@@ -108,9 +109,9 @@ export function ConversionChartPreview({id,anchor,isLight,title,status,children,
 }
 
 type Props={
-  points:ConversionLeadPoint[]; axis:ConversionTimeAxis; mode:'stage'|'level'; level:string; now:number; days:string[]; view:ConversionView;
+  points:ConversionScatterPoint[]; axis:ConversionTimeAxis; mode:'stage'|'level'; level:string; now:number; days:string[]; view:ConversionView;
   lang:CrmLanguage; isLight:boolean; demo:boolean; onNavigate:(row:ConversionThread)=>void; stageLabel:(stage:ConversionStage)=>string; riskLabel:(risk:ConversionRisk)=>string;
-  change:(values:Record<string,string>)=>void; onSelect:(title:string,points:ConversionLeadPoint[])=>void;
+  change:(values:Record<string,string>)=>void; onSelect:(title:string,points:ConversionScatterPoint[])=>void;
 };
 
 export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLight,demo,onNavigate,stageLabel,view:conversionView,riskLabel,change,onSelect}:Props){
@@ -190,7 +191,7 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
   }[rangeIssue]);
   const panning={x:!sameRange(view.x,full.x),y:!sameRange(view.y,full.y)};
   const zoomed=panning.x||panning.y;
-  const inPlot=(point:ConversionLeadPoint,timeAxis:ConversionTimeAxis)=>
+  const inPlot=(point:ConversionScatterPoint,timeAxis:ConversionTimeAxis)=>
     includes(view.x,point.first)&&includes(view.y,conversionPointTime(point,timeAxis).at);
   const shown=chosen.filter(point=>inPlot(point,axis));
   const axisCount=(timeAxis:ConversionTimeAxis)=>chosen.filter(point=>inPlot(point,timeAxis)).length;
@@ -320,9 +321,10 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
   };
   const rangeText=(range:ConversionTimeRange)=>exact.format(range[0])+' – '+exact.format(range[1])+' WIB';
   const activeLevels=allLevels.filter(id=>id===level||points.some(point=>point.levelGroup===id||point.levels.some(n=>n===id)));
-  const riskOrder=(a:ConversionLeadPoint,b:ConversionLeadPoint)=>conversionRiskPriority[b.risk]-conversionRiskPriority[a.risk]
+  const riskOrder=(a:ConversionScatterPoint,b:ConversionScatterPoint)=>conversionRiskPriority[b.risk]-conversionRiskPriority[a.risk]
     ||conversionPointTime(b,axis).at-conversionPointTime(a,axis).at;
-  const listTitle=(items:ConversionLeadPoint[])=>t(`${items.length} 条线索`,`${items.length} leads`,`${items.length} prospek`);
+  const leadsShown=shown.filter(point=>point.isLead).length;
+  const withoutLeads=shown.length-leadsShown;
   return <div className="conversion-time-scatter" data-axis={axis} data-color={mode}
     onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){
       if(selecting)clearSelection();else if(draft)closeRangeDraft();
@@ -341,7 +343,11 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
         options={[{value:'all',label:t('全部HSK级别','All HSK levels','Semua tingkat HSK'),count:visiblePoints.length},
           ...activeLevels.map(id=>({value:id,label:levelName(lang,id),count:visiblePoints.filter(point=>matchesConversionLevel(point,id)).length}))]}
         onChange={value=>change({conversionLevel:value==='all'?'':value,conversionRecord:''})}/>
-      <span className="conversion-time-count" aria-live="polite"><b>{listTitle(shown)}</b>{(level!=='all'||zoomed)&&' / '+listTitle(points)}</span>
+      <span className="conversion-time-count" aria-live="polite">
+        <b>{t(`${leadsShown} 条线索`,`${leadsShown} leads`,`${leadsShown} prospek`)}</b>{' · '}
+        {t(`${withoutLeads} 段未形成线索`,`${withoutLeads} conversations without leads`,`${withoutLeads} percakapan tanpa prospek`)}
+        {(level!=='all'||zoomed)&&' / '+t(`全图 ${points.length} 个点`,`${points.length} plot points in total`,`${points.length} titik seluruhnya`)}
+      </span>
       <AdminSingleSelect controlId={rangeControlId} label={t('图内时间范围','Chart time range','Rentang waktu grafik')} lang={lang} isLight={isLight}
         value={draft?'custom':preset??(zoomed?'zoomed':'full')} activeFilter={!!draft||!!preset||zoomed}
         options={[{value:'full',label:t('全范围','Full range','Seluruh rentang')},
@@ -357,28 +363,30 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
       {(zoomed||preset||draft)&&<button type="button" className="monitor-button" onClick={reset}>
         <Maximize2 size={13} aria-hidden="true"/>{t('恢复全览','Reset view','Pulihkan tampilan')}
       </button>}
-      <button type="button" className="monitor-inline" disabled={!shown.length} onClick={()=>onSelect(t('线索列表','Lead list','Daftar prospek'),[...shown].sort(riskOrder))}>
-        {t('展开线索列表','Open lead list','Buka daftar prospek')}<ArrowUpRight size={13}/>
+      <button type="button" className="monitor-inline" disabled={!shown.length} onClick={()=>onSelect(t('图中会话','Plotted conversations','Percakapan pada grafik'),[...shown].sort(riskOrder))}>
+        {t('查看图中会话','View plotted conversations','Lihat percakapan pada grafik')}<ArrowUpRight size={13}/>
       </button>
       <AdminMetricHelp title={t('散点图图例','Scatter plot legend','Legenda sebaran')}
         label={t('散点图图例','Scatter plot legend','Legenda sebaran')} triggerText={t('图例','Legend','Legenda')}
         closeLabel={t('关闭','Close','Tutup')} open={legendOpen} onOpen={setLegendOpen}>
         <div className="conversion-time-legend" role="group" aria-label={t('散点图图例','Scatter plot legend','Legenda sebaran')}>
           <div><strong>{t('形状 · 渠道','Shape · channel','Bentuk · kanal')}</strong>
-            {Object.entries(channels).map(([shape,name])=><span key={shape}><Dot shape={shape as ConversionLeadPoint['shape']} outlineOnly/>{word(lang,name)}</span>)}</div>
+            {Object.entries(channels).map(([shape,name])=><span key={shape}><Dot shape={shape as ConversionScatterPoint['shape']} outlineOnly/>{word(lang,name)}</span>)}</div>
           <div><strong>{t('描边 · 接待','Outline · handling','Garis · penanganan')}</strong>
             {(['urgent','support'] as const).map(risk=><span key={risk}><Dot risk={risk} outlineOnly/>{riskLabel(risk)}</span>)}
             <span>{t('无描边 · 常规处理','No outline · routine','Tanpa garis · rutin')}</span></div>
-          <div><strong>{mode==='stage'?t('填充 · 转化阶段','Fill · conversion stage','Isi · tahap konversi'):t('填充 · HSK级别','Fill · HSK level','Isi · tingkat HSK')}</strong>
+          <div><strong>{mode==='stage'?t('标记 · 转化阶段','Mark · conversion stage','Penanda · tahap konversi'):t('填充 · HSK级别','Fill · HSK level','Isi · tingkat HSK')}</strong>
             {mode==='stage'?conversionStages.filter(stage=>stage!=='paid'&&chosen.some(point=>point.stage===stage)).map(stage=>
               <span key={stage}><Dot stage={stage}/>{stageLabel(stage)}</span>):allLevels.filter(id=>chosen.some(point=>point.levelGroup===id)).map(id=>
               <span key={id}><Dot level={id}/>{levelName(lang,id)}</span>)}
             {chosen.some(point=>point.stage==='paid')&&<span><Dot stage="paid"/>{stageLabel('paid')}</span>}
             {mode==='level'&&chosen.some(point=>point.stage==='anonymous')&&<span><Dot stage="anonymous"/>
-              {t('空心 · 身份待关联','Hollow · identity pending','Kosong · identitas belum tertaut')}</span>}</div>
+              {t('空心 · 身份待关联','Hollow · identity pending','Kosong · identitas belum tertaut')}</span>}
+            {mode==='level'&&(['missing_v3','unqualified'] as const).filter(stage=>chosen.some(point=>point.stage===stage)).map(stage=>
+              <span key={stage}><Dot stage={stage}/>{stageLabel(stage)}</span>)}</div>
           <div><strong>{t('大小 · 近7天来信','Area · incoming in last 7 days','Ukuran · pesan dalam 7 hari')}</strong>
             {[0,5,20].map(n=><span key={n}><Dot size={conversionPointDiameter(n)} outlineOnly/>{n}</span>)}
-            <span>{t('位置重合时，可从线索列表逐条查看。','Use the lead list to inspect overlapping records.','Lihat catatan yang bertumpuk lewat daftar prospek.')}</span>
+            <span>{t('位置重合时，可从会话列表逐条查看。','Use the conversation list to inspect overlapping records.','Lihat catatan yang bertumpuk lewat daftar percakapan.')}</span>
           </div>
         </div>
       </AdminMetricHelp>
@@ -424,7 +432,7 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
             {yTicks.map(time=><line key={'y'+time} x1="0" x2={size.width} y1={y(time)} y2={y(time)}/>)}
             {diagonalTo>diagonalFrom&&<line className="conversion-time-diagonal" x1={x(diagonalFrom)} y1={y(diagonalFrom)} x2={x(diagonalTo)} y2={y(diagonalTo)}/>}
           </svg>
-          {!shown.length&&<p className="conversion-time-empty" role="status">{t('当前筛选没有可绘制的有效线索。','No qualified leads match these filters.','Tidak ada prospek valid yang cocok.')}</p>}
+          {!shown.length&&<p className="conversion-time-empty" role="status">{t('当前范围没有可显示的会话。','No conversations are visible in this range.','Tidak ada percakapan yang terlihat dalam rentang ini.')}</p>}
           {shown.map(item=>{
             const last=conversionPointTime(item,axis);
             const diameter=conversionPointDiameter(item.recent);
@@ -432,7 +440,7 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
             const label=[identity,stageLabel(item.stage),word(lang,channels[item.shape]),firstLabel+' '+exact.format(item.first)].filter(Boolean).join(' · ');
             const target=Math.max(diameter,17);
             return <button key={item.id} type="button" className="conversion-time-point" data-risk={item.risk}
-              data-point-id={item.id} data-point-size={diameter}
+              data-point-id={item.id} data-point-kind={item.isLead?'lead':'conversation'} data-point-size={diameter}
               data-first={item.first} data-latest={last.at} data-sender={last.actor} aria-label={label}
               aria-describedby={previewPoint?.id===item.id?previewId:undefined}
               onPointerEnter={event=>{if(event.pointerType!=='touch')showPreview(item.id,event.currentTarget);}}

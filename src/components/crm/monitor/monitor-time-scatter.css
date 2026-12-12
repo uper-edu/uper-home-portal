@@ -45,6 +45,8 @@
 
 .conversion-time-dot[data-hollow] .conversion-time-dot-core{fill:none;stroke:var(--scatter-fill);stroke-width:1.5px;stroke-dasharray:3 1.5}
 .conversion-time-dot[data-hollow=unknown] .conversion-time-dot-core{stroke-dasharray:1 2}
+.conversion-time-dot[data-hollow=unassessed] .conversion-time-dot-core{stroke:var(--admin-warning)}
+.conversion-time-dot[data-hollow=pending] .conversion-time-dot-core{stroke:var(--admin-muted);stroke-dasharray:none}
 .conversion-time-dot-outline{fill:none;stroke:var(--admin-warning-border);stroke-width:2.25px}
 .conversion-time-dot[data-risk=urgent] .conversion-time-dot-outline{stroke:var(--admin-danger-border);stroke-width:2.85px}
 .conversion-time-dot-pulse{fill:none;stroke:var(--admin-danger-border);stroke-width:1.75px;opacity:0;

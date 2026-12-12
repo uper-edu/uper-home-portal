@@ -182,7 +182,7 @@ export function confirmedConversionOutbound(lastInbound:number,now:number,at:num
   return at!==undefined&&Number.isFinite(at)&&lastInbound<at&&at<=now?at:undefined;
 }
 
-export function conversionLeadPoints(selected:readonly ConversionThread[],all:readonly ConversionActivity[],view:ConversionView){
+export function conversionScatterPoints(selected:readonly ConversionThread[],all:readonly ConversionActivity[],view:ConversionView){
   const groups=<T extends ConversionActivity>(threads:readonly T[])=>{
     const result=new Map<string,T[]>();
     for(const thread of threads){
@@ -192,11 +192,14 @@ export function conversionLeadPoints(selected:readonly ConversionThread[],all:re
     }
     return result;
   };
-  const complete=groups(all),visible=groups(selected);
-  return [...visible].flatMap(([id,threads])=>{
-    const stage=threads.reduce((best,t)=>stagePriority[t.stages[view]]>stagePriority[best]?t.stages[view]:best,'unqualified' as ConversionStage);
-    if(!conversionHasTrackedProgress(stage))return [];
-    const related=complete.get(id)??threads;
+  const complete=groups(all);
+  const leads=groups(selected.filter(thread=>conversionHasTrackedProgress(thread.stages[view])));
+  const conversations=selected.filter(thread=>!conversionHasTrackedProgress(thread.stages[view]))
+    .map<[string,ConversionThread[]]>(thread=>[conversionThreadKey(thread.channel,thread.id),[thread]]);
+  return [...leads,...conversations].map(([id,threads])=>{
+    const stage=threads.reduce((best,t)=>stagePriority[t.stages[view]]>stagePriority[best]?t.stages[view]:best,threads[0].stages[view]);
+    const isLead=conversionHasTrackedProgress(stage);
+    const related=isLead?complete.get(id)??threads:threads;
     const channels=[...new Set(related.map(t=>t.channel))];
     const risk=threads.reduce((best,t)=>conversionRiskPriority[t.risk]>conversionRiskPriority[best]?t.risk:best,'normal' as ConversionRisk);
     let first=Infinity,latest=0,outbound=0,recent=0;
@@ -212,12 +215,12 @@ export function conversionLeadPoints(selected:readonly ConversionThread[],all:re
     const orderThread=threads.find(thread=>thread.stages[view]===stage&&thread.orderAmounts?.[view]);
     const displayIdentity=threads.find(thread=>thread.displayIdentity?.name)?.displayIdentity
       ??threads.find(thread=>thread.displayIdentity)?.displayIdentity;
-    return [{id,stage,risk,shape:channels.length>1?'both' as const:channels[0],
+    return {id,stage,risk,isLead,shape:channels.length>1?'both' as const:channels[0],
       first,latest,outbound,recent,levels:conversionLevels.filter(level=>levels.has(level)),levelGroup,threads,displayIdentity,
-      orderAmounts:orderThread?.orderAmounts?.[view],orderThread:orderThread?conversionThreadKey(orderThread.channel,orderThread.id):undefined}];
+      orderAmounts:orderThread?.orderAmounts?.[view],orderThread:orderThread?conversionThreadKey(orderThread.channel,orderThread.id):undefined};
   });
 }
-export type ConversionLeadPoint=ReturnType<typeof conversionLeadPoints>[number];
+export type ConversionScatterPoint=ReturnType<typeof conversionScatterPoints>[number];
 
 export function conversionConversationThreads(threads:readonly ConversionThread[]){
   const latest=new Map<MonitorChannel,ConversionThread>();
@@ -229,7 +232,7 @@ export function conversionConversationThreads(threads:readonly ConversionThread[
 }
 
 
-export function conversionPointTime(point:Pick<ConversionLeadPoint,'latest'|'outbound'>,axis:ConversionTimeAxis){
+export function conversionPointTime(point:Pick<ConversionScatterPoint,'latest'|'outbound'>,axis:ConversionTimeAxis){
   const outgoing=axis==='conversation'&&point.outbound>point.latest;
   return {at:outgoing?point.outbound:point.latest,actor:outgoing?'uper' as const:'customer' as const};
 }

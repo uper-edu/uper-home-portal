@@ -1,4 +1,4 @@
-import {metaSource} from '../../src/utils/metaConversions.ts';
+import {consultationEntrySource} from './consultationEntrySource.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
 import {receptionNeedsAttention,receptionTiming} from '../../src/utils/reception.ts';
 import {receptionServicePolicy} from '../../src/utils/receptionService.ts';
@@ -144,18 +144,16 @@ export async function readConsultationMonitor(db:Db, actor:Employee, selection:S
           WHERE :p1 IS NOT NULL AND c.id IN (${picked}) GROUP BY c.id HAVING first_at>=:p3 AND first_at<:p4`);
         for(const r of rows){
           const thread=map.get(r.id)!;
-          const page=typeof r.source?.page==='string'?r.source.page:'';
-          const touch=wa?r.source?.first??r.source:metaSource(page.split('?')[1]??'',page.split('?')[0]);
-          const directAd=wa&&touch?.source_type==='ad';
-          const via=wa&&touch?.kind==='first_party_entry';
-          const websiteAd=!wa&&(touch?.platform==='meta'||Boolean(touch?.parameters?.meta_ad_id||touch?.meta_ad_id)||['meta','facebook','instagram','fb','ig'].includes(String(touch?.parameters?.utm_source??touch?.utm_source??'').toLowerCase()));
-          const known=directAd||via||websiteAd||touch?.kind==='direct'||!!touch?.parameters?.utm_source||!!touch?.parameters?.p;
-          const label=directAd?'meta_direct':via?'via_website':websiteAd?'meta_chat':known?'source_recorded':'unknown_source';
+          const {source}=consultationEntrySource(channel,r.source);
+          const known=source!=='unknown';
+          const organicWeb=!wa&&source==='organic';
+          const label=source==='web_handoff'?'via_website':organicWeb?'organic_web':
+            source==='meta_direct'||source==='meta_chat'?source:known?'source_recorded':'unknown_source';
           add('new_threads',thread,r.first_at,{label});
           add(known?'known_source':'unknown_source',thread,r.first_at,{label});
-          if(directAd)add('meta_direct',thread,r.first_at,{label});
-          if(via)add('via_website',thread,r.first_at,{label});
-          if(!wa&&known&&!websiteAd&&(['organic','referral','direct'].includes(touch?.medium??touch?.parameters?.utm_medium)||touch?.kind==='direct'))add('organic_web',thread,r.first_at,{label});
+          if(source==='meta_direct')add('meta_direct',thread,r.first_at,{label});
+          if(source==='web_handoff')add('via_website',thread,r.first_at,{label});
+          if(organicWeb)add('organic_web',thread,r.first_at,{label});
         }
       }
       if(want('replies','quality')){
