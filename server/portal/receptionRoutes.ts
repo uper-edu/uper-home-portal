@@ -11,7 +11,7 @@ import {readCustomerConversations,readCustomerConversationHistory} from './custo
 import {listReception,receptionPeers} from './receptionList.ts';
 export {listReception} from './receptionList.ts';
 import {readReceptionHistory} from './receptionHistory.ts';
-import {receptionSalesLink} from './enrollmentAttribution.ts';
+import {prepareLearnerLinks} from './learnerActions.ts';
 import {readReceptionConversions,readReceptionDiagnostics} from './receptionDiagnostics.ts';
 import {projectReceptionHelp} from './receptionWork.ts';
 import {receptionServiceState,receptionServicePolicy} from '../../src/utils/receptionService.ts';
@@ -150,14 +150,7 @@ export function mountReceptionRoutes(app:Express){
     const link=await tx(async db=>{
       const access=await receptionAccess(db,employee,channel,String(request.params.id),false,true);
       if(access.transcriptOnly)invalid('reception_forbidden',403);
-      const result=await receptionSalesLink(db,channel,access.source,employee);
-      if(!result)invalid('reception_link_unavailable',409);
-      const customerId=access.source.lead_id&&(access.profile.id??access.source.lead_id);
-      const progress=customerId?await readReceptionCustomerProgress(db,{...access.profile,id:customerId}):null;
-      const payments=progress?.records.filter(record=>record.kind==='order'&&['awaiting_payment','partial'].includes(record.state)&&
-        !record.pendingProof&&!record.paymentPaused&&!record.classCancelled&&Number(record.price)>Number(record.received))
-        .map(record=>({id:record.id,level:record.class?.level,balance:record.state==='partial'}))??[];
-      return {...result,payments};
+      return prepareLearnerLinks(db,channel,access,employee);
     });
     response.set('Cache-Control','no-store').json(link);
   }));

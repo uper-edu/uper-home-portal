@@ -3218,6 +3218,12 @@
       "server/portal/consultationRecords.ts"
     ]
   },
+  "SELECT data->>'$.language' AS language FROM whatsapp_messages\n    WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND data->>'$.language' IN ('zh','en','id')\n    ORDER BY created_at DESC,id DESC LIMIT 1": {
+    "sql": "SELECT data->>'$.language' AS language FROM whatsapp_messages\n    WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND data->>'$.language' IN ('zh','en','id')\n    ORDER BY created_at DESC,id DESC LIMIT 1",
+    "sources": [
+      "server/portal/learnerActions.ts"
+    ]
+  },
   "SELECT data->>'$.level' AS level,data->>'$.format' AS format FROM enrollment_classes WHERE id=:p1 AND state IN ('published','cancelled')": {
     "sql": "SELECT data->>'$.level' AS level,data->>'$.format' AS format FROM enrollment_classes WHERE id=:p1 AND state IN ('published','cancelled')",
     "sources": [

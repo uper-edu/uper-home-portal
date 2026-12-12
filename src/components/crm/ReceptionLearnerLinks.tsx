@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, Link2, X } from 'lucide-react';
 import type { CrmLanguage } from '../../utils/crmLanguage';
 import { learnerSalesUrl } from '../../utils/promotionNavigation';
+import { learnerAction, paymentPath } from '../../utils/learnerAction';
+import type {WhatsAppLanguage} from '../../utils/whatsappInteractive';
 import './reception-learner-links.css';
 
 type Labels = readonly [string, string, string];
@@ -29,7 +31,9 @@ function positionPanel(trigger: HTMLButtonElement | null, panel: HTMLDivElement 
   panel.style.setProperty('--learner-links-top', (below + height <= window.innerHeight - margin ? below : Math.max(margin, above)) + 'px');
 }
 
-export function ReceptionLearnerLinks({ lang, isLight, channel, conversationId }: {
+export type LearnerPreview={path:string;name:string;label:string;text:string};
+export function ReceptionLearnerLinks({ lang, isLight, channel, conversationId, onPreview, blockedReason }: {
+  onPreview?:(preview:LearnerPreview)=>void;blockedReason?:string;
   lang: CrmLanguage; isLight: boolean; channel: 'web' | 'whatsapp'; conversationId: string;
 }) {
   const id = useId();
@@ -39,7 +43,7 @@ export function ReceptionLearnerLinks({ lang, isLight, channel, conversationId }
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<{ path: string; copied: boolean }>();
   const [preview, setPreview] = useState(false);
-  const [prepared, setPrepared] = useState<{urls:Map<string,string>;sections:typeof groups}>();
+  const [prepared, setPrepared] = useState<{urls:Map<string,string>;sections:typeof groups;language:WhatsAppLanguage}>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -53,16 +57,14 @@ export function ReceptionLearnerLinks({ lang, isLight, channel, conversationId }
       const link = await response.json();
       const destinations = new Map<string,string>();
       const paymentLinks: [string,...Labels][] = link.payments.map((order:{id:string;level?:string;balance:boolean})=>{
-        const query=new URLSearchParams({order:order.id});
-        if(order.balance)query.set('proof','balance');
         const label=[order.level,order.id].filter(Boolean).join(' · ');
-        return ['/enrollment/payment?'+query,label,label,label];
+        return [paymentPath(order),label,label,label];
       });
       const sections:typeof groups=paymentLinks.length?[{title:['继续缴费','Continue payment','Lanjutkan pembayaran'],links:paymentLinks},...groups]:groups;
       for (const group of sections) for (const [path] of group.links) {
         destinations.set(path, learnerSalesUrl(window.location.origin, path, link));
       }
-      if (!controller.signal.aborted) setPrepared({urls:destinations,sections});
+      if (!controller.signal.aborted) setPrepared({urls:destinations,sections,language:link.language});
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [open, channel, conversationId, retry]);
@@ -126,18 +128,24 @@ export function ReceptionLearnerLinks({ lang, isLight, channel, conversationId }
         {t('无法生成链接。','Unable to create links.','Gagal membuat tautan.')}
         <button type="button" className="admin-compact-action" onClick={()=>setRetry(value=>value+1)}>{t('重试','Retry','Coba lagi')}</button>
       </> : t('正在生成链接…','Creating links…','Membuat tautan…')}</div>}
+      {open && prepared && blockedReason && <p role="status">{blockedReason}</p>}
       {open && prepared && prepared.sections.map(({ title, links }) => <section key={title[0]} aria-label={t(...title)}>
         <h4>{t(...title)}</h4>
         <ul>
           {links.map(([path, ...names]) => {
             const name = t(...names);
+            const action=onPreview&&prepared.language&&learnerAction(path,prepared.language);
             const url = prepared.urls.get(path)!;
             const copied = result?.path === path && result.copied;
             const CopyIcon = copied ? Check : Copy;
             const copyLabel = t('复制', 'Copy', 'Salin');
             const openLabel = t('打开', 'Open', 'Buka') + ' · ' + name;
             return <li className="reception-learner-row" key={path}>
-              <span className="reception-learner-name">{name}</span>
+              <span className="reception-learner-name">{name}
+                {action&&onPreview&&<button className="admin-compact-action learner-send" type="button"
+                  onClick={()=>{panel.current?.hidePopover();onPreview({path,name,...action});}}>
+                  {t('发送给客户','Send to customer','Kirim ke pelanggan')}</button>}
+              </span>
               <button type="button" className="admin-compact-action reception-learner-copy"
                 aria-label={copyLabel + ' · ' + name} title={copyLabel + ' · ' + name} onClick={() => void copy(path, url)}>
                 <CopyIcon size={15} aria-hidden="true" />{copyLabel}

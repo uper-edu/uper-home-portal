@@ -25,7 +25,11 @@ export function whatsAppNativeContent(settings:any,message:any){
     const url=new URL(interactive.action.parameters.url);
     const token=url.searchParams.get('wa_context'),browse=parseWhatsAppBrowseToken(token);
     if(url.origin!==settings.enrollmentOrigin||url.searchParams.get('enrollment_via')!=='whatsapp')throw Error('whatsapp_interactive_invalid');
-    if(url.pathname==='/chat/session'){
+    if(message.data.learnerPath){
+      const context=message.data.enrollmentBrowseContext;
+      if(!browse||browse.messageId!==message.id||context?.tokenHash!==waContextHash(browse.token)||context.destinationHash!==waContextHash(url.href)||
+        !url.searchParams.get('consult_ref')||!url.searchParams.get('sales_ref'))throw Error('whatsapp_interactive_invalid');
+    }else if(url.pathname==='/chat/session'){
       const entry=chatWorkspaceFromQuery(url.search,message.data?.language);
       if(!browse||browse.messageId!==message.id||!entry||entry.action==='learning_profile'||entry.action!==message.data?.workspaceEntry?.action||message.data.enrollmentBrowseContext?.destinationHash!==waContextHash(url.href))throw Error('whatsapp_interactive_invalid');
     }else if(url.pathname==='/enrollment'){

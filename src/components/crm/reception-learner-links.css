@@ -1,3 +1,9 @@
+.reception-learner-name .learner-send { display: block; padding: 2px 0; color: var(--admin-action); font-size: 12px; }
+.learner-preview { width: 100%; text-align: right; overflow-wrap: anywhere; }
+.learner-preview strong { display: block; text-align: left; font-size: 12px; }
+.learner-preview > div { padding: 10px 14px; margin: 8px 0; border: 1px solid var(--admin-border); border-radius: 12px; text-align: left; background: var(--admin-surface); }
+.learner-preview span { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--admin-border); color: var(--admin-action); text-align: center; }
+.learner-preview button + button { margin-inline-start: 8px; }
 .reception-context-workspace > header > h2 { flex: 1; min-width: min-content; }
 .reception-learner-trigger {
   display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 40px;
