@@ -23,13 +23,13 @@ Lead／InitiateCheckout／Purchase的联系人匹配只使用实际提交联系�
 
 ## SubmitApplication：报名已提交，邮箱不一定已验证
 
-- 用户完整填写报名表并主动提交后，服务端先保存待验证资料与班次意向，再请求验证码；浏览、输入、仅点Apply和“我的报名”登录不触发。
+- 当前游客V2：用户完整填写报名表并主动提交后，服务端先保存意向及联系资料，按既有身份规则建立客户／商机，再尝试建单；不先强制邮箱验证码。历史邮箱待验证、恢复订单的验证码另行计量。浏览、输入、仅点Apply和“我的报名”登录不触发。
 - 已有有效邮箱会话直接报名也先保存新意向，可以出现 `not_requested` 和0次发送。此事件不等于“请求了一封验证码”。
 - 意向保存与事件入队同事务。业务键 `intent:<意向ID>`、按环境／名称／业务键生成的稳定 `event_id`及唯一约束去重。同一请求或24小时内同一访客相同内容复用意向；重发验证码不新增事件。换班、改资料或后续申请可能是新意向。
 - 载荷为 `event_name=SubmitApplication`、真实 `event_time`、`event_id`、`action_source=website`、公开 `event_source_url`，以及服务器读取的课程字段。
 - `user_data` 仅包含适用的 `fbc`、`fbp`、`client_ip_address`、`client_user_agent`；不发送待验证邮箱 `em`、电话 `ph`或基于它们生成的 `external_id`。不带 `value`／`currency`。明文联系资料仍在CRM独立待验证表中受权限保护。
 - 有已安装的Meta配置、网站User agent和有效fbc／fbp／公网IP之一才具备发送条件。浏览器资料不足留为 `suppressed`／`browser_context_missing`，不影响CRM保存；配置尚未安装时不建立Meta事件队列。
-- 报名新有效客户在邮箱与身份条件满足后产生一次Lead；已在咨询产生Lead的原客户不重复。创建有效订单才是InitiateCheckout，首次足额财务核验才是Purchase。
+- 当前游客V2按首次可处理客户及身份条件产生一次Lead，不以邮箱OTP为统一前提；已在网站咨询或WhatsApp有效咨询取得同一客户资格的，不重复计获客。创建有效订单才是InitiateCheckout，首次足额财务核验才是Purchase。
 
 从CRM客户详情、销售运营异常排查或日报进入“报名与邮箱排查”，查看进度及对应事件ID；在经营看板 → 获客与转化查看“报名提交与订单进展”及分组明细下钻。统计区分人数与意向数，排除已替换意向；按同批意向计算验证率。不要用Meta SubmitApplication减Lead估算收不到邮件的人数。
 
@@ -96,3 +96,17 @@ CRM Bible第7.4节列出入口字段、CAPI完整路径、资料来源、回传�
 
 
 本地游客V2候选：固定班完整意向保存产生SubmitApplication，首次可处理联系人产生Lead，无需预先OTP；候补／偏好／一对一首次需求只按联系人条件产生Lead，不冒充订单或固定班意向。邮箱验证仅用于历史管理与访问保护；销售协助具体确认仍需OTP。详见[游客报名](../crm/guest-enrollment.md)。不自动补发历史，不以文档推断生产已更新。
+
+## 多渠道与六条成交路径（本地main ec36fe95）
+
+[归因设计v1.2](../development/whatsapp-multichannel-attribution-plan.html#paths)是路径与证据主文件；[Bible第7、8节](../crm/marketing-crm-playbook.md)提供统一业务口径。P0已本地提交；本轮不推断test／生产是否同版，不因文档维护修改环境配置。
+
+共用规则覆盖官网自助、WhatsApp回站、销售协助客户确认、后台建单、候补／课程偏好／一对一需求转单和历史独立收款项目。`conversionJourney.ts`读取同一客户的可靠来源历史；`metaConversions.ts`保存订单归因记录并入队。后台／独立项目不再以必须存在网站Lead来源快照为前提，也不会收集员工浏览器。
+
+WhatsApp有效咨询的LeadSubmitted使用business_messaging／whatsapp，与网站Lead共用客户资格及投递领取。网页Checkout／Purchase保持website，后台／独立项目沿other；不复制同一成交为消息Purchase。仅有需求或报价不造订单事件，首次足额、重复核验及已关联订单／项目共用成交去重。
+
+当原WhatsApp会话、规范化客户、提交联系人电话、身份及期限均符合要求时，可继承实际ctwa_clid及WABA。网站事件加入这两个字段前，须核对网站／消息Dataset与WABA一致。原始ctwa_observed_at、ctwa_phone_hash、ctwa_ad_id用于内部校验，不作为额外user_data发送。CTWA当前匹配保留上限为180天，fbc／fbp仍为90天；不是广告归因窗口。缺少字段或目标不匹配保留原因，不造fbc、IP或联系方式。
+
+普通来源码、目录按钮、联系方式确认及订单恢复不新增转化。网站SubmitApplication仍只用适用浏览器匹配与课程资料，不发em／ph／external_id或金额；其浏览器门槛不因有CTWA而绕过。原始referral与加密匹配副本的存储边界见Bible7.8。
+
+尚需按独立授权核对事件管理权限、WABA关联Dataset、当前字段真实接收与Processed，以及真实CTWA广告层级Purchase和金额。消息送达或模拟回执不能代替以上结果。托管CAPI的PageView去重及生产代理IP另按已有排查项核对，不在本轮改连接或补发事件。

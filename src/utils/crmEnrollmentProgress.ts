@@ -45,16 +45,19 @@ export function enrollmentProgressTone(state:EnrollmentProgressState):'neutral'|
 export type EnrollmentWorklistState=EnrollmentProgressState|'no_order'|'closed_balance';
 export type EnrollmentWorklistItem={key:string;state:EnrollmentWorklistState;count:number;opportunityId?:string;level?:string;class?:EnrollmentClassIdentity};
 export type EnrollmentWorklistProgress={current:EnrollmentWorklistItem[];confirmed:number;historyOrders:number;historyRequests:number};
-const worklistPriority:readonly EnrollmentWorklistState[]=['closed_review','closed_balance','paid_cancelled','unknown','partial_review','proof_review','refunding','partial','awaiting_payment','no_order','payment_paused','waitlist','lesson_pending','preferences','lesson_confirmed'];
+export const worklistPriority:readonly EnrollmentWorklistState[]=['closed_review','closed_balance','paid_cancelled','unknown','partial_review','proof_review','refunding','partial','awaiting_payment','no_order','payment_paused','waitlist','lesson_pending','preferences','lesson_confirmed'];
+export function enrollmentWorklistState(row:EnrollmentProgressRecord):EnrollmentWorklistState {
+ const state=enrollmentProgressState(row);
+ return ['expired','ended'].includes(state)&&typeof row.received==='number'&&Number.isFinite(row.received)&&row.received>0?'closed_balance':state;
+}
 /** Presentation only: preserve original totals/stages and every historical record. Never used for financial decisions or reports. */
 export function customerEnrollmentProgress(records:readonly EnrollmentProgressRecord[],opportunities:readonly {id:string;level:string;stage?:string|null;open?:boolean}[],fallbackStage?:string):EnrollmentBusinessProgress {
  const progress=enrollmentBusinessProgress(records,opportunities,fallbackStage),unique=[...new Map(records.map(row=>[row.kind+':'+row.id,row])).values()];
  const current=new Map<string,EnrollmentWorklistItem>(),currentOpportunities=new Set<string>();
  let confirmed=0,historyOrders=0,historyRequests=0;
  for(const row of unique){
-  let state:EnrollmentWorklistState=enrollmentProgressState(row);
+  const state=enrollmentWorklistState(row);
   // Ended registrations with known funds are not clean history. This label requests a review, not a new balance or refund.
-  if(['expired','ended'].includes(state)&&typeof row.received==='number'&&Number.isFinite(row.received)&&row.received>0)state='closed_balance';
   if(state==='paid'){confirmed++;if(row.opportunityId)currentOpportunities.add(row.opportunityId);continue;}
   if(['expired','ended','refunded'].includes(state)){historyOrders++;continue;}
   if(state==='request_closed'){historyRequests++;continue;}

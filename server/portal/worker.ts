@@ -1,3 +1,5 @@
+import {scheduleWhatsApp} from './whatsappWorker.ts';
+import {dispatchConsultationServices} from './consultationDelivery.ts';
 import {readSalesDaily} from './salesDailyReport.ts';
 import {pageSalesDaily} from '../../src/utils/salesDailyReport.ts';
 import {readDashboardFilters} from '../../src/utils/crmOperationsDashboard.ts';
@@ -52,6 +54,7 @@ import {
 } from "./policy.ts";
 export async function tick(clock = new Date()) {
   if((await restoreState())?.required)return;
+  scheduleWhatsApp(work=>tx(work),error=>log.error('worker.whatsapp_error',{error}));
   await processLarkBindingConfirmations();
   void processExtractionBatch(undefined,(e)=>log.error("ai.extraction_error",{error:e})).catch((e)=>log.error("worker.extraction_batch_error",{error:e}));
   await tx(async (c) => {
@@ -709,13 +712,18 @@ let lastWorkerTick: number | null = null;
 /** When this process's worker last completed a tick batch; null when no worker runs here. */
 export const workerHeartbeat = () => lastWorkerTick;
 export function startWorker({paymentAnalytics=false} = {}) {
-  let nextMetaDispatch=0;
+  let nextMetaDispatch=0,nextConsultationDispatch=0;
   let running: Promise<void> | null = null,
     paymentAnalyticsRunning: Promise<void> | null = null,
+    consultationRunning: Promise<unknown> | null = null,
     stopped = false;
   log.info("worker.started");
   const timer = setInterval(() => {
     if (stopped) return;
+    if(!consultationRunning&&Date.now()>=nextConsultationDispatch){
+      nextConsultationDispatch=Date.now()+3000;
+      consultationRunning=(async()=>{if(!(await restoreState())?.required)return dispatchConsultationServices({transaction:work=>tx(work)});})().catch(()=>log.error('worker.consultation_delivery_error')).finally(()=>{consultationRunning=null;});
+    }
     if (paymentAnalytics && !paymentAnalyticsRunning) {
       paymentAnalyticsRunning = (async () => {
         if ((await restoreState())?.required) return;
@@ -741,7 +749,7 @@ export function startWorker({paymentAnalytics=false} = {}) {
     async stop() {
       stopped = true;
       clearInterval(timer);
-      await Promise.all([running,paymentAnalyticsRunning]);
+      await Promise.all([running,paymentAnalyticsRunning,consultationRunning]);
     },
   });
   return timer;

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="1080" viewBox="0 0 840 1080">
+  <rect width="840" height="1080" fill="#f4f7f6"/>
+  <rect x="70" y="48" width="700" height="984" rx="28" fill="#ffffff" stroke="#d5dedb"/>
+  <text x="110" y="130" fill="#60716d" font-family="Arial, sans-serif" font-size="28">Transfer receipt example</text>
+  <text x="110" y="178" fill="#1d2b28" font-family="Arial, sans-serif" font-size="40" font-weight="700">Transfer Successful</text>
+  <g font-family="Arial, sans-serif" font-size="28" fill="#60716d">
+    <text x="110" y="280">Beneficiary</text>
+    <text x="110" y="360">Account</text>
+    <text x="110" y="440">Amount</text>
+    <text x="110" y="520">Time</text>
+  </g>
+  <g font-family="Arial, sans-serif" font-size="30" fill="#1d2b28">
+    <text x="360" y="280">••••</text>
+    <text x="360" y="360">•••• ••••</text>
+    <text x="360" y="440">••••</text>
+    <text x="360" y="520">•• ••• ••••</text>
+  </g>
+  <rect x="96" y="580" width="648" height="132" rx="16" fill="#e7f6f3" stroke="#087e74" stroke-width="3"/>
+  <text x="120" y="632" fill="#087e74" font-family="Arial, sans-serif" font-size="24" font-weight="700">Remarks</text>
+  <text x="120" y="678" fill="#1d2b28" font-family="Arial, sans-serif" font-size="34">UP••••••••</text>
+  <rect x="96" y="760" width="648" height="168" rx="16" fill="#fff7e8" stroke="#b86e00" stroke-width="3"/>
+  <text x="120" y="818" fill="#b86e00" font-family="Arial, sans-serif" font-size="24" font-weight="700">Reference No.</text>
+  <text x="120" y="872" fill="#1d2b28" font-family="Arial, sans-serif" font-size="32">•••••••• / 2TRF••••</text>
+</svg>

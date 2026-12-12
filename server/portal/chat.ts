@@ -1,3 +1,13 @@
+import {recordMonitorCalls,type MonitorCall} from './consultationMonitorTelemetry.ts';
+import {consultationClassFacts} from '../../src/utils/consultationClassFacts.ts';
+import {readBrowserContactPrefill} from './contactPrefill.ts';
+import {receptionVerifiedContext} from './receptionWork.ts';
+import {receptionServicePolicy,receptionServiceState} from '../../src/utils/receptionService.ts';
+import {deferWebReception} from './receptionPending.ts';
+import {consultationOfferContractIssues,consultationOfferRepairInstruction,readCourseDecision,courseOfferAllowed,classOfferFingerprint} from '../../src/utils/consultationPolicy.ts';
+import {publishReceptionChange} from './receptionEvents.ts';
+import {receptionThread,raiseReceptionHelp,receptionInbound} from './reception.ts';
+import {receptionInstruction,receptionHelpProposal} from '../../src/utils/reception.ts';
 import {readEnrollmentRules} from './enrollmentRules.ts';
 import {closedEnrollmentChatInstruction,publicEnrollmentHistory} from './chatEnrollmentOfferings.ts';
 import {mysqlConnectionLimit} from '../../cloud/mysql/database.mjs';
@@ -9,7 +19,7 @@ import {chatEnrollmentAction,chatEnrollmentInstruction,enrollmentReply,previousT
 import {chatCourseContentInstruction,chatCourseContentReply,normalizeChatCourseContent} from './chatCourseContent.ts';
 import {assessmentEnrollmentSelection,enrollmentGuideText,enrollmentReplyLanguage,hasConsultationEvidence,normalizeEnrollmentIntent,repeatedEnrollmentCards,resolveConsultationRecommendation,resolveEnrollmentComparison,sharedEnrollmentComparison,withExplicitChatAppointmentTime,type ConsultationConstraints,type EnrollmentGuideAction} from '../../src/utils/enrollmentGuidance.ts';
 import {managedCoursePrices} from './courseCatalog.ts';
-import {readPublicEnrollmentClassReference} from './enrollmentCatalog.ts';
+import {readPublicEnrollmentClassReference,readPublicEnrollmentClasses} from './enrollmentCatalog.ts';
 import {normalizeEnrollmentChatSelection} from '../../src/utils/enrollmentChatJourney.ts';
 import {courseCatalogueInstruction,formatConsultationHistory,managedEnrollmentCatalogueSelection,parseConsultationReply,renderConsultationReply} from './coursePrices.ts';
 import {queueExtraction} from './aiExtraction.ts';
@@ -33,10 +43,52 @@ import { assessedBeginnerNextStep, assessmentIntroOpening, assessmentScopeNote, 
 import { enrollmentConsultationPolicy } from "./enrollmentConsultationPolicy.ts";
 import { log } from "../logger.ts";
 import { chatFollowupPrompts } from "../../src/utils/chatReplyMetadata.ts";
+import {unifiedConsultationInstruction} from './consultationInstruction.ts';
+import {consultationModelContext,recordConsultationDecision,readConsultationRecord} from './consultationRecords.ts';
+import {groundRequestedComparison} from '../../src/utils/consultationRecord.ts';
+import {recordConsultationAcquisition} from './consultationAcquisition.ts';
+import {lockIdentityRegistry} from './identityConsolidation.ts';
+import {consultationServiceView,actOnConsultationService,confirmConsultationSubscription,consultationSubscriptionPreferences} from './consultationServices.ts';
+import {urlencoded} from 'express';
+import {contactStop,contactServiceReplyAllowed} from '../../src/utils/contactPreferences.ts';
+import {readThreadContact} from './contactPreferences.ts';
+import {validMutationOrigin} from './accessTransport.ts';
+import {tx} from './store.ts';
+import {consultationSubscriptionCopy} from '../../src/utils/consultationSubscription.ts';
+import {recognizeConsultation} from './consultationRecognition.ts';
 
 const admitChat = chatAdmission(mysqlConnectionLimit-1);
 
 export function mountChat(app: Express) {
+  app.get('/consultation/subscription/:action/:token',wrap(async(req,res)=>{
+    if(!['confirm','unsubscribe','preferences'].includes(String(req.params.action))||!/^[a-f0-9]{64}$/.test(String(req.params.token)))fail(404,'consultation_confirmation_invalid');
+    if(req.params.action==='preferences'){
+      const preference=await consultationSubscriptionPreferences(pool,req.params.token),english=req.query.lang==='en';
+      const title=english?'UPER · Email preferences':'UPER · Preferensi email';
+      return res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; form-action 'self'; style-src 'unsafe-inline'; base-uri 'none'"}).type('html').send('<!doctype html><html lang="'+(english?'en':'id')+'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><main style="font:16px/1.7 Arial,sans-serif;max-width:560px;margin:10vh auto;padding:24px"><h1>'+title+'</h1><form method="post"><label>'+(english?'Email language':'Bahasa email')+' <select name="language"><option value="en"'+(preference.language==='en'?' selected':'')+'>English</option><option value="id"'+(preference.language==='id'?' selected':'')+'>Bahasa Indonesia</option></select></label><p><button type="submit" style="font:inherit;padding:12px 20px">'+(english?'Save preferences':'Simpan preferensi')+'</button></p></form></main></html>');
+    }
+    const copy=consultationSubscriptionCopy(req.query.lang,req.params.action==='confirm');
+    res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; form-action 'self'; style-src 'unsafe-inline'; base-uri 'none'"}).type('html').send('<!doctype html><html lang="'+copy.lang+'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+copy.title+'</title><main style="font:16px/1.6 system-ui;max-width:560px;margin:12vh auto;padding:24px"><h1>'+copy.title+'</h1><p>'+copy.notice+'</p><form method="post"><button style="font:inherit;padding:12px 20px" type="submit">'+copy.action+'</button></form></main></html>');
+  }));
+  app.post('/consultation/subscription/:action/:token',urlencoded({extended:false,limit:'4kb'}),wrap(async(req,res)=>{
+    if(!validMutationOrigin(req)||!['confirm','unsubscribe','preferences'].includes(String(req.params.action)))fail(403,'consultation_origin_forbidden');
+    if(req.params.action==='preferences'){
+      if(req.body?.language!=='en'&&req.body?.language!=='id')fail(400,'consultation_language_invalid');
+      const result=await tx(db=>consultationSubscriptionPreferences(db,req.params.token,req.body?.language));
+      return res.set('Cache-Control','no-store').type('text').send(result.language==='en'?'Your UPER email preferences have been saved.':'Preferensi email UPER Anda telah disimpan.');
+    }
+    const result=await tx(db=>confirmConsultationSubscription(db,req.params.token,req.params.action as 'confirm'|'unsubscribe'));
+    res.set('Cache-Control','no-store').type('text').send(consultationSubscriptionCopy(req.query.lang,result.state==='confirmed').result);
+  }));
+  app.get('/api/portal/conversations/:id/consultation',wrap(async(req,res)=>{
+    const conv=await own(req,res);res.set('Cache-Control','no-store').json(await consultationServiceView(pool,'web',conv.id));
+  }));
+  app.post('/api/portal/conversations/:id/consultation/:offerId',wrap(async(req,res)=>{
+    if(!validMutationOrigin(req))fail(403,'consultation_origin_forbidden');
+    const conv=await own(req,res);
+    const result=await tx(db=>actOnConsultationService(db,'web',conv.id,String(req.params.offerId),req.body));
+    publishReceptionChange('web',conv.id);res.json(result);
+  }));
   app.post(
     "/api/chat",
     wrap(async (req, res) => {
@@ -134,6 +186,7 @@ export function mountChat(app: Express) {
         try {
           const result = await fn(db);
           await db.query("COMMIT");
+          publishReceptionChange('web',conv.id);
           return result;
         } catch (e) {
           await db.query("ROLLBACK").catch(() => {});
@@ -151,6 +204,7 @@ export function mountChat(app: Express) {
           )
         ).rows;
         const previousUser=old.find(row=>row.role==='user');
+        const userEvidenceId=previousUser?.id??id();
         const enrollmentContext=introduction?undefined:normalizeEnrollmentChatSelection(previousUser
           ? previousUser.metadata?.enrollmentContext : req.body.enrollmentContext);
         if (old.length) {
@@ -158,7 +212,8 @@ export function mountChat(app: Express) {
           if (!introduction && user?.content !== content)
             fail(409, "Idempotency key reused with different content");
           const answer = old.find((m) => m.role === "assistant");
-          if (answer?.status === "completed") {
+          const replay=answer?.metadata?.handling?.version===receptionServicePolicy&&answer.metadata.handling.state==='resume_requested'&&req.body.resumeReception===true;
+          if (answer?.status === "completed"&&!replay) {
             res.json({
               saved: true,
               reply: answer.content,
@@ -188,12 +243,13 @@ export function mountChat(app: Express) {
             else
               await c.query(
                 "INSERT INTO messages(id,conversation_id,request_id,role,content,status,metadata) VALUES(:p1,:p2,:p3,'user',:p4,'saved',:p6),(:p5,:p2,:p3,'assistant','','generating',:p6)",
-                [id(), conv.id, messageId, content, assistantId, {entrySurface,...(enrollmentContext&&{enrollmentContext})}],
+                [userEvidenceId, conv.id, messageId, content, assistantId, {entrySurface,handling:{version:receptionServicePolicy,state:'pending',language:req.body.lang},...(enrollmentContext&&{enrollmentContext})}],
               );
             await c.query(
               "UPDATE conversations SET updated_at=UTC_TIMESTAMP(6) WHERE id=:p1",
               [conv.id],
             );
+            if(!introduction)await receptionInbound(c,'web',conv.id,userEvidenceId,conv.lead_id);
             if(conv.lead_id&&!introduction)await engagement(c,conv.lead_id,'message',conv.id+':'+messageId,{conversationId:conv.id,requestId:messageId,text:content});
             let notificationMessageId:string|undefined;
             if(conv.lead_id&&!introduction){const source=(await c.query("SELECT id,created_at FROM messages WHERE conversation_id=:p1 AND request_id=:p2 AND role='user'",[conv.id,messageId])).rows[0];notificationMessageId=source.id;await queueExtraction(c,conv.lead_id,'customer_message',source.id,content,(source.created_at instanceof Date ? source.created_at : crmInstant(source.created_at))?.toISOString()||null,'visitor');}
@@ -204,6 +260,26 @@ export function mountChat(app: Express) {
           });
         }
         saved = true;
+        const receptionStart=await receptionThread(db,'web',conv.id,true);
+        if(!old.length&&receptionStart?.mode==='auto'&&!receptionStart.owner_id&&receptionStart.data.automation?.paused?.kind==='ai_failure'){
+          const {saveReception}=await import('./reception.ts');receptionStart.data.automation={version:receptionServicePolicy,resumedAt:new Date().toISOString(),resumedBy:'new-inbound'};await saveReception(db,receptionStart);
+        }
+        const contactLeadId=conv.lead_id??(await readConsultationRecord(db,'web',conv.id))?.lead_id;
+        let webContactProfile=contactLeadId?await transaction(c=>readThreadContact(c,'web',conv.id,contactLeadId)):{contactPreferences:receptionStart?.data.contactPreferences};
+        if(!introduction&&!old.length&&(contactStop(webContactProfile,'web')||receptionStart?.data.automation?.paused?.kind==='contact_stopped')){
+          try{const decision=await (await import('./contactUnderstanding.ts')).reviewContactInstructions(db,[{id:userEvidenceId,direction:'in',body:content}],[userEvidenceId],fetch,'web');
+            await transaction(async c=>{await (await import('./contactPreferences.ts')).applyContactDecision(c,{channel:'web',id:conv.id,leadId:conv.lead_id,decision,actor:'ai',at:new Date()});});
+            const fresh=await receptionThread(db,'web',conv.id);if(fresh&&receptionStart)Object.assign(receptionStart,fresh);
+            webContactProfile=await transaction(c=>readThreadContact(c,'web',conv.id,conv.lead_id));
+          }catch{/* Keep the channel stop effective; no guessed service return. */}
+        }
+        const webContactAllowed=contactServiceReplyAllowed(webContactProfile,[userEvidenceId],receptionStart?.data.contactServiceReturn,'web');
+        const receipt=req.body.lang==='zh'?'消息已收到，我会继续帮你核实。':req.body.lang==='en'?'Thanks, I have your message and will help check this.':'Pesan Anda sudah diterima. Saya akan membantu memeriksanya.';
+        if(!webContactAllowed||!receptionServiceState({channel:'web',mode:receptionStart?.mode,ownerId:receptionStart?.owner_id,help:receptionStart?.data.help,automation:receptionStart?.data.automation}).canGenerate){
+          await deferWebReception(db,conv.id,messageId,'manual');
+          await db.query("UPDATE messages SET status='completed',content=:p2 WHERE id=:p1",[assistantId,receipt]);
+          res.json({saved:true,reply:receipt,status:'completed',suggestedPrompts:[]});return;
+        }
         const stream = req.body.stream === true;
         const terminalReply = req.body.streamReply === 'terminal';
         if (stream) {
@@ -222,6 +298,8 @@ export function mountChat(app: Express) {
             [conv.id],
           );
         const enrollmentEnabled=(await readEnrollmentRules(db)).enrollmentEnabled;
+        // Public summary IDs are lookup data; only presentedClassReferences may be inspected as prior cards.
+        const publicClassOptions=!introduction&&enrollmentEnabled?consultationClassFacts(await readPublicEnrollmentClasses(db,{summaryOnly:true})):[];
         const recentMessages=historyResult.rows.reverse();
         // Retain stored history unchanged. Closed consultations do not feed old
         // batch cards or their accompanying prose back to the model.
@@ -303,16 +381,28 @@ export function mountChat(app: Express) {
         let recommendationDeferral:DeferredRecommendation|undefined;
         let suggestedPrompts: string[] = [];
         let workspaceEntry:ChatWorkspaceEntry|undefined;
+        let helpProposal:ReturnType<typeof receptionHelpProposal>;
+        let consultationValue:unknown;
+        let consultationModelUsed:string|undefined;
+        const consultationContext=introduction?undefined:await consultationModelContext(db,'web',conv.id);
         let reply = "", modelUsed: string | null = null;
         const chineseInput = !introduction && chineseChatInput(content);
-        await runChatProviderAttempts(await runtimeProviders(db), async attempt => {
+        const providers=await runtimeProviders(db);
+        const monitorCalls: MonitorCall[] = [];
+        let monitorReplySaved = false;
+        const observeCall = ({provider,role}:any,purpose:string,call:any) => {
+          monitorCalls.push({provider:provider.provider,model:call.model??provider.model,role,purpose,status:call.status,errorCode:call.errorCode,elapsedMs:call.elapsedMs,input:call.usage.input,output:call.usage.output});
+          log.info('chat.token_usage',{conversationId:conv.id,messageId:assistantId,provider:provider.provider,configuredModel:provider.model,role,purpose,...call});
+        };
+        await runChatProviderAttempts(providers, async attempt => {
             const {provider} = attempt;
             const history = provider.provider === 'deepseek' || provider.model === 'MiniMax-M3.1-Flash' ? formattedHistory : rawHistory;
             const consultationMessages = [
                   {
                     role: "system",
                     content:
-                      chatConsultationCore +
+                      chatConsultationCore + receptionInstruction + receptionVerifiedContext(receptionStart) +
+                      (introduction?'':unifiedConsultationInstruction+'\n'+JSON.stringify({currentMessageIds:[userEvidenceId],currentCustomerEvidence:[{id:userEvidenceId,text:content}],consultationContext,publicClassOptions})) +
                       "\n" + chatEnrollmentInstruction + enrollmentConsultationPolicy + chatCourseContentInstruction +
                       "\nGive one useful, tailored piece of advice after answering the current question if it helps the learner decide. Ask at most one question and only when the missing answer changes the recommendation. A beginner with usable weekly availability and a group preference can be matched at HSK 1 now. When a learner asks for a specific recommendation with a known level and a first-session date window, use recommend now even if weekly availability is unknown. For one option per class type, put both types in formats, not a single format. Use recommend with verified facts and fields for this request, rather than a generic directory. When asked about a shown class’s tuition and periods, use inspect with price and duration; a request for useful next steps is not consent to apply. When there is a whole-course budget plus schedule, use recommend with maximumTotal and exact timing; the server finds and explains matching options. When a learner who finished HSK 1 switches in as the subject with exact availability, check HSK 2 as a tentative starting point this turn; do not persist that as their confirmed level. Only set classCriteria.level when the new learner clearly chose a target level. Weekday evenings with specific days are enough for a first check against the published WIB schedule. Use the weekday-evening period and the complete allowed days, and leave needsReview false; check the catalogue before asking for exact hours. If the result needs exact hours to distinguish plausible options, ask one question. Explicitly foreign or unknown timezones still require the existing clarification." +
                       (introduction?'':`\nAnswer in the language the learner used in their current message, regardless of the interface language, unless the learner explicitly requests a different reply language. An explicit request takes priority. With mixed-language input prefer the main language of the question, not isolated course names, borrowed words or quoted text. If the current message has no clear language, use the latest clear learner language, or the interface language (${lang}) if none. In the JSON response, include "replyLanguage": "zh", "en", or "id" matching the selected response language so the server can localize verified class facts and links. For other languages write the conversational reply in the requested language and omit replyLanguage. If the learner explicitly asks for a different supported language, also include replyLanguageOverride with the exact words of that request.`) +
@@ -393,6 +483,13 @@ export function mountChat(app: Express) {
                 "Answer the learner's question now using the selected UPER reference as background data. Do not request another section. Treat dated information as dated and do not present it as a live confirmation.\n"+reference}];
               await attempt.request('reference',responseMessages);
               parsed=parseConsultationReply(attempt.content);
+            }
+            const presentedClassReferences=[...referenceContext.map(row=>row.id),...pairIds,...(previousActions[0]?.rows?.map(row=>row.id)??[]),...(enrollmentContext?.kind==='class'?[enrollmentContext.classId]:[])];
+            if(!introduction&&consultationOfferContractIssues(parsed,'web',presentedClassReferences).length){
+              const previousOutput=attempt.content;attempt.content='';
+              await attempt.request('course_contract',[...responseMessages,{role:'assistant',content:previousOutput},{role:'system',content:consultationOfferRepairInstruction+'\n'+JSON.stringify({issues:consultationOfferContractIssues(parsed,'web',presentedClassReferences),allowedClassReferences:presentedClassReferences})}]);
+              parsed=parseConsultationReply(attempt.content);
+              if(consultationOfferContractIssues(parsed,'web',presentedClassReferences).length)throw Error('consultation_action_contract_invalid');
             }
             const wrongLanguage=(result:ReturnType<typeof parseConsultationReply>)=>
               languageInstruction&&(result.replyLanguage!==requiredLanguage||
@@ -487,7 +584,14 @@ export function mountChat(app: Express) {
               return enrollmentGuideText(replyLang,'现在无法读取课程介绍，请稍后再试。','The course overview could not be loaded. Please try again shortly.',
                 'Pengantar kursus tidak dapat dimuat. Silakan coba lagi nanti.');
             }):'';
-            const action=withExplicitChatAppointmentTime(rawAction,parsed.appointmentTime,learnerMessage);
+            let action=withExplicitChatAppointmentTime(rawAction,parsed.appointmentTime,learnerMessage);
+            const courseDecision=readCourseDecision(parsed.courseDecision);
+            if(parsed.courseDecision!==undefined&&!courseDecision)throw Error('consultation_decision_invalid');
+            if(action&&['catalog','class','waitlist','demand','appointment'].includes(action.kind)&&!action.inspection&&!action.explicitDemand&&!introduction){
+              const fingerprint=(item:EnrollmentGuideAction)=>item.kind==='class'?classOfferFingerprint(item.rows??[]):JSON.stringify(['browse',item.level??'',item.format??'',item.period??'']);
+              const prior=action.kind==='catalog'?newestMessages.find(message=>message.role==='assistant'&&message.metadata?.enrollment?.kind==='catalog')?.metadata.enrollment as EnrollmentGuideAction|undefined:previousActions.find(item=>item.kind===action!.kind);
+              if(!courseOfferAllowed(action.kind==='catalog'?'browse':'class',fingerprint(action),prior?fingerprint(prior):undefined,courseDecision,learnerMessage))action=undefined;
+            }
             const linkOnlyClassIds=action?.scheduleConflict||action?.firstDateConflict||action?.kind==='viewing'
               ?action.rows?.map(row=>row.id)??[]:action?repeatedEnrollmentCards(action,previousActions):[];
             const assessmentClass=assessmentIntroduction&&action?.kind==='class'&&!action.inspection;
@@ -575,6 +679,8 @@ export function mountChat(app: Express) {
               suggestedPrompts = chatFollowupPrompts(parsed.suggestedPrompts)
                 .filter(prompt=>replyLang!=='zh'||chineseChatInput(prompt));
             }
+            helpProposal=receptionHelpProposal((parsed as any).receptionHelp);
+            consultationValue=(parsed as any).consultation;
             modelUsed = attempt.actualModel;
             await db.query(
               "INSERT INTO ai_attempts(message_id,model,content) VALUES(:p1,:p2,:p3)",
@@ -590,11 +696,7 @@ export function mountChat(app: Express) {
               [assistantId, provider.model, content, "Blank provider stream; retrying without streaming"],
             );
           },
-          call: ({provider,role},purpose,call) => log.info('chat.token_usage', {
-            conversationId:conv.id, messageId:assistantId,
-            provider:provider.provider, configuredModel:provider.model, role,
-            purpose, serviceTier:'requested_default', ...call,
-          }),
+          call: observeCall,
           failed: async ({provider,content}, error) => {
             workspaceEntry=undefined;
             if (stream && !res.destroyed)
@@ -606,13 +708,40 @@ export function mountChat(app: Express) {
             );
           },
         });
+        if(!introduction&&modelUsed){
+          const recognized=await recognizeConsultation({value:consultationValue,messages:[{id:userEvidenceId,text:content}],currentMessageIds:[userEvidenceId],history:rawHistory,context:consultationContext,providers,
+            onCall:observeCall,
+            onFailure:failure=>log.warn('chat.consultation_record_failed',{conversationId:conv.id,messageId:assistantId,...failure}),
+          });
+          const lastShown=previousActions[0];
+          const shownTogether=lastShown===previousAssistant?.metadata?.enrollment?lastShown?.rows?.map(row=>row.id)??[]:[];
+          consultationValue=groundRequestedComparison(recognized.decision,shownTogether);consultationModelUsed=recognized.model;
+          if(recognized.repair==='failed'&&!helpProposal?.needed)helpProposal={needed:true,blocking:false,category:'knowledge_gap',reason:{zh:'本条咨询需求整理未完成，请核对用户的具体问题。',en:'The enquiry record is incomplete. Review this customer question.',id:'Catatan konsultasi belum lengkap. Periksa pertanyaan pelanggan ini.'}[lang]};
+        }
         await transaction(async (c) => {
+          if(!introduction){
+            await lockIdentityRegistry(c);
+            const saved=await recordConsultationDecision(c,{channel:'web',conversationId:conv.id,currentMessageIds:[userEvidenceId],value:modelUsed?consultationValue:undefined,model:consultationModelUsed??modelUsed??undefined});
+            if(saved.decision?.qualification==='qualified'&&!saved.duplicate)await recordConsultationAcquisition(c,saved.record,conv);
+          }
+          let currentReception=await receptionThread(c,'web',conv.id,false,true);
+          if(!modelUsed||helpProposal?.needed){
+            const pause=!modelUsed?'ai_failure':helpProposal?.category==='human_requested'?'human_requested':undefined;
+            await raiseReceptionHelp(c,'web',conv.id,helpProposal?.reason||'AI service unavailable',userEvidenceId,conv.lead_id,new Date(),{category:!modelUsed?'ai_failure':helpProposal?.category??'knowledge_gap',blocking:helpProposal?.blocking,...(pause?{pause,code:pause,recoverOnInbound:!modelUsed}:{})});
+            currentReception=await receptionThread(c,'web',conv.id,false,true);
+          }
+          const currentContactProfile=await readThreadContact(c,'web',conv.id,conv.lead_id);
+          const canAnswer=contactServiceReplyAllowed(currentContactProfile,[userEvidenceId],currentReception?.data.contactServiceReturn,'web')&&receptionServiceState({channel:'web',mode:currentReception?.mode,ownerId:currentReception?.owner_id,help:currentReception?.data.help,automation:currentReception?.data.automation}).canGenerate;
+          if(!canAnswer){
+            await deferWebReception(c,conv.id,messageId,'manual');
+            reply=receipt;enrollment=undefined;suggestedPrompts=[];
+          }
           await c.query(
-            "UPDATE messages SET content=:p2,status=:p3,model=:p4,error=:p5,metadata=JSON_SET(metadata,'$.priceCatalogueVersion',:p6,'$.enrollment',CAST(:p7 AS JSON),'$.consultationConstraints',CAST(:p8 AS JSON),'$.recommendationDeferral',CAST(:p9 AS JSON),'$.suggestedPrompts',CAST(:p10 AS JSON),'$.workspaceEntry',CAST(:p11 AS JSON)) WHERE id=:p1",
+            "UPDATE messages SET content=:p2,status=:p3,model=:p4,error=:p5,metadata=JSON_SET(metadata,'$.priceCatalogueVersion',:p6,'$.enrollment',CAST(:p7 AS JSON),'$.consultationConstraints',CAST(:p8 AS JSON),'$.recommendationDeferral',CAST(:p9 AS JSON),'$.suggestedPrompts',CAST(:p10 AS JSON),'$.workspaceEntry',CAST(:p11 AS JSON),'$.monitorCompletedAt',:p12,'$.monitorOutcome',:p13) WHERE id=:p1",
             [
               assistantId,
               reply,
-              modelUsed ? "completed" : "failed",
+              "completed",
               modelUsed,
               modelUsed ? null : "all_providers_failed",
               catalogueUsed?'course-fees-v1':null,
@@ -621,22 +750,32 @@ export function mountChat(app: Express) {
               recommendationDeferral??null,
               JSON.stringify(modelUsed ? suggestedPrompts : []),
               JSON.stringify(modelUsed ? workspaceEntry??null : null),
+              canAnswer&&modelUsed ? new Date().toISOString() : null,
+              canAnswer&&modelUsed ? 'completed' : modelUsed ? 'deferred' : 'failed',
             ],
           );
+          if(canAnswer&&modelUsed){
+            monitorReplySaved = true;
+            await c.query("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered','$.handling.replyMessageId',:p3) WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)",[conv.id,receptionServicePolicy,assistantId]);
+          }
           if (!modelUsed) {
+            await c.query("UPDATE messages SET content=:p2 WHERE id=:p1",[assistantId,receipt]);
             log.error("chat.all_providers_failed", { conversationId: conv.id, messageId: assistantId });
             await event(c, "ai.failed", conv.lead_id, { source: conv.source,conversationId:conv.id,messageId:assistantId });
           }
         });
+        void recordMonitorCalls(pool,'web',conv.id,userEvidenceId,monitorCalls,'runtime',!modelUsed?'failed':monitorReplySaved?'completed':'deferred');
+        const contactPrefill=await readBrowserContactPrefill(pool,conv.visitor_id).catch(()=>undefined);
         const result = {
-          reply: modelUsed ? reply : "AI 回复失败，消息已保存。请稍后重试。",
+          contactPrefill,
+          reply: modelUsed ? reply : receipt,
           suggestedPrompts: modelUsed ? suggestedPrompts : [],
           workspaceEntry:modelUsed?workspaceEntry:undefined,
           enrollment:modelUsed?enrollment:undefined,
           modelUsed,
           saved: true,
-          status: modelUsed ? "completed" : "failed",
-          error: modelUsed ? undefined : "all_providers_failed",
+          status: "completed",
+          error: undefined,
         };
         if (stream) {
           // Current clients render the validated terminal reply. Older clients

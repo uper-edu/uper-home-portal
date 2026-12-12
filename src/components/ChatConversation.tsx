@@ -4,6 +4,7 @@ import {Send, UserRound} from 'lucide-react';
 import {deliveryText, type Delivery} from '../services/chatDelivery';
 import {reportClientFailure} from '../services/clientDiagnostics';
 import {sharedEnrollmentComparison, type EnrollmentGuideAction} from '../utils/enrollmentGuidance';
+import {chatPromotionParams} from '../services/portalChat';
 import type {ChatOrigin,ChatSource} from '../services/portalChat';
 import type {ChatMessageAnchor} from '../utils/chatJourneyNavigation';
 import {useChatInputDraft} from '../hooks/useChatInputDraft';
@@ -11,7 +12,7 @@ import {plainChatParagraphs} from '../utils/chatPlainReply';
 
 const copy=(lang:string,zh:string,en:string,id:string)=>lang.startsWith('zh')?zh:lang.startsWith('en')?en:id;
 
-function PlainReply({content}:{content:string}) {
+function PlainReply({content}:{content:string;language?:string;source?:string}) {
   return <div className="whitespace-pre-wrap">{content}</div>;
 }
 
@@ -106,7 +107,7 @@ export function ChatMessage({role,content,language,entry,origin,anchor,enrollmen
               {paragraphs ? paragraphs.map((paragraph,index)=><p key={index}>{paragraph}</p>) : <Suspense fallback={<div className="chat-text-loading" role="status">
                 <span className="sr-only">{copy(language,'正在加载回复…','Loading reply…','Memuat balasan…')}</span>
               </div>}>
-                <ChatReplyMarkdown content={content}/>
+                <ChatReplyMarkdown content={content} language={language} source={chatPromotionParams(origin,typeof window==='undefined'?'':window.location.search).toString()}/>
               </Suspense>}
             </div>)}
           {(entryAction||embeddedGuide)&&<div className="chat-reply-actions">

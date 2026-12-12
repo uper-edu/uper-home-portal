@@ -1,3 +1,6 @@
+import {mountConsultationMonitorRoutes} from './consultationMonitorRoutes.ts';
+import {mountReceptionRoutes} from './receptionRoutes.ts';
+import {mountWhatsAppRoutes} from './whatsappRoutes.ts';
 import {attachEnrollmentApplicationSummaries} from './enrollmentIntentReporting.ts';
 import {metaEnvironment} from './metaConversionSettings.ts';
 import {readNotificationIssues} from './notificationIssues.ts';
@@ -5,6 +8,7 @@ import {checkNotificationSettingsVersion,notificationGroupSettingsVersion,readNo
 import {isAiAdministrator} from '../../src/utils/aiServicePolicy.ts';
 import {operationContext} from './operationContext.ts';
 import {metaRequestContext,mountMetaPublic,recordMetaCustomer,attachMetaCustomerSource} from './metaConversions.ts';
+import {linkConsultationCustomer} from './consultationRecords.ts';
 import {mountIntegrationCredentials} from './integrationCredentialAdmin.ts';
 import {groupCredential,larkApplication} from './integrationCredentialTargets.ts';
 import {mountEnrollmentMail} from './enrollmentMail.ts';
@@ -108,6 +112,7 @@ import {
   channelConnection,
   groupRateLimit,
   CRM_LEADER_ROLE,
+  recipientDisplayName,
 } from "./notificationDelivery.ts";
 import crypto from "node:crypto";
 import { DEFAULT_CRM_POLICY_CONFIG } from "../../src/types/crmPolicyConfig.ts";
@@ -135,6 +140,7 @@ import {
 import { getSystemInstruction } from "../../src/data/knowledgeBase.ts";
 import { loadCampaigns } from "../campaignStorage.ts";
 import { mountHskAssessments } from "./assessments.ts";
+import {readBrowserContactPrefill} from './contactPrefill.ts';
 const cookieName = portalVisitorCookie;
 async function issueVisitor(res: Response) {
   const token = crypto.randomBytes(32).toString("hex");
@@ -360,7 +366,10 @@ export async function mountPortal(app: Express) {
   mountLarkSelfService(app);
   mountAiServiceConfig(app);
   mountIntegrationCredentials(app,{pool,tx: work => tx((db: any)=>operationContext.run(db,()=>work(db)))});
-  mountMetaPublic(app,{pool,tx:work=>tx(work),wrap});
+  mountWhatsAppRoutes(app,visitor);
+  mountReceptionRoutes(app);
+  mountConsultationMonitorRoutes(app);
+  mountMetaPublic(app,{pool,tx:work=>tx(work),wrap,visitor});
   mountGoalReviewRoute(app,{wrap,leadAccess});
   app.use("/api", (req, res, next) => {
     if (
@@ -411,6 +420,10 @@ export async function mountPortal(app: Express) {
       });
     }),
   );
+  app.get('/api/portal/contact-prefill',wrap(async(req,res)=>{
+    const own=await visitor(req,res);res.setHeader('Cache-Control','no-store');res.setHeader('Vary','Cookie');
+    res.json(await readBrowserContactPrefill(pool,own.id));
+  }));
   app.post("/api/portal/new-person",wrap(async(req,res)=>{
     await visitor(req,res);
     await issueVisitor(res);
@@ -684,6 +697,7 @@ export async function mountPortal(app: Express) {
           sla: snapshot,
         });
       }
+      await linkConsultationCustomer(c,locked.id,leadId);
       await recordMetaCustomer(c,leadId,{email,phone,age:b.age,isNew:!locked.lead_id,pending:profile.identityLifecycle==='pending',selection:b.enrollmentContext});
       // Anonymous follow-up messages are already saved; link them without copying messages.
       const pending = (
@@ -758,7 +772,7 @@ export async function mountPortal(app: Express) {
       }
       if(!locked.lead_id&&!matches)profile=await assignNewLead(c,leadId,'registration')||profile;
       await fact(c,leadId,"questionnaire.submitted","visitor",{answers:b,previous:Object.fromEntries(["fullName","whatsapp","email","goal","goals","city","mode","reportedLevel"].map(k=>[k,existing[k]??null]))},questionnaireFactId);
-      await c.query("INSERT INTO site_submissions(id,kind,request_id,input_hash,visitor_id,lead_id,payload) VALUES(:p1,'registration',:p2,:p3,:p4,:p5,:p6)",[randomUUID(),receiptKey,fingerprint,v.id,leadId,{lead:publicRegistrationProfile(profile),advisorRequests}]);
+      await c.query("INSERT INTO site_submissions(id,kind,request_id,input_hash,visitor_id,lead_id,payload) VALUES(:p1,'registration',:p2,:p3,:p4,:p5,:p6)",[randomUUID(),receiptKey,fingerprint,v.id,leadId,{lead:publicRegistrationProfile(profile),contactInput:{fullName:name,...(email?{email}:{}),...(phone?{whatsapp:phone}:{})},advisorRequests}]);
       return {lead:profile,advisorRequests};
     });
     res.setHeader('Cache-Control','no-store');
@@ -1582,16 +1596,18 @@ export async function mountPortal(app: Express) {
     "/api/crm/notification-jobs",
     wrap(async (req, res) => {
       await staff(req, "notifications.manage");
-      const [jobs, systemGroups] = await Promise.all([
+      const [jobs, systemGroups, directory] = await Promise.all([
         pool.query(
           "SELECT j.*,EXISTS(SELECT 1 FROM notification_migration_holds h WHERE h.kind='job' AND h.id=j.id) AS historicalHold FROM notification_jobs j WHERE (:p1 IS NULL OR j.id=:p1) ORDER BY due_at DESC LIMIT 200",
           [typeof req.query.job === "string" ? req.query.job : null],
         ),
         readSystemLarkGroupIds(pool),
+        platform.employees(),
       ]);
       res.json(jobs.rows.map(job => ({
         ...job,
         systemGroupRecipient: job.channel === "lark" && systemGroups.has(job.recipient),
+        recipientName: recipientDisplayName(job.recipient, directory),
       })));
     }),
   );

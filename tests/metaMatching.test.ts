@@ -1,6 +1,6 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';import express from 'express';import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {recordMetaApplicationIntent,metaRequestContext,metaClientIp,metaContact,metaContactId,recordMetaCustomer,recordMetaOrder,releaseMetaCustomer,queueMetaPurchase,snapshotMetaProject,openMetaData} from '../server/portal/metaConversions.ts';
+import {recordMetaApplicationIntent,metaRequestContext,metaClientIp,metaContact,metaContactId,recordMetaCustomer,recordMetaOrder,releaseMetaCustomer,queueMetaPurchase,snapshotMetaProject,snapshotMetaAssistedOrder,openMetaData} from '../server/portal/metaConversions.ts';
 import {emptyMetaSettings} from '../src/utils/metaConversions.ts';
 const saved={env:process.env.PORTAL_ENV,ring:process.env.PORTAL_CREDENTIAL_KEYRING_FILE};let directory:string;
 before(()=>{directory=mkdtempSync(join(tmpdir(),'uper-meta-match-'));const ring=join(directory,'keys.json');writeFileSync(ring,JSON.stringify({environment:'dev',active:'fixture',keys:{fixture:'c'.repeat(64)}}),{mode:0o600});process.env.PORTAL_ENV='dev';process.env.PORTAL_CREDENTIAL_KEYRING_FILE=ring;});
@@ -9,17 +9,30 @@ const email='contact@example.invalid',phone='+6281234567890';
 const course={courseId:'course-1',templateId:'template-1',classId:'class-1',level:'HSK 3',format:'small' as const,teacherOrigin:'china' as const};
 const commercial={content_ids:['course-1'],content_type:'product',course_id:'course-1',template_id:'template-1',class_id:'class-1',hsk_level:'HSK 3',class_format:'small',teacher_origin:'china'};
 function fixture(){const touches=new Map<string,any>(),events=new Map<string,any>(),order={id:'order',email,lead_id:'student',data:{phone},price:100000,meta_class_id:'class-1',meta_course_id:'course-1',meta_class_data:{templateId:'template-1',level:'HSK 3',format:'small',teacherType:'foreign'}};
-const profile:any={};
+const profile:any={email,whatsapp:phone};
+const channel:any={source:null,conflict:false};
 const db={async query(sql:string,p:any[]=[]){let rows:any[]=[];
-if(sql.startsWith('SELECT value FROM portal_settings'))rows=p[0]==='meta_conversions_v1:dev'?[{value:{...emptyMetaSettings(),revision:1,datasetId:'1234567890',generation:'fixture'}}]:[];
+if(sql.startsWith('SELECT value FROM portal_settings'))rows=p[0]==='meta_conversions_v1:dev'?[{value:{...emptyMetaSettings(),revision:1,datasetId:'1234567890',generation:'fixture'}}]:p[0]==='whatsapp_v1:dev'?[{value:{wabaId:'9876543210',messagingDatasetId:'1234567890'}}]:[];
+else if(sql==='SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE')rows=[{id:p[0]}];
+else if(sql.includes("event_name='LeadSubmitted'"))rows=[...events.values()].filter(e=>e.event==='LeadSubmitted'&&e.key==='lead:'+p[1]);
 else if(sql==='SELECT profile FROM portal_leads WHERE id=:p1')rows=[{profile}];
+else if(sql==='SELECT id,profile FROM portal_leads WHERE id=:p1')rows=[{id:p[0],profile}];
+else if(sql.startsWith('SELECT DISTINCT v.id FROM visitor_sessions')||sql.startsWith('SELECT e.id FROM consultation_acquisitions'))rows=[];
+else if(sql.startsWith('UPDATE consultation_acquisitions')||sql.startsWith('UPDATE consultation_records')){}
+else if(sql.startsWith('SELECT lead_id,candidate_id FROM identity_candidates'))rows=channel.conflict?[{lead_id:p[0]}]:[];
+else if(sql.startsWith('SELECT c.id,c.lead_id,c.source,i.data FROM whatsapp_conversations'))rows=channel.source?[{id:'conversation',lead_id:p[1],source:channel.source,data:{waId:phone.slice(1)}}]:[];
+else if(sql.startsWith('SELECT c.lead_id,i.data FROM whatsapp_conversations'))rows=[{lead_id:'lead',data:{waId:phone.slice(1)}}];
+else if(sql.startsWith('SELECT state FROM integration_credentials'))rows=[];
+else if(sql.startsWith('SELECT t.* FROM meta_conversion_touches t JOIN portal_leads l'))rows=[...touches.values()].filter(t=>['lead','visitor_source','demand','waitlist','source'].includes(t.business_kind));
+else if(sql.startsWith('INSERT INTO portal_audit')){}
+else if(sql.startsWith('SELECT conversation_id,source FROM whatsapp_enrollment_links'))rows=[];
 else if(sql.startsWith('SELECT o.*,r.lead_id'))rows=[order];
 else if(sql.startsWith('SELECT e.id FROM meta_conversion_events'))rows=[...events.values()].filter(e=>e.event==='Lead');
 else if(sql.startsWith('SELECT * FROM meta_conversion_touches')){const key=sql.includes("business_kind='lead'")?'lead:'+p[1]:sql.includes("business_kind='intent'")?'intent:'+p[1]:p[1]+':'+p[2];rows=touches.has(key)?[touches.get(key)]:[];}
 else if(sql.startsWith('INSERT INTO meta_conversion_touches'))touches.set(p[2]+':'+p[3],{id:p[1],business_kind:p[2],business_id:p[3],lead_id:p[4],first_source:p[5],last_source:p[6],payload:p[8]});
-else if(sql.startsWith('INSERT INTO meta_conversion_events')){if(!events.has(p[1]))events.set(p[1],{id:p[1],event:p[2],key:p[3],payload:p[12],state:p[10]});}
+else if(sql.startsWith('INSERT INTO meta_conversion_events')){if(!events.has(p[1]))events.set(p[1],{id:p[1],event:p[2],key:p[3],payload:p[12],state:p[10],reason:p[11]});}
 else throw Error('Unexpected SQL '+sql);return {rows};}};
-return {db,profile,touches,events,order,matching:(key:string)=>{const t=touches.get(key);return openMetaData('dev',t.id,t.payload);},event:(name:string)=>{const e=[...events.values()].find(e=>e.event===name);return JSON.parse(openMetaData('dev',e.id,e.payload).event);}};}
+return {db,profile,channel,touches,events,order,matching:(key:string)=>{const t=touches.get(key);return openMetaData('dev',t.id,t.payload);},event:(name:string)=>{const e=[...events.values()].find(e=>e.event===name);return JSON.parse(openMetaData('dev',e.id,e.payload).event);}};}
 function request(work:()=>Promise<unknown>,options:{path?:string;peer?:string;forwarded?:string;trusted?:boolean;cookie?:string}={}){
 const app=express();app.set('trust proxy',(ip:string)=>options.trusted===true&&ip==='127.0.0.1');
 const req=Object.assign(Object.create(express.request),{app,url:options.path??'/api/portal/register',headers:{'user-agent':'Fixture customer browser',cookie:options.cookie??'',...(options.forwarded?{'x-forwarded-for':options.forwarded}:{})},socket:{remoteAddress:options.peer??'198.51.100.8'}});
@@ -90,4 +103,59 @@ test('guest contact is processable without OTP; legacy provisional contact stays
 test('V2 delegate contact phone belongs to the explicitly labelled contact, while an unresolved identity uses browser-only Checkout',async()=>{
  const parent=fixture();await request(()=>recordMetaOrder(parent.db,'order','',{contactSubmission:true}),{cookie:cookies()});assert.equal(parent.event('InitiateCheckout').user_data.ph,metaContact({phone}).ph);
  const pending=fixture();pending.profile.identityLifecycle='pending';await request(()=>recordMetaOrder(pending.db,'order','',{contactSubmission:true}),{cookie:cookies()});const data=pending.event('InitiateCheckout').user_data;assert.ok(data.fbc&&data.fbp);assert.equal(data.em,undefined);assert.equal(data.ph,undefined);assert.equal(data.external_id,undefined);
+});
+
+function nativeEnquiry(f:ReturnType<typeof fixture>){
+ const touch={source_type:'ad',source_id:'300',ctwa_clid:'NativeObservedClick',observedAt:new Date(Date.now()-60000).toISOString()};
+ f.channel.source={first:{...touch},last:{...touch}};f.order.lead_id='lead';return touch;
+}
+test('WhatsApp-only CRM customer can create an offline order and Purchase without a website Lead snapshot',async()=>{
+ const f=fixture(),origin=nativeEnquiry(f);assert.equal(f.touches.size,0);
+ await request(()=>snapshotMetaAssistedOrder(f.db,'order'),{path:'/api/crm/enrollment/insert',cookie:cookies(),peer:'198.51.100.200'});
+ const checkout=f.event('InitiateCheckout');assert.equal(checkout.action_source,'other');
+ assert.equal(checkout.user_data.ctwa_clid,origin.ctwa_clid);assert.equal(checkout.user_data.ph,metaContact({phone}).ph);assert.equal(checkout.user_data.em,metaContact({email}).em);
+ assert.equal(checkout.user_data.client_ip_address,undefined);assert.equal(checkout.user_data.client_user_agent,undefined);assert.equal(checkout.user_data.fbc,undefined);
+ await queueMetaPurchase(f.db,'order','order',100000,'course-1');await snapshotMetaAssistedOrder(f.db,'order');await queueMetaPurchase(f.db,'order','order',100000,'course-1');
+ const purchase=f.event('Purchase');assert.equal(purchase.action_source,'other');assert.deepEqual(purchase.user_data,checkout.user_data);
+ assert.equal([...f.events.values()].filter(e=>e.event==='InitiateCheckout').length,1);assert.equal([...f.events.values()].filter(e=>e.event==='Purchase').length,1);
+ assert.equal([...f.events.values()].filter(e=>e.event==='Lead'||e.event==='LeadSubmitted').length,0);
+});
+test('existing independent project resolves native channel evidence and freezes its own financial snapshot',async()=>{
+ const f=fixture(),origin=nativeEnquiry(f);await snapshotMetaProject(f.db,'lead','legacy-project',{courseId:'course-2'});
+ const first=f.matching('project:legacy-project');assert.equal(first.ctwa_clid,origin.ctwa_clid);
+ f.profile.email='changed@example.invalid';f.channel.source.last.ctwa_clid='LaterClick';await snapshotMetaProject(f.db,'lead','legacy-project',{courseId:'different-course'});
+ assert.deepEqual(f.matching('project:legacy-project'),first);
+ await queueMetaPurchase(f.db,'project','legacy-project',100000,'course-2');const e=f.event('Purchase');assert.equal(e.user_data.em,metaContact({email}).em);assert.equal(e.custom_data.course_id,'course-2');
+});
+test('assisted customer confirmation uses the matching known contact phone but excludes an unobserved staff-entered phone',async()=>{
+ for(const known of [phone,undefined,'+628000009999']){
+  const f=fixture();nativeEnquiry(f);f.profile.whatsapp=known;
+  await request(()=>recordMetaOrder(f.db,'order','',{assistedConfirmation:true}),{cookie:cookies()});
+  const e=f.event('InitiateCheckout');assert.equal(e.action_source,'website');assert.equal(e.user_data.em,metaContact({email}).em);
+  assert.equal(e.user_data.ph,known===phone?metaContact({phone}).ph:undefined);assert.equal(e.user_data.ctwa_clid,known===phone?'NativeObservedClick':undefined);
+ }
+});
+test('pending, shared and known-child CRM contacts cannot use native identity for offline conversion matching',async()=>{
+ for(const condition of ['pending','shared','child']){
+  const f=fixture();nativeEnquiry(f);if(condition==='pending')f.profile.identityLifecycle='pending';if(condition==='shared')f.channel.conflict=true;if(condition==='child')f.profile.age=12;
+  await snapshotMetaAssistedOrder(f.db,'order');await queueMetaPurchase(f.db,'order','order',100000,'course-1');
+  for(const e of f.events.values()){assert.equal(e.state,'suppressed');assert.equal(e.payload,null);}
+ }
+});
+test('a confirmed same-contact direct return retains native WhatsApp evidence without an old URL token',async()=>{
+ const f=fixture();nativeEnquiry(f);
+ await request(()=>recordMetaCustomer(f.db,'lead',{email,phone,isNew:true,pending:false}));
+ await request(()=>recordMetaOrder(f.db,'order','',{contactSubmission:true}));
+ for(const name of ['Lead','InitiateCheckout'])assert.equal(f.event(name).user_data.ctwa_clid,'NativeObservedClick');
+});
+
+test('identity resolved before full verification enriches only the new Purchase using the original customer browser',async()=>{
+ const f=fixture();f.profile.identityLifecycle='pending';
+ await request(()=>recordMetaCustomer(f.db,'lead',{email,phone,isNew:true,pending:true}));
+ await request(()=>recordMetaOrder(f.db,'order','',{contactSubmission:true}));
+ const checkout=f.event('InitiateCheckout');assert.equal(checkout.user_data.em,undefined);assert.equal(checkout.user_data.ph,undefined);
+ f.profile.identityLifecycle='independent';
+ await request(()=>queueMetaPurchase(f.db,'order','order',100000,'course'),{path:'/api/crm/enrollment/finance/order/receipts',cookie:'_fbc=fb.1.'+Date.now()+'.EMPLOYEE_ONLY'});
+ const purchase=f.event('Purchase');assert.ok(purchase.user_data.em&&purchase.user_data.ph);assert.notEqual(purchase.user_data.fbc?.split('.').at(-1),'EMPLOYEE_ONLY');
+ assert.equal(f.event('InitiateCheckout').user_data.em,undefined);assert.equal(purchase.action_source,'website');
 });

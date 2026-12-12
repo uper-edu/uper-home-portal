@@ -70,6 +70,7 @@ test('assistance OTP uses the bound recipient and existing resend, expiry and ve
     const email='learner@example.invalid',applicationId='530c315b-2933-4217-9e36-f2b5ad8d0f7e';
     let offerActive=1,codeActive=1,blocked=0,challengeId='',digest='',attempts=0,used=false,sessionEmail='',verificationNotices=0;
     const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args:unknown[]=[])=>{
+      if(sql==='SELECT value FROM portal_settings WHERE id=:p1')return {rows:[]};
       if(sql.includes('enrollment_email_attempts'))return {rows:[]};
       if(sql.includes('FROM enrollment_assisted_applications')){
         assert.deepEqual(args,[null,applicationId]);

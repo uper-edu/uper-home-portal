@@ -8,8 +8,10 @@ import {dispatchMetaConversions} from '../server/portal/metaConversionDispatch.t
 import {mountIntegrationCredentials} from '../server/portal/integrationCredentialAdmin.ts';
 import {makeCredentialVersion,credentialSlot} from '../server/portal/integrationCredentials.ts';
 import {metaCredentialTarget} from '../server/portal/metaConversionSettings.ts';
-import {MetaConversionDiagnostics} from '../src/components/MetaConversionsPanel.tsx';
+import {ignoreServerRenderStyles} from './helpers/serverRenderStyles.ts';
 
+ignoreServerRenderStyles();
+const {MetaConversionDiagnostics} = await import('../src/components/MetaConversionsPanel.tsx');
 await import('./helpers/mockPortalDatabase.mjs');
 const saved={env:process.env.PORTAL_ENV,ring:process.env.PORTAL_CREDENTIAL_KEYRING_FILE};let directory:string;
 before(()=>{directory=mkdtempSync(join(tmpdir(),'uper-meta-views-'));const ring=join(directory,'keys.json');writeFileSync(ring,JSON.stringify({environment:'dev',active:'fixture',keys:{fixture:'d'.repeat(64)}}),{mode:0o600});process.env.PORTAL_ENV='dev';process.env.PORTAL_CREDENTIAL_KEYRING_FILE=ring;});
@@ -28,6 +30,7 @@ function fixture(){
   else if(sql.startsWith('SELECT MIN(started_at)'))rows=[{started_at:attempts[0]?.started_at??new Date()}];
   else if(sql.startsWith('SELECT state FROM integration_credentials'))rows=[{state:credential}];
   else if(sql.startsWith('SELECT id FROM meta_conversion_events FORCE')||sql.startsWith('SELECT id,attempt_id FROM meta_conversion_events FORCE'))rows=[];
+  else if(sql.includes("whatsappMatchingExpiresAt"))rows=[];
   else if(sql.startsWith('SELECT * FROM meta_conversion_events'))rows=[...events.values()].filter(e=>e.state==='pending');
   else if(sql.startsWith('SELECT state,attempt_id FROM meta_conversion_events'))rows=events.has(p[1])?[events.get(p[1])]:[];
   else if(sql.startsWith("UPDATE meta_conversion_events SET state='sending'")){const e=events.get(p[1]);Object.assign(e,{state:'sending',claimed_at:p[2],attempt_id:p[3],attempts:e.attempts+1});}

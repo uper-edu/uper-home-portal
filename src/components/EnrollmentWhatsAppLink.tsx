@@ -1,22 +1,21 @@
 import {useRef,useState,type AnchorHTMLAttributes} from 'react';
 import {enrollmentConsultationParameter,promotionEvidenceKeys,type EnrollmentConsultationSurface} from '../utils/promotionNavigation';
 import {trackEvent} from '../utils/analytics';
-import {enrollmentCopy} from '../utils/enrollmentCatalog';
-import {socialProfiles} from './SocialProfileIcon';
+import {publicWhatsAppEntryUrl,whatsAppReturnContext} from '../utils/publicWhatsAppEntry';
+import {marketingHeaders,settleMarketingCapture} from '../services/metaMarketing';
 
 const consultationKeys=[...promotionEvidenceKeys,enrollmentConsultationParameter];
 
 /** Prepare context only. The learner still decides whether to send the WhatsApp message. */
-export function EnrollmentWhatsAppLink({message,source,surface,language,children,...props}:
+export function EnrollmentWhatsAppLink({message,source,surface,language,orderId,children,...props}:
   Omit<AnchorHTMLAttributes<HTMLAnchorElement>,'href'|'onClick'|'target'|'rel'>&{
-    message:string; source:string; surface:EnrollmentConsultationSurface; language:'zh'|'en'|'id';
+    message:string; source:string; surface:EnrollmentConsultationSurface; language:'zh'|'en'|'id'; orderId?:string;
   }) {
   const pending=useRef(false);
   const [busy,setBusy]=useState(false);
-  const href=new URL(socialProfiles.whatsapp.url);
-  if(message)href.searchParams.set('text',message);
+  const href=publicWhatsAppEntryUrl(message,source,surface,language,orderId);
 
-  return <a {...props} href={href.href} target="_blank" rel="noopener noreferrer" aria-busy={busy||undefined}
+  return <a {...props} href={href} target="_blank" rel="noopener noreferrer" aria-busy={busy||undefined}
     onClick={async event=>{
       trackEvent('link_click',surface==='/link'?{target:'whatsapp',entry_point:'linkhub'}:{target:'enrollment_whatsapp_consultation'});
       if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
@@ -26,21 +25,20 @@ export function EnrollmentWhatsAppLink({message,source,surface,language,children
       setBusy(true);
       const tab=window.open('about:blank','_blank');
       if(tab)tab.opener=null;
-      const destination=new URL(href);
+      let destination=href;
       try{
+        await settleMarketingCapture();
         const params=new URLSearchParams(source);
         const context=new URLSearchParams(consultationKeys.flatMap(key=>
           params.getAll(key).slice(0,4).map(value=>[key,value.slice(0,191)])));
         const response=await fetch('/api/enrollment/consultation',{
-          method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:context.toString(),surface}),
+          method:'POST',headers:{'Content-Type':'application/json',...marketingHeaders()},body:JSON.stringify({source:context.toString(),surface,message,language,orderId,...(whatsAppReturnContext(source)!==undefined?{returnContext:whatsAppReturnContext(source)}:{})}),
           signal:AbortSignal.timeout(3_000),
         });
         if(response.ok){
-          const code=(await response.json()).consultation?.code;
-          if(typeof code==='string'&&/^[A-F0-9]{8}-[A-F0-9]{4}$/.test(code)){
-            const codeLabel=enrollmentCopy(language,['咨询编号','Consultation code','Kode konsultasi']);
-            destination.searchParams.set('text',[message,codeLabel+' '+code].filter(Boolean).join('\n'));
-          }
+          const data=await response.json();
+          const target=new URL(data.href);
+          if(target.origin==='https://wa.me'&&/^\/\d{6,20}$/.test(target.pathname))destination=target.href;
         }
       }catch{
         // WhatsApp remains available when source capture is temporarily unavailable.
@@ -48,7 +46,7 @@ export function EnrollmentWhatsAppLink({message,source,surface,language,children
         pending.current=false;
         setBusy(false);
         if(tab?.closed)return;
-        (tab??window).location.replace(destination.href);
+        (tab??window).location.replace(destination);
       }
     }}>{children}</a>;
 }

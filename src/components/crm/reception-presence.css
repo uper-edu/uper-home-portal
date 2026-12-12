@@ -1,0 +1,29 @@
+.reception-presence-trigger{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--admin-muted);padding:2px 0;min-height:24px;font-size:12px;white-space:nowrap;text-align:left}
+.reception-presence-trigger:hover{color:var(--admin-action)}
+.reception-presence-trigger:focus-visible{outline:2px solid var(--admin-focus);outline-offset:2px;border-radius:4px}
+.reception-presence-panel{position:fixed;inset:auto;margin:0;width:360px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-border);border-radius:12px;box-shadow:0 12px 36px #0002;padding:0;font-size:14px}
+.reception-presence-panel::backdrop{background:transparent}
+.reception-presence-panel>header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--admin-border)}
+.reception-presence-panel h2{margin:0;font-size:16px;font-weight:650}
+.reception-presence-panel button{cursor:pointer}
+.reception-presence-panel>header button{display:grid;place-items:center;min-width:32px;min-height:32px;border:0;border-radius:8px;background:none;color:var(--admin-muted)}
+.reception-presence-panel button:focus-visible{outline:2px solid var(--admin-focus);outline-offset:2px}
+.reception-presence-total{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 4px;color:var(--admin-muted);font-size:12px}
+.reception-presence-total>span{display:flex;align-items:center;gap:5px}
+.reception-presence-total strong{color:var(--admin-text);font-variant-numeric:tabular-nums}
+.reception-presence-panel ul{list-style:none;margin:0;padding:0 16px;max-height:240px;overflow:auto;overscroll-behavior:contain}
+.reception-presence-panel li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--admin-border)}
+.reception-presence-panel li:last-child{border-bottom:0}
+.reception-presence-name{min-width:0;overflow-wrap:anywhere}
+.reception-presence-name small{color:var(--admin-muted);font-size:12px}
+.reception-presence-state{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;color:var(--admin-muted)}
+.reception-presence-state[data-available]{color:var(--admin-success)}
+.reception-presence-panel footer{display:flex;gap:8px;padding:10px 16px 14px;border-top:1px solid var(--admin-border);color:var(--admin-muted)}
+.reception-presence-panel footer>svg{flex:none;margin-top:8px}
+.reception-presence-error{margin:12px 16px;padding:10px;border:1px solid var(--admin-warning-border);border-radius:8px;background:var(--admin-warning-bg);color:var(--admin-warning);font-size:12px}
+.reception-presence-error button{display:flex;gap:5px;align-items:center;border:0;background:none;color:var(--admin-action);padding:8px 0 0}
+.reception-presence-empty{padding:8px 16px 16px;margin:0;color:var(--admin-muted);font-size:13px}
+
+.reception-presence-panel[data-admin-workspace="crm"] p{white-space:normal;max-width:none;overflow:visible;text-overflow:clip}
+.reception-presence-panel footer>div{min-width:0}
+.reception-presence-panel,.reception-presence-panel :where(*){transition-property:transform,opacity}

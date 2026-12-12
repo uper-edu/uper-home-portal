@@ -1,0 +1,196 @@
+{
+  "tables": {
+    "whatsapp_billing_messages": {
+      "columns": {
+        "id": [
+          "char(64)",
+          "NO",
+          null,
+          "ascii_bin"
+        ],
+        "waba_id": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "phone_number_id": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "provider_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "message_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "conversation_id": [
+          "varchar(191)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "actor": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "delivery_state": [
+          "varchar(20)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "delivered_at": [
+          "datetime(6)",
+          "YES",
+          null,
+          null
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "updated_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "id"
+        ],
+        "wa_billing_provider": [
+          0,
+          "waba_id,phone_number_id,provider_id"
+        ],
+        "wa_billing_thread": [
+          1,
+          "environment,conversation_id,created_at"
+        ],
+        "wa_billing_month": [
+          1,
+          "waba_id,phone_number_id,delivered_at"
+        ],
+        "wa_billing_local": [
+          1,
+          "environment,message_id"
+        ]
+      }
+    },
+    "whatsapp_billing_receipts": {
+      "columns": {
+        "id": [
+          "char(64)",
+          "NO",
+          null,
+          "ascii_bin"
+        ],
+        "billing_id": [
+          "char(64)",
+          "NO",
+          null,
+          "ascii_bin"
+        ],
+        "observed_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "id"
+        ],
+        "wa_billing_evidence": [
+          1,
+          "billing_id,observed_at"
+        ]
+      }
+    },
+    "whatsapp_billing_analytics": {
+      "columns": {
+        "id": [
+          "char(64)",
+          "NO",
+          null,
+          "ascii_bin"
+        ],
+        "waba_id": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "phone_number_id": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "month_key": [
+          "char(7)",
+          "NO",
+          null,
+          "ascii_bin"
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "id"
+        ],
+        "wa_billing_analytics_month": [
+          1,
+          "waba_id,phone_number_id,month_key,created_at"
+        ]
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
 export const usesDirectCredentialSetup = (kind: string) =>
-  ['smtp', 'ai', 'lark-group', 'lark-app', 'ga', 'meta-ads', 'meta-capi'].includes(kind);
+  ['smtp', 'ai', 'lark-group', 'lark-app', 'ga', 'meta-ads', 'meta-capi', 'whatsapp'].includes(kind);
 
-export const canReplaceCurrentCredential = (kind: string) => kind === 'lark-app'||kind==='meta-ads'||kind==='meta-capi';
+export const canReplaceCurrentCredential = (kind: string) => ['lark-app','meta-ads','meta-capi','whatsapp'].includes(kind);

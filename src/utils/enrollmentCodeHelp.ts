@@ -18,5 +18,5 @@ export function confirmedCodeSends(previous:{challengeId?:string;successfulSends
 }
 export function enrollmentCodeHelpHref(whatsappUrl:string,language:string){
  const url=new URL(whatsappUrl),index=language==='zh'?0:language==='id'?2:1;
- url.searchParams.set('text',enrollmentCodeHelpCopy.message[index]);return url.toString();
+ url.searchParams.set(url.pathname==='/go/whatsapp/website'?'message':'text',enrollmentCodeHelpCopy.message[index]);return url.toString();
 }

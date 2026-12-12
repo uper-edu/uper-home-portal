@@ -1,3 +1,8 @@
+import {isInboxPath} from '../utils/receptionNavigation';
+import {ConsultationOverview} from '../components/crm/ConsultationOverview';
+import {canOpenSalesOperations,CrmWorkspaceNavigation} from '../components/crm/CrmWorkspaceNavigation';
+import {CrmReception} from '../components/crm/CrmReception';
+import {CrmWhatsAppInbox} from '../components/crm/CrmWhatsAppInbox';
 import {CrmCustomerAreas,CrmEnrollmentIntents} from '../components/crm/CrmEnrollmentIntents';
 import {lazyWithRetry} from '../utils/lazyWithRetry';
 import '../components/crm/crm-detail-workspace.css';
@@ -8,12 +13,12 @@ import {AdminRecordHeader,type AdminBackTarget} from '../components/admin/AdminR
 import {formatCurrency} from '../utils/currency';
 import {paymentWorkspaceLabel} from '../utils/crmPaymentPresentation';
 import '../components/crm/crm-payments.css';
-import {CrmQueueCount, useCrmQueueSummary} from '../components/crm/CrmQueueCount';
+import {useCrmQueueSummary} from '../components/crm/CrmQueueCount';
 import {CrmEnrollmentManagement} from '../components/crm/CrmEnrollmentManagement';
 import {CrmEnrollmentRules} from '../components/crm/CrmEnrollmentRules';
 import {admissionsMailPath} from '../utils/enrollmentMailNavigation';
 import {AdminRecordBack} from '../components/admin/AdminRecordHeader';
-import {canViewEnrollmentManagement,enrollmentSettingsReturnPath} from '../utils/crmEnrollmentManagement';
+import {enrollmentSettingsReturnPath} from '../utils/crmEnrollmentManagement';
 import {enrollmentNeedsNoSalesClaim} from '../utils/crmEnrollment';
 import {dashboardScopes} from '../utils/crmOperationsDashboard';
 import {canVerifyPayments} from '../utils/crmPaymentWorklist';
@@ -138,7 +143,6 @@ Calendar,
   Award,
   ExternalLink,
   ArrowRight, ArrowLeft,
-  BookOpen,
   Building,
   Check,
   Sparkles,
@@ -154,7 +158,6 @@ Calendar,
   LayoutList,
   Table as TableIcon,
   Globe,
-  Settings,
   ChevronDown,
   Save,
   RotateCcw,
@@ -166,8 +169,6 @@ Calendar,
   Lightbulb,
   HelpCircle,
   Activity,
-  Megaphone,
-  Target,
 } from "lucide-react";
 import {
   CrmLeadRecord,
@@ -204,12 +205,13 @@ const CrmOperationsDashboard=lazyWithRetry(()=>import('../components/crm/CrmOper
 export default function CrmWorkbench() {
   const location=useLocation();
   const params=new URLSearchParams(location.search);
-  const legacy=legacyPaymentLocation(params,location.hash)??enrollmentSettingsLegacyLocation(params,location.hash);
+  const inbox=isInboxPath(location.pathname);
+  const legacy=inbox?null:legacyPaymentLocation(params,location.hash)??enrollmentSettingsLegacyLocation(params,location.hash);
   if(legacy)return <Navigate replace to={legacy}/>;
-  const enrollmentNotice=params.get('tab')==='enrollment';
+  const enrollmentNotice=!inbox&&params.get('tab')==='enrollment';
   return (
     <CrmAccess>
-      {(employee, lang, setLang) => !params.has('tab')&&!params.has('lead')&&!params.has('digestJob')&&!location.hash&&defaultCrmModule(employee)==='payments'
+      {(employee, lang, setLang) => !inbox&&!params.has('tab')&&!params.has('lead')&&!params.has('digestJob')&&!location.hash&&defaultCrmModule(employee)==='payments'
         ? <Navigate replace to={enrollmentVerificationPath+location.search}/>
         : enrollmentNotice ? <CrmEnrollmentNoticeTarget lang={lang}/> : employee.permissions.includes("crm.read") ? (
         <CrmUiProvider lang={lang}><CrmWorkspace
@@ -232,26 +234,26 @@ function CrmWorkspace({
   setLang: (lang: CrmLanguage) => void;
 }) {
   const navigate=useNavigate();
-  const canManage = employee.permissions.includes("notifications.manage") || employee.permissions.includes("crm.operations.manage") || employee.permissions.includes("notifications.read");
+  const canManage = canOpenSalesOperations(employee);
   const canAssign = employee.permissions.includes("crm.assign");
   const canFinance = canVerifyPayments(employee);
   const canDashboard = dashboardScopes(employee).view;
-  const canEnrollmentManagement=canViewEnrollmentManagement(employee);
   const canEnrollmentSupport=employee.permissions.includes("crm.read")&&employee.permissions.includes("crm.followup");
   const [rulesDirty,setRulesDirty]=useState(false);
   const [insertionDirty,setInsertionDirty]=useState(false);
   const canManageCampaigns = employee.active !== false && employee.permissions.includes("campaigns.manage");
   const promotionQueue = useCrmQueueSummary("promotion", canManageCampaigns ? employee.id : undefined);
   const [crmModule, setCrmModule] = useState<
-    "leads" | "opportunities" | "campaigns" | "policy" | "docs" | "enrollment-management" | "enrollment-aftercare" | "dashboard"
+    "leads" | "opportunities" | "campaigns" | "policy" | "docs" | "enrollment-management" | "enrollment-aftercare" | "dashboard" | "whatsapp"
   >(() => {
     try {
+      if (isInboxPath(window.location.pathname)) return "whatsapp";
       if (/^#(?:crm-guide-|chapter-)/.test(window.location.hash)) return "docs";
       const params = new URLSearchParams(window.location.search);
       const tab = params.get("tab");
       if(!tab&&(params.has('lead')||params.has('digestJob')))return 'leads';
       if (
-        tab === "docs" || tab === "opportunities" || tab==="dashboard" ||
+        tab === "whatsapp" || tab === "docs" || tab === "opportunities" || tab==="dashboard" ||
         (tab === "policy" && canManage) ||
         tab === "enrollment-management" || (tab === "enrollment-aftercare" && canEnrollmentSupport) ||
         tab === "leads" ||
@@ -562,7 +564,7 @@ function CrmWorkspace({
   const changeContentPage=(href:string)=>{
     const url=new URL(href,window.location.origin);
     if(url.origin!==window.location.origin)return;
-    if(url.pathname===enrollmentVerificationPath||url.pathname==='/academics'||url.pathname==='/system'&&url.pathname+url.search===admissionsMailPath){
+    if(url.pathname==='/monitor'||url.pathname===enrollmentVerificationPath||url.pathname==='/academics'||url.pathname==='/system'&&url.pathname+url.search===admissionsMailPath){
       const apply=()=>navigate(url.pathname+url.search+url.hash);
       if(discardDraft(apply))apply();
       return;
@@ -597,6 +599,7 @@ function CrmWorkspace({
   const restoreWorkspaceRoute=useRef<()=>void>(()=>{});
   restoreWorkspaceRoute.current=()=>{
       const target=window.location.href,params=new URL(target).searchParams;
+      if(isInboxPath(new URL(target).pathname)){setCrmModule("whatsapp");return;}
       const nextIdentity=identityRoute(target);
       if(identitySelection||nextIdentity){
         const apply=()=>{setIdentitySelection(nextIdentity);window.history.replaceState({},"",target);lastWorkspaceUrl.current=target;};
@@ -615,6 +618,7 @@ function CrmWorkspace({
         const version=++leadRouteVersion.current;
         if(!module&&/^#(?:crm-guide-|chapter-)/.test(new URL(target).hash)){setCrmModule('docs');return;}
         if(module==="campaigns"){setCrmModule("campaigns");return;}
+        if(module==="whatsapp"){setCrmModule("whatsapp");return;}
         if(module==="opportunities"){setCrmModule("opportunities");return;}
         if(module==="dashboard"){setCrmModule("dashboard");return;}
         if(module==="enrollment-management"){setCrmModule(module);return;}
@@ -1427,7 +1431,7 @@ function CrmWorkspace({
   </>);
   return (
     <CrmEnrollmentCorrectionAccess.Provider value={{open:selectedLead&&canEditLead(selectedLead)?(id:string)=>{setHistoryAmendNotice('');setEnrollmentTarget(id)}:undefined}}><CrmHistoryAccess.Provider value={openCustomerHistory}><div
-      data-fluid={crmModule==="dashboard"||crmModule==="policy"||undefined} data-admin-workspace="crm" data-theme={isLight ? "light" : "dark"}
+      data-inbox={isInboxPath(location.pathname)||undefined} data-fluid={crmModule==="dashboard"||crmModule==="policy"||crmModule==="whatsapp"||undefined} data-admin-workspace="crm" data-theme={isLight ? "light" : "dark"}
       className={`min-h-screen flex flex-col font-sans transition-colors duration-200 select-text ${isLight ? "bg-[#f5f5f7] text-[#1d1d1f]" : "bg-slate-950 text-slate-100"}`}
     >
       <PageMetadata lang={lang} options={{module:crmModule === "leads" && leadAnalysis ? "analysis" : crmModule}}/>
@@ -1436,15 +1440,7 @@ function CrmWorkspace({
       {/* Top Apple-Style / Dark Navigation Bar - Stable 2-Row Architecture */}
       <a className="admin-skip-link" href="#crm-main">{lang==='zh'?'跳到工作区':lang==='id'?'Lewati ke ruang kerja':'Skip to workspace'}</a>
       <AdminHeader workspace="crm" employee={employee} lang={lang} setLang={setLang} isLight={isLight} toggleTheme={toggleTheme}
-        navigation={<>
-          {canDashboard&&<button type="button" aria-current={crmModule==="dashboard"?"page":undefined} onClick={()=>changeModule("dashboard")}><BarChart3 size={16}/>{adminText(lang,"Operations dashboard","Dasbor operasional","经营看板")}</button>}
-          <button type="button" aria-current={crmModule === "campaigns" ? "page" : undefined} onClick={() => changeModule("campaigns")}><Megaphone size={16} aria-hidden="true"/>{t("Marketing Campaigns", "营销活动中心")}<CrmQueueCount queue="promotion" count={promotionQueue.data?.pendingCount} lang={lang}/></button>
-          <button type="button" aria-current={crmModule === "leads" ? "page" : undefined} onClick={() => changeModule("leads")}><Users size={16}/>{adminText(lang,"Customers","Pelanggan","客户")}<CrmQueueCount queue="identity" count={identityQueue?.pendingCount} lang={lang}/></button>
-          <button type="button" aria-current={crmModule === "opportunities" ? "page" : undefined} onClick={()=>changeModule("opportunities")}><Target size={16}/>{adminText(lang,"Opportunities","Peluang","商机")}</button>
-          {canEnrollmentManagement&&<button type="button" aria-current={crmModule==="enrollment-management"||crmModule==="enrollment-aftercare"?"page":undefined} onClick={()=>changeModule("enrollment-management")}><ListChecks size={16}/>{adminText(lang,"Enrollment management","Pengelolaan pendaftaran","报名管理")}</button>}
-          {canManage && <button type="button" aria-current={crmModule === "policy" ? "page" : undefined} onClick={() => changeModule("policy")}><Settings size={16}/>{t("Sales Operations", "销售运营")}</button>}
-          <button type="button" aria-current={crmModule === "docs" ? "page" : undefined} onClick={() => changeModule("docs")}><BookOpen size={16}/>{lang==='zh'?'系统文档':lang==='id'?'Dokumentasi':'Documentation'}</button>
-        </>}/>
+        navigation={<CrmWorkspaceNavigation employee={employee} lang={lang} active={crmModule} onModule={changeModule} onMonitor={changeContentPage} identityCount={identityQueue?.pendingCount} promotionCount={promotionQueue.data?.pendingCount}/>}/>
 
       {/* Main Workspace Body */}
       <main id="crm-main" tabIndex={-1} className="admin-workspace-main flex-1 space-y-5">
@@ -1472,7 +1468,7 @@ function CrmWorkspace({
                   onClick={() => void fetchLeads()}
                 />
               </>}/>}
-        {crmModule === "dashboard" ? <Suspense fallback={<p role="status">{adminText(lang,'Loading dashboard','Memuat dasbor','正在读取经营看板')}</p>}>
+        {crmModule === "whatsapp" ? (!isInboxPath(location.pathname)&&new URLSearchParams(location.search).get("legacy")==="1"?<CrmWhatsAppInbox lang={lang} isLight={isLight} actorId={employee.id} onDraftChange={setInsertionDirty}/>:<CrmReception lang={lang} isLight={isLight} actorId={employee.id} onDraftChange={setInsertionDirty}/>) : crmModule === "dashboard" ? <Suspense fallback={<p role="status">{adminText(lang,'Loading dashboard','Memuat dasbor','正在读取经营看板')}</p>}>
           <CrmOperationsDashboard key={employee.id} lang={lang} isLight={isLight} actor={employee}
             onNavigate={changeContentPage} onLocation={url=>{lastWorkspaceUrl.current=url;}}/>
           </Suspense> :
@@ -1531,6 +1527,7 @@ function CrmWorkspace({
         ) : crmModule==='leads'&&intentArea ? <CrmEnrollmentIntents lang={lang} isLight={isLight}/> : (
           <>
             {leadAnalysis && !leadPanel && leadFilterControls}
+            {!leadPanel&&!leadAnalysis&&<ConsultationOverview lang={lang}/>}
             {!leadPanel && <CrmProcessOverview mode={leadAnalysis ? "analysis" : "summary"} metrics={processOverview} error={Boolean(refreshProblem&&!processOverview)} lang={lang} isLight={isLight} timezone={filterTimezone} leader={canAssign} employees={employees} selectedMetrics={filters.overview||[]} selectedCommunication={filters.communication} onMetric={key=>{setFilters(f=>({...f,overview:key?(f.overview?.includes(key)?f.overview.filter(v=>v!==key):[...(f.overview||[]),key]):undefined}));if(leadAnalysis)navigateLeadAnalysis(false);}} onCommunication={key=>{setFilters(f=>({...f,communication:key?(f.communication.includes(key)?[]:[key]):[]}));if(leadAnalysis)navigateLeadAnalysis(false);}}/>}
             {retainedDraft&&<section className="crm-workflow-form" role="region" aria-label={lang==='zh'?'保留的未保存草稿':lang==='id'?'Draf belum tersimpan':'Retained unsaved draft'}><p role="alert">{lang==='zh'?'客户访问权限已变化，未保存草稿已保留；重新获得权限后打开客户可继续。':lang==='id'?'Akses pelanggan berubah. Draf disimpan di halaman ini; buka pelanggan setelah akses dipulihkan.':'Customer access changed. Your draft is retained on this page; reopen after access is restored.'}</p><textarea readOnly aria-label={lang==='zh'?'草稿内容':lang==='id'?'Isi draf':'Draft content'} value={[retainedDraft.summary,retainedDraft.action,retainedDraft.purpose,retainedDraft.date,retainedDraft.arrangementReason,retainedDraft.reviewDate].filter(Boolean).join('\n')}/><button type="button" className="crm-work-button" onClick={()=>{delete draftCache.current[retainedDraft.id];delete attendanceCache.current[retainedDraft.id];setRetainedDraft(null);}}>{lang==='zh'?'丢弃草稿':lang==='id'?'Buang draf':'Discard draft'}</button></section>}
             {queueComplete&&<p role="status">{lang==='zh'?'已到当前列表末尾，请核对剩余待办':lang==='id'?'Akhir daftar tercapai; periksa tugas yang masih terbuka':'End of current list; review remaining tasks'}</p>}

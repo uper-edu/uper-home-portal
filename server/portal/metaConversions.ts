@@ -1,6 +1,9 @@
+import {extendConversionSourceProjection,type ConversionSourceProjection} from '../../src/utils/conversionSourceProjection.ts';
 import {customerAwaitingEmailQualification} from '../../src/utils/crmEmailVerification.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
 import {parseContactPhone} from '../../src/utils/contactPhone.ts';
+import {inheritConversionBrowser,usableMetaIdentifier,freshConversionMatching,sameConversionContact} from '../../src/utils/conversionMatching.ts';
+export {usableMetaIdentifier} from '../../src/utils/conversionMatching.ts';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {createHash,randomUUID} from 'node:crypto';
 import {BlockList,isIP} from 'node:net';
@@ -11,6 +14,11 @@ import {metaRetentionMs,metaPolicyVersion,metaSource,metaSourceFromHeader,hasMet
 
 import {openCredential,readCredentialKeyring,sealCredential} from './integrationCredentialCrypto.ts';
 import {readMetaSettings,metaEnvironment,type MetaDb} from './metaConversionSettings.ts';
+import {claimedMetaLead} from './metaLeadDelivery.ts';
+import {validMutationOrigin} from './accessTransport.ts';
+import {portalVisitorToken} from './enrollmentVisitorSession.ts';
+import {readWhatsAppConversionAttribution,readWhatsAppCustomerAttribution,mergeWhatsAppAcquisition} from './whatsappConversionAttribution.ts';
+import {usableCtwaMatching,preserveCtwaMatching,withoutCtwaMatching} from '../../src/utils/metaWhatsApp.ts';
 
 export const metaTimestamp=(value:unknown)=>value instanceof Date?value.getTime():typeof value==='string'?(crmInstant(value)?.getTime()??NaN):NaN;
 const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
@@ -18,7 +26,7 @@ const scope=(environment:string)=>({environment,type:'meta-capi-data',resource:'
 export function sealMetaData(environment:string,id:string,value:Record<string,string>){return sealCredential(readCredentialKeyring(undefined,environment),scope(environment),id,'v1',value);}
 export function openMetaData(environment:string,id:string,sealed:string){return openCredential(readCredentialKeyring(undefined,environment),scope(environment),id,'v1',sealed);}
 export const metaEventId=(environment:string,event:MetaEventName,key:string)=>digest(JSON.stringify(['uper-meta-v1',environment,event,key]));
-const context=new AsyncLocalStorage<{source:MetaSource;firstSource:MetaSource;userAgent:string;clientIp?:string;fbp?:string;fbc?:string;publicRequest:boolean}>();
+const context=new AsyncLocalStorage<{source:MetaSource;firstSource:MetaSource;sourceQuery?:string;visitorToken?:string;captureState?:string;userAgent:string;clientIp?:string;fbp?:string;fbc?:string;publicRequest:boolean}>();
 // req.ip is resolved by configureAccessTransport; never trust raw forwarding headers here.
 const privateNetworks=new BlockList();
 for(const [ip,bits] of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['127.0.0.0',8],['169.254.0.0',16],['172.16.0.0',12],['192.168.0.0',16],['224.0.0.0',3]] as const)privateNetworks.addSubnet(ip,bits,'ipv4');
@@ -35,13 +43,10 @@ export function metaContactId(env:string,contact:Record<string,string>):string|u
   return kind&&/^[a-f0-9]{64}$/.test(value)?digest(JSON.stringify(['uper-meta-contact-v1',env,kind,value])):undefined;
 }
 const requestCookie=(q:Request,name:string)=>q.headers.cookie?.split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='))?.slice(name.length+1);
-export function usableMetaIdentifier(value:unknown,kind:'fbp'|'fbc',now=Date.now()):value is string{
-  if(typeof value!=='string'||!(kind==='fbp'?/^fb\.\d\.\d{13}\.\d{1,30}$/:/^fb\.\d\.\d{13}\.[A-Za-z0-9_-]{1,500}$/).test(value))return false;
-  const created=Number(value.split('.')[2]);return created<=now+60_000&&now-created<=90*86400000;
-}
 export function metaRequestContext(q:Request,_r:Response,next:()=>void){
   const publicRequest=!/^\/api\/(crm|admin|access|system|finance|academics)(?:\/|$)/.test(q.path);
-  context.run({source:metaSourceFromHeader(q.get('X-Marketing-Source')),firstSource:metaSourceFromHeader(q.get('X-Marketing-First-Source')),userAgent:String(q.get('user-agent')||'').slice(0,512),clientIp:metaClientIp(q.ip),fbp:requestCookie(q,'_fbp'),fbc:requestCookie(q,'_fbc'),publicRequest},next);
+  const sourceQuery=typeof q.body?.source==='string'&&q.body.source.length<=16000?q.body.source:undefined;
+  context.run({source:metaSourceFromHeader(q.get('X-Marketing-Source')),firstSource:metaSourceFromHeader(q.get('X-Marketing-First-Source')),sourceQuery,visitorToken:portalVisitorToken(q.headers.cookie),captureState:q.get('X-Marketing-Capture-State')==='unconfirmed'?'unconfirmed':undefined,userAgent:String(q.get('user-agent')||'').slice(0,512),clientIp:metaClientIp(q.ip),fbp:requestCookie(q,'_fbp'),fbc:requestCookie(q,'_fbc'),publicRequest},next);
 }
 function configuredEnvironment():MetaEnvironment|undefined{
   return ['dev','test','prod'].includes(process.env.PORTAL_ENV||'')?metaEnvironment():undefined;
@@ -62,7 +67,7 @@ export function metaContact(input:{email?:unknown;phone?:unknown;age?:unknown;ve
   }
   return result;
 }
-export async function verifyMetaSource(db:MetaDb,env:MetaEnvironment,source:MetaSource):Promise<MetaSource>{
+export async function verifyMetaSource(db:MetaDb,env:MetaEnvironment,source:MetaSource,enrichHierarchy=false):Promise<MetaSource>{
   if(source.conflicts.length||!source.parameters.meta_ad_id)return source;
   const selected=(await db.query('SELECT state FROM integration_credentials WHERE environment=:p1 AND kind=\'meta-ads\' AND resource=\'default\'',[env])).rows[0]?.state?.active?.metaAds?.accountId;
   if(!selected)return source;
@@ -74,7 +79,7 @@ export async function verifyMetaSource(db:MetaDb,env:MetaEnvironment,source:Meta
     const conflicts=[...source.conflicts];
     if(source.parameters.meta_campaign_id&&source.parameters.meta_campaign_id!==ad.campaignId)conflicts.push('meta_campaign_id');
     if(source.parameters.meta_adset_id&&source.parameters.meta_adset_id!==ad.adsetId)conflicts.push('meta_adset_id');
-    return {...source,conflicts,status:conflicts.length?'conflict':'verified',verifiedAccountId:selected,verifiedAt:new Date().toISOString()};
+    return {...source,...(enrichHierarchy&&!conflicts.length?{parameters:{...source.parameters,...(ad.campaignId?{meta_campaign_id:ad.campaignId}:{}),...(ad.adsetId?{meta_adset_id:ad.adsetId}:{})}}:{}),conflicts,status:conflicts.length?'conflict':'verified',verifiedAccountId:selected,verifiedAt:new Date().toISOString()};
   }
   return source;
 }
@@ -87,25 +92,50 @@ function anonymousRequestMatching(){
  return {capturedAt:new Date().toISOString(),userAgent:req.userAgent,...(req.clientIp?{clientIp:req.clientIp}:{}),
   ...(usableMetaIdentifier(req.fbp,'fbp')?{fbp:req.fbp}:{}),...(usableMetaIdentifier(req.fbc,'fbc')?{fbc:req.fbc}:{})};
 }
-function preserveMetaBrowser(contact:Record<string,string>,previous:Record<string,string>){
-  const sameContact=!!(contact.em&&contact.em===previous.em||!contact.em&&contact.ph&&contact.ph===previous.ph);
-  // A direct return or blocked cookie must not erase a still-valid click belonging to this contact.
-  if(sameContact)for(const key of ['fbc','fbp'] as const)if(!usableMetaIdentifier(contact[key],key)&&usableMetaIdentifier(previous[key],key))contact[key]=previous[key];
+export function consultationObservationKey(){
+ const req=context.getStore();if(!req?.publicRequest)return undefined;
+ return digest(JSON.stringify([usableMetaIdentifier(req.fbc,'fbc')?req.fbc:'',req.source.observedAt??'']));
 }
-async function writeTouch(db:MetaDb,kind:string,id:string,leadId:string|null,source:MetaSource,consent:any,contact:Record<string,string>,env:MetaEnvironment,snapshotFirst?:MetaSource){
+export function consultationObservedSource(query:unknown,surface:string){
+ const req=context.getStore(),declared=metaSource(typeof query==='string'?query:'',surface);
+ const same=req&&JSON.stringify(declared.parameters)===JSON.stringify(req.source.parameters)&&JSON.stringify(declared.conflicts)===JSON.stringify(req.source.conflicts);
+ return {...declared,...(same&&req.source.observedAt?{observedAt:req.source.observedAt}:{})};
+}
+export async function recordMetaConsultationSource(db:MetaDb,reference:string,visitor:string,query:unknown,surface:string,observedSource?:MetaSource){
+ const config=await installed(db),req=context.getStore();if(!config||!req?.publicRequest)return;
+ const declared=consultationObservedSource(query,surface);
+ const source=observedSource??(hasMetaSource(declared)?declared:req.source);
+ const {captureBrowserJourney}=await import('./conversionJourney.ts');
+ await captureBrowserJourney(db,visitor,{captureId:reference,source:(await import('../../src/utils/metaConversions.ts')).metaSourceHeader({...source,observedAt:source.observedAt??new Date().toISOString()})},anonymousRequestMatching());
+}
+function preserveMetaBrowser(contact:Record<string,string>,previous:Record<string,string>){
+  // A direct return or blocked cookie must not erase a still-valid click belonging to this contact.
+  inheritConversionBrowser(contact,previous);
+  preserveCtwaMatching(contact,previous);
+}
+async function conversionHistory(db:MetaDb,leadId:string,contact:Record<string,string>,bind=false){
+  const {bindBrowserJourney,customerConversionHistory}=await import('./conversionJourney.ts'),req=context.getStore();
+  if(bind&&req?.publicRequest&&req.visitorToken)await bindBrowserJourney(db,req.visitorToken,leadId,contact);
+  return await customerConversionHistory(db,leadId,contact);
+}
+async function writeTouch(db:MetaDb,kind:string,id:string,leadId:string|null,source:MetaSource,consent:any,contact:Record<string,string>,env:MetaEnvironment,snapshotFirst?:MetaSource,sourceProjection?:ConversionSourceProjection){
   const old=(await db.query('SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3 FOR UPDATE',[env,kind,id])).rows[0];
   const initial=context.getStore()?.firstSource;
-  const first=old?.first_source??snapshotFirst??(context.getStore()?.publicRequest&&initial&&hasMetaSource(initial)?await verifyMetaSource(db,env,initial):source),last=hasMetaSource(source)?source:old?.last_source??source;
+  const first=old?.first_source??snapshotFirst??(context.getStore()?.publicRequest&&initial&&hasMetaSource(initial)?await verifyMetaSource(db,env,initial):source);
+  const last={...(hasMetaSource(source)?source:old?.last_source??source),...(context.getStore()?.captureState?{browserCaptureState:context.getStore()!.captureState}:{})} as MetaSource&{whatsappMatchingExpiresAt?:string};
   const consentId=null;
   const touchId=old?.id??randomUUID();
+  Object.assign(last,{attributionVersion:1,sourceProjection:extendConversionSourceProjection(sourceProjection??old?.last_source?.sourceProjection,{id:touchId,business_kind:kind,business_id:id,first_source:first,last_source:source})});
   // Match the submitting contact, never a consolidated student profile.
   let payload:string|null=null;
   if(Object.keys(contact).length){try{
     let previous:Record<string,string>={};if(old?.payload)try{previous=openMetaData(env,touchId,old.payload);}catch{/* a fresh capture can replace unreadable old data */}
     preserveMetaBrowser(contact,previous);
+    if(contact.ctwa_clid&&!usableCtwaMatching(contact))contact=withoutCtwaMatching(contact);
     const externalId=metaContactId(env,contact);
     payload=sealMetaData(env,touchId,{...contact,...(externalId?{external_id:externalId}:{})});
   }catch{/* unavailable matching encryption must not block enrollment/payment */}}
+  if(usableCtwaMatching(contact))last.whatsappMatchingExpiresAt=new Date(Date.parse(contact.ctwa_observed_at)+metaRetentionMs).toISOString();else delete last.whatsappMatchingExpiresAt;
   await db.query(`INSERT INTO meta_conversion_touches(environment,id,business_kind,business_id,lead_id,first_source,last_source,consent_id,payload,created_at,updated_at)
     VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
     ON DUPLICATE KEY UPDATE last_source=:p7,consent_id=:p8,payload=:p9,updated_at=UTC_TIMESTAMP(6)`,[env,touchId,kind,id,leadId,first,last,consentId,payload]);
@@ -122,28 +152,40 @@ const browserEvent=(event:MetaEventName):event is MetaBrowserEvent=>event==='Pag
 function browserSnapshot(env:string,id:string,path:string){
  try{return {id,payload:sealMetaData(env,id,anonymousRequestMatching()),last_source:metaSource('',path)};}catch{return undefined;}
 }
-export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string;eventId?:string;path?:string}={}){
+export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string;anonymousConsultation?:boolean;eventId?:string;path?:string}={}){
+  if(event==='Lead'&&key.startsWith('lead:')){
+    await db.query('SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE',[key.slice(5)]);
+    if(await claimedMetaLead(db,metaEnvironment(),key.slice(5),'either'))return;
+  }
   const config=await installed(db);if(!config)return;
   const {env,settings}=config,at=options.occurredAt??new Date(),id=options.eventId??metaEventId(env,event,key);
   const snapshot=options.path===undefined?touch:browserSnapshot(env,id,options.path);
-  let reason=!settings.datasetId?'target_missing':!snapshot?.payload?(options.path===undefined?'no_contact':'matching_unavailable'):null;
+  const identityReason=['known_child','identity_conflict','identity_unconfirmed'].includes(snapshot?.last_source?.matchingStatus)?snapshot.last_source.matchingStatus:null;
+  let reason=!settings.datasetId?'target_missing':identityReason??(!snapshot?.payload?(options.path===undefined?'no_contact':'matching_unavailable'):null);
   let payload:string|null=null;
   if(!reason){
     let contact:Record<string,string>={},browser:Record<string,string>={};
     try{contact=openMetaData(env,snapshot.id,snapshot.payload);browser=contact;}catch{reason='matching_unavailable';}
     if(contact.capturedAt&&at.getTime()-Date.parse(contact.capturedAt)>metaRetentionMs)reason='matching_expired';
-    else if(!contact.em&&!contact.ph&&event!=='SubmitApplication'&&!browserEvent(event)&&!(contact.unresolvedIdentity==='true'&&['InitiateCheckout','Purchase'].includes(event)&&(options.actionSource??'website')==='website'&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp))))reason='no_contact';
+    else if(!contact.em&&!contact.ph&&event!=='SubmitApplication'&&!browserEvent(event)&&!(options.anonymousConsultation&&event==='Lead'&&key.startsWith('consultation:')&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp)))&&!(contact.unresolvedIdentity==='true'&&['InitiateCheckout','Purchase'].includes(event)&&(options.actionSource??'website')==='website'&&(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())||usableMetaIdentifier(browser.fbp,'fbp',at.getTime())||metaClientIp(browser.clientIp))))reason='no_contact';
     else if((event==='SubmitApplication'||browserEvent(event))&&!usableMetaIdentifier(browser.fbc,'fbc',at.getTime())&&!usableMetaIdentifier(browser.fbp,'fbp',at.getTime())&&!metaClientIp(browser.clientIp))reason='browser_context_missing';
     else if((options.actionSource??'website')==='website'&&!browser.userAgent)reason='browser_context_missing';
     else {
       const source=options.actionSource??'website';
       const userData={...(/^[a-f0-9]{64}$/.test(contact.external_id||'')?{external_id:contact.external_id}:{}),...(contact.em?{em:contact.em}:{}),...(contact.ph?{ph:contact.ph}:{}),...(usableMetaIdentifier(browser.fbc,'fbc',at.getTime())?{fbc:browser.fbc}:{}),...(usableMetaIdentifier(browser.fbp,'fbp',at.getTime())?{fbp:browser.fbp}:{}),...(source==='website'?{client_user_agent:browser.userAgent,...(metaClientIp(browser.clientIp)?{client_ip_address:metaClientIp(browser.clientIp)}:{})}:{})};
+      let ctwaObservedAt:string|undefined;
+      if(contact.ctwa_clid){
+        const {readWhatsAppSettings}=await import('./whatsappSettings.ts');const whatsapp=await readWhatsAppSettings(db);
+        const valid=usableCtwaMatching(contact,at.getTime()),target=whatsapp.messagingDatasetId===settings.datasetId&&whatsapp.wabaId===contact.whatsapp_business_account_id;
+        if(valid&&target){Object.assign(userData,{ctwa_clid:contact.ctwa_clid,whatsapp_business_account_id:contact.whatsapp_business_account_id});ctwaObservedAt=contact.ctwa_observed_at;}
+        await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',['system','meta.ctwa.matching',{environment:env,eventId:id,eventName:event,status:valid&&target?'included':!valid?'expired':'dataset_mismatch'}]);
+      }
       const course=metaCourseData(options.course??{courseId:options.courseId});
       const customData={...course,...(options.amount!==undefined?{currency:'IDR',value:options.amount}:{})};
       const eventPayload={event_name:event,event_id:id,event_time:Math.floor(at.getTime()/1000),action_source:source,user_data:userData,
         ...(source==='website'?{event_source_url:'https://uperedu.com'+(snapshot.last_source?.landingPath||'/enrollment')} : {}),
         ...(Object.keys(customData).length?{custom_data:customData}:{})};
-      try{payload=sealMetaData(env,id,{event:JSON.stringify(eventPayload)});}catch{reason='matching_unavailable';}
+      try{payload=sealMetaData(env,id,{event:JSON.stringify(eventPayload),...(ctwaObservedAt?{ctwaObservedAt}:{})});}catch{reason='matching_unavailable';}
     }
   }
   await db.query(`INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)
@@ -160,16 +202,68 @@ export async function recordMetaBrowserEvent(db:MetaDb,view:MetaBrowserView){
  }
  await queueMetaEvent(db,view.event,'view:'+view.eventId,undefined,{course,eventId:view.eventId,path:view.path,actionSource:'website'});
 }
-export async function recordMetaApplicationIntent(db:MetaDb,id:string,source:MetaSource,course:MetaCourseContext){
+/** Only called after shared evidence is saved to a locked consultation record.
+ * Matching may use this visitor's explicit self-contact facts, never a proposed
+ * CRM identity match or another visitor's profile. This grants no order access.
+ */
+export async function recordMetaConsultationLead(db:MetaDb,record:import('./consultationRecords.ts').ConsultationRecord,conversation:any,key:string,clock=new Date()){
+ const config=await installed(db),req=context.getStore();if(!config||!req?.publicRequest)return;
+ const customer=record.lead_id?await (await import('./identityConsolidation.ts')).canonicalIdentity(db,record.lead_id):undefined;
+ if(customer?.profile.identityLifecycle==='pending'||typeof customer?.profile.age==='number'&&customer.profile.age<18)return;
+ const {ownedBrowserJourney}=await import('./conversionJourney.ts');
+ const journal=req.visitorToken?await ownedBrowserJourney(db,req.visitorToken,customer?.id):undefined;
+ const own=typeof conversation.visitor_id==='string'?await (await import('./contactPrefill.ts')).readBrowserContactPrefill(db,conversation.visitor_id,clock):undefined;
+ const fields=own?.available?own.contact:customer?.profile;
+ const contact=fields?metaContact({email:fields.email,phone:fields.whatsapp,age:customer?.profile.age}):{};
+ const browser={...anonymousRequestMatching()};
+ for(const identifier of ['fbc','fbp'] as const)if(!usableMetaIdentifier(browser[identifier],identifier)&&journal?.matching[identifier])browser[identifier]=journal.matching[identifier];
+ const source=await verifyMetaSource(db,config.env,hasMetaSource(req.source)?req.source:journal?.last??metaSource(conversation.source??'','chat'));
+ const touch=await writeTouch(db,'consultation',record.id,customer?.id??null,source,null,{...contact,...browser},config.env,journal?.first,journal?.projection);
+ await queueMetaEvent(db,'Lead',key,touch,{occurredAt:clock,actionSource:'website',anonymousConsultation:!customer});
+ return metaEventId(config.env,'Lead',key);
+}
+async function linkedWhatsAppSource(db:MetaDb,env:MetaEnvironment,source:MetaSource,linked:Awaited<ReturnType<typeof readWhatsAppConversionAttribution>>){
+ if(linked){
+  const same=JSON.stringify([linked.first.parameters,linked.first.conflicts])===JSON.stringify([linked.last.parameters,linked.last.conflicts]);
+  linked.first=await verifyMetaSource(db,env,linked.first,true);linked.last=same?linked.first:await verifyMetaSource(db,env,linked.last,true);
+ }
+ const merged=mergeWhatsAppAcquisition(source,linked);return {...merged,last:merged.last===linked?.last?merged.last:await verifyMetaSource(db,env,merged.last)};
+}
+function firstConversionSource(...sources:(MetaSource|undefined)[]){
+ const present=sources.filter((source):source is MetaSource=>!!source&&hasMetaSource(source));
+ if(present.some(source=>!Number.isFinite(Date.parse(source.observedAt??''))))return present[0];
+ return present.sort((a,b)=>Date.parse(a.observedAt!)-Date.parse(b.observedAt!))[0];
+}
+export async function recordMetaApplicationIntent(db:MetaDb,id:string,source:MetaSource,course:MetaCourseContext,submission?:{leadId:string;phone:string;email?:string;source:unknown}){
  const config=await installed(db);if(!config)return;
- const touch=await writeTouch(db,'intent',id,null,await verifyMetaSource(db,config.env,source),null,withCourse(anonymousRequestMatching(),course),config.env);
+ const linked=submission?(await readWhatsAppConversionAttribution(db,{query:submission.source,leadId:submission.leadId,phoneHash:metaContact({phone:submission.phone}).ph})
+   ??await readWhatsAppCustomerAttribution(db,submission.leadId,metaContact({phone:submission.phone}).ph)):null;
+ const req=context.getStore();
+ const journal=req?.publicRequest&&req.visitorToken?await (await import('./conversionJourney.ts')).ownedBrowserJourney(db,req.visitorToken,submission?.leadId):undefined;
+ const acquisition=await linkedWhatsAppSource(db,config.env,hasMetaSource(source)?source:journal?.last??source,linked);
+ const browser={...anonymousRequestMatching()};
+ for(const key of ['fbc','fbp'] as const)if(!usableMetaIdentifier(browser[key],key)&&journal?.matching[key])browser[key]=journal.matching[key];
+ const contact=submission?metaContact({email:submission.email,phone:submission.phone}):{};
+ const touch=await writeTouch(db,'intent',id,submission?.leadId??null,acquisition.last,null,withCourse({...browser,...contact,...linked?.matching},course),config.env,firstConversionSource(journal?.first,acquisition.first),journal?.projection);
  await queueMetaEvent(db,'SubmitApplication','intent:'+id,touch,{course,actionSource:'website'});
 }
 export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unknown;phone?:unknown;age?:unknown;verifiedEmailOnly?:boolean;isNew:boolean;pending:boolean;course?:MetaCourseContext;selection?:unknown;intentId?:string}){
   const config=await installed(db);if(!config)return;
-  if(customerAwaitingEmailQualification((await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[id])).rows[0]?.profile))return;
+  const profile=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[id])).rows[0]?.profile;
+  if(customerAwaitingEmailQualification(profile))return;
   const req=context.getStore();if(!req?.publicRequest)return;
-  const contact=metaContact(input),source=await verifyMetaSource(db,config.env,req.source),consent=null;
+  const contact=metaContact({...input,age:profile?.age??input.age}),source=await verifyMetaSource(db,config.env,req.source),consent=null;
+  const pending=input.pending||profile?.identityLifecycle==='pending';
+  if(!pending&&req.visitorToken){
+    // A valid visitor cookie locates only its own records. Linking still checks the
+    // proposed contact against the customer and grants no history/order access.
+    const visitor=(await db.query('SELECT id FROM visitor_sessions WHERE id=:p1 AND expires_at>UTC_TIMESTAMP(6)',[req.visitorToken])).rows[0];
+    if(visitor)await (await import('./consultationRecords.ts')).linkConsultationCustomer(db,visitor.id,id);
+  }
+  const history=await conversionHistory(db,id,contact,!pending);
+  const linked=await readWhatsAppConversionAttribution(db,{query:req.sourceQuery,leadId:id,phoneHash:contact.ph})
+    ??(!pending&&!input.intentId?await readWhatsAppCustomerAttribution(db,id,contact.ph):null);
+  const acquisition=await linkedWhatsAppSource(db,config.env,source,linked);
   let course=metaCourseContext(input.course);
   const selection=normalizeEnrollmentChatSelection(input.selection);
   if(!Object.keys(course).length&&selection?.kind==='class'){
@@ -178,26 +272,28 @@ export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unkno
     const [selected]=await readPublicEnrollmentClasses(db,{classIds:[selection.classId],includeAvailability:false,summaryOnly:true});
     course=metaCourseContext(selected?.metaCourse);
   }
-  const matching=requestMatching(contact);
+  const matching={...requestMatching(contact),...linked?.matching};
+  preserveMetaBrowser(matching,history.matching);
   const intent=input.intentId?(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='intent' AND business_id=:p2",[config.env,input.intentId])).rows[0]:undefined;
   if(intent?.payload)try{
     const previous=openMetaData(config.env,intent.id,intent.payload);
     for(const key of ['fbc','fbp'] as const)if(!usableMetaIdentifier(matching[key],key)&&usableMetaIdentifier(previous[key],key))matching[key]=previous[key];
+    preserveCtwaMatching(matching,previous);
   }catch{/* An unavailable snapshot cannot replace current verified contact data. */}
-  const selectedSource=!hasMetaSource(source)&&intent?.last_source?intent.last_source:source;
-  const touch=await writeTouch(db,'lead',id,id,selectedSource,consent,withCourse(matching,course),config.env,intent?.first_source);
-  if(input.isNew&&!input.pending)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
+  const selectedSource=hasMetaSource(acquisition.last)?acquisition.last:intent?.last_source??history.last??acquisition.last;
+  const touch=await writeTouch(db,'lead',id,id,selectedSource,consent,withCourse(matching,course),config.env,firstConversionSource(intent?.first_source,history.first,acquisition.first),history.projection);
+  if(input.isNew&&!pending)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
 }
 export async function releaseMetaCustomer(db:MetaDb,id:string){
   const config=await installed(db);if(!config)return;
   if(customerAwaitingEmailQualification((await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[id])).rows[0]?.profile))return;
+  await (await import('./consultationRecords.ts')).reconcileConsultationCustomer(db,id);
   // Only a previously captured website registration is eligible; existing CRM records are not backfilled.
   const touch=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,id])).rows[0];
   if(!touch)return;
-  const previous=(await db.query(`SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)
-    WHERE e.environment=:p1 AND e.event_name='Lead' AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2) LIMIT 1`,[config.env,id])).rows;
+  const previous=await claimedMetaLead(db,config.env,id,'either');
   let course:MetaCourseContext={};if(touch.payload)try{course=capturedCourse(openMetaData(config.env,touch.id,touch.payload));}catch{/* keep the existing matching failure classification */}
-  if(!previous.length)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
+  if(!previous)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
 }
 async function metaOrder(db:MetaDb,orderId:string){
   return (await db.query(`SELECT o.*,r.lead_id,b.id AS meta_class_id,b.course_id AS meta_course_id,b.data AS meta_class_data
@@ -205,47 +301,128 @@ async function metaOrder(db:MetaDb,orderId:string){
     LEFT JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1`,[orderId])).rows[0];
 }
 function orderCourse(order:any){return enrollmentMetaCourse({...order?.meta_class_data,id:order?.meta_class_id,courseId:order?.meta_course_id});}
-export async function recordMetaOrder(db:MetaDb,orderId:string,query:unknown,options:{selfEnrollment?:boolean;contactSubmission?:boolean}={}){
+export async function recordMetaOrder(db:MetaDb,orderId:string,query:unknown,options:{selfEnrollment?:boolean;contactSubmission?:boolean;assistedConfirmation?:boolean}={}){
   const config=await installed(db);if(!config)return;
   const order=await metaOrder(db,orderId);
   if(!order)return;
   const req=context.getStore();
   const fromQuery=metaSource(typeof query==='string'?query:'','/enrollment'),raw=hasMetaSource(fromQuery)?fromQuery:req?.source??fromQuery;
-  const pendingContact=options.contactSubmission===true&&order.lead_id&&(await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[order.lead_id])).rows[0]?.profile?.identityLifecycle==='pending';
-  const contact=metaContact({email:order.email,phone:order.data?.phone,verifiedEmailOnly:options.selfEnrollment!==true&&options.contactSubmission!==true});
-  const source=await verifyMetaSource(db,config.env,raw),consent=null;
+  const profile=order.lead_id?(await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[order.lead_id])).rows[0]?.profile:undefined;
+  const pendingContact=profile?.identityLifecycle==='pending';
+  const knownChild=typeof profile?.age==='number'&&profile.age<18;
+  let confirmedAssistedContact=false;
+  if(options.assistedConfirmation&&order.lead_id){
+    const profile=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[order.lead_id])).rows[0]?.profile;
+    const submitted=metaContact({email:order.email,phone:order.data?.phone}),known=metaContact({email:profile?.email,phone:profile?.whatsapp??profile?.phone});
+    confirmedAssistedContact=!!submitted.ph&&submitted.ph===known.ph&&sameConversionContact(submitted,known)&&profile?.identityLifecycle!=='pending';
+  }
+  const contact=metaContact({email:order.email,phone:order.data?.phone,verifiedEmailOnly:options.selfEnrollment!==true&&options.contactSubmission!==true&&!confirmedAssistedContact});
+  const linked=await readWhatsAppConversionAttribution(db,{record:{kind:'order',id:orderId},leadId:order.lead_id,phoneHash:contact.ph})
+    ??(order.lead_id&&!pendingContact?await readWhatsAppCustomerAttribution(db,order.lead_id,contact.ph):null);
+  const acquisition=await linkedWhatsAppSource(db,config.env,raw,linked),source=acquisition.last,consent=null;
   // V2 explicitly labels the submitting contact's phone, including parent bookings. Unresolved identities use browser context only.
-  const matching=pendingContact?{...anonymousRequestMatching(),unresolvedIdentity:'true'}:requestMatching(contact);
-  if(order.lead_id){
+  const matching=knownChild?{}:pendingContact?{...anonymousRequestMatching(),unresolvedIdentity:'true'}:{...requestMatching(contact),...linked?.matching};
+  const history=order.lead_id&&!pendingContact&&!knownChild?await conversionHistory(db,order.lead_id,contact,true):undefined;
+  if(history)preserveMetaBrowser(matching,history.matching);
+  if(order.lead_id&&!knownChild){
     const previous=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,order.lead_id])).rows[0];
     if(previous?.payload)try{preserveMetaBrowser(matching,openMetaData(config.env,previous.id,previous.payload));}catch{/* unreadable history cannot replace current contact data */}
   }
   const course=orderCourse(order);
-  const touch=await writeTouch(db,'order',orderId,order.lead_id??null,source,consent,withCourse(matching,course),config.env);
+  const touch=await writeTouch(db,'order',orderId,order.lead_id??null,{...(hasMetaSource(source)?source:history?.last??source),...(knownChild?{matchingStatus:'known_child'}:{})} as MetaSource,consent,withCourse(matching,course),config.env,firstConversionSource(history?.first,acquisition.first),history?.projection);
   await queueMetaEvent(db,'InitiateCheckout','order:'+orderId,touch,{amount:Number(order.price),course,actionSource:'website'});
 }
 async function snapshotMetaBusiness(db:MetaDb,leadId:string,kind:'project'|'order',id:string,course?:MetaCourseContext){
   const config=await installed(db);if(!config)return;
-  const touch=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,leadId])).rows[0];
-  if(!touch)return;
-  const consent=null;
-  let contact:Record<string,string>={};try{contact=touch.payload?openMetaData(config.env,touch.id,touch.payload):{};}catch{/* no source matching is available */}
-  // An earlier enquiry may concern a different course. A sale gets its own business snapshot.
-  await writeTouch(db,kind,id,leadId,{...touch.last_source,conversionChannel:'other'} as MetaSource,consent,withCourse(contact,course),config.env,touch.first_source);
+  // A business snapshot is immutable. In particular a finance action cannot rewrite
+  // the original contact or refresh the age of a captured advertising touch.
+  const existing=(await db.query('SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3 FOR UPDATE',[config.env,kind,id])).rows[0];
+  if(existing)return existing;
+  const {canonicalIdentity}=await import('./identityConsolidation.ts');
+  const customer=await canonicalIdentity(db,leadId),profile=customer?.profile??{};
+  const touch=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,customer?.id??leadId])).rows[0];
+  const conflict=customer?(await db.query("SELECT lead_id,candidate_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared')",[customer.id])).rows.length>0:false;
+  const matchingStatus=!customer||profile.identityLifecycle==='pending'?'identity_unconfirmed':typeof profile.age==='number'&&profile.age<18?'known_child':conflict?'identity_conflict':'confirmed';
+  const allowed=matchingStatus==='confirmed';
+  const contact:Record<string,string>=allowed?{...metaContact({email:profile.email,phone:profile.whatsapp??profile.phone,age:profile.age}),capturedAt:new Date().toISOString()}:{};
+  let previous:Record<string,string>={};try{previous=touch?.payload?openMetaData(config.env,touch.id,touch.payload):{};}catch{/* unreadable evidence does not authorize matching */}
+  if(allowed&&sameConversionContact(contact,previous)&&freshConversionMatching(previous))preserveMetaBrowser(contact,previous);
+  const history=allowed?await conversionHistory(db,customer.id,contact):undefined;
+  if(history)preserveMetaBrowser(contact,history.matching);
+  const linked=allowed?await readWhatsAppCustomerAttribution(db,customer.id,contact.ph):null;
+  let retained=history?.last??touch?.last_source??metaSource('','/enrollment');
+  if(linked&&Number.isFinite(Date.parse(linked.last.observedAt??''))&&Number.isFinite(Date.parse(retained.observedAt??''))&&Date.parse(linked.last.observedAt!)>Date.parse(retained.observedAt!))retained=metaSource('','/enrollment');
+  const acquisition=await linkedWhatsAppSource(db,config.env,retained,linked);
+  Object.assign(contact,linked?.matching??{});
+  // Earlier course interest is not reused as the sale's selected course. No employee
+  // request IP, UA or cookie is ever consulted by this shared CRM adapter.
+  return await writeTouch(db,kind,id,customer?.id??leadId,{...acquisition.last,conversionChannel:'other',matchingStatus} as MetaSource,null,withCourse(contact,course),config.env,firstConversionSource(touch?.first_source,history?.first,acquisition.first),history?.projection);
+}
+/** Preserve each interest's attribution independently of future changes to the customer profile.
+ * A source record is not an identity assertion and creates no additional conversion event.
+ */
+export async function snapshotMetaEnrollmentInterest(db:MetaDb,kind:'demand'|'waitlist',id:string,course?:MetaCourseContext){
+ const config=await installed(db);if(!config)return;
+ const record=(await db.query('SELECT lead_id FROM enrollment_customer_records WHERE kind=:p1 AND record_id=:p2',[kind,id])).rows[0];
+ if(!record?.lead_id)return;
+ const existing=(await db.query('SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3 FOR UPDATE',[config.env,kind,id])).rows[0];
+ if(existing)return existing;
+ const previous=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,record.lead_id])).rows[0];
+ let matching:Record<string,string>={};try{if(previous?.payload)matching=openMetaData(config.env,previous.id,previous.payload);}catch{/* source evidence remains visible without matching data */}
+ const profile=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[record.lead_id])).rows[0]?.profile;
+ const conflicts=(await db.query("SELECT lead_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared')",[record.lead_id])).rows;
+ const allowed=profile&&profile.identityLifecycle!=='pending'&&!(typeof profile.age==='number'&&profile.age<18)&&!conflicts.length;
+ const contact:Record<string,string>={...(matching.em?{em:matching.em}:{}),...(matching.ph?{ph:matching.ph}:{})};
+ const history=allowed?await conversionHistory(db,record.lead_id,contact,true):undefined;
+ const current=allowed?{...requestMatching(contact)}:{};
+ if(allowed&&freshConversionMatching(matching))preserveMetaBrowser(current,matching);
+ if(history)preserveMetaBrowser(current,history.matching);
+ const req=context.getStore(),reported=req&&hasMetaSource(req.source)?req.source:metaSource(req?.sourceQuery??'','/enrollment');
+ const source=await verifyMetaSource(db,config.env,reported);
+ return await writeTouch(db,kind,id,record.lead_id,hasMetaSource(source)?source:history?.last??previous?.last_source??source,null,withCourse(current,course??capturedCourse(matching)),config.env,firstConversionSource(previous?.first_source,history?.first),history?.projection??previous?.last_source?.sourceProjection);
 }
 export const snapshotMetaProject=(db:MetaDb,leadId:string,projectId:string,course?:MetaCourseContext)=>snapshotMetaBusiness(db,leadId,'project',projectId,course);
 /** Staff-created orders reuse only the customer's captured permission, never the employee's browser. */
 export async function snapshotMetaAssistedOrder(db:MetaDb,orderId:string){
   if(!await installed(db))return;
   const row=await metaOrder(db,orderId);
-  if(row?.lead_id)await snapshotMetaBusiness(db,row.lead_id,'order',orderId,orderCourse(row));
+  if(row?.lead_id){
+    const touch=await snapshotMetaBusiness(db,row.lead_id,'order',orderId,orderCourse(row));
+    await queueMetaEvent(db,'InitiateCheckout','order:'+orderId,touch,{amount:Number(row.price),course:orderCourse(row),actionSource:'other'});
+  }
+}
+/** A newly verified payment may use a now-resolved contact. Previously sent
+ * event payloads remain immutable; this does not resend the earlier Checkout. */
+async function resolvedMetaOrderTouch(db:MetaDb,config:{env:MetaEnvironment},orderId:string,touch:any){
+ let previous:Record<string,string>={};try{if(touch?.payload)previous=openMetaData(config.env,touch.id,touch.payload);}catch{return touch;}
+ if(previous.unresolvedIdentity!=='true'&&!['identity_unconfirmed','identity_conflict'].includes(touch?.last_source?.matchingStatus))return touch;
+ const order=await metaOrder(db,orderId);if(!order?.lead_id)return touch;
+ const {canonicalIdentity}=await import('./identityConsolidation.ts'),customer=await canonicalIdentity(db,order.lead_id);
+ if(!customer||customer.profile.identityLifecycle==='pending'||typeof customer.profile.age==='number'&&customer.profile.age<18)return touch;
+ if((await db.query("SELECT lead_id,candidate_id FROM identity_candidates WHERE (lead_id=:p1 OR candidate_id=:p1) AND decision IN ('pending','different','shared')",[customer.id])).rows.length)return touch;
+ const original=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1',[order.lead_id])).rows[0]?.profile;
+ if(typeof original?.age==='number'&&original.age<18)return touch;
+ const contact=metaContact({email:order.email,phone:order.data?.phone});
+ if(!sameConversionContact(contact,metaContact({email:original?.email,phone:original?.whatsapp??original?.phone})))return touch;
+ const matching:Record<string,string>={...contact,capturedAt:previous.capturedAt??new Date().toISOString()};
+ // These fields came from the original public submission, never this finance request.
+ if(touch.last_source?.conversionChannel!=='other'){
+  if(previous.userAgent)matching.userAgent=previous.userAgent;
+  if(metaClientIp(previous.clientIp))matching.clientIp=previous.clientIp;
+ }
+ for(const key of ['fbc','fbp'] as const)if(usableMetaIdentifier(previous[key],key))matching[key]=previous[key];
+ const history=await conversionHistory(db,customer.id,contact);preserveMetaBrowser(matching,history.matching);
+ const linked=await readWhatsAppConversionAttribution(db,{record:{kind:'order',id:orderId},leadId:customer.id,phoneHash:contact.ph})??await readWhatsAppCustomerAttribution(db,customer.id,contact.ph);
+ const acquisition=await linkedWhatsAppSource(db,config.env,touch.last_source,linked);Object.assign(matching,linked?.matching??{});
+ return await writeTouch(db,'order',orderId,order.lead_id,{...acquisition.last,matchingStatus:'confirmed',matchingRevision:2} as MetaSource,null,withCourse(matching,capturedCourse(previous)),config.env,touch.first_source,history.projection);
 }
 export async function queueMetaPurchase(db:MetaDb,kind:'order'|'project',id:string,amount:number,courseInput:string|MetaCourseContext|undefined,at=new Date(),linkedOrderId?:string){
   if(!Number.isSafeInteger(amount)||amount<=0)return;
   const config=await installed(db);if(!config)return;
   const actualKind=linkedOrderId?'order':kind,actualId=linkedOrderId??id;
   // Read the original business snapshot; the unique event key prevents a second purchase.
-  const touch=(await db.query('SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3',[config.env,actualKind,actualId])).rows[0];
+  let touch=(await db.query('SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3',[config.env,actualKind,actualId])).rows[0];
+  if(actualKind==='order'&&touch)touch=await resolvedMetaOrderTouch(db,config,actualId,touch);
   let course:MetaCourseContext={};if(touch?.payload)try{course=capturedCourse(openMetaData(config.env,touch.id,touch.payload));}catch{/* queueMetaEvent reports matching failures */}
   if(!Object.keys(course).length)course=metaCourseContext(typeof courseInput==='string'?{courseId:courseInput}:courseInput);
   await queueMetaEvent(db,'Purchase',actualKind+':'+actualId,touch,{amount,course,occurredAt:at,actionSource:actualKind==='order'&&touch?.last_source?.conversionChannel!=='other'?'website':'other'});
@@ -263,11 +440,18 @@ export async function attachMetaCustomerSource(db:MetaDb,profile:any){
 }
 
 type Transaction=<T>(work:(db:MetaDb)=>Promise<T>)=>Promise<T>;
-export function mountMetaPublic(app:Express,{pool,tx,wrap}:{pool:MetaDb;tx:Transaction;wrap:(fn:any)=>any}){
+export function mountMetaPublic(app:Express,{pool,tx,wrap,visitor}:{pool:MetaDb;tx:Transaction;wrap:(fn:any)=>any;visitor?:(q:Request,r:Response)=>Promise<{id:string}>}){
   const base='/api/portal/marketing';
   app.get(base+'/config',wrap(async(_q:Request,r:Response)=>{
     const settings=await readMetaSettings(pool,metaEnvironment());
     r.set('Cache-Control','no-store').json({datasetId:settings.datasetId});
+  }));
+  if(visitor)app.post(base+'/journey',wrap(async(q:Request,r:Response)=>{
+    if(!validMutationOrigin(q))throw Object.assign(Error('marketing_origin_rejected'),{status:403});
+    const scope=await visitor(q,r);
+    const {captureBrowserJourney}=await import('./conversionJourney.ts');
+    const result=await tx(db=>captureBrowserJourney(db,scope.id,q.body,anonymousRequestMatching()));
+    r.set('Cache-Control','no-store').json(result);
   }));
   const windowMs=600_000,windowLimit=1000,visitorLimit=300;
   let windowStart=Date.now(),received=0;const visitors=new Map<string,number>();

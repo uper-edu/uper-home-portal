@@ -1,3 +1,4 @@
+import {currentPublicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -89,7 +90,7 @@ const CSCA = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
           >
-             <a href="https://wa.me/6281116612062" target="_blank" rel="noopener noreferrer" className={`inline-flex text-white px-8 py-4 rounded-full font-medium transition-all items-center justify-center gap-2 text-lg ${
+             <a href={currentPublicWhatsAppEntryUrl('','/csca',i18n.language)} target="_blank" rel="noopener noreferrer" className={`inline-flex text-white px-8 py-4 rounded-full font-medium transition-all items-center justify-center gap-2 text-lg ${
                isApple 
                  ? 'bg-[#0071e3] hover:bg-[#0077ed] shadow-none' 
                  : 'bg-primary-600 hover:bg-primary-700 shadow-lg shadow-primary-500/30'
@@ -674,7 +675,7 @@ const CSCA = () => {
             {t("csca.cta.desc")}
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
-            <a href="https://wa.me/6281116612062" target="_blank" rel="noopener noreferrer" className={`text-white px-8 py-4 rounded-full font-medium transition-all flex items-center justify-center gap-2 text-lg ${
+            <a href={currentPublicWhatsAppEntryUrl('','/csca',i18n.language)} target="_blank" rel="noopener noreferrer" className={`text-white px-8 py-4 rounded-full font-medium transition-all flex items-center justify-center gap-2 text-lg ${
               isApple 
                 ? 'bg-[#0071e3] hover:bg-[#0077ed] shadow-none' 
                 : 'bg-primary-600 hover:bg-primary-700 shadow-lg shadow-primary-500/30'

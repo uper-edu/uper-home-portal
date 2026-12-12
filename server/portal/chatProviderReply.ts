@@ -1,3 +1,4 @@
+import {receptionFailureCode} from '../../src/utils/receptionService.ts';
 import {chatTokenUsage,type ChatTokenUsage} from './chatTokenUsage.ts';
 import {isClaudeModel,isGeminiModel} from '../../src/utils/aiModelSelection.ts';
 import {acceptedModel, claudeFinishReason, claudeTextBlock, decodeAiMessage, requestAiReply, type AiProvider} from './aiProviderRequest.ts';
@@ -5,7 +6,7 @@ import {acceptedModel, claudeFinishReason, claudeTextBlock, decodeAiMessage, req
 type ReplyProgress = { content: string; model?: string };
 type ProviderCall = {
   stream: boolean; retry: boolean; status: 'received'|'blank'|'error';
-  model?: string; usage: ChatTokenUsage; elapsedMs: number;
+  model?: string; usage: ChatTokenUsage; elapsedMs: number; errorCode?: string;
 };
 
 export async function readAiReply(response: Response, onProgress: (progress: ReplyProgress) => void,
@@ -111,7 +112,7 @@ export async function readChatProviderReply(
     const start = Date.now();
     let model: string|undefined;
     let usage = chatTokenUsage(null);
-    let status: ProviderCall['status'] = 'error';
+    let status: ProviderCall['status'] = 'error', errorCode: string|undefined;
     try {
       const response = await readAiReply(await send(stream), progress => {
         model = progress.model;
@@ -119,8 +120,10 @@ export async function readChatProviderReply(
       }, raw => { usage = chatTokenUsage(raw); }, requestedModel);
       status = response.content.trim() ? 'received' : 'blank';
       return response;
+    } catch (error) {
+      errorCode=receptionFailureCode(error);throw error;
     } finally {
-      onCall?.({stream,retry,status,model,usage,elapsedMs:Date.now()-start});
+      onCall?.({stream,retry,status,model,usage,elapsedMs:Date.now()-start,...(errorCode?{errorCode}:{})});
     }
   };
   let first: { streamed: boolean; content: string };
@@ -141,7 +144,7 @@ export async function readChatProviderReply(
 
 type ChatProvider = AiProvider & {provider: string};
 type ChatMessage = {role: string; content: string};
-type ChatCallPurpose = 'consultation'|'reference'|'language_correction'|'turn_language'|'local_schedule';
+type ChatCallPurpose = 'contact_preferences'|'consultation'|'reference'|'language_correction'|'turn_language'|'local_schedule'|'consultation_record'|'course_contract';
 type ChatAttempt = {
   provider: ChatProvider;
   role: 'primary'|'fallback';

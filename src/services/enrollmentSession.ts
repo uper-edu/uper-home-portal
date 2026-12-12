@@ -1,4 +1,4 @@
-import {marketingHeaders} from './metaMarketing';
+import {marketingHeaders,settleMarketingCapture} from './metaMarketing';
 import {createBrowserUuid} from '../utils/browserUuid';
 import {visitorScope} from './visitorScope';
 import {validContactEmail} from '../utils/contactEmail';
@@ -165,6 +165,8 @@ export function postEnrollmentProof(path:string,file:File,metadata:import('../ut
 
 async function postEnrollmentBody(path:string,body:BodyInit,headers:Record<string,string>,expectedEmail?:string,signal?:AbortSignal) {
   const owner=visitorScope();
+  if(/\/(?:application-intents|applications|guest-interests|waitlist|demands|assistance\/confirm)$/.test(path)){const capture=settleMarketingCapture();if(capture)await capture;}
+  if(owner&&owner!==visitorScope())throw Error('enrollment_verification_required');
   Object.assign(headers,marketingHeaders());
   if(owner)headers['X-Visitor-Scope']=owner;
   if(expectedEmail)headers['X-Enrollment-Email']=expectedEmail;

@@ -28,3 +28,10 @@
 [data-admin-form].crm-enrollment-receipt-form [data-admin-form-title]{scroll-margin-block-start:16px}
 [data-admin-form].crm-enrollment-receipt-form{--af-border:var(--admin-muted)}
 .crm-enrollment-receipt-form .admin-calendar-trigger:not([aria-invalid=true]){border-color:var(--admin-muted)}
+
+.crm-enrollment-finance-file{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.crm-enrollment-finance-file-button{min-height:40px;padding:0 16px;border:1px solid var(--admin-border,#94a3b8);border-radius:10px;background:var(--admin-surface,#fff);color:var(--admin-text,#0f172a);font-size:14px;font-weight:650}
+.crm-enrollment-finance-file-button:hover:not(:disabled){background:var(--admin-selected,#f8fafc)}
+.crm-enrollment-finance-file-button:disabled{opacity:.5;cursor:not-allowed}
+.crm-enrollment-finance-file-input{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.crm-enrollment-finance-file-name{min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.5;color:var(--admin-muted)}

@@ -1,0 +1,51 @@
+.reception-context.reception-context-workspace{padding:0;gap:0;overflow:hidden;min-height:0}
+.reception-context-workspace>header{padding:10px 14px;flex:none;border-bottom:1px solid var(--admin-border)}
+.reception-customer-workspace{display:flex;flex-direction:column;min-height:0;flex:1;color:var(--admin-text)}
+.reception-customer-workspace .crm-detail-tabs{gap:0;padding:0 8px;flex:none;display:flex;min-height:40px;overflow:auto}
+.reception-customer-workspace .crm-content-tab{padding:8px 5px;gap:4px;flex:1;justify-content:center;font-size:12px;white-space:nowrap}
+.reception-customer-workspace .crm-content-tab>svg{width:14px;height:14px;flex:none}
+.reception-customer-scroll{overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;min-height:0;flex:1;padding:0 14px 14px}
+.reception-customer-scroll>[hidden]{display:none!important}
+.reception-customer-group{border:0!important;border-radius:0!important;border-bottom:1px solid var(--admin-border)!important;margin:0!important;background:transparent!important;padding:0!important}
+.reception-customer-group>.crm-disclosure-heading{padding:10px 0!important;min-height:40px;gap:6px;font-size:13px}
+.reception-customer-group .crm-disclosure-label{display:flex;align-items:center;gap:8px;width:100%;min-width:0}
+.reception-customer-group .crm-disclosure-label>strong{flex:none;font-weight:650}
+.reception-customer-group-summary{margin-left:auto;color:var(--admin-muted);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:50%}
+.reception-customer-group>.crm-disclosure-body{padding:0 0 10px!important}
+.reception-customer-workspace dl,.reception-customer-layer-rows{margin:0;display:grid;gap:0}
+.reception-customer-row{display:grid!important;grid-template-columns:minmax(68px,.72fr) minmax(0,1.28fr);gap:12px!important;align-items:start;padding:4px 0;min-height:28px}
+.reception-customer-row dt{font-size:12px;line-height:1.65;color:var(--admin-muted);margin:0}
+.reception-customer-row dd{font-size:13px;line-height:1.55;text-align:right;overflow-wrap:anywhere;min-width:0;margin:0}
+.reception-customer-row .admin-status{justify-content:flex-end;text-align:right;white-space:normal}
+.reception-customer-note{font-size:12px;color:var(--admin-muted);margin:6px 0;line-height:1.6}
+.reception-customer-next{display:flex;align-items:flex-start;gap:6px;font-size:13px;margin:4px 0 8px}
+.reception-customer-next svg{margin-top:3px;flex:none;color:var(--admin-action)}
+.reception-customer-action{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--admin-action);padding:5px 0;font-size:12px;text-decoration:none;min-height:28px;text-align:left}
+.reception-customer-action:hover{text-decoration:underline}
+.reception-customer-actions{display:flex;flex-wrap:wrap;gap:12px}
+.reception-customer-registration{border-top:1px solid var(--admin-border);padding:10px 0 4px}
+.reception-customer-registration:first-child{border-top:0;padding-top:0}
+.reception-customer-registration-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:4px}
+.reception-customer-registration-head .admin-status{text-align:right;justify-content:flex-end;max-width:52%}
+.reception-customer-attention{display:flex;flex-wrap:wrap;gap:4px;padding:8px 0;border-bottom:1px solid var(--admin-border)}
+.reception-customer-attention>button{display:flex;align-items:center;gap:4px;border:0;background:none;font-size:12px;color:var(--admin-warning);padding:4px}
+.reception-customer-window{display:flex;gap:4px;align-items:center;justify-content:flex-end;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.reception-customer-window .reception-hint-icon{min-width:20px;min-height:20px;width:20px;height:20px;padding:0}
+.reception-customer-workspace pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-width:100%}
+.reception-customer-workspace blockquote{font-size:12px;color:var(--admin-muted);margin:6px 0;padding-left:8px;border-left:2px solid var(--admin-border)}
+.reception-customer-workspace .reception-context-section{border:0;padding:0;gap:6px}
+.reception-customer-workspace .reception-conversions h3,.reception-customer-workspace .reception-issues>h3{display:none}
+.reception-customer-workspace .reception-conversions dl>div{display:grid;grid-template-columns:minmax(68px,.72fr) minmax(0,1.28fr);gap:12px;padding:4px 0}
+.reception-customer-workspace .reception-conversions dd{text-align:right;margin:0;overflow-wrap:anywhere}
+.reception-customer-workspace .reception-issue{padding:8px 0;margin:0}
+.reception-customer-activity{border-bottom:1px solid var(--admin-border);padding:5px 0}
+@media(min-width:1251px){.reception-workspace .reception-layout{grid-template-columns:300px minmax(300px,1fr) 344px}}
+@media(min-width:761px) and (max-width:1250px){.reception-layout[data-pane=context] .reception-context-workspace{width:344px}}
+
+/* Higher specificity keeps the shared reception defaults from stacking definition fields. */
+.reception-context-workspace .reception-customer-workspace dl{gap:0}
+.reception-context-workspace .reception-customer-row dt{font-size:12px;line-height:1.65;margin:0}
+.reception-context-workspace .reception-customer-row dd{font-size:13px;line-height:1.55;margin:0}
+.reception-context-workspace .reception-customer-group .reception-issues{margin:0;padding:0;border:0}
+.reception-context-workspace .reception-customer-group .reception-issue p{margin:4px 0}
+.reception-context-workspace .reception-customer-group .reception-issue blockquote{margin:4px 0}

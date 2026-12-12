@@ -1,6 +1,13 @@
+import monitorContract from './consultation-monitor-schema.json' with {type:'json'};
+import presenceContract from './reception-presence-schema.json' with {type:'json'};
+import billingContract from './whatsapp-billing-schema.json' with {type:'json'};
+import receptionContract from './reception-schema.json' with {type:'json'};
+import consultationContract from './consultation-schema.json' with {type:'json'};
+import whatsappContract from './whatsapp-schema.json' with {type:'json'};
 import contract from './startup-schema.json' with {type:'json'};
 import metaContract from './meta-conversion-schema.json' with {type:'json'};
 import guestContract from './guest-enrollment-schema.json' with {type:'json'};
+import remarkContract from './enrollment-payment-remark-schema.json' with {type:'json'};
 import intentContract from './enrollment-intent-schema.json' with {type:'json'};
 import {collections} from './content-query.mjs';
 import {verifyCmsMediaSchema} from './cms-media-schema.mjs';
@@ -17,8 +24,9 @@ export async function verifyStartupDatabase(db,name,env){
   const rows=async(sql,params=[]) => (await db.query(sql,params))[0];
   const [server]=await rows('SELECT DATABASE() AS db, VERSION() AS version');
   requireReady(server.db===name && /^8\./.test(server.version) && !/MariaDB/i.test(server.version),'wrong database or unsupported MySQL version');
-  const requiredTables={...contract.tables,...metaContract.tables,...intentContract.tables};
+  const requiredTables={...contract.tables,...metaContract.tables,...intentContract.tables,...whatsappContract.tables,...receptionContract.tables,...consultationContract.tables,...billingContract.tables,...presenceContract.tables,...monitorContract.tables};
   for(const [name,extension] of Object.entries(guestContract.tables)){const previous=requiredTables[name]??{columns:{},indexes:{}};requiredTables[name]={columns:{...previous.columns,...extension.columns},indexes:{...previous.indexes,...extension.indexes}};}
+  for(const [name,extension] of Object.entries(remarkContract.tables)){const previous=requiredTables[name]??{columns:{},indexes:{}};requiredTables[name]={columns:{...previous.columns,...extension.columns},indexes:{...previous.indexes,...extension.indexes}};}
   const tables=new Map((await rows('SELECT TABLE_NAME AS name, ENGINE AS engine FROM information_schema.tables WHERE table_schema=DATABASE()')).map(t=>[t.name,t.engine]));
   requireReady(![...tables.keys()].some(t=>t.startsWith('access_restore_guard_')),'interrupted restore');
   for(const t of [...contract.baseline,...Object.keys(requiredTables)])requireReady(tables.get(t)==='InnoDB',`missing or incompatible table ${t}`);

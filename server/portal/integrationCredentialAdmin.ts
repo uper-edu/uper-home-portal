@@ -1,3 +1,4 @@
+import {conversionSourceDiagnostic} from './conversionDiagnostics.ts';
 import {readMetaSettings,saveMetaSettings,metaCredentialTarget,metaEnvironment} from './metaConversionSettings.ts';
 import {verifyMetaCapiCredential,type MetaCapiVerification,type MetaCapiReceipt} from './metaCapiCredential.ts';
 import {allowedGaMeasurementId,gaSettings,saveGaSettings} from './gaSettings.ts';
@@ -17,7 +18,7 @@ import {
   legacyLarkAppCredential, smtpCredentialTarget, validGroupCredential, verifySmtpCredential,
 } from './integrationCredentialTargets.ts';
 import {readCredentialKeyring} from './integrationCredentialCrypto.ts';
-import {platform, type Employee} from './identity.ts';
+import {platform,allowed, type Employee} from './identity.ts';
 import {aiState, aiModels, probeModel, providerFor} from './aiServiceConfig.ts';
 import {aiSupplierTemplates,isAiSupplierId} from '../../src/utils/aiSupplier.ts';
 import {saveAiSettings, supplierInUse} from './aiSupplierSettings.ts';
@@ -47,6 +48,15 @@ type Target = {
 async function targetFor(db: CredentialClient, slot: Slot, lock=false,metaRequest:typeof fetch=fetch): Promise<Target> {
   const id = slot.resource;
   switch (slot.type) {
+    case 'whatsapp': {
+      if(id!=='default')return fail(404,'credential_not_found');
+      const {readWhatsAppSettings,waCredentialTarget}=await import('./whatsappSettings.ts');
+      const settings=await readWhatsAppSettings(db);
+      return {id:waCredentialTarget(settings),legacy:()=>undefined,fields:['accessToken','appSecret','verifyToken'],
+        context:[settings.businessId,settings.appId,settings.wabaId,settings.phoneNumberId],validation:'manual',
+        validate:async values=>Boolean(settings.appId&&settings.wabaId&&settings.phoneNumberId&&
+          values.accessToken?.length>=20&&values.appSecret?.length>=16&&values.verifyToken?.length>=20)};
+    }
     case 'meta-capi': {
       if(id!=='default')return fail(404,'credential_not_found');
       const settings=await readMetaSettings(db,slot.environment as 'dev'|'test'|'prod');
@@ -145,6 +155,26 @@ function parseValues(fields: readonly string[], input: unknown) {
   return values;
 }
 
+function setupValues(slot:Slot,state:Awaited<ReturnType<typeof credentialState>>,destination:Target,input:unknown){
+  if(slot.type!=='whatsapp')return parseValues(destination.fields,input);
+  if(!input||typeof input!=='object'||Array.isArray(input))return fail(400,'credential_invalid');
+  const supplied=input as Record<string,unknown>;
+  if(Object.keys(supplied).some(field=>!destination.fields.includes(field)))return fail(400,'credential_invalid');
+  // Retain secrets only from a decryptable version bound to this exact account.
+  // The revision and target are checked under the existing locks in both phases.
+  const current=credentialSource(state,slot,destination.id,destination.legacy);
+  const values:CredentialValues=Object.assign(Object.create(null),current.source==='managed'?current.value:{});
+  let entered=false;
+  for(const field of destination.fields){
+    const value=supplied[field];
+    if(value===undefined||typeof value==='string'&&!value.trim())continue;
+    if(typeof value!=='string')return fail(400,'credential_invalid');
+    values[field]=value;entered=true;
+  }
+  if(!entered)return fail(400,'credential_no_changes');
+  return parseValues(destination.fields,values);
+}
+
 function keyringReady() { try { readCredentialKeyring();return true; } catch { return false; } }
 
 export function mountIntegrationCredentials(app: Express, {
@@ -190,14 +220,22 @@ export function mountIntegrationCredentials(app: Express, {
     const actor=await requireAdministrator(q);
     const environment=metaEnvironment(),settings=await readMetaSettings(pool,environment);
     const counts=(await pool.query("SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') GROUP BY state",[environment])).rows;
-    const events=(await pool.query(`SELECT id,event_name,business_key,occurred_at,state,reason,attempts FROM meta_conversion_events
+    const events=(await pool.query(`SELECT id,event_name,business_key,occurred_at,state,reason,attempts,dataset_id,generation,touch_id FROM meta_conversion_events
       WHERE environment=:p1 AND event_name NOT IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 50`,[environment])).rows;
     const viewCounts=(await pool.query("SELECT state,COUNT(*) AS count FROM meta_conversion_events WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') GROUP BY state",[environment])).rows;
     const views=(await pool.query(`SELECT id,event_name,occurred_at,state,reason,attempts FROM meta_conversion_events
       WHERE environment=:p1 AND event_name IN ('PageView','ViewContent') ORDER BY created_at DESC,id DESC LIMIT 20`,[environment])).rows;
-    const sources=(await pool.query(`SELECT business_kind,business_id,lead_id,first_source,last_source FROM meta_conversion_touches
+    const sources=(await pool.query(`SELECT id,business_kind,business_id,lead_id,first_source,last_source,payload,created_at,updated_at FROM meta_conversion_touches
       WHERE environment=:p1 ORDER BY updated_at DESC,id DESC LIMIT 30`,[environment])).rows;
-    r.json({actorId:actor.id,environment,settings,counts,events,viewCounts,views,sources});
+    const ids=[...new Set(sources.map(row=>row.lead_id).filter(Boolean))];
+    const profiles=ids.length?(await pool.query('SELECT id,profile FROM portal_leads WHERE id IN (:p1)',[ids])).rows:[];
+    const readable=new Set(profiles.filter(row=>allowed(actor,row.profile)).map(row=>row.id));
+    const records=sources.length?(await pool.query(`SELECT kind,record_id,opportunity_id FROM enrollment_customer_records
+      WHERE record_id IN (:p1)`,[sources.map(row=>row.business_id)])).rows:[];
+    r.json({actorId:actor.id,environment,settings,counts,events,viewCounts,views,sources:sources.map(row=>{
+      const record=records.find(item=>item.kind===row.business_kind&&item.record_id===row.business_id);
+      return {...conversionSourceDiagnostic(environment,row),canOpenCustomer:readable.has(row.lead_id),...(readable.has(row.lead_id)&&record?.opportunity_id?{opportunityId:record.opportunity_id}:{})};
+    })});
   }));
   app.get(metaPath+'/result',route(async(q,r)=>{
     const actor=await requireAdministrator(q),id=String(q.query.id||'');
@@ -404,7 +442,7 @@ export function mountIntegrationCredentials(app: Express, {
           return fail(409,'credential_conflict');
         if(verification===true){
           next.managed=true;
-          next.active=makeCredentialVersion(slot,destination.id,parseValues(destination.fields,q.body.values));
+          next.active=makeCredentialVersion(slot,destination.id,setupValues(slot,state,destination,q.body.values));
           if(slot.type==='meta-ads'&&metaAds)next.active.metaAds=metaAds;
           if(slot.type==='meta-capi'&&metaCapi)next.active.metaCapi=metaCapi;
         }else if(canReplace)next.updatedAt=state.updatedAt;
@@ -481,7 +519,7 @@ export function mountIntegrationCredentials(app: Express, {
           const setupTarget=credentialTarget([destination.id,...destination.context]);
           const previousSetup=state.setup??state.smtpSetup;
           if(previousSetup?.target===setupTarget&&previousSetup.until>Date.now())return fail(409,'credential_verification_running');
-          const values=parseValues(destination.fields,q.body.values);
+          const values=setupValues(slot,state,destination,q.body.values);
           await storeCredentialState(db,slot,{...state,candidate:undefined,smtpSetup:undefined,setup:{id:setupId,target:setupTarget,until:Date.now()+180_000}});
           if(slot.type==='meta-capi'){
             // A durable claim precedes the external request. Interruption never authorizes replay.

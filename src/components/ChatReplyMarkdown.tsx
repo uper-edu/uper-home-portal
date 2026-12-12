@@ -1,3 +1,4 @@
+import {publicWhatsAppContentEntryUrl,publicWhatsAppSource} from '../utils/publicWhatsAppEntry';
 import {Children, isValidElement, type ReactNode} from 'react';
 import Markdown, {type Components} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -12,6 +13,10 @@ const replyMarkdown:Components={
   },
 };
 
-export default function ChatReplyMarkdown({content}:{content:string}) {
-  return <Markdown components={replyMarkdown} remarkPlugins={[remarkGfm]}>{content}</Markdown>;
+export default function ChatReplyMarkdown({content,language='en',source=''}:{content:string;language?:string;source?:string}) {
+  const components:Components={...replyMarkdown,a({node,href,children,...props}){
+    const target=publicWhatsAppContentEntryUrl(href??'',publicWhatsAppSource(typeof window==='undefined'?'':window.location.search,source),language);
+    return <a {...props} href={target}>{children}</a>;
+  }};
+  return <Markdown components={components} remarkPlugins={[remarkGfm]}>{content}</Markdown>;
 }

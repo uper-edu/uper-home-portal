@@ -14,6 +14,14 @@ const manualSchemaFiles = [
   ["v20261126213844_empty_portal_system.sql", ""],
   ["v20261127020339_threads_promotion_ids.sql", "SET @uper_threads_direction='forward';\n"],
 ];
+
+// These release bundles extend the v20 baseline and are required by the current startup checks.
+export const manualStartupReleaseVersions = [
+  'v20261203071737', // Meta conversion schema
+  'v20261204205333', // Enrollment intent schema
+  'v20261205072931', // Guest enrollment schema
+  'v20261208193124', // Enrollment payment remark schema
+];
 /** MySQL 8.0 clients (production runs 8.0.44) lack --no-login-paths; newer ones have it. Use it whenever available so
  * ~/.mylogin.cnf cannot change the login of a test client. */
 export function loginPathFlags(client) {
@@ -38,13 +46,14 @@ function applyManualSchema(socket, name, environment) {
     if (result.error) throw result.error;
     if (result.status !== 0) throw Error(file + " failed: " + String(result.stderr).slice(0, 500));
   }
-  // Fixture setup is an explicit manual SQL step, never part of application startup.
-  const increment = new URL("../../releases/v20261203071737/" + environment + "/sql/full.sql", import.meta.url);
-  const result = spawnSync(client, ["--no-defaults", ...loginPaths, "--protocol=SOCKET", "--socket=" + socket, "--user=root", "--batch", name], {
-    input: "SET @uper_expected_database=" + mysql.escape(name) + ", @uper_expected_environment=" + mysql.escape(environment) + ";\n" + fs.readFileSync(increment, "utf8"), encoding: "utf8", timeout: 120_000,
-  });
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw Error("Manual Meta SQL fixture failed: " + String(result.stderr).slice(0, 500));
+  for (const version of manualStartupReleaseVersions) {
+    const increment = new URL(`../../releases/${version}/${environment}/sql/full.sql`, import.meta.url);
+    const result = spawnSync(client, ["--no-defaults", ...loginPaths, "--protocol=SOCKET", "--socket=" + socket, "--user=root", "--batch", name], {
+      input: "SET @uper_expected_database=" + mysql.escape(name) + ", @uper_expected_environment=" + mysql.escape(environment) + ";\n" + fs.readFileSync(increment, "utf8"), encoding: "utf8", timeout: 120_000,
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw Error(`${version} manual SQL fixture failed: ${String(result.stderr).slice(0, 500)}`);
+  }
 }
 
 /** Startup initialized local staff accounts before mounting until it became read-only (99c9d87); production now

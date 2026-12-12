@@ -1,5 +1,6 @@
 import {createBrowserUuid} from '../utils/browserUuid';
-import {chatWorkspaceEntry,type ChatWorkspaceEntry} from '../utils/chatWorkspaceAction';
+import {ConsultationServices} from './ConsultationServices';
+import {chatWorkspaceEntry,chatWorkspaceFromQuery,chatWhatsAppReturnUrl,type ChatWorkspaceEntry} from '../utils/chatWorkspaceAction';
 import {ChatComposer,ChatFollowups,ChatMessage as ChatBubble,ChatTyping} from './ChatConversation';
 import type {EnrollmentGuideAction} from '../utils/enrollmentGuidance';
 import {watchPromotionLanguage} from '../utils/promotionLookup';
@@ -29,6 +30,7 @@ import {type HskResult, chooseText} from '../data/hskAssessment';
 import {retryHskAttempt, restoreVerifiedHskAttempts, assessmentConsultation, profileConsultation} from '../services/portalChat';
 import {writeHskResult,readHskHistory,readHskDraft,readHskDraftProgress,hasHskDraft,clearHskDraft} from '../services/hskAttemptStorage';
 import {watchReadReconnect} from '../services/readReconnect';
+import {publicWhatsAppSource} from '../utils/publicWhatsAppEntry';
 import {hskWhatsAppDraft} from '../services/hskWhatsApp';
 import {chatAssessmentReturn,rememberChatAssessment,chatAssessmentSummaryId,chatAssessmentReplyId} from '../services/chatAssessmentReturn';
 import type {ChatRegistrationStep} from '../services/chatRegistrationDraft';
@@ -171,7 +173,7 @@ export default function ChatWorkspace({
     selected:false,
   }));
 
-  const {thread, failed:chatFailed, readbackFailed, starting, checkingReply, replyPending, replyStalled, stalledQuestion, startNew, refresh:refreshChat, refreshInBackground} = useSharedChat(chatSource, isTyping || !active, threadId);
+  const {thread, receptionReceiptRevision, failed:chatFailed, readbackFailed, starting, checkingReply, replyPending, replyStalled, stalledQuestion, startNew, refresh:refreshChat, refreshInBackground} = useSharedChat(chatSource, isTyping || !active, threadId);
   const [assessment, setAssessment] = useState<HskResult|null|undefined>();
   const assessmentRestore = useRef<AbortController | undefined>(undefined);
   const assessmentHistoryConfirmed = useRef(false);
@@ -566,7 +568,8 @@ export default function ChatWorkspace({
 
   const assessments=messages.filter(message=>message.isAssessmentResult);
   const conversationAssessment=assessments[assessments.length-1]?.assessmentData;
-  const whatsappDraft=useMemo(()=>hskWhatsAppDraft(profile,conversationAssessment,lang),[profile,conversationAssessment,lang]);
+  const whatsAppSource=publicWhatsAppSource(search,chatPromotionParams(thread,search).toString());
+  const whatsappDraft=useMemo(()=>hskWhatsAppDraft(profile,conversationAssessment,lang,whatsAppSource),[profile,conversationAssessment,lang,whatsAppSource]);
   const [switchingPerson,setSwitchingPerson]=useState(false);
   const [personSwitchUnconfirmed,setPersonSwitchUnconfirmed]=useState(false);
   const checkPersonSwitch=confirm==='switch'&&personSwitchUnconfirmed;
@@ -575,6 +578,8 @@ export default function ChatWorkspace({
     url.hash = '';
     for (const key of promotionParameters) url.searchParams.delete(key);
     url.searchParams.delete('entry_point');
+    url.searchParams.delete('wa_context');
+    url.searchParams.delete('workspace');
     return url.pathname + url.search;
   };
   const performPersonSwitch=async()=>{
@@ -656,6 +661,20 @@ export default function ChatWorkspace({
     }else if(entry.assessment===true)assessmentAction();
   },[state,presentation,starting,chatFailed,thread?.conversationId]);
 
+  const linkedWorkspaceConsumed=useRef(false);
+  useEffect(()=>{
+    if(linkedWorkspaceConsumed.current||presentation!=='page'||starting||chatFailed||!thread||assessment===undefined)return;
+    const entry=chatWorkspaceFromQuery(search,lang);
+    if(!entry)return;
+    linkedWorkspaceConsumed.current=true;
+    const next=new URLSearchParams(search);next.delete('workspace');
+    // Preserve source parameters. No message, registration or ownership grant is submitted here.
+    navigate({pathname,search:next.toString(),hash:location.hash},{replace:true,state});
+    if(entry.action==='assessment_result'&&retainedReport)setReport(retainedReport);
+    else if(entry.action==='learning_profile')setShowOnboardingModal(true);
+    else assessmentAction();
+  },[search,lang,presentation,starting,chatFailed,thread?.conversationId,assessment,assessmentAction,retainedReport]);
+
   const openLearningProfile=useCallback(()=>setShowOnboardingModal(true),[]);
   const hasProfile=Boolean(profile);
   const messageEntry=useCallback<MessageEntry>((value)=>{
@@ -678,6 +697,7 @@ export default function ChatWorkspace({
     ...(retainedReport?[{label:t('查看测评结果','View assessment results','Lihat hasil tes'),onClick:()=>setReport(retainedReport)}]:[]),
     {label:hasAssessmentDraft?t('继续测评','Resume assessment','Lanjutkan tes'):retainedReport?t('重新测评','Retake assessment','Ulangi tes'):t('免费 HSK 摸底测评','Free HSK placement assessment','Tes penempatan HSK gratis'),
       onClick:assessmentAction,disabled:busy},
+    ...(presentation==='page'&&new URLSearchParams(search).has('wa_context')?[{label:t('返回WhatsApp咨询','Return to WhatsApp','Kembali ke WhatsApp'),href:chatWhatsAppReturnUrl(whatsappDraft.url,search)}]:[]),
     ...(presentation!=='page'?[{label:t('联系真人顾问（WhatsApp）','Contact an advisor on WhatsApp','Hubungi konsultan lewat WhatsApp'),href:whatsappDraft.url}]:[]),
     ...(embedded ? [{label:t('申请顾问跟进','Request advisor follow-up','Minta tindak lanjut konsultan'),
       onClick:()=>void handleSendMessage(t('请安排顾问联系我','Please arrange advisor follow-up','Mohon tindak lanjut konsultan'),undefined,'handoff'),disabled:busy}] : []),
@@ -726,7 +746,7 @@ export default function ChatWorkspace({
   ].filter(Boolean).join(' · ');
   const showMetadata = presentation === 'page' || presentation === 'expanded';
   const entryParams = new URLSearchParams(search);
-  const journeySource = promotionIdentity(entryParams).tagged ? entryParams : chatPromotionParams(thread,search);
+  const journeySource = new URLSearchParams(whatsAppSource);
   // Changing Chat's language updates the browser URL without replacing the React Router entry.
   const linkHubPath = !embedded ? linkHubReturnUrl(new URLSearchParams(window.location.search),lang) : undefined;
   const recommendationPage = fromEnrollment?.url ?? (linkHubPath && promotionIdentity(entryParams).tagged ? pathname+search : undefined);
@@ -831,7 +851,7 @@ export default function ChatWorkspace({
             }}/>
           {inlineComposer?<div className="chat-welcome-footer">
             <ChatWelcomeSocials lang={lang} includeWhatsApp={false}/>
-          </div>:<ChatWelcomeSocials lang={lang}/>}
+          </div>:<ChatWelcomeSocials lang={lang} source={journeySource}/>}
         </div>}
         {!isTakingAssessment && !emptyChat && <div className="standalone-chat-flow">
         {messages.map((msg) => {
@@ -854,6 +874,7 @@ export default function ChatWorkspace({
 
           {consultationError&&<p role="alert" className="text-sm">{t('咨询暂不可用，测评结果已保存。','Consultation is temporarily unavailable; your results are saved.','Konsultasi belum tersedia; hasil tes tersimpan.')} <button className="underline min-h-11" onClick={()=>void beginAssessmentConsultation(consultationError)}>{t('重试咨询','Retry consultation','Coba konsultasi lagi')}</button></p>}
           {profileConsultationError&&<p role="alert" className="text-sm">{t('咨询暂不可用，请重试。','Consultation is temporarily unavailable. Please retry.','Konsultasi belum tersedia. Silakan coba lagi.')} <button className="underline min-h-11" onClick={()=>void beginProfileConsultation()}>{t('重试咨询','Retry consultation','Coba konsultasi lagi')}</button></p>}
+          {!isTyping&&<ConsultationServices key={owner+':'+thread.conversationId} conversationId={thread.conversationId} language={lang} refreshKey={`${messages.at(-1)?.id??''}:${receptionReceiptRevision}`}/>}
           {isTyping&&<ChatTyping language={lang}/>}
           {!isTyping&&!replyPending&&!chatFailed&&readbackFailed&&messages.some(message=>message.delivery==='unknown')&&
             <p role="status" className="text-sm text-slate-600">{replyCheckFailure}</p>}

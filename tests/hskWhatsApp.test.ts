@@ -39,9 +39,9 @@ test("WhatsApp draft safely encodes a localized whitelist and recomputed assessm
       lang,
     );
     const url = new URL(draft.url);
-    assert.equal(url.origin, "https://wa.me");
-    assert.equal(url.pathname, "/6281116612062");
-    assert.equal(url.searchParams.get("text"), draft.message);
+    assert.equal(url.origin, "https://uperedu.com");
+    assert.equal(url.pathname, "/go/whatsapp/website");
+    assert.equal(url.searchParams.get("message"), draft.message);
     assert.ok(draft.includesResult);
     assert.match(draft.message, /15\/15/);
     assert.match(draft.message, /HSK 3/);

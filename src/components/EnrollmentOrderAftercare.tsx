@@ -1,3 +1,4 @@
+import {EnrollmentWhatsAppLink} from './EnrollmentWhatsAppLink';
 import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel,type EnrollmentClassTimeZone} from '../utils/enrollmentDateFormat';
 import {EnrollmentClassName} from './EnrollmentClassName';
@@ -177,10 +178,10 @@ export function EnrollmentOrderAftercare({
           ? t(['已复制报名编号','Order number copied','Nomor pendaftaran disalin'])
           : t(['复制失败，可手动复制上方编号。','Could not copy. You can copy the number above manually.','Gagal menyalin. Anda dapat menyalin nomor di atas secara manual.'])}</p>}
       </article>
-      {actions(<a className="enrollment-primary enrollment-whatsapp-action" href={socialProfiles.whatsapp.url} target="_blank" rel="noopener noreferrer">
+      {actions(<EnrollmentWhatsAppLink className="enrollment-primary enrollment-whatsapp-action" message="" source={search.toString()} surface="/enrollment" language={language} orderId={order.id}>
         <SocialProfileIcon platform="whatsapp" className="size-4"/>
         {t(['通过 WhatsApp 联系','Contact on WhatsApp','Hubungi via WhatsApp'])}
-      </a>)}
+      </EnrollmentWhatsAppLink>)}
     </>;
   } else if (view==='invitation' && invitation && closed) {
     heading = t(['转班邀请','Transfer invitation','Undangan pindah kelas']);
@@ -303,7 +304,10 @@ export function EnrollmentOrderAftercare({
         ])}</p>
       </article>
 
-      {actions(undefined,link(support,contact))}
+      {actions(undefined,<>
+        {proofPath&&link(t(['补交已转账凭证','Submit proof for an existing transfer','Kirim bukti transfer yang sudah dilakukan']),proofPath)}
+        {link(support,contact)}
+      </>)}
     </>;
   } else {
     const showTransfers = closed && order.status==='paid_cancelled';

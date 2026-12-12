@@ -45,6 +45,8 @@ function chatLanding(owner: string) {
 
 export function useSharedChat(source: ChatSource, paused: boolean, legacyThreadId?: string) {
   const [thread, setThread] = useState<RestoredChat>();
+  const [receptionReceiptRevision,setReceptionReceiptRevision]=useState(0);
+  const liveThread=useRef(thread);liveThread.current=thread;
   const [failure,setFailure] = useState<'blocking'|'readback'>();
   const [starting, setStarting] = useState(false);
   const [checkingReply,setCheckingReply] = useState(false);
@@ -229,9 +231,37 @@ export function useSharedChat(source: ChatSource, paused: boolean, legacyThreadI
     }
   }
 
+  // Message invalidation is event-driven; presence writes are lightweight and never fetch history in a loop.
+  useEffect(()=>{
+    if(paused||!thread?.conversationId)return;
+    const conversationId=thread.conversationId,owner=visitorScope();
+    let stopped=false,inFlight=false,again=false,stream:EventSource|undefined;
+    const heartbeat=async(changed=false)=>{
+      if(stopped||document.hidden||navigator.onLine===false||visitorScope()!==owner)return;
+      if(inFlight){again=again||changed;return;}inFlight=true;
+      try{
+        const {receptionHeartbeat,resumeReceptionChat}=await import('../services/portalChat');
+        const result=await receptionHeartbeat(conversationId,liveThread.current?.messages.filter(m=>m.role==='assistant'&&(m.metadata?.humanService||m.status==='completed'&&m.metadata?.monitorCompletedAt)).slice(-100).map(m=>m.request_id)??[]);
+        if(!stopped&&visitorScope()===owner&&result.delivered>0)setReceptionReceiptRevision(value=>value+1);
+        if(result.resume&&!stopped&&visitorScope()===owner)await resumeReceptionChat(conversationId,result.resume);
+        if(!stopped&&(changed||result.resume))refreshInBackground();
+      }catch{/* Same request ID remains server-owned for reconnect; never create a replacement message. */}
+      finally{inFlight=false;if(again&&!stopped){again=false;void heartbeat(true);}}
+    };
+    const connect=()=>{
+      if(stopped||document.hidden||stream||typeof EventSource==='undefined')return;
+      stream=new EventSource('/api/portal/conversations/'+encodeURIComponent(conversationId)+'/reception/events');
+      stream.addEventListener('ready',()=>void heartbeat(true));stream.addEventListener('change',()=>void heartbeat(true));
+    };
+    const visible=()=>{if(document.hidden){stream?.close();stream=undefined;}else{connect();void heartbeat(true);}};
+    connect();void heartbeat();const timer=setInterval(()=>void heartbeat(),10000);
+    document.addEventListener('visibilitychange',visible);window.addEventListener('online',visible);
+    return()=>{stopped=true;stream?.close();clearInterval(timer);document.removeEventListener('visibilitychange',visible);window.removeEventListener('online',visible);};
+  },[paused,thread?.conversationId,source,refreshInBackground]);
+
   const pendingReply=pendingReplyId(thread);
   const replyStalled=!!pendingReply&&exhaustedReply===`${thread?.conversationId}:${pendingReply}`;
   const stalledQuestion=replyStalled ? thread?.messages.find(row=>row.role==='user'&&`reply-${row.id}`===pendingReply) : undefined;
-  return {thread, failed:failure==='blocking', readbackFailed:failure==='readback', starting, checkingReply,
+  return {thread, receptionReceiptRevision, failed:failure==='blocking', readbackFailed:failure==='readback', starting, checkingReply,
     replyPending:!!pendingReply, replyStalled, stalledQuestion, startNew, refresh:requestRefresh, refreshInBackground};
 }

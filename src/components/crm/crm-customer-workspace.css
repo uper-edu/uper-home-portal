@@ -872,6 +872,13 @@
 .crm-conversation-task-reference svg { flex-shrink: 0; }
 .crm-conversation-task-unavailable { color: var(--cw-muted); font-size: 13px; line-height: 1.6; }
 .crm-conversation-confirmation-history { margin-top: 12px; display: grid; gap: 16px; list-style: none; padding: 0; }
+.crm-conversation-history-action { display:flex; justify-content:center; margin-block:8px 16px; }
+.crm-conversation-empty { display:grid; justify-items:center; gap:12px; padding:32px 16px; text-align:center; color:var(--cw-muted); }
+.crm-conversation-meta { flex-wrap:wrap; }
+.crm-conversation-message-state .admin-status { font-size:12px; }
+.crm-conversation-channel { color:var(--cw-muted); }
+.crm-conversation-message[data-internal] { width:100%; max-width:100%; border:1px dashed var(--admin-warning-border); padding:8px 12px; }
+.crm-conversation-message[data-internal] .crm-conversation-original { background:var(--admin-warning-bg); }
 /* One task workbench; the other tabs only orient and link to it. */
 .crm-next-task-summary { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; font-size:13px; line-height:1.6; }
 .crm-next-task-summary > button { margin-left:auto; min-height:36px; }

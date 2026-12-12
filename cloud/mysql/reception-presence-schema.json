@@ -1,0 +1,54 @@
+{
+  "tables": {
+    "crm_reception_presence": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "user_id": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "available": [
+          "tinyint(1)",
+          "NO",
+          "0",
+          null
+        ],
+        "revision": [
+          "int unsigned",
+          "NO",
+          "0",
+          null
+        ],
+        "expires_at": [
+          "datetime(3)",
+          "NO",
+          null,
+          null
+        ],
+        "data": [
+          "json",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,user_id"
+        ],
+        "reception_presence_expiry": [
+          1,
+          "environment,expires_at"
+        ]
+      }
+    }
+  }
+}

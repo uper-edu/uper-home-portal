@@ -128,8 +128,9 @@ test('CRM issuance takes its sales identity from the session and the report requ
     assert.ok(consultation);
     const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args?:unknown[])=>{
       if(sql.startsWith('SELECT employee_id AS employeeId')){
-        assert.match(sql,/EXISTS\(SELECT 1 FROM enrollment_notification_receipts/);
-        assert.match(sql,/payment_confirmed','payment_and_opening/);
+        assert.match(sql,/MIN\(paid.occurred_at\).*crm_payment_analytics/s);
+        assert.match(sql,/paid.kind='purchase'/);
+        assert.doesNotMatch(sql,/enrollment_notification_receipts/);
         return {rows:[{employeeId:'sales',displayName:'Consultant',applications:'3',fullyPaid:'2'}]};
       }
       return db.query(sql,args);
@@ -170,8 +171,10 @@ test('No customer is needed to preserve separate landing groups through a sales-
   const chat=await createEnrollmentConsultation(db,'p=paid-chat&meta_ad_id=22','visitor');
   const enrollment=await createEnrollmentConsultation(db,'p=paid-enrollment&meta_ad_id=23','visitor');
   assert.ok(chat&&enrollment&&chat.code!==enrollment.code);
-  assert.deepEqual(await createEnrollmentConsultation(db,'p=paid-chat&meta_ad_id=99','visitor'),chat);
-  assert.equal(db.rows.size,2);
+  const differentAd=await createEnrollmentConsultation(db,'p=paid-chat&meta_ad_id=99','visitor');
+  assert.notEqual(differentAd?.code,chat.code);
+  assert.deepEqual(await createEnrollmentConsultation(db,'p=paid-chat&meta_ad_id=99','visitor'),differentAd);
+  assert.equal(db.rows.size,3);
   const reference=await findEnrollmentConsultation(db,chat.code.toLowerCase());
   assert.equal(reference?.landingPath,'/chat');
   const link=promotionJourneyUrl('/enrollment?apply=1',new URLSearchParams('consult_ref='+reference?.reference));
@@ -220,7 +223,10 @@ test('A linked WhatsApp handoff keeps the original landing page and all three ad
   assert.equal(lookup?.consultationSurface,'/enrollment');
   assert.equal(lookup?.verified,true);
   const copiedSource='consult_ref='+lookup?.reference;
-  assert.deepEqual(await createEnrollmentConsultation(db,copiedSource+'&p=paid-chat','other-visitor',now,'/chat'),session);
+  const next=await createEnrollmentConsultation(db,copiedSource+'&p=paid-chat','other-visitor',now,'/chat');
+  assert.ok(next&&next.code!==session.code);
+  const changed=db.rows.get('consultation:'+next.reference);assert.equal(changed.priorConsultationReference,lookup?.reference);assert.equal(changed.firstReportedSource.parameters.meta_ad_id,'22');
+  assert.equal(db.rows.get('consultation:'+session.reference).promotionId,'paid-link');
   await recordEnrollmentAttribution(db,'order','assisted',copiedSource);
   const order=db.rows.get('order:assisted');
   assert.equal(order.promotionId,'paid-link');
@@ -254,7 +260,8 @@ test('Unknown consultations remain searchable without inventing a channel, campa
   const noSource=await createEnrollmentConsultation(db,'','visitor',now,'/link');
   const conflicting=await createEnrollmentConsultation(db,'p=paid-chat&p=natural&meta_adset_id=42','visitor',now,'/enrollment');
   assert.ok(noSource&&conflicting&&noSource.code!==conflicting.code);
-  assert.deepEqual(await createEnrollmentConsultation(db,'p=unverified&meta_ad_id=22','visitor',now,'/link'),noSource);
+  const declared=await createEnrollmentConsultation(db,'p=unverified&meta_ad_id=22','visitor',now,'/link');
+  assert.ok(declared&&declared.code!==noSource.code);assert.equal(db.rows.get('consultation:'+declared.reference).reportedSource.parameters.meta_ad_id,'22');
   for(const [code,surface] of [[noSource.code,'/link'],[conflicting.code,'/enrollment']] as const){
     const lookup=await findEnrollmentConsultation(db,code,now);
     assert.ok(lookup);

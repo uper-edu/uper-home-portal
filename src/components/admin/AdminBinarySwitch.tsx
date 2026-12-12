@@ -1,0 +1,5 @@
+/** Two-ended mode selector; null means neither mode currently has control. */
+export function AdminBinarySwitch({label,offLabel,onLabel,checked,disabled=false,busy=false,onChange}:{label:string;offLabel:string;onLabel:string;checked:boolean|null;disabled?:boolean;busy?:boolean;onChange:(checked:boolean)=>void}){
+ const change=(next:boolean)=>{if(!disabled&&!busy&&next!==checked)onChange(next);};
+ return <div role="radiogroup" className="admin-binary-switch" aria-label={label} aria-busy={busy||undefined}>{[false,true].map(value=><button key={String(value)} type="button" role="radio" aria-checked={checked===value} disabled={disabled} aria-disabled={disabled||busy} tabIndex={checked===value||checked===null&&!value?0:-1} data-active={checked===value||undefined} onClick={()=>change(value)} onKeyDown={event=>{const next=event.key==='ArrowLeft'||event.key==='Home'?false:event.key==='ArrowRight'||event.key==='End'?true:undefined;if(next!==undefined){event.preventDefault();if(!disabled&&!busy){event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role=radio]')[Number(next)]?.focus();change(next);}}}}>{value?onLabel:offLabel}</button>)}</div>;
+}

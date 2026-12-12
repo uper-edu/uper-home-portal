@@ -5,6 +5,7 @@ Canonical repository: `uper-edu/uper-home-portal` (private).
 - Confirm the destination remote before any push. Do not push to the former personal repository unless explicitly requested.
 - Never commit environment files containing credentials, runtime customer records in `data/`, logs, or local backups. `.env.example` contains placeholders only.
 - Stage only reviewed source and documentation changes; do not blindly stage all files.
+- Write all Git commit messages in English, including the subject and any body text.
 - Before syncing, follow the [final-version checks](#本地开发与验证范围).
 - Confirm the delivery batch and its exact commit with the user before pushing to the canonical repository or releasing to company test. Production deployment requires separate explicit authorization.
 - Keep lesson content and grading rules unchanged during infrastructure fixes unless the user requests content changes.

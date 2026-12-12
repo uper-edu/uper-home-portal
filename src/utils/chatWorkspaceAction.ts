@@ -1,3 +1,4 @@
+import {whatsAppReturnContext} from './publicWhatsAppEntry';
 export type ChatWorkspaceAction = 'assessment' | 'assessment_result' | 'learning_profile';
 export type ChatWorkspaceEntry = {action:ChatWorkspaceAction; language:'zh'|'en'|'id'};
 
@@ -19,4 +20,23 @@ export function assessmentWorkspaceReply(entry:ChatWorkspaceEntry) {
     en:'Yes. Use the button below to open the free HSK placement assessment.',
     id:'Bisa. Gunakan tombol di bawah untuk membuka tes penempatan HSK gratis.',
   }[entry.language];
+}
+
+/** The URL selects an existing browser workspace, never a person, saved attempt or order. */
+export function chatWorkspaceUrl(entry:ChatWorkspaceEntry) {
+  return '/chat/session?'+new URLSearchParams({workspace:entry.action,lang:entry.language});
+}
+export function chatWorkspaceFromQuery(search:string,language:ChatWorkspaceEntry['language']) {
+  const params=new URLSearchParams(search),actions=params.getAll('workspace');
+  return actions.length===1?chatWorkspaceEntry(actions[0],language):undefined;
+}
+
+/** The return link selects the original API channel; it never grants a customer identity. */
+export function chatWhatsAppReturnUrl(href:string,search:string) {
+  const returning=whatsAppReturnContext(search);
+  if(returning===undefined)return href;
+  const url=new URL(href,'https://uperedu.com');
+  if(url.pathname!=='/go/whatsapp/website')return href;
+  url.searchParams.set('returnContext',returning);
+  return url.pathname+url.search;
 }

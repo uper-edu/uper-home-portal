@@ -1,3 +1,6 @@
+import {conversionMatchingFields} from '../utils/conversionDiagnostics';
+import './meta-conversion-sources.css';
+import {AdminRecordEntry} from './admin/AdminListControl';
 import {useEffect,useId,useRef,useState} from 'react';
 import type {CrmLanguage} from '../utils/crmLanguage';
 import {metaAdLink,metaEventStates,type MetaSettings} from '../utils/metaConversions';
@@ -134,8 +137,17 @@ export function MetaConversionsPanel({lang,isLight,onDraftChange,onBusyChange}:{
     }/>}
     {data&&<MetaConversionDiagnostics data={data} lang={lang}/>}
     {data&&<AdminFormSection title={t('Recent source evidence','Bukti sumber terbaru','近期来源证据')} variant="card">
-      <AdminListTable label={t('Source evidence','Bukti sumber','来源证据')} headers={[t('Record','Catatan','记录'),t('First touch','Sentuhan pertama','首次来源'),t('Latest touch','Sentuhan terakhir','最近来源'),t('Verification','Verifikasi','核实状态')]}>
-        {data.sources.map((row,i)=><tr key={i}><td>{row.business_kind} · {row.business_id}</td><td>{JSON.stringify(row.first_source?.parameters??{})}</td><td>{JSON.stringify(row.last_source?.parameters??{})}</td><td>{row.last_source?.status==='verified'?t('Verified against imported ads','Terverifikasi dengan laporan iklan','已与广告报表核实'):row.last_source?.status==='conflict'?t('Conflicting parameters','Parameter bertentangan','参数冲突'):t('Reported, unverified','Dilaporkan, belum diverifikasi','来源声明，未核实')}</td></tr>)}
+      <p>{t('Field presence describes saved contact evidence, not what Meta matched or attributed. No contact hashes or click values are shown.','Kelengkapan kolom menjelaskan bukti kontak tersimpan, bukan hasil pencocokan atau atribusi Meta. Hash kontak dan nilai klik tidak ditampilkan.','这里只显示已保存资料是否齐全，不代表 Meta 已匹配或归因；不展示联系方式摘要或点击标识原值。')}</p>
+      <AdminListTable className="meta-source-table" label={t('Source evidence','Bukti sumber','来源证据')} headers={[t('Record','Catatan','记录'),t('First touch','Sentuhan pertama','首次来源'),t('Latest touch','Sentuhan terakhir','最近来源'),t('Verification','Verifikasi','核实状态'),t('Saved matching data','Data pencocokan tersimpan','保存的匹配资料')]}>
+        {data.sources.map((row,i)=><tr key={i}><td>{row.business_kind==="order"||row.business_kind==="project"?t("Order attribution record","Catatan atribusi pesanan","订单归因记录"):t("Source record","Catatan sumber","来源记录")} · {row.business_kind} · {row.business_kind==='visitor_source'?row.id:row.business_id}{row.lead_id&&row.canOpenCustomer&&<div><AdminRecordEntry href={'/crm?tab=leads&lead='+encodeURIComponent(row.lead_id)}>{t('Customer','Pelanggan','客户')} · {String(row.lead_id).slice(0,8)}</AdminRecordEntry></div>}{row.opportunityId&&<div><AdminRecordEntry href={'/crm?'+new URLSearchParams({tab:'opportunities',opportunity:row.opportunityId,...(row.business_kind==='order'?{enrollmentRecord:row.business_id}:{})})}>{t('Opportunity / order','Peluang / pesanan','商机／订单')}</AdminRecordEntry></div>}</td><td>{JSON.stringify(row.first_source?.parameters??{})}{row.first_source?.observedAt&&<div><small>{formatCrmEventTime(row.first_source.observedAt)}</small></div>}</td><td>{JSON.stringify(row.last_source?.parameters??{})}{row.last_source?.observedAt&&<div><small>{formatCrmEventTime(row.last_source.observedAt)}</small></div>}{Object.entries(row.last_source?.sourceProjection?.providers??{}).map(([provider,value]:[string,any])=><div key={provider}><small>{provider}: {Object.entries(value.last.source.parameters).map(([key,item])=>key+'='+item).join(' · ')}{value.last.source.observedAt?' · '+formatCrmEventTime(value.last.source.observedAt):''}</small></div>)}</td><td>{row.last_source?.status==='verified'?t('Verified against imported ads','Terverifikasi dengan laporan iklan','已与广告报表核实'):row.last_source?.status==='conflict'?t('Conflicting parameters','Parameter bertentangan','参数冲突'):t('Reported, unverified','Dilaporkan, belum diverifikasi','来源声明，未核实')}</td><td>
+          <span>{row.matchingStatus?metaDiagnosticLabel(row.matchingStatus,lang):''}</span>
+          {(['present','missing','expired','excluded','unavailable'] as const).map(status=>{
+            const keys=conversionMatchingFields.filter(key=>row.coverage?.[key]===status);if(!keys.length)return null;
+            const label=status==='present'?t('Present','Ada','有'):status==='missing'?t('Missing','Tidak ada','缺'):status==='expired'?t('Expired','Kedaluwarsa','过期'):status==='excluded'?t('Excluded','Dikecualikan','排除'):t('Unavailable','Tidak tersedia','不可读取');
+            return <div key={status}><small>{label}: {keys.join(' · ')}</small></div>;
+          })}
+          {row.matchingCapturedAt&&<small>{formatCrmEventTime(row.matchingCapturedAt)}</small>}
+        </td></tr>)}
       </AdminListTable>{!data.sources.length&&<AdminListState lang={lang} state="empty"/>}
     </AdminFormSection>}
     <AdminFormSection title={t('Meta ad URL parameters','Parameter URL iklan Meta','Meta 广告链接参数')} variant="card">

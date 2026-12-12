@@ -35,3 +35,15 @@ test('the existing admin summary explains warning and no-warning receipts in all
   const clean=metaReceiptFields(metaReceiptDiagnostic({events_received:1,messages:[]}),lang);assert.match(clean[0][1],/Processed/);
  }
 });
+
+
+test('WhatsApp click expiry and unavailable click diagnostics have precise labels in all languages',()=>{
+ for(const lang of ['zh','en','id'] as const){
+  for(const reason of ['ctwa_click_expired','ctwa_click_unavailable']){
+   assert.notEqual(metaDiagnosticLabel(reason,lang),metaDiagnosticLabel('unknown_reason',lang));
+   assert.match(metaDiagnosticLabel(reason,lang),/WhatsApp/);
+  }
+ }
+ assert.match(metaDiagnosticLabel('ctwa_click_expired','zh'),/点击标识已过期/);
+ assert.match(metaDiagnosticLabel('ctwa_click_unavailable','zh'),/无法核实/);
+});

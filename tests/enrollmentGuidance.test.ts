@@ -5,12 +5,24 @@ import assert from 'node:assert/strict';
 import {enrollmentClassComparison,enrollmentDemandPrefill,enrollmentGuideHref,enrollmentGuideRows,matchEnrollmentGuidance,normalizeEnrollmentIntent,repeatedEnrollmentCards,resolveConsultationRecommendation,resolveEnrollmentComparison,sharedEnrollmentComparison,withExplicitChatAppointmentTime} from '../src/utils/enrollmentGuidance';
 import type {EnrollmentGuideAction} from '../src/utils/enrollmentGuidance';
 import type {PublicEnrollmentClass} from '../src/utils/enrollmentCatalog';
+import {demandMatches} from '../src/utils/enrollmentInterests';
 
 const sample=(overrides:Partial<PublicEnrollmentClass>={}):PublicEnrollmentClass=>({
   id:'fixture-a',level:'HSK 1',format:'standard',period:'weekend',firstLesson:'2026-12-19T15:00',
   price:920000,standardPrice:1150000,availability:'available',
   weeklySchedule:{days:[6,7],start:'15:00',lessons:1},schedule:'',minutes:45,sessions:23,
   learningOutcomes:'',material:'',resources:'',teacher:'',...overrides,
+});
+test('explicit comparison can find two available classes without inferring learner availability',async()=>{
+  const {enrollmentReply}=await import('../server/portal/chatEnrollment');
+  const intent=normalizeEnrollmentIntent({kind:'recommend',question:'compare_classes',level:'HSK 1',format:'standard',fields:['first','weekly','price','duration']})!;
+  const first=sample(), second=sample({id:'second',firstLesson:'2026-12-26T15:00'});
+  const rows=[sample({id:'full',availability:'full'}),sample({id:'small',format:'small'}),second,first];
+  const result=matchEnrollmentGuidance(intent,rows);
+  assert.deepEqual(result.rows?.map(row=>row.id),[first.id,second.id]);
+  assert.doesNotMatch(enrollmentReply(result,'zh'),/符合你给出的时间/);
+  assert.equal(matchEnrollmentGuidance({...intent,question:undefined},rows).kind,'catalog');
+  assert.equal(matchEnrollmentGuidance({...intent,needsReview:true},rows).kind,'catalog');
 });
 test('Chat matches the WAT Friday class against the equivalent Saturday WIB window',()=>{
   const row=sample({timeZone:'Africa/Lagos',period:'weekday-evening',firstLesson:'2026-11-27T19:00',
@@ -113,6 +125,33 @@ test('demand prefill accepts only validated weekdays and clock fields',()=>{
     windows:[{day:1,earliest:'09:00',latestEnd:'10:00'}]})!,[]);
   const url=new URL(enrollmentGuideHref(action,'zh','ai_chat'),'http://localhost');
   assert.equal(enrollmentDemandPrefill(url.searchParams).period,'weekday-day');
+});
+
+test('an exact schedule outside the preset options stays a restricted demand',()=>{
+  const action=matchEnrollmentGuidance(normalizeEnrollmentIntent({kind:'demand',level:'HSK 4',format:'small',
+    windows:[{day:3,earliest:'02:00',latestStart:'02:00'}],maximumTotal:10000})!,[]);
+  const url=new URL(enrollmentGuideHref(action,'zh','ai_chat'),'http://localhost');
+  const prefill=enrollmentDemandPrefill(url.searchParams);
+  assert.equal(prefill.period,'other');
+  assert.match(prefill.notes,/周三 02:00 WIB/);
+  assert.match(prefill.notes,/整门课程预算上限/);
+  assert.equal(demandMatches(prefill,{level:'HSK 4',period:'weekday-evening',format:'small'}),false);
+  assert.equal(enrollmentDemandPrefill(new URLSearchParams({schedule:'[{"day":0,"earliest":"02:00"}]'})).period,'any');
+});
+
+test('an overnight interval is not treated as weekday daytime even on an existing link',()=>{
+  const windows=[{day:3,earliest:'02:00',latestEnd:'03:30'}];
+  const action=matchEnrollmentGuidance(normalizeEnrollmentIntent({kind:'demand',level:'HSK 4',format:'small',windows,maximumTotal:10000})!,[]);
+  assert.equal(action.period,undefined);
+  const url=new URL(enrollmentGuideHref(action,'zh','ai_chat'),'http://localhost');
+  const prefill=enrollmentDemandPrefill(url.searchParams);
+  assert.equal(prefill.period,'other');
+  assert.match(prefill.notes,/周三 从 02:00 起 最晚 03:30 下课 WIB/);
+  url.searchParams.set('period','weekday-day');
+  assert.equal(enrollmentDemandPrefill(url.searchParams).period,'other');
+  assert.equal(demandMatches(prefill,{level:'HSK 4',period:'weekday-day',format:'small'}),false);
+  const endOnly=matchEnrollmentGuidance(normalizeEnrollmentIntent({kind:'demand',level:'HSK 4',windows:[{day:3,latestEnd:'16:00'}]})!,[]);
+  assert.equal(endOnly.period,undefined);
 });
 
 test('assessment next steps respect both the weekly session limit and the existing schedule',()=>{
@@ -457,7 +496,7 @@ test('a matching class answers the schedule and budget in text before relying on
 test('current questions are answered using verified facts, allowed actions and destinations',async()=>{
   const {enrollmentReply}=await import('../server/portal/chatEnrollment');
   const classAction=matchEnrollmentGuidance(normalized(),[sample({availability:'limited'})]);
-  assert.match(enrollmentReply({...classAction,question:'reserve'},'zh'),/^我无法在聊天里帮你锁位。[\s\S]*余位不多[\s\S]*验证邮箱/);
+  assert.match(enrollmentReply({...classAction,question:'reserve'},'zh'),/^我无法在聊天里帮你锁位。[\s\S]*余位不多[\s\S]*无需先验证邮箱/);
   assert.doesNotMatch(enrollmentReply({...classAction,question:'reserve',intakePaused:true},'zh'),/提交申请/);
   const full=matchEnrollmentGuidance(normalized({question:'reserve'}),[sample({availability:'full'})]);
   assert.match(enrollmentReply(full,'zh'),/^我无法在聊天里帮你锁位。[\s\S]*已满[\s\S]*候补/);
@@ -467,7 +506,7 @@ test('current questions are answered using verified facts, allowed actions and d
   assert.match(enrollmentReply({...classAction,question:'view_without_contact',detailFields:['weekly']},'zh'),
     /^可以。查看公开课表、学费和余位无需填电话或验证邮箱。[\s\S]*15:00–15:45 WIB/);
   assert.match(enrollmentReply({...classAction,question:'apply',inspection:true,detailFields:['duration','price']},'zh'),
-    /共 23 节，每节 45 分钟[\s\S]*实付总价 Rp 920,000[\s\S]*验证邮箱并提交/);
+    /共 23 节，每节 45 分钟[\s\S]*实付总价 Rp 920,000[\s\S]*填写报名资料并提交/);
   assert.match(enrollmentReply({...classAction,question:'starting_point'},'zh'),/^如果你从零开始.*HSK 1.*打开一个班次.*每周时间/);
   const appointment={kind:'quote' as const,question:'appointment' as const,quotes:[{id:'private-a',level:'HSK 1',format:'one-on-one',periods:23,minutes:45,
     actual:350000,unitPriced:true}]};
@@ -477,7 +516,7 @@ test('current questions are answered using verified facts, allowed actions and d
   const records={kind:'records' as const};
   const unpaid=normalizeEnrollmentIntent({kind:'records',question:'unpaid_enrollment_status'})?.question;
   assert.equal(enrollmentReply({...records,question:unpaid},'zh'),
-    '还没转账、也没上传凭证，报名尚未成功。可在「我的报名」验证报名邮箱，查看是否已有待付款订单。');
+    '还没转账、也没上传凭证，报名尚未成功。 在「我的报名」可直接查看本浏览器已授权的订单；查看其他历史订单时，再验证对应报名邮箱。');
   assert.match(enrollmentReply({...records,question:'cancel_unpaid'},'zh'),/^订单仍在付款期限内[\s\S]*自行取消/);
   assert.match(enrollmentReply({...records,question:'avoid_duplicate_payment'},'zh'),/^不用再付.*另一个账户/);
   assert.match(enrollmentReply({...records,question:'original_transfer_proof'},'zh'),/^请用原转账回单.*流水号[\s\S]*入口已关闭/);
@@ -585,7 +624,7 @@ test('navigation turns address the specific request while the enrollment state s
   assert.doesNotMatch(enrollmentReply(other,'zh'),/不确定我的级别/);
   assert.match(enrollmentGuideHref(other,'zh','ai_chat'),/level=other.*requestedLevel=HSK\+6/);
   const records={kind:'records' as const};
-  assert.equal(enrollmentReply({...records,question:'records_location'},'zh'),'进入「我的报名」，验证报名邮箱后打开原订单。');
+  assert.equal(enrollmentReply({...records,question:'records_location'},'zh'),'在「我的报名」可直接查看本浏览器已授权的订单；查看其他历史订单时，再验证对应报名邮箱。');
   assert.match(enrollmentReply({...records,question:'expired_unpaid'},'zh'),/超过付款期限后订单会终止，席位会释放/);
   assert.doesNotMatch(enrollmentReply({kind:'paused',question:'link_only'},'zh'),/选课需求表在下方/);
 });

@@ -1,5 +1,6 @@
+import {publicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 export const socialProfiles = {
-  whatsapp: { name: 'WhatsApp', url: 'https://wa.me/6281116612062' },
+  whatsapp: { name: 'WhatsApp', url: publicWhatsAppEntryUrl('','','/') },
   instagram: { name: 'Instagram', url: 'https://www.instagram.com/uper.education/' },
   threads: { name: 'Threads', url: 'https://www.threads.com/@upereducationtech' },
   facebook: { name: 'Facebook', url: 'https://www.facebook.com/profile.php?id=61566249203241' },

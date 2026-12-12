@@ -1,7 +1,9 @@
+import {conversionDeliveryIdentity} from './conversionDeliveryIdentity.ts';
 import {randomUUID} from 'node:crypto';
-import {metaPolicyVersion,type MetaEnvironment} from '../../src/utils/metaConversions.ts';
+import {metaPolicyVersion,metaRetentionMs,type MetaEnvironment} from '../../src/utils/metaConversions.ts';
+import {withoutCtwaMatching} from '../../src/utils/metaWhatsApp.ts';
 import {readMetaSettings,metaEnvironment,metaCredential,type MetaDb} from './metaConversionSettings.ts';
-import {openMetaData,metaTimestamp} from './metaConversions.ts';
+import {openMetaData,sealMetaData,metaTimestamp} from './metaConversions.ts';
 import {metaGraphVersion} from './metaAdsCredential.ts';
 import {metaReceiptDiagnostic} from './metaReceipt.ts';
 import type {MetaReceiptDiagnostic} from '../../src/utils/metaReceipt.ts';
@@ -19,6 +21,14 @@ export function metaResponseOutcome(status:number,body:any,attempts:number):Outc
 export async function maintainMetaPrivacy(db:MetaDb,env:MetaEnvironment,clock=new Date()){
   await db.query('UPDATE meta_conversion_consents SET payload=NULL,actor_key=NULL WHERE environment=:p1 AND expires_at<=:p2',[env,clock]);
   await db.query('UPDATE meta_conversion_touches SET payload=NULL,consent_id=NULL WHERE environment=:p1 AND updated_at<=:p2',[env,new Date(clock.getTime()-180*86400000)]);
+  // Click expiry is independent of later contact edits or visits. Bounded maintenance never
+  // refreshes updated_at or extends the retention of other matching material.
+  const ctwaExpired=(await db.query("SELECT id,payload,last_source FROM meta_conversion_touches WHERE environment=:p1 AND last_source->>'$.whatsappMatchingExpiresAt'<=:p2 AND payload IS NOT NULL ORDER BY updated_at,id LIMIT 50 FOR UPDATE SKIP LOCKED",[env,clock.toISOString()])).rows;
+  for(const row of ctwaExpired){
+    let payload:string|null=null;try{payload=sealMetaData(env,row.id,withoutCtwaMatching(openMetaData(env,row.id,row.payload)));}catch{/* Unreadable matching is discarded, not retained indefinitely. */}
+    const source={...row.last_source};delete source.whatsappMatchingExpiresAt;
+    await db.query('UPDATE meta_conversion_touches SET payload=:p3,last_source=:p4 WHERE environment=:p1 AND id=:p2',[env,row.id,payload,source]);
+  }
   const expired=(await db.query("SELECT id FROM meta_conversion_events FORCE INDEX (PRIMARY) WHERE environment=:p1 AND state='pending' AND occurred_at<:p2 ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED",[env,new Date(clock.getTime()-7*86400000)])).rows;
   for(const row of expired)await db.query("UPDATE meta_conversion_events SET state='expired',reason='event_too_old',payload=NULL WHERE environment=:p1 AND id=:p2",[env,row.id]);
 }
@@ -35,9 +45,11 @@ export async function dispatchMetaConversions({transaction,request=fetch,clock=n
       if(row.attempt_id)await db.query("UPDATE meta_conversion_attempts SET outcome='unknown',reason='interrupted_delivery',finished_at=:p3 WHERE environment=:p1 AND id=:p2 AND outcome='sending'",[environment,row.attempt_id,clock]);
     }
     if(!settings.datasetId)return;
-    const row=(await db.query(`SELECT * FROM meta_conversion_events WHERE environment=:p1 AND state='pending' AND next_at<=:p2
+    const row=(await db.query(`SELECT * FROM meta_conversion_events WHERE environment=:p1 AND event_name<>'LeadSubmitted' AND state='pending' AND next_at<=:p2
       ORDER BY event_name IN ('PageView','ViewContent'),created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`,[environment,clock])).rows[0];
     if(!row)return;
+    const identity=await conversionDeliveryIdentity(db,environment,row);
+    if(identity){await db.query('UPDATE meta_conversion_events SET reason=:p3,next_at=:p4 WHERE environment=:p1 AND id=:p2',[environment,row.id,identity,new Date(clock.getTime()+60000)]);return;}
     const attemptId=randomUUID();
     await db.query("UPDATE meta_conversion_events SET state='sending',claimed_at=:p3,attempt_id=:p4,attempts=attempts+1 WHERE environment=:p1 AND id=:p2",[environment,row.id,clock,attemptId]);
     await db.query("INSERT INTO meta_conversion_attempts(environment,id,event_id,started_at,outcome) VALUES(:p1,:p2,:p3,:p4,'sending')",[environment,attemptId,row.id,clock]);
@@ -54,7 +66,9 @@ export async function dispatchMetaConversions({transaction,request=fetch,clock=n
       environment!=='prod'&&settings.mode==='live';
     let outcome:Outcome|{state:'cancelled'|'simulated'|'expired';reason:string|null};
     const firstAttempt=candidate.attempts>1?(await db.query('SELECT MIN(started_at) AS started_at FROM meta_conversion_attempts WHERE environment=:p1 AND event_id=:p2',[environment,candidate.id])).rows[0]?.started_at:undefined;
-    if(invalid)outcome={state:'cancelled',reason:'eligibility_changed'};
+    const identity=await conversionDeliveryIdentity(db,environment,candidate);
+    if(identity)outcome={state:'pending',reason:identity};
+    else if(invalid)outcome={state:'cancelled',reason:'eligibility_changed'};
     else if(environment!=='prod'&&!settings.testEventCode)outcome={state:'failed',reason:'test_code_missing'};
     else {
       const credentials=await metaCredential(db,settings,environment);
@@ -64,7 +78,15 @@ export async function dispatchMetaConversions({transaction,request=fetch,clock=n
       else if(firstAttempt&&clock.getTime()-metaTimestamp(firstAttempt)>47*3600000)outcome={state:'failed',reason:'retry_window_closed'};
       else {
         try{
-          const payload=JSON.parse(openMetaData(environment,candidate.id,candidate.payload).event);
+          const sealed=openMetaData(environment,candidate.id,candidate.payload),payload=JSON.parse(sealed.event);
+          if(payload.user_data?.ctwa_clid){
+            const {readWhatsAppSettings}=await import('./whatsappSettings.ts');const whatsapp=await readWhatsAppSettings(db);
+            const at=Date.parse(sealed.ctwaObservedAt??'');
+            if(!Number.isFinite(at)||at>clock.getTime()+60000||clock.getTime()-at>=metaRetentionMs||whatsapp.messagingDatasetId!==settings.datasetId||whatsapp.wabaId!==payload.user_data.whatsapp_business_account_id){
+              delete payload.user_data.ctwa_clid;delete payload.user_data.whatsapp_business_account_id;
+              await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',['system','meta.ctwa.matching',{environment,eventId:candidate.id,eventName:candidate.event_name,status:'omitted_before_delivery'}]);
+            }
+          }
           const url=`https://graph.facebook.com/${metaGraphVersion}/${settings.datasetId}/events`;
           const response=await request(url,{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+credentials.key,'Content-Type':'application/json'},
             body:JSON.stringify({data:[payload],...(settings.mode==='test_events'?{test_event_code:settings.testEventCode}:{})}),signal:AbortSignal.timeout(10_000)});

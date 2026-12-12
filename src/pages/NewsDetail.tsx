@@ -1,3 +1,4 @@
+import {PublicContentLink} from '../components/PublicContentLink';
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -107,7 +108,7 @@ function getShortLink(urlStr: string) {
 const FALLBACK_NEWS_DETAILS = [];
 
 export default function NewsDetail() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { isApple } = useDesignStyle();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
@@ -310,7 +311,7 @@ export default function NewsDetail() {
             isApple ? 'prose-a:text-[#0071e3] hover:prose-a:text-[#0077ed]' : 'prose-a:text-primary-600 hover:prose-a:text-primary-700'
           }`}>
             {newsItem.body ? (
-              <PortableText value={newsItem.body} components={ptComponents} />
+              <PortableText value={newsItem.body} components={{...ptComponents,marks:{link:({value,children}:any)=><PublicContentLink href={value?.href} source={window.location.search} language={i18n.language} surface="/news">{children}</PublicContentLink>}}} />
             ) : (
               <p className="text-slate-500 italic">{t("news.noNews", "No content available.")}</p>
             )}

@@ -5,7 +5,7 @@ import {enrollmentPhone,parseDemand} from '../../src/utils/enrollmentInterests.t
 import {enrollmentMetaCourse,metaCourseContext} from '../../src/utils/metaCourseContext.ts';
 import {saveGuestContact,type GuestContact} from './enrollmentGuestContact.ts';
 import {ensureEnrollmentIntentOpportunity} from './enrollmentCrm.ts';
-import {recordMetaCustomer} from './metaConversions.ts';
+import {recordMetaCustomer,snapshotMetaEnrollmentInterest} from './metaConversions.ts';
 import {recordEnrollmentAttribution} from './enrollmentAttribution.ts';
 import {activeLearnerOrder,learnerWaitlist} from './enrollmentLearners.ts';
 import {allowsEnrollment,takenSeats,reconcileWaitlist} from './enrollmentInterests.ts';
@@ -60,7 +60,7 @@ export function mountGuestEnrollmentInterests(app:Express,ctx:{wrap:(fn:Handler)
    if(kind==='private'&&(!offer||offer.level!==criteria!.level))invalid('enrollment_appointment_unavailable',409);
    if(cohort&&!['published','cancelled','completed'].includes(cohort.state))invalid('enrollment_class_unavailable',409);
    const course=cohort?enrollmentMetaCourse({...cohort.data,id:cohort.id,courseId:cohort.course_id}):offer?.metaCourse??metaCourseContext({level:criteria!.level,format:criteria!.format});
-   const {lead}=await saveGuestContact(c,visitor.id,input);
+   const {lead}=await saveGuestContact(c,visitor.id,input,q.body.source);
    let id:string|undefined,recordKind:'waitlist'|'demand'|undefined,state='saved',quote:unknown;
    if(cohort){
     await ctx.expireSeats(c,cohort.id);const seats=await takenSeats(c,cohort.id);
@@ -78,6 +78,7 @@ export function mountGuestEnrollmentInterests(app:Express,ctx:{wrap:(fn:Handler)
    const opportunityId=state==='existing'?null:await ensureEnrollmentIntentOpportunity(c,lead,course.level??'',input.name);
    if(id&&recordKind){await c.query('INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at) VALUES(:p1,:p2,:p3,:p4,UTC_TIMESTAMP(6))',[recordKind,id,lead.id,opportunityId]);await recordEnrollmentAttribution(c,recordKind,id,q.body.source);}
    await recordMetaCustomer(c,lead.id,{email:input.email,phone:input.phone,isNew:lead.profile.enrollmentGuestSubmission===true,pending:lead.profile.identityLifecycle==='pending',course});
+   if(id&&recordKind)await snapshotMetaEnrollmentInterest(c,recordKind,id,course);
    const result={kind,state,...(id?{id,revision:1}:{}),...(quote?{quote}:{})};
    await c.query('INSERT INTO site_submissions(id,kind,request_id,input_hash,visitor_id,lead_id,payload) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7)',[randomUUID(),guestInterestKind(kind),requestId,hash,visitor.id,lead.id,{guestInterest:true,input,course,recordKind:recordKind??null,recordId:id??null,opportunityId,result}]);
    await fact(c,lead.id,'enrollment.guest_interest.saved','visitor',{requestId,kind,recordId:id??null,state,learnerName:input.name});

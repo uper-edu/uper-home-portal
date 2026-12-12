@@ -27,6 +27,7 @@ v<YYYYMMDDHHMMSS>_<简短用途>.sql
 
 | 文件 | 创建时间 | 目标结构 | 作用 | 执行方式 | 验证 |
 |---|---|---|---|---|---|
+| [`releases/v20261208193124`](../releases/v20261208193124/README.md) · `v20261208193230_enrollment_payment_remark.sql` | 20261208193230 | `enrollment_orders.payment_remark`, `enrollment_receipts.reference_kind`, `enrollment_proofs.uploaded_by`, `enrollment_receipt_evidences` | 报名短码、财务凭据和代传操作人。不回填旧订单 | 分环境手工执行 `sql/full.sql`，禁止挂到启动或发布 | 重复执行零变更；缺列时启动检查失败 |
 | [`releases/v20261205212827`](../releases/v20261205212827/README.md) · `v20261205212828_reporting_views_delivery.sql` | 20261205212828 | 2 个 `rpt_` 报表视图（需先有 `schema.reporting_views_v1`） | Grafana 投递口径：按雅加达营业日汇总通知任务（渠道、最终结果）和招生邮件尝试（发信账号、最终结果）；只读视图，不含收件人，不改表、不改数据、不建账号 | 应用账号按版本 README 手工执行对应环境 `sql/full.sql` | 2 个视图存在、与原表计数一致；`schema.reporting_views_v2` 审计 1 条；重复执行零变更 |
 | [`releases/v20261205162902`](../releases/v20261205162902/README.md) · `v20261205162903_reporting_views.sql` | 20261205162903 | 9 个 `rpt_` 报表视图 | Grafana 业务口径层：按雅加达营业日汇总客户登记、咨询、AI 回复、报名申请、下单、付款、资金和 GA 同步数据；只读视图，不改表、不改数据、不建账号 | 应用账号按版本 README 手工执行对应环境 `sql/full.sql` | 9 个视图存在、能查询；`schema.reporting_views_v1` 审计 1 条；重复执行零变更 |
 | [`releases/v20261204205333`](../releases/v20261204205333/README.md) · `v20261204210423_enrollment_intents.sql` | 20261204210423 UTC | 两张报名预登记表 | 待验证客户、报名意向及验证/投递/建单事实；无历史回填 | 分环境、备份后获授权手工执行 | 尚待本次隔离验收；重跑应零变更 |
@@ -112,6 +113,28 @@ mysql --host=<主机> --port=<端口> --user=<账号> -p --batch --default-chara
 
 Manual increments: `releases/v20261205072931/{dev,test,prod}/sql/increments/v20261205091107_guest_enrollment.sql`, created 2026-12-05 09:11:07 UTC. Prerequisite: ready v20 and enrollment intents. Adds order-scoped guest authorization and code-free email diagnostics tables, plus nullable intent opportunity / opportunity learner columns; no customers, accounts, configuration, money or historical events are changed. Re-running is a no-op including audit. Execute after environment/database confirmation and backup. Keep the additive schema on rollback; guest data requires compatible application rollback.
 
+
+## v20261206101950 — WhatsApp Cloud API
+
+Created 20261206101950. dev/test/prod: eleven additive WhatsApp tables plus three schema audits. Baseline ready v20 and existing Meta schema. Manually execute releases/v20261206101950/{dev,test,prod}/sql/full.sql after backup and target approval. Verify by repeat execution and read-only startup checks; rollback application without dropping tables.
+
+v20261206101950 additional source-entry increment v20261206103631_whatsapp_entry.sql: encrypted Google/TikTok click evidence and scoped prefilled reference; no CRM identity/permission grant.
+
+v20261206101950 additional encrypted attachment archive v20261206104632_whatsapp_media.sql; existing keyring, no credential/config seed, manual execution only.
+
+| `releases/v20261207042502/{dev,test,prod}/sql/increments/v20261207042502_reception.sql` | 20261207042502 UTC | 2 reception tables | shared help, modes, factual activities; no backfill | Manual after environment/schema gates | Rerun zero-change; retain tables on application rollback |
+
+## v20261209091002 — Unified consultation V3
+
+Created 20261209091002; targets dev/test/prod. Five empty additive tables for shared consultation evidence, acquisition deduplication, service requests and explicit subscriptions; no historical customer/message migration.
+
+- Files: releases/v20261209091002/{dev,test,prod}/sql/increments/v20261209091002_unified_consultation.sql; each full.sql is the exact concatenation of its increment.
+- Manual execution only after exact database/environment approval and backup; startup never executes SQL.
+- Gate: baseline prerequisites, target table columns/indexes and environment match. Verify all five table structures, one schema audit and idempotent rerun.
+- Rollback: restore prior application; preserve new data. Local3000 was separately approved, backed up and manually upgraded; disposable native-MySQL acceptance and idempotent reruns passed. Company test and production have not applied this version; each still requires its own approval and manual execution.
+
+- `releases/v20261211000322/{dev,test,prod}/sql/increments/v20261211000322_whatsapp_billing.sql` | 20261211000322 | WhatsApp计费3张空表和1条结构审计 | 手动执行，先核对库名与环境 | 幂等、结构门禁、只读启动校验；回退运行包并保留新表。
+
 ## v20261209155407 · 报名订单与付款凭证的负责人通知
 
 - 创建时间：2026-12-09 15:54:07（UTC+8）；前置：MySQL 8、v20 为 `ready`，且库里已有 `enrollment.order_created`、`enrollment.proof_received` 两条策略。
@@ -120,3 +143,11 @@ Manual increments: `releases/v20261205072931/{dev,test,prod}/sql/increments/v202
 - 不变：启停、所选群、排期、语言、其他策略、凭证、已排队任务和历史发送。不补发历史事件。
 - 执行：手工执行，启动不执行。环境、库名、结构、策略身份、待路由复核和版本历史任一不符即报错并保持零变更；已被人工改过渠道或已删除的策略不覆盖也不新建。重跑零变更，审计仍为 1 条。
 - 验证与回退见版本 README。本地 dev 已执行并重跑确认；公司 test 和生产尚无本轮执行记录。
+
+## v20261211060410 — 客户会话在线人员
+
+| 文件 | 创建时间（UTC） | 目标结构 | 作用与执行 | 验证 |
+|---|---|---|---|---|
+| [releases/v20261211060410](../releases/v20261211060410/README.md) · v20261211060410_reception_presence.sql | 2026-12-11 06:04:10 | crm_reception_presence | 分环境手工执行；新增1张空表及1条幂等审计，无客户回填 | 结构门禁、索引、重复执行及只读启动检查 |
+
+- [v20261211204926 咨询运营监控](../releases/v20261211204926/README.md)：2026-12-11 UTC；手动新增模型调用和人工抽查两表，验证结构与幂等审计后更新应用。

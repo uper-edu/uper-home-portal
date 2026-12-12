@@ -1,9 +1,11 @@
+import {currentPublicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams, useNavigationType } from 'react-router-dom';
+import { Link, useSearchParams, useNavigationType } from 'react-router-dom';
 import { Search, ChevronDown, Check, HelpCircle, MessageCircle, ArrowRight, BookOpen, GraduationCap, Compass, DollarSign, Globe, Briefcase, HelpCircle as QuestionIcon } from 'lucide-react';
 import Markdown from 'react-markdown';
+import {publicPromotionJourneyUrl} from '../utils/promotionNavigation';
 import remarkGfm from 'remark-gfm';
 import { SEO } from '../components/SEO';
 import {localizedFaqItems} from '../i18n/faqItems';
@@ -572,7 +574,7 @@ export default function FAQ() {
                         >
                           <div className="px-6 pb-6 pt-3 text-slate-600 leading-relaxed border-t border-slate-50 pl-[42px]">
                             <div className="prose prose-slate max-w-none text-sm md:text-base text-slate-600 leading-relaxed prose-p:my-1 prose-p:leading-relaxed prose-ul:list-disc prose-ul:pl-4 prose-ul:my-1.5 prose-ol:list-decimal prose-ol:pl-4 prose-ol:my-1.5 prose-li:my-0.5 prose-strong:text-slate-900 prose-strong:font-semibold prose-table:w-full prose-table:border-collapse prose-table:my-4 prose-th:bg-slate-50 prose-th:border prose-th:border-slate-200 prose-th:p-2.5 prose-th:text-left prose-th:font-semibold prose-th:text-slate-800 prose-td:border prose-td:border-slate-200 prose-td:p-2.5 prose-td:text-slate-600">
-                              <Markdown remarkPlugins={[remarkGfm]}>{item.answer}</Markdown>
+                              <Markdown remarkPlugins={[remarkGfm]} components={{a:({node:_node,href,children,...props})=>href?.startsWith('/')?<Link {...props} to={publicPromotionJourneyUrl(href,searchParams)}>{children}</Link>:<a {...props} href={href} target="_blank" rel="noopener noreferrer">{children}</a>}}>{item.answer}</Markdown>
                             </div>
                           </div>
                         </motion.div>
@@ -625,7 +627,7 @@ export default function FAQ() {
             </p>
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
               <a 
-                href="https://wa.me/6281116612062" 
+                href={currentPublicWhatsAppEntryUrl('','/faq',i18n.language)}
                 target="_blank" 
                 rel="noopener noreferrer" 
                 className={`w-full sm:w-auto px-6 py-3 text-white font-extrabold rounded-full active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer ${

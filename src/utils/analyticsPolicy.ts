@@ -16,7 +16,7 @@ export type AnalyticsInput = {
   promotion?: PublicPromotion;
   promotionState?: 'unverified' | 'unavailable';
 };
-const privateRoots = new Set(["crm", "cms", "system", "studio"]);
+const privateRoots = new Set(["crm", "inbox", "monitor", "cms", "system", "studio"]);
 const crmTabs = new Set(["leads", "campaigns", "policy", "docs"]);
 const knownPaths = new Set([
   "/",
@@ -41,6 +41,8 @@ const knownPaths = new Set([
   "/consultancy",
   "/news",
   "/crm",
+  "/inbox",
+  "/monitor",
   "/cms",
   "/system",
   "/studio",
@@ -253,6 +255,7 @@ const choices: Record<string, string[]> = {
     "handbook",
     "community",
     "whatsapp",
+    "enrollment_whatsapp_consultation",
     "tiktok",
     "youtube",
     "home",

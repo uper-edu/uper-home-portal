@@ -1,4 +1,6 @@
-import {marketingHeaders} from './metaMarketing';
+import {whatsAppReturnContext} from '../utils/publicWhatsAppEntry';
+import {marketingHeaders,settleMarketingCapture} from './metaMarketing';
+import {applyOwnedContactPrefill} from './contactPrefill';
 import {chatLandingPage} from '../utils/chatLanding';
 import {createBrowserUuid} from '../utils/browserUuid';
 import {sameHskSubmission} from '../utils/hskSubmissionIdentity';
@@ -26,11 +28,17 @@ import {
 } from "./chatDelivery";
 export type ChatSource = "homepage_widget" | "standalone_chat";
 export const sharedChatDrafts = "shared_chat";
+export async function receptionHeartbeat(conversationId:string,receivedRequests:string[]=[]){
+  return (await checked(await scopedFetch('/api/portal/conversations/'+encodeURIComponent(conversationId)+'/reception',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({receivedRequests}),signal:AbortSignal.timeout(10000)}))).json();
+}
 export type ChatOrigin = {page?: string; source: ChatSource};
 export function chatPromotionParams(origin?: ChatOrigin, search = location.search) {
   const page = origin?.page;
   const original = page ? page.match(/\?.*$/)?.[0] : search;
   const params = new URLSearchParams(original);
+  // The current handoff token carries source only; it never enters stored conversation metadata or grants identity.
+  const returning=whatsAppReturnContext(search);
+  if(origin?.source==='standalone_chat'&&!params.has('wa_context')&&returning!==undefined)params.set('wa_context',returning);
   if (origin?.source === 'homepage_widget' && !params.has('entry_point')) params.set('entry_point', 'homepage_widget');
   return params;
 }
@@ -53,6 +61,7 @@ const responseScopes = new WeakMap<Response,string>();
 async function scopedFetch(url: string, init?: RequestInit) {
   const expected = visitorScope();
   assertVisitorScope(expected);
+  if(init?.method==='POST'&&/\/(?:register|registration|standalone-chat-lead|chatbot-inquiry)(?:\/|$)/.test(url)){const capture=settleMarketingCapture();if(capture)await capture;assertVisitorScope(expected);}
   const response = await fetch(url, {...init, headers: {...marketingHeaders(),...Object.fromEntries(new Headers(init?.headers)), 'X-Visitor-Scope': expected}});
   assertVisitorScope(expected);
   if (response.status === 409 && (await response.clone().json().catch(()=>({}))).error === 'Visitor identity changed') {
@@ -626,6 +635,7 @@ export async function finishChat(
       onProgress(e);
     });
     assertVisitorScope(owner);
+    applyOwnedContactPrefill(owner,result.contactPrefill);
     trackConfirmedReceipt(advisorAnalyticsReceipt(result,m));
     if(m&&result?.saved===true)trackReceipt("consultation_result",messageId,{entry_point:source,response_time_ms:Date.now()-began});
     if(m)removeDraft(draftSource, messageId, m.conversationId);
@@ -646,4 +656,11 @@ export async function startAnotherVisitor(continuationExit?: string) {
   invalidateVisitorScope();
   if (continuationExit) location.replace(continuationExit);
   else await session();
+}
+
+/** Reuses the server-authorised request ID. No new user message, analytics receipt or registration. */
+export async function resumeReceptionChat(conversationId:string,turn:{request_id:string;content:string;language?:string}){
+ await session();
+ const response=await scopedFetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({conversationId,messageId:turn.request_id,content:turn.content,lang:turn.language??'en',resumeReception:true}),signal:AbortSignal.timeout(120000)});
+ await checked(response);return response.json();
 }

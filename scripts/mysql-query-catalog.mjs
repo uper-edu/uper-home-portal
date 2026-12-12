@@ -51,7 +51,7 @@ for (const name of sources) {
   );
   const visit = (node) => {
     const sql = staticSql(node)?.trim();
-    if (sql && /^(SELECT|UPDATE|INSERT|DELETE)\s/.test(sql)) {
+    if (sql && /^(SELECT|WITH|UPDATE|INSERT|DELETE)\s/.test(sql)) {
       validateSql(sql);
       (catalog[sql] ??= { sql, sources: [] }).sources.push(name);
     }

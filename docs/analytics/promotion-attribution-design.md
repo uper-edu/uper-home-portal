@@ -2,6 +2,8 @@
 
 开发与验收基线。本文记录当前设计和验收口径。现有 GA 事件的成立条件及环境配置分别见[事件口径](./ga4-event-contract.md)和[三环境配置](./ga4-environments.md)。
 
+本地V3增补：[AI Chat与WhatsApp统一咨询留存](../development/unified-consultation-v3.md)。匿名有效需求先留存真实原消息与来源，确认身份后只关联引用；共享首次获客去重独立于事件名称、报名路径和后续订单。该增补已完成本地模拟验收，运行与发布状态以对应环境版本为准；不代表已完成Meta Processed及真实广告归因验收。
+
 ## 1. 完整需求
 
 1. **支持两种独立落地页。** `/link` 聚合在线咨询、手册和社群。Instagram、YouTube、TikTok 等平台共用同一页面。`/chat` 可以独立推广，适用于广告、视频说明、WhatsApp 和二维码，无需经过 `/link`。

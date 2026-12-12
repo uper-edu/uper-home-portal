@@ -1,0 +1,7 @@
+.meta-source-table table {width:100%;min-width:960px;table-layout:fixed}
+.meta-source-table th,.meta-source-table td {white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+.meta-source-table th:nth-child(1) {width:16%}
+.meta-source-table th:nth-child(2) {width:22%}
+.meta-source-table th:nth-child(3) {width:26%}
+.meta-source-table th:nth-child(4) {width:14%}
+.meta-source-table th:nth-child(5) {width:22%}

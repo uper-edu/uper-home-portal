@@ -1,0 +1,18 @@
+.wa-workspace { color:var(--admin-text); }
+.wa-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin:16px 0; padding:12px 0; border-block:1px solid var(--admin-border); }
+.wa-metrics div { min-width:120px; }.wa-metrics dt { min-height:2.5em; display:flex; align-items:end; color:var(--admin-muted); font-size:.85rem; }.wa-metrics dd { margin:4px 0 0; font-size:1.4rem; font-weight:650; font-variant-numeric:tabular-nums; }
+.wa-columns { display:grid; grid-template-columns:minmax(220px,300px) minmax(350px,1fr) minmax(220px,280px); gap:18px; align-items:start; }
+.wa-thread-list,.wa-customer-context { min-width:0; }.wa-thread-list { display:grid; gap:10px; }
+.wa-thread { display:grid; gap:6px; width:100%; text-align:start; padding:12px; border:1px solid var(--admin-border); border-radius:8px; background:var(--admin-surface); color:inherit; }
+.wa-thread[aria-current=true] { border-color:var(--admin-action); background:var(--admin-selected); }.wa-thread-heading { display:flex; gap:8px; justify-content:space-between; }.wa-thread-heading span,.wa-thread time,.wa-message time,.wa-message small { color:var(--admin-muted); font-size:.78rem; }
+.wa-preview { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }.wa-thread-main { min-width:0; border:1px solid var(--admin-border); border-radius:10px; overflow:hidden; }
+.wa-conversation-heading { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:14px; border-bottom:1px solid var(--admin-border); }.wa-actions { display:flex; gap:8px; flex-wrap:wrap; margin-inline-start:auto; }
+.wa-messages { display:flex; flex-direction:column; gap:12px; padding:16px; max-height:58vh; min-height:280px; overflow:auto; }.wa-message { align-self:flex-start; max-width:94%; padding:10px 12px; border:1px solid var(--admin-border); border-radius:8px; background:var(--admin-surface); }.wa-message[data-direction=out] { align-self:flex-end; background:var(--admin-selected); }.wa-message[data-direction=note] { border-style:dashed; }.wa-message header { display:flex; gap:12px; justify-content:space-between; }.wa-message p { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0; }
+.wa-composer { display:grid; gap:10px; padding:14px; border-top:1px solid var(--admin-border); }.wa-composer textarea { min-height:96px; resize:vertical; padding:10px; background:var(--admin-surface); color:inherit; border:1px solid var(--admin-border); border-radius:6px; }.wa-composer button { justify-self:end; }.wa-customer-context h2 { font-size:.92rem; margin:0 0 10px; }.wa-customer-context p { overflow-wrap:anywhere; font-size:.85rem; }.wa-customer-context pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; font-size:.75rem; }.wa-pages { display:flex; justify-content:space-between; gap:8px; }.wa-error { color:var(--admin-danger); }
+@media(max-width:1250px){.wa-columns{grid-template-columns:240px minmax(0,1fr)}.wa-customer-context{grid-column:2;}}
+@media(max-width:760px){.wa-columns{display:flex;flex-direction:column}.wa-thread-list,.wa-thread-main,.wa-customer-context{width:100%}.wa-thread-list{max-height:280px;overflow:auto}.wa-message{max-width:100%}}
+
+@media(max-width:760px){.wa-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* Keep a full inbox page from growing with every row in a 50-conversation page. */
+@media(min-width:761px){.wa-thread-list{max-height:75vh;overflow:auto;align-content:start;scrollbar-gutter:stable;}}

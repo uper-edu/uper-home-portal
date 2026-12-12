@@ -34,8 +34,8 @@ export const hskEn: FAQItem[] = [
   {
     id: "hsk_q6",
     category: "academic",
-    question: "How many levels of HSK are there?",
-    answer: "Under HSK 3.0 (global launch: January 31, 2026), there are 9 levels in a system:\n* Levels 1-3: Elementary (basic daily communication)\n* Levels 4-6: Intermediate (work and study scenarios)\n* Levels 7-9: Advanced (professional and academic contexts)\n\nThe old 6-level system is being phased out. The first HSK 3.0 trial exam (Levels 1-6) was held on January 31, 2026."
+    question: "How many HSK levels are there?",
+    answer: "The earlier HSK system has Levels 1–6. The revised system uses three stages and nine levels. Check the version offered by your chosen test centre and session. A UPER course level or placement result is not an official HSK qualification.\n\n[Official test information](https://www.chinesetest.cn/)."
   },
   {
     id: "hsk_q7",
@@ -76,8 +76,8 @@ export const hskEn: FAQItem[] = [
   {
     id: "hsk_q13",
     category: "financial",
-    question: "How much does it cost to apply for the HSK?",
-    answer: "In most test centers in mainland China, the HSK exam fees follow a relatively uniform standard, as follows:\n\nHSK Written Exam Fee (Separate): HSK Level 1: 150 RMB; Level 2: 250 RMB. (Official Website)\n\nHSK Levels 3-6 Bundled with HSKK Oral Exam Fee: According to regulations, applicants for HSK Level 3 and above must also register for the corresponding level's oral exam. The total cost is the sum of the two.\n* HSK Level 3 (350 RMB) + HSKK Elementary (200 RMB) = 550 RMB\n* HSK Level 4 (450 RMB) + HSKK Intermediate (300 RMB) = 750 RMB\n* HSK Level 5 (550 RMB) + HSKK Advanced (400 RMB) = 950 RMB\n* HSK Level 6 (650 RMB) + HSKK Advanced (400 RMB) = 1050 RMB"
+    question: "How much does HSK test registration cost?",
+    answer: "Test fees depend on the country, test centre, version and level. Check that session’s rules for any required speaking test, current fee and registration conditions. UPER course tuition and official test registration are separate costs.\n\n[Find official test centres and registration information](https://www.chinesetest.cn/)."
   },
   {
     id: "hsk_q14",
@@ -136,14 +136,14 @@ export const hskEn: FAQItem[] = [
   {
     id: "hsk_q23",
     category: "academic",
-    question: "How do I know my current HSK level?",
-    answer: "Finish official placement tests or get professional evaluation from Chinese teachers."
+    question: "How can I choose a starting level?",
+    answer: "Try UPER’s free HSK placement assessment for a suggested learning starting point, or tell us what you have studied and your goals. Course enrollment is not required first.\n\n[Start or resume the free assessment](/chat/session?workspace=assessment). It is a learning diagnostic, not an official HSK score or certificate, and does not assess live speaking or handwriting."
   },
   {
     id: "hsk_q24",
     category: "academic",
-    question: "Can I know my HSK level without taking the HSK test/exam?",
-    answer: "Rough level can be confirmed via assessment, but no official certificate will be issued."
+    question: "Can I understand my foundation without taking the official HSK exam?",
+    answer: "Yes. UPER’s placement assessment can help identify what you know and suggest a learning starting point. It does not replace an official HSK score report or prove you have passed a level.\n\n[Open the free assessment](/chat/session?workspace=assessment), or discuss your learning experience with us."
   },
   {
     id: "hsk_q25",
@@ -166,8 +166,8 @@ export const hskEn: FAQItem[] = [
   {
     id: "hsk_q28",
     category: "academic",
-    question: "What skills are tested in HSK test?",
-    answer: "Under the previous HSK standard (pre-3.0): HSK1-5 test Listening and Reading; HSK 6 tests Listening, Reading and Writing (composition).\n\nUnder HSK 3.0, skill coverage varies by level. Please check the official HSK 3.0 test syllabus on www.chinesetest.cn for detailed information on listening, reading, and writing components across the 9 levels."
+    question: "Which skills does HSK test?",
+    answer: "In the earlier version, HSK 1–2 test listening and reading; HSK 3–6 also include writing. For the revised exam, check the latest official syllabus for the relevant level. Do not mix formats, durations or requirements from different versions.\n\n[Official test syllabuses](https://www.chinesetest.cn/)."
   },
   {
     id: "hsk_q29",
@@ -316,14 +316,14 @@ export const hskEn: FAQItem[] = [
   {
     id: "hsk_q53",
     category: "financial",
-    question: "What are the tuition fees and key advantages of UPER's HSK preparation courses?",
-    answer: "A:\n\n| Level | Lessons | Fee (IDR) |\n| --- | --- | --- |\n| HSK 1 | 23 | 1,150,000 |\n| HSK 2 | 24 | 1,200,000 |\n| HSK 3 | 42 | 2,100,000 |\n| HSK 4A | 42 | 2,100,000 |\n| HSK 4B | 42 | 2,100,000 |\n| HSK 5A | 55 | 2,750,000 |\n| HSK 5B | 55 | 2,750,000 |\n| HSK 6A | 61 | 3,050,000 |\n\nFee per lesson: IDR 50,000.\n\n**Key Advantages:**\n\n**HSK Levels 3–6**\n* Developed and taught based on the standards of the birthplace of HSK\n* Supported by professional native Chinese-speaking teachers from BLCU (Beijing Language and Culture University)\n* Learn Chinese through Chinese immersion, helping students improve language proficiency naturally and effectively\n* Strong focus on examination skills and practical language application\n\n**HSK Levels 1–3**\n* Based on BLCU's professional HSK curriculum framework\n* Designed to help students pass the HSK examination efficiently\n* Practical and application-oriented learning approach\n* Builds a strong foundation for future study at Chinese universities\n* Enhances competitiveness for opportunities in Chinese enterprises and international careers"
+    question: "Which UPER class formats and teachers are available, and where can I find tuition?",
+    answer: "UPER offers live online Mandarin classes in standard, small-group and one-to-one formats, subject to the current catalogue.\n\n* **Standard classes (10–15 learners)**: learn with classmates at a shared class pace.\n* **Small groups (4–6 learners)**: fewer learners for class interaction.\n* **One-to-one lessons (1 learner)**: confirm the schedule, teacher and purchase quantity for the actual service.\n\nTo accommodate working learners, weekday evening and weekend classes are available. Check the enrollment page for specific dates, times and currently open classes.\n\n**HSK 1 is taught by local Indonesian bilingual teachers; HSK 2 and above are taught by teachers from China.** Check the selected class for the teacher’s name, teaching language and qualifications.\n\n[Explore courses and formats](/hsk) · [View current classes and tuition](/enrollment). The course pages show current prices, lesson counts, schedules and enrollment availability."
   },
   {
     id: "hsk_q54",
     category: "academic",
-    question: "What is HSK 3.0 and when did it start?",
-    answer: "HSK 3.0 is the new Chinese proficiency test standard, officially launched globally on January 31, 2026.\n\nKey changes:\n* Expanded from 6 levels to 9 levels\n* Score reports are valid for two years\n* Revised vocabulary and skill requirements\n\nThe first trial exam (Levels 1-6) was held on January 31, 2026, with registration opening on December 19, 2025."
+    question: "What is HSK 3.0, and when does it start?",
+    answer: "HSK 3.0 uses three stages and nine levels. January 31, 2026 was a pilot at selected centres, not its global launch date. Chinese Testing International’s announcement sets December 13, 2026 as the worldwide formal exam launch date.\n\nCheck the current official arrangements for your centre, level, registration deadline and exam version. This does not mean every centre offers the same session.\n\n[Read the official announcement](https://admin.chinesetest.cn/gonewcontent.do?id=51336724)."
   },
   {
     id: "hsk_q55",

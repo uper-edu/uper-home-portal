@@ -15,11 +15,9 @@ import {
   crmLocale,
   type CrmLanguage,
 } from "../../utils/crmLanguage";
-import { CrmConversationTimeline } from "./CrmConversationTimeline";
+import { CrmCustomerConversationHistory } from "./CrmCustomerConversationHistory";
 import type {
   ConversationMessage,
-  ConversationRecord,
-  ConversationTask,
 } from "../../utils/crmConversations";
 import {
   formatCrmOperatingTime,
@@ -345,73 +343,5 @@ export function CrmCustomerConversations({
     requestId?: string;
   };
 }) {
-  const t = (en: string, zh: string) =>
-    lang === "id" ? crmId(en) : lang === "zh" ? zh : en;
-  const [data, setData] = useState<{
-    leadId: string;
-    messages: ConversationMessage[];
-    conversations: ConversationRecord[];
-    tasks: ConversationTask[];
-  } | null>(null);
-  const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setData(null);
-    setError("");
-    const read = async (url: string) => {
-      const r = await fetch(url, { signal: controller.signal });
-      const d = await r.json();
-      if (!r.ok) throw Error(d.error || String(r.status));
-      return d;
-    };
-    Promise.all([
-      read(`/api/crm/leads/${encodeURIComponent(lead.id)}`),
-      read(`/api/crm/leads/${encodeURIComponent(lead.id)}/conversations`),
-      read(`/api/crm/leads/${encodeURIComponent(lead.id)}/tasks`),
-    ])
-      .then(([detail, conversations, tasks]) => {
-        if (!controller.signal.aborted)
-          setData({
-            leadId: lead.id,
-            messages:
-              detail.chatTranscript || detail.lead?.chatTranscript || [],
-            conversations,
-            tasks,
-          });
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      });
-    return () => controller.abort();
-  }, [lead.id, lead.attention?.latest?.at, lead.updatedAt, retry]);
-  if (error)
-    return (
-      <div role="alert">
-        {crmError(error, lang)}{" "}
-        <button
-          type="button"
-          className="crm-work-link"
-          onClick={() => setRetry((v) => v + 1)}
-        >
-          {t("Retry", "重试")}
-        </button>
-      </div>
-    );
-  if (!data || data.leadId !== lead.id)
-    return <p role="status">{t("Loading conversations…", "正在加载对话…")}</p>;
-  return (
-    <CrmConversationTimeline
-      key={lead.id}
-      lead={lead}
-      lang={lang}
-      timezone={timezone}
-      isLight={isLight}
-      messages={data.messages}
-      conversations={data.conversations}
-      tasks={data.tasks}
-      onOpenTask={onOpenTask}
-      conversationContext={conversationContext}
-    />
-  );
+  return <CrmCustomerConversationHistory lead={lead} lang={lang} timezone={timezone} isLight={isLight} onOpenTask={onOpenTask} conversationContext={conversationContext}/>;
 }

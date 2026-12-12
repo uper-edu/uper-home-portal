@@ -13,9 +13,9 @@ export const whatsAppChapter: SystemChapter = {
     "WhatsApp接入、广告获客与Hybrid方案",
   ],
   intro: [
-    "Proposed receive-only Hybrid model: account options, Lead identity, advertising, costs and acceptance gates. Not yet integrated.",
-    "Usulan Hybrid penerimaan saja: akun, identitas Lead, iklan, biaya, dan syarat penerimaan. Belum terintegrasi.",
-    "规划中的Hybrid只接收归档方案：账号与模式比较、Lead关联、广告获客、收费参考及接入验收；尚未实现。",
+    "Cloud API AI/human reception is under development. The receive-only Hybrid material below is a historical proposal.",
+    "Layanan AI/staf melalui Cloud API sedang dikembangkan. Materi Hybrid penerimaan saja di bawah adalah usulan historis.",
+    "Cloud API AI／人工接待正在开发；以下Hybrid只接收归档方案保留为历史参考。",
   ],
   // Keep the entire document discoverable through the existing chapter search.
   blocks: [

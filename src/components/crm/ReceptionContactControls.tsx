@@ -1,0 +1,23 @@
+import {Ban,MessageCircle} from 'lucide-react';
+import {AdminDisclosure} from '../admin/AdminDisclosure';
+import {AdminSingleSelect} from '../admin/AdminSingleSelect';
+import {contactStops,contactScopes,contactScopeLabel} from '../../utils/contactPreferences';
+import {formatCrmEventTime} from '../../utils/crmOperatingTime';
+import type {CrmLanguage} from '../../utils/crmLanguage';
+export function ReceptionContactControls({thread,lang,isLight,canReply,busy,draft,onDraft,onAction,onOpen}:{thread:any;lang:CrmLanguage;isLight:boolean;canReply:boolean;busy:boolean;draft:string;onDraft:(v:string)=>void;onAction:(v:any)=>Promise<any>;onOpen:(id:string)=>void}){
+ const t=(zh:string,en:string,id:string)=>lang==='zh'?zh:lang==='id'?id:en;
+ let value:any;try{value=JSON.parse(draft);}catch{}value??={scope:thread.channel==='whatsapp'?'whatsapp':'web',source:thread.channel,reason:''};
+ const update=(key:string,v:string)=>onDraft(JSON.stringify({...value,[key]:v}));
+ const profile=thread.profile??{},restrictions=contactStops(profile,thread.channel,true),channel=thread.channel==='whatsapp'?'whatsapp':'web';
+ const scopes=[channel,channel+'_marketing',...contactScopes.filter(s=>s!==channel&&s!==channel+'_marketing')];
+ return <section className="reception-context-section reception-contact-controls" aria-label={t('联系偏好','Contact preferences','Preferensi kontak')}>
+ {!!restrictions.length&&<>{restrictions.map(({scope})=><div key={scope} className="reception-contact-restriction"><Ban size={16}/><strong>{t('已停止：','Stopped: ','Dihentikan: ')}{contactScopeLabel(scope,lang)}</strong></div>)}<p>{t('仅按标明的范围限制主动联系；客户重新咨询时可回答本次问题，营销退订仍保留。','Only the stated scope is restricted. A new enquiry can be answered; marketing opt-out remains.','Pembatasan hanya sesuai cakupan. Pertanyaan baru dapat dijawab; penolakan pemasaran tetap berlaku.')}</p><AdminDisclosure heading={t('查看客户要求','View customer instruction','Lihat permintaan pelanggan')} density="compact">{restrictions.map(({scope,evidence})=><div key={scope}><strong>{contactScopeLabel(scope,lang)}</strong><p>{evidence.quote}</p><small>{formatCrmEventTime(evidence.at)} · {evidence.channel}</small></div>)}</AdminDisclosure></>}
+ {thread.contactReviewRequired&&<div role="status"><strong>{t('请核对客户是否要求停止联系','Check the customer contact instruction','Periksa permintaan kontak pelanggan')}</strong><p>{t('识别未完成，消息暂未发送。请查看本条来信。','Review did not complete; messages are held. Read the current inbound message.','Pemeriksaan belum selesai; pesan ditahan. Baca pesan masuk saat ini.')}</p>{thread.contactReviewSourceId&&thread.contactReviewSourceId!==thread.id?<button type="button" className="crm-work-button" onClick={()=>onOpen(thread.contactReviewSourceId)}>{t('查看待核对来信','Open the message to review','Buka pesan untuk diperiksa')}</button>:canReply&&<button type="button" className="crm-work-button" disabled={busy} onClick={()=>void onAction({action:'contact_review'})}><MessageCircle size={14}/>{t('确认：继续本次咨询','Confirm: continue this enquiry','Konfirmasi: lanjutkan konsultasi')}</button>}</div>}
+ {canReply&&<AdminDisclosure heading={t('记录停止联系','Record a stop request','Catat permintaan berhenti')} density="compact"><div className="reception-contact-form">
+ <AdminSingleSelect label={t('停止范围','Stop scope','Cakupan berhenti')} value={value.scope} onChange={v=>update('scope',v)} lang={lang} isLight={isLight} options={scopes.map(scope=>({value:scope,label:contactScopeLabel(scope as typeof contactScopes[number],lang)}))}/>
+ <AdminSingleSelect label={t('客户通过何处提出','Where the customer requested it','Saluran permintaan pelanggan')} value={value.source} onChange={v=>update('source',v)} lang={lang} isLight={isLight} options={[{value:'whatsapp',label:'WhatsApp'},{value:'web',label:t('官网Chat','Website Chat','Chat situs')},{value:'email',label:'Email'},{value:'phone',label:t('电话','Phone','Telepon')},{value:'other',label:t('其他渠道','Another channel','Saluran lain')}]}/>
+ <label>{t('客户要求 *','Customer instruction *','Permintaan pelanggan *')}<textarea className="admin-text-input" value={value.reason} maxLength={2000} required onChange={e=>update('reason',e.target.value)} placeholder={t('记录客户原话或电话中明确表达的要求','Record the wording or clear instruction given by phone','Catat ucapan atau permintaan jelas melalui telepon')}/></label>
+ <button type="button" className="crm-work-button" disabled={busy||!value.reason.trim()} onClick={async()=>{if(await onAction({action:'contact_stop',...value}))onDraft('');}}><Ban size={14}/>{t('保存并停止主动联系','Save and stop proactive contact','Simpan dan hentikan kontak proaktif')}</button>
+ </div></AdminDisclosure>}
+ </section>;
+}

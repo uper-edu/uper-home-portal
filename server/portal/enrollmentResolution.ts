@@ -166,6 +166,7 @@ export function mountEnrollmentResolution(app:Express,ctx:Context) {
       await reconcileWaitlist(c,cohort,await takenSeats(c,cohort.id));
       await c.query("INSERT INTO portal_audit(actor,action,data) VALUES('learner','enrollment.order.cancel',:p1)",
         [{orderId:id,classId:cohort.id,closureReason:'learner_cancelled',authorization:access.verified?'email_session':'guest_order',notTransferred:true,cancellation}]);
+      await orderNotice(c,'order_cancelled',id);
       return {orderId:id,state:'ended',closureReason:'learner_cancelled'};
     });
     r.json(result);

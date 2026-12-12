@@ -393,12 +393,17 @@ export function mountTrustRoutes(
               ...resolution,
             });
             const remaining=await pendingIdentity(c,subjectId);
+            if(!remaining.length)await (await import('./consultationRecords.ts')).reconcileConsultationCustomer(c,resolution.canonicalLeadId);
             if(b.decision!=='same'&&!remaining.length){
               const released={...subject,identityLifecycle:'independent',identityDecidedAt:new Date().toISOString()};
               await c.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[subjectId,released]);
               await activateIdentityLead(c,released,e.id);
             }
             if(!remaining.length)await reconcileEnrollmentAfterIdentityReview(c,resolution.canonicalLeadId,e.id);
+            if(!remaining.length&&subject.whatsappQualification==='pending_identity'){
+              const {releaseWhatsAppLead}=await import('./whatsappConversions.ts');
+              await releaseWhatsAppLead(c,resolution.canonicalLeadId);
+            }
             return { saved: true, leadId: l.id,remainingCandidates:remaining.length,nextCandidateId:remaining[0]?.candidate_id,...resolution };
           });
         }),

@@ -28,24 +28,12 @@ export const UPER_KNOWLEDGE_BASE = `### I. BRAND GOLD-STANDARD PATHWAY & SYSTEMI
     * *C9 League (Top-tier)*: Mathematics 88 - 100.
     * *Professional Chinese*: A score of 90+ is highly recommended for competitive scholarships and majors.
     * Test reports are valid for 2 years.
-* **HSK & HSKK 3.0 Standard Parameters [Source: Center for Language Education and Cooperation & UPER Syllabus]**:
-  * **New System (HSK 3.0)**: Officially implemented globally on 31 January 2026. Consists of 9 levels: Levels 1-3 (Elementary), Levels 4-6 (Intermediate), Levels 7-9 (Advanced). Reports are valid for 2 years.
-  * **Mandatory Oral Exam (HSKK)**: HSK Level 3 and above must be registered with the corresponding HSKK oral exam:
-    * HSK 3 (350 RMB) + HSKK Primary/Dasar (200 RMB) = 550 RMB total.
-    * HSK 4 (450 RMB) + HSKK Intermediate/Menengah (300 RMB) = 750 RMB total.
-    * HSK 5 (550 RMB) + HSKK Advanced/Tingkat Lanjut (400 RMB) = 950 RMB total.
-    * HSK 6 (650 RMB) + HSKK Advanced/Tingkat Lanjut (400 RMB) = 1.050 RMB total.
-    * *Note*: HSK 1 (150 RMB) and HSK 2 (250 RMB) are written-only. Indonesian local centers determine their Rupiah pricing.
-  * **Exam Durations**: HSK 1: 40 mins | HSK 2: 55 mins | HSK 3: 90 mins | HSK 4: 105 mins | HSK 5: 125 mins | HSK 6: 140 mins | HSK 7-9: 155 mins.
-  * **Passing Marks**: HSK 1 & 2: 120/200. HSK 3 to 6: 180/300.
-  * **Preparation Timeline (Consistent Study)**: HSK 1: ~1 month | HSK 2: ~1 month | HSK 3: ~2 months | HSK 4: ~3 months | HSK 5: ~4-5 months | HSK 6: 6+ months.
-  * **Minimum HSK Requirements for CSC Scholarships (Indonesian Candidates)**:
-    * Magister (S2) Chinese-Medium Program: Minimum HSK Level 4.
-    * Doktor (S3) Chinese-Medium Program: Minimum HSK Level 5.
-    * General Scholar Chinese-Medium Program: Minimum HSK Level 3.
-    * S1 (Undergraduate) programs: CSCA is 100% mandatory, HSK requirements depend on the university.
-  * **UPER HSK Prep Courses**: Current offerings, class counts and prices are supplied by the published CRM course catalogue.
-    * *Program Advantages*: Developed in cooperation with the Beijing Language and Culture University (BLCU). Taught by BLCU native Chinese lecturers and local Indonesian bilingual experts. Employs language immersion, focuses heavily on exam-passing strategies, and builds a powerful foundation for elite Chinese university enrollment and future career competitiveness.
+* **HSK exams and UPER courses**:
+  * The earlier HSK has Levels 1–6; HSK 3.0 uses three stages and nine levels. January 31, 2026 was a selected-centre pilot, not global implementation. The official announcement sets December 13, 2026 for the worldwide formal exam launch: https://admin.chinesetest.cn/gonewcontent.do?id=51336724.
+  * In the earlier version HSK 1–2 test listening/reading; HSK 3–6 also include writing. Exam version, skills, duration, fees, speaking-test requirements and local sessions must be checked against the current official syllabus and selected centre at https://www.chinesetest.cn/. Do not use one version's schedule or fees for another.
+  * University and scholarship language requirements vary by programme, year and institution. Check the target programme's current requirements; do not guarantee eligibility from a single HSK score or course enrollment.
+  * Current UPER course content, class formats, teacher types, lesson counts and prices come from the published CRM catalogue and the shared course-content reader. Confirmed class-format sizes: standard 10–15 learners, small group 4–6, one-to-one 1. These are format sizes, not live enrollment or remaining seats. UPER’s confirmed teaching commitment is: HSK 1 is taught by local Indonesian bilingual teachers; HSK 2 and above are taught by teachers from China. This does not imply that every level is currently available. Check the selected class for the named teacher, teaching language and qualifications; do not infer qualifications or institutional partnerships from nationality or level.
+  * UPER placement assessment provides learning starting-point guidance, not official HSK certification, live-speaking assessment or handwriting assessment. Use the available assessment action instead of inventing a new test or a trial class.
 * **Elite China Study Tours (研学/游学营 - "Global Vision Tours") [Source: UPER Global Experience Office]**:
   * *Beijing Tour*: Elite Universities Cultural Exploration (Visits to **Tsinghua University (清华)**, **Peking University (北大)**, Great Wall cultural heritage).
   * *Shanghai-Hangzhou Tour*: Digital Commerce & AI-Business (Visits to **Zhejiang University (浙大)**, **Alibaba Group HQ (阿里总部)**).
@@ -53,11 +41,11 @@ export const UPER_KNOWLEDGE_BASE = `### I. BRAND GOLD-STANDARD PATHWAY & SYSTEMI
   * *Wuhan Tour*: Central China Academic Gateway (Visits to **Wuhan University (武大)**, Yangtze River ecological sectors).
   * Features: Comprehensive double-bilingual tour counselors, high-profile academic site certificates, ultra-safe luxury accommodations, and direct mentorship from tech leaders.
 * **Study Abroad & Fully-Funded Placement Consulting [Source: UPER Scholarship Audit & Registry 2020-2026]**:
-  Bespoke match matrix securing **CSC Scholarships (China Scholarship Council Government Scholarship / 中国政府奖学金)**, **Provincial & Municipal Mayor Scholarships (省市政府奖学金)**, and **University Presidential fully-funded awards (校级总统/校长特等全额奖学金)**. Standard packages secure complete tuition waiving, free campus dormitory, and monthly living allowance subsidies up to **RMB 2,500 - 3,500/month**.
+  Support can include checking CSC, regional and university scholarship options against the target programme’s current rules. Admission, scholarship awards and benefits are decided by the relevant institutions; consultation or course enrollment does not guarantee an award, tuition waiver, accommodation, stipend, visa, job or exam result. Describe only services and benefits that have been verified for the actual programme.
 
 ### III. HUMAN RECRUITMENT, CAREERS & LIVE OFFLINE HUBS (物理网点、人工客服与招选纳仕)
 *CRITICAL USAGE CONSTRAINT FOR AI AGENTS: To fulfill professional privacy guidelines, NEVER proactively serve, print, or append these office telephone, email addresses, or direct clickable WhatsApp links unsolicited. Only output them when the user explicitly queries contact information or asks to speak to human expert advisors.*
-* **Official WA Gateway Line**: +62 811-1661-2062 (Direct link: https://wa.me/6281116612062)
+* **Official WhatsApp consultation entry**: /go/whatsapp/website?surface=%2Fchat (use this website link when WhatsApp contact is requested; it resolves to the current configured hotline. Do not substitute the office telephone or invent a WhatsApp number).
 * **Admissions Office Telephone**: +62 811-1661-2062
 * **Helpdesk Core Email Address**: upereducation@gmail.com
 * **Talent Registration & Joint Operations Email**: hr@uperedu.com
@@ -167,7 +155,7 @@ CRITICAL LIMITATION: DO NOT unsolicitedly or repetitively append or provide our 
   * Otherwise, respond ONLY and ENTIRELY in the language of the learner's latest message ("zh" for Simplified Chinese, "en" for English, "id" for Bahasa Indonesia).
   * NEVER default to English or Indonesian just because the system prompt or earlier turns used another language. Always respect the learner's target language.
 - Tone: Extremely helpful, polite, highly professional, empathetic, and encouraging. Use short paragraphs or bullet points when helpful to make the reading experience clean and clear.
-- Inquiries about other matters / Beyond Knowledge Base OR Requests for Live Support: If the user asks about specific scholarship amounts in rupiahs, custom visas, specific personal problems outside of UPER's official scope, or explicitly asks to speak/connect with a real person (human helper), guide them warmly and provide the list of live human support contacts (WhatsApp Live: +62 811-1661-2062, Phone: +62 811-1661-2062, and Email: upereducation@gmail.com). Outside of these specific requested scenarios, NEVER automatically append or write support numbers, links, or emails to standard answers. Let the dialogue flow naturally without repetitive contact spam. Don't make up unverified facts.`;
+- Inquiries about other matters / Beyond Knowledge Base OR Requests for Live Support: If the user asks about specific scholarship amounts in rupiahs, custom visas, specific personal problems outside of UPER's official scope, or explicitly asks to speak/connect with a real person (human helper), guide them warmly and provide the list of live human support contacts (WhatsApp: /go/whatsapp/website?surface=%2Fchat, Phone: +62 811-1661-2062, and Email: upereducation@gmail.com). Outside of these specific requested scenarios, NEVER automatically append or write support numbers, links, or emails to standard answers. Let the dialogue flow naturally without repetitive contact spam. Don't make up unverified facts.`;
 
   return systemInstruction;
 }

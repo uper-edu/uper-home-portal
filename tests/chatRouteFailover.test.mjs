@@ -1,9 +1,42 @@
+import {receptionServicePolicy} from '../src/utils/receptionService.ts';
 import assert from 'node:assert/strict';
 import {stubModules} from './helpers/moduleStubs.mjs';
 import {test} from 'node:test';
 import {EventEmitter} from 'node:events';
 import {mysqlConnectionLimit} from '../cloud/mysql/database.mjs';
 import {enrollmentGuideHref} from '../src/utils/enrollmentGuidance.ts';
+import {readReceptionDiagnostics} from '../server/portal/receptionDiagnostics.ts';
+
+test('website diagnostics resolve an old answer only from its own successful request', async () => {
+  const incoming = {id:'user-message', request_id:'learner-request', handling:{state:'answered'}};
+  const matchingReply = {id:'matching-reply', state:'completed'};
+  const calls = [];
+  let failed = false;
+  const db = {query: async (sql, args) => {
+    if (sql.includes('ORDER BY sequence DESC')) return {rows:[incoming]};
+    if (sql.includes('COUNT(*)')) return {rows:[{n:0}]};
+    calls.push(args);
+    if (sql.includes('AND id=:p2')) return {rows:[matchingReply]};
+    assert.match(sql, /request_id=:p2.*status='completed'.*model IS NOT NULL.*error IS NULL/);
+    return {rows:failed ? [] : [matchingReply]};
+  }};
+
+  const result = await readReceptionDiagnostics(db, 'web', 'thread');
+  assert.deepEqual(result.reply, matchingReply);
+  assert.equal(Object.hasOwn(result.incoming, 'request_id'), false);
+  assert.deepEqual(calls.pop(), ['thread','learner-request']);
+
+  failed = true;
+  assert.equal((await readReceptionDiagnostics(db, 'web', 'thread')).reply, null);
+  calls.length = 0;
+  incoming.handling.state = 'deferred';
+  assert.equal((await readReceptionDiagnostics(db, 'web', 'thread')).reply, null);
+  assert.deepEqual(calls, []);
+
+  incoming.handling.replyMessageId = matchingReply.id;
+  assert.deepEqual((await readReceptionDiagnostics(db, 'web', 'thread')).reply, matchingReply);
+  assert.deepEqual(calls, [['thread', matchingReply.id]]);
+});
 
 const fixtureKey = Symbol.for('uper.chatRouteFailover');
 const database = `
@@ -21,6 +54,12 @@ const database = `
   export const initialize = () => {throw Error('Unexpected database startup');};
 `;
 const modules = new Map([
+  ['/server/portal/consultationRecognition.ts',`export const recognizeConsultation=async({value})=>({decision:value,issues:[],repair:'not_needed'});`],
+  // These tests exercise provider orchestration. Consultation persistence and
+  // acquisition are verified separately against the approved real MySQL fixture.
+  ['/server/portal/consultationRecords.ts',`export const readConsultationRecord=async()=>undefined;export const consultationModelContext=async()=>({availableServices:[]});export const recordConsultationDecision=async()=>({duplicate:false,issues:['consultation_missing']});`],
+  ['/server/portal/consultationAcquisition.ts',`export const recordConsultationAcquisition=async()=>{throw Error('Missing consultation evidence must never claim acquisition');};`],
+  ['/server/portal/consultationServices.ts',`export const consultationServiceView=async()=>{throw Error('Unexpected service route');};export const actOnConsultationService=consultationServiceView;export const confirmConsultationSubscription=consultationServiceView;export const consultationSubscriptionPreferences=consultationServiceView;`],
   ['/cloud/mysql/runtime.mjs',database],
   ['/server/portal/runtime.ts',`
     export const wrap = handler => handler;
@@ -56,7 +95,7 @@ const classData = {
 const classId = 'fixture-weekend';
 const question = 'Can you recommend an HSK 1 weekend class?';
 const recommendation = {
-  reply:'Here is an HSK 1 option.',catalogue:null,replyLanguage:'en',suggestedPrompts:['How long is each session?'],
+  courseDecision:{purpose:'recommend',repeat:'none'},reply:'Here is an HSK 1 option.',catalogue:null,replyLanguage:'en',suggestedPrompts:['How long is each session?'],
   enrollment:{kind:'recommend',level:'HSK 1',period:'weekend',maxRecommendations:1,fields:['first','weekly','price']},
 };
 const usage = {prompt_tokens:50,prompt_cache_hit_tokens:20,completion_tokens:15};
@@ -71,9 +110,18 @@ function sse(content, done = true) {
 function mountFixture(t, bothFail = false, providers) {
   const priorHistory=[],messages=[],attempts=[],events=[],logs=[],calls=[],sqlTrace=[];
   const fixture = {
-    events,logs,providers,released:0,checkouts:0,sequence:0,referenceReads:[],poolReads:[],enrollmentEnabled:true,
+    reception:new Map(),events,logs,providers,released:0,checkouts:0,sequence:0,referenceReads:[],poolReads:[],enrollmentEnabled:true,
     async query(sql,args = []) {
+      if(sql.startsWith('SELECT GET_LOCK')&&args[0]==='crm-identity-registry-v1')return {rows:[{locked:1}]};
       if(sql.startsWith("SELECT value FROM portal_settings WHERE id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:fixture.enrollmentEnabled}}]};
+      if(sql.startsWith('INSERT INTO reception_threads')){if(!fixture.reception.has(args[2]))fixture.reception.set(args[2],{environment:args[0],channel:args[1],conversation_id:args[2],mode:'auto',owner_id:null,revision:0,data:{}});return {rows:[]};}
+      if(sql.startsWith('SELECT * FROM reception_threads'))return {rows:fixture.reception.has(args[2])?[fixture.reception.get(args[2])]:[]};
+      if(sql.startsWith("SELECT content AS body FROM messages"))return {rows:messages.filter(m=>m.conversationId===args[0]&&m.id===args[1]&&m.role==='user').map(m=>({body:m.content}))};
+      if(sql.startsWith('UPDATE reception_threads')||sql.startsWith('INSERT INTO reception_activities'))return {rows:[]};
+      if(sql.startsWith('SELECT value FROM portal_settings WHERE id=:p1')&&String(args[0]).startsWith('reception_v1:'))return {rows:[]};
+      if(sql.startsWith("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling',")){for(const row of messages.filter(m=>m.conversationId===args[0]&&m.requestId===args[1]))row.metadata={...row.metadata,handling:structuredClone(args[2])};return {rows:[]};}
+      if(sql.startsWith("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered','$.handling.replyMessageId'")){for(const row of messages.filter(m=>m.conversationId===args[0]&&m.metadata?.handling?.version===args[1]&&['pending','deferred','resume_requested'].includes(m.metadata?.handling?.state)))row.metadata={...row.metadata,handling:{...row.metadata.handling,state:'answered',replyMessageId:args[2]}};return {rows:[]};}
+      if(sql.startsWith("UPDATE messages SET status='completed',content=")){const row=messages.find(m=>m.id===args[0]);Object.assign(row,{status:'completed',content:args[1]});return {rows:[]};}
       if (sql.startsWith('SELECT GET_LOCK')) return {rows:[{acquired:fixture.busy?0:1}]};
       if (sql.startsWith('SELECT * FROM messages')) return {rows:messages.filter(row=>row.requestId===args[1])};
       if (sql.startsWith('SELECT role,content,metadata')) {
@@ -97,8 +145,8 @@ function mountFixture(t, bothFail = false, providers) {
       sqlTrace.push(sql.split(' ').slice(0,3).join(' '));
       if (sql.startsWith('INSERT INTO messages')) {
         const [userId,conversationId,requestId,content,assistantId,metadata] = args;
-        messages.push({id:userId,conversationId,requestId,role:'user',content,status:'saved',metadata});
-        messages.push({id:assistantId,conversationId,requestId,role:'assistant',content:'',status:'generating',metadata});
+        messages.push({id:userId,conversationId,requestId,role:'user',content,status:'saved',metadata,sequence:String(messages.length+1)});
+        messages.push({id:assistantId,conversationId,requestId,role:'assistant',content:'',status:'generating',metadata,sequence:String(messages.length+1)});
       } else if (sql.startsWith("UPDATE messages SET status='generating'")) {
         const assistant=messages.find(row=>row.id===args[0]&&row.role==='assistant');
         assert.ok(assistant);
@@ -107,6 +155,8 @@ function mountFixture(t, bothFail = false, providers) {
         const [id,model,content,error] = args;
         assert.ok(messages.some(row=>row.id===id&&row.role==='assistant'));
         attempts.push({model,content,error});
+      } else if (sql.startsWith('UPDATE messages SET content=:p2 WHERE id=')) {
+        const assistant=messages.find(row=>row.id===args[0]);assistant.content=args[1];
       } else if (sql.startsWith('UPDATE messages SET content=')) {
         const [id,content,status,model,error,,enrollment,,,prompts,entry] = args;
         const assistant=messages.find(row=>row.id===id&&row.role==='assistant');
@@ -168,7 +218,7 @@ function mountFixture(t, bothFail = false, providers) {
       return new Response(events.map(event=>`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''),
         {headers:{'Content-Type':'text/event-stream'}});
     }
-    if (purpose === 'answer') {fixture.modelHistory=body.messages.slice(1);fixture.modelInstruction=instruction;}
+    if (purpose === 'answer') {fixture.modelHistory=body.messages.slice(1);fixture.modelInstruction=instruction;fixture.onAnswer?.();}
     if (purpose === 'language') return response({current:'en',requested:null},body.model);
     if (purpose === 'schedule') return response({basis:'wib',basisEvidence:null},body.model);
     if (target === 'primary.invalid') return sse('incomplete primary answer',false);
@@ -177,8 +227,8 @@ function mountFixture(t, bothFail = false, providers) {
     return response(recommendation,'deepseek-v4-pro-version');
   });
   let handle;
-  mountChat({post(path,handler){assert.equal(path,'/api/chat');handle=handler;}});
-  async function send({stream = true,streamReply,content = question,enrollmentContext,fixtureConversation, messageId = 'learner-turn', response = new EventEmitter()} = {}) {
+  mountChat({get(){},post(path,handler){if(path==='/api/chat')handle=handler;}});
+  async function send({stream = true,streamReply,content = question,enrollmentContext,fixtureConversation,resumeReception, messageId = 'learner-turn', response = new EventEmitter()} = {}) {
     const packets = [];
     let reply, ended = false;
     const headers = new Map();
@@ -188,7 +238,7 @@ function mountFixture(t, bothFail = false, providers) {
       json: body => {reply=JSON.parse(JSON.stringify(body));},
       end: () => {ended=true;},
     });
-    await handle({body:{content,stream,streamReply,messageId,fixtureConversation,entrySurface:'standalone_chat',lang:'en',enrollmentContext}},res);
+    await handle({body:{content,stream,streamReply,messageId,fixtureConversation,entrySurface:'standalone_chat',lang:'en',enrollmentContext,resumeReception}},res);
     return {packets,reply,headers,ended};
   }
   return {fixture,send,messages,attempts,events,logs,calls,sqlTrace,priorHistory};
@@ -283,10 +333,11 @@ test('Chat retains the learner turn and a queryable failure when both providers 
   const {send,messages,attempts,events,fixture} = mountFixture(t,true);
   const {reply} = await send({stream:false});
   assert.equal(reply.saved,true);
-  assert.equal(reply.status,'failed');
-  assert.equal(reply.error,'all_providers_failed');
+  assert.equal(reply.status,'completed');
+  assert.equal(reply.error,undefined);
+  assert.ok(fixture.reception.get('chat-fixture').data.help);
   assert.equal(reply.enrollment,undefined);
-  assert.deepEqual(messages.map(row=>[row.role,row.status]),[['user','saved'],['assistant','failed']]);
+  assert.deepEqual(messages.map(row=>[row.role,row.status]),[['user','saved'],['assistant','completed']]);
   assert.deepEqual(attempts.map(row=>row.error),['Missing provider stream end marker','Provider HTTP 503']);
   assert.deepEqual(events.map(event=>event.type),['ai.failed']);
   assert.equal(fixture.released,1);
@@ -413,4 +464,36 @@ test('closed enrollment suppresses historical schedules and model class recommen
   assert.doesNotMatch(JSON.stringify(fixture.modelHistory),/OLD SCHEDULE|2037-01-03|fixture-weekend/);
   assert.match(JSON.stringify(fixture.modelHistory),/Course enrollment is CLOSED/);
   assert.equal(priorHistory[0].content,'OLD SCHEDULE: 2037-01-03 at 15:00');
+});
+
+
+test('website knowledge help keeps verified answers automatic',async t=>{
+ const {fixture,send,calls}=mountFixture(t);
+ fixture.reception.set('chat-fixture',{channel:'web',conversation_id:'chat-fixture',mode:'auto',owner_id:null,revision:1,data:{automation:{version:receptionServicePolicy},help:{id:'help',state:'waiting',reason:'Verify age'}}});
+ const result=await send({stream:false});assert.ok(result.reply.modelUsed);assert.ok(calls.length>0);assert.equal(fixture.reception.get('chat-fixture').data.help.state,'waiting');
+});
+test('website manual pause retains the original turn and only staff-authorised resume regenerates it',async t=>{
+ const {fixture,send,messages,calls}=mountFixture(t);
+ const row={channel:'web',conversation_id:'chat-fixture',mode:'manual',owner_id:'staff',revision:1,data:{automation:{version:receptionServicePolicy}}};fixture.reception.set('chat-fixture',row);
+ await send({stream:false});assert.equal(calls.length,0);assert.equal(messages.length,2);assert.equal(messages[0].metadata.handling.state,'deferred');assert.equal(row.data.help.issues[0].reason,messages[0].content);assert.equal(row.data.help.issues[0].evidenceId,messages[0].id);
+ await send({stream:false,resumeReception:true});assert.equal(calls.length,0);
+ row.mode='auto';row.owner_id=null;row.data.automation={version:receptionServicePolicy};
+ for(const message of messages)message.metadata={...message.metadata,handling:{version:receptionServicePolicy,state:'resume_requested'}};
+ const result=await send({stream:false,resumeReception:true});assert.ok(result.reply.modelUsed);assert.equal(messages.length,2);assert.equal(messages[0].metadata.handling.state,'answered');assert.equal(messages[0].metadata.handling.replyMessageId,messages[1].id);const n=calls.length;
+ await send({stream:false,resumeReception:true});assert.equal(calls.length,n);assert.equal(messages.length,2);
+});
+
+
+test('a WhatsApp-only stop does not prevent the website Chat reply',async t=>{
+ const {fixture,send}=mountFixture(t);fixture.reception.set('chat-fixture',{channel:'web',conversation_id:'chat-fixture',mode:'auto',owner_id:null,revision:1,data:{contactPreferences:{version:1,stops:{whatsapp:{channel:'whatsapp',conversationId:'wa',at:'2026-12-09T00:00:00Z',quote:'WhatsApp only',actor:'ai'}},requests:{}}}});
+ const {reply}=await send({stream:false});assert.equal(reply.modelUsed,'deepseek-v4-pro');assert.match(reply.reply,/HSK1/);
+});
+test('a website-only marketing stop still allows the current website question',async t=>{
+ const {fixture,send}=mountFixture(t);fixture.reception.set('chat-fixture',{channel:'web',conversation_id:'chat-fixture',mode:'auto',owner_id:null,revision:1,data:{contactPreferences:{version:1,stops:{web_marketing:{channel:'web',conversationId:'chat-fixture',at:'2026-12-09T00:00:00Z',quote:'No website promotions',actor:'ai'}},requests:{}}}});
+ const {reply}=await send({stream:false});assert.equal(reply.modelUsed,'deepseek-v4-pro');assert.match(reply.reply,/HSK1/);
+});
+test('a new website stop arriving during generation suppresses the stale reply',async t=>{
+ const {fixture,send,messages}=mountFixture(t);const row={channel:'web',conversation_id:'chat-fixture',mode:'auto',owner_id:null,revision:1,data:{}};fixture.reception.set('chat-fixture',row);
+ fixture.onAnswer=()=>{row.data.contactPreferences={version:1,stops:{web:{channel:'web',conversationId:'chat-fixture',at:new Date().toISOString(),quote:'Stop website contact',actor:'customer'}},requests:{}};};
+ const {reply}=await send({stream:false});assert.match(reply.reply,/Thanks, I have your message/);assert.equal(reply.enrollment,undefined);assert.doesNotMatch(messages.at(-1).content,/875,000/);
 });

@@ -83,9 +83,6 @@ export default defineConfig(({mode}) => {
               if (id.includes('lucide-react')) {
                 return 'vendor-ui';
               }
-              if (id.includes('recharts') || id.includes('d3-')) {
-                return 'vendor-charts';
-              }
               if (id.includes('react-markdown') || id.includes('remark-gfm')) {
                 return 'vendor-markdown';
               }

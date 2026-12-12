@@ -1,3 +1,4 @@
+import {monitorPath} from './utils/consultationMonitor';
 import {MetaMarketing,PrivacyPage} from './components/MetaMarketing';
 import {PublicDiscoveryContext,readPublicDiscoveryDocument} from './utils/publicDiscoveryData';
 import {ServerRenderedFallback} from './components/ServerRenderedFallback';
@@ -49,10 +50,12 @@ function loadStandaloneChat() {
   });
 }
 const StandAloneChat = lazyWithRetry(loadStandaloneChat);
+const Inbox = lazyWithRetry(() => import('./pages/Inbox'));
 const CrmWorkbench = lazyWithRetry(() => import('./pages/CrmWorkbench'));
 const AcademicWorkbench = lazyWithRetry(() => import('./pages/AcademicWorkbench'));
 const FinanceWorkbench = lazyWithRetry(() => import('./pages/FinanceWorkbench'));
 // Every build includes the wallboard; the server decides whether it is anonymous or needs staff sign-in.
+const ConsultationMonitor=lazyWithRetry(()=>import('./pages/ConsultationMonitor'));
 const SalesWallboard = lazyWithRetry(() => import('./components/crm/CrmOperationsDashboard')
   .then(module=>({default:module.PublicSalesWallboard})));
 const AccessWorkbench = lazyWithRetry(() => import('./pages/AccessWorkbench'));
@@ -80,13 +83,14 @@ function PageLoading() {
 }
 
 function AnalyticsTracker() {
-  usePageTracking(cleanPath(useLocation().pathname).toLowerCase()!==salesWallboardPath);
+  const path=cleanPath(useLocation().pathname).toLowerCase();
+  usePageTracking(path!==salesWallboardPath&&path!==monitorPath);
   return null;
 }
 
 function PromotionOpenTracker() {
   const {pathname,search}=useLocation();
-  useEffect(()=>{recordPromotionOpen(pathname,new URLSearchParams(search));},[pathname,search]);
+  useEffect(()=>{if(cleanPath(pathname).toLowerCase()!==monitorPath)recordPromotionOpen(pathname,new URLSearchParams(search));},[pathname,search]);
   return null;
 }
 
@@ -135,7 +139,9 @@ export default function App() {
                 <Route path="consult" element={<StandaloneChatRoute />} />
 
                 {/* Sales & Telemarketing CRM Workbench */}
-                <Route path="crm" element={<CrmWorkbench />} />
+                <Route path="crm" element={<CrmWorkbench key="crm" />} />
+                <Route path="inbox" element={<Inbox />} />
+                <Route path={monitorPath} element={<ConsultationMonitor/>}/>
                 <Route path="academics" element={<AcademicWorkbench />} />
                 <Route path="finance" element={<FinanceWorkbench />} />
                 <Route path={salesWallboardPath} element={<SalesWallboard/>}/>

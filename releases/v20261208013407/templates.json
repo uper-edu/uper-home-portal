@@ -1,0 +1,73 @@
+{
+  "status": "draft-not-submitted",
+  "category": "UTILITY",
+  "parameter_format": "POSITIONAL",
+  "parameters": [
+    "order_short_code",
+    "class_title",
+    "verified_business_status",
+    "transaction_information"
+  ],
+  "templates": [
+    {
+      "name": "uper_enrollment_update_v1",
+      "language": "en_US",
+      "components": [
+        {
+          "type": "BODY",
+          "text": "UPER enrollment update\nOrder: {{1}}\nClass: {{2}}\nStatus: {{3}}\n{{4}}\nUse the button below to view this enrollment."
+        },
+        {
+          "type": "BUTTONS",
+          "buttons": [
+            {
+              "type": "URL",
+              "text": "View enrollment",
+              "url": "https://YOUR-ENROLLMENT-HOST/go/enrollment/notice/{{1}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "uper_enrollment_update_v1",
+      "language": "id",
+      "components": [
+        {
+          "type": "BODY",
+          "text": "Pembaruan pendaftaran UPER\nPesanan: {{1}}\nKelas: {{2}}\nStatus: {{3}}\n{{4}}\nGunakan tombol di bawah untuk melihat pendaftaran ini."
+        },
+        {
+          "type": "BUTTONS",
+          "buttons": [
+            {
+              "type": "URL",
+              "text": "Lihat pendaftaran",
+              "url": "https://YOUR-ENROLLMENT-HOST/go/enrollment/notice/{{1}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "uper_enrollment_update_v1",
+      "language": "zh_CN",
+      "components": [
+        {
+          "type": "BODY",
+          "text": "UPER 报名进展\n报名编号：{{1}}\n班次：{{2}}\n状态：{{3}}\n{{4}}\n请点击下方按钮查看这笔报名。"
+        },
+        {
+          "type": "BUTTONS",
+          "buttons": [
+            {
+              "type": "URL",
+              "text": "查看报名",
+              "url": "https://YOUR-ENROLLMENT-HOST/go/enrollment/notice/{{1}}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
