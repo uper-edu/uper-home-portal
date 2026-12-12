@@ -1,9 +1,6 @@
 .reception-context.reception-context-workspace{padding:0;gap:0;overflow:hidden;min-height:0}
 .reception-context-workspace>header{padding:10px 14px;flex:none;border-bottom:1px solid var(--admin-border)}
 .reception-customer-workspace{display:flex;flex-direction:column;min-height:0;flex:1;color:var(--admin-text)}
-.reception-customer-title{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 14px;color:var(--admin-muted);font-size:12px;flex:none}
-.reception-customer-title>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.reception-customer-title>button{border:0;background:none;color:var(--admin-action);min-width:30px;min-height:30px;display:grid;place-items:center}
 .reception-customer-workspace .crm-detail-tabs{gap:0;padding:0 8px;flex:none;display:flex;min-height:40px;overflow:auto}
 .reception-customer-workspace .crm-content-tab{padding:8px 5px;gap:4px;flex:1;justify-content:center;font-size:12px;white-space:nowrap}
 .reception-customer-workspace .crm-content-tab>svg{width:14px;height:14px;flex:none}
