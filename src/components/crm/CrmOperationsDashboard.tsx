@@ -1336,7 +1336,7 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
   const heading=useRef<HTMLHeadingElement>(null);
   const outputTopic=topic==='wallboard';
   const reportTopic=outputTopic||topic==='acquisition'||topic==='teaching'||topic==='economics';
-  const query=dashboardPath(reportTopic?topic:'overview',outputTopic?filterDefaults:filter).split('?')[1]+(topic==='acquisition'&&openedMeta.current?`&metaFrom=${encodeURIComponent(openedMeta.current.from)}&metaTo=${encodeURIComponent(openedMeta.current.to)}`:'');
+  const query=dashboardPath(reportTopic?topic:'overview',outputTopic?filterDefaults:{...filter,consultationChannel:undefined}).split('?')[1]+(topic==='acquisition'&&openedMeta.current?`&metaFrom=${encodeURIComponent(openedMeta.current.from)}&metaTo=${encodeURIComponent(openedMeta.current.to)}`:'');
   const accessKey=[sections.finance,sections.operations,sections.followup,sections.marketing].join('|');
   const data=useDashboard('/api/crm/operations-dashboard?'+query,accessKey,sections.view&&!kpiList,outputTopic,revision);
   const snapshot=data.snapshot;
@@ -1390,7 +1390,9 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
           onClick={()=>choose('overview',filter,true,true)}/>}
         <AdminRefreshAction label={t('refresh')} loading={data.loading} onClick={()=>setRevision(v=>v+1)}/>
       </>}/>
-    {sections.view&&snapshot&&['overview','acquisition'].includes(topic)&&<ConsultationOverview lang={lang} from={snapshot.period.from} to={snapshot.period.to} level={filter.level} format={filter.format} revision={revision}/>}
+    {sections.view&&snapshot&&['overview','acquisition'].includes(topic)&&<ConsultationOverview lang={lang} isLight={isLight}
+      from={snapshot.period.from} to={snapshot.period.to} level={filter.level} format={filter.format} revision={revision}
+      channel={filter.consultationChannel??'all'} onChannel={consultationChannel=>choose(topic,{...filter,consultationChannel},false)}/>}
     {sections.view&&!outputTopic&&<div className="ops-dash-filters">
       {topic==='sales'&&<button type="button" className="crm-work-button" onClick={()=>{const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);choose(topic,{...filter,period:'custom',from:today,to:today});}}>{lang==='zh'?'今天':lang==='id'?'Hari ini':'Today'}</button>}
       <AdminSingleSelect label={t('period')} value={filter.period} lang={lang} isLight={isLight}

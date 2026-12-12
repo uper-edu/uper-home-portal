@@ -3,6 +3,8 @@ import {permittedRecord,type AccessEmployee} from './accessControl';
 import type {EnrollmentClassSummary} from './crmEnrollmentManagement';
 import {enrollmentLevels} from './enrollmentCatalog';
 import type {MetaSpendDashboard} from './metaAdsSpend';
+import {monitorCalendarDayMs,monitorMaxDateDays,monitorPath,type MonitorChannel} from './consultationMonitor';
+import type {CrmLanguage} from './crmLanguage';
 
 export const dashboardTopics=['overview','acquisition','sales','classes','finance','teaching','economics','wallboard'] as const;
 export type DashboardTopic=typeof dashboardTopics[number];
@@ -15,6 +17,7 @@ export type DashboardFilters={
   to:string;
   level:typeof dashboardLevels[number]|'';
   format:typeof dashboardFormats[number]|'';
+  consultationChannel?:MonitorChannel;
 };
 
 export function canManageDashboardKpi(actor:AccessEmployee){
@@ -37,11 +40,13 @@ export function dashboardScopes(actor:AccessEmployee){
 
 export function readDashboardFilters(params:URLSearchParams):DashboardFilters{
   const date=(key:string)=>params.get(key)?.slice(0,10)??'';
+  const consultationChannel=params.get('consultationChannel');
   return {
     period:dashboardPeriods.find(p=>p===params.get('dashboardPeriod'))??'month',
     from:date('dashboardFrom'),to:date('dashboardTo'),
     level:dashboardLevels.find(v=>v===params.get('dashboardLevel'))??'',
     format:dashboardFormats.find(v=>v===params.get('dashboardFormat'))??'',
+    ...(consultationChannel==='web'||consultationChannel==='whatsapp'?{consultationChannel}:{}),
   };
 }
 
@@ -55,7 +60,17 @@ export function dashboardPath(topic:DashboardTopic,filter:DashboardFilters){
   }
   if(filter.level)p.set('dashboardLevel',filter.level);
   if(filter.format)p.set('dashboardFormat',filter.format);
+  if(filter.consultationChannel)p.set('consultationChannel',filter.consultationChannel);
   return '/crm?'+p;
+}
+
+export function dashboardConsultationMonitor(from:string,to:string,lang:CrmLanguage,channel:MonitorChannel|'all'){
+  const earliest=Date.parse(to+'T00:00:00Z')-(monitorMaxDateDays-1)*monitorCalendarDayMs;
+  const monitorFrom=new Date(Math.max(Date.parse(from+'T00:00:00Z'),earliest)).toISOString().slice(0,10);
+  return {
+    href:monitorPath+'?'+new URLSearchParams({lang,view:'overview',from:monitorFrom,to,channel}),
+    limited:monitorFrom!==from,
+  };
 }
 
 export type DashboardCash={received:number;refunded:number;returned:number;net:number};

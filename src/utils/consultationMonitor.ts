@@ -3,7 +3,7 @@ export const monitorApi = '/api/crm/consultation-monitor';
 export const monitorMaxDateDays=31;
 export const monitorDatePresets=[1,7,14,30] as const;
 export type MonitorDateRange={from:string;to:string};
-const monitorCalendarDayMs=86_400_000;
+export const monitorCalendarDayMs=86_400_000;
 
 export function monitorCalendarDay(at:number){
   return new Date(at+7*3_600_000).toISOString().slice(0,10);

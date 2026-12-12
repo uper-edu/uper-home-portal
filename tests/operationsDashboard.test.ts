@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {Express,Request,Response} from 'express';
-import {dashboardChannelLeaders,dashboardKpiMonthProgress,dashboardPath,dashboardPaymentSampleIssue,dashboardRateComparisonMinimum,dashboardScopes,dashboardSupply,dashboardTopics,readDashboardFilters} from '../src/utils/crmOperationsDashboard.ts';
+import {dashboardChannelLeaders,dashboardConsultationMonitor,dashboardKpiMonthProgress,dashboardPath,dashboardPaymentSampleIssue,dashboardRateComparisonMinimum,dashboardScopes,dashboardSupply,dashboardTopics,readDashboardFilters} from '../src/utils/crmOperationsDashboard.ts';
 import {dashboardKpiPlan,parseDashboardKpiImport,readDashboardKpiPlan,storeDashboardKpiPlan} from '../server/portal/operationsDashboardKpi.ts';
 import dashboardMetricsGuide from '../src/components/crm/dashboardMetricsGuide.json';
 import type {EnrollmentClassSummary} from '../src/utils/crmEnrollmentManagement.ts';
@@ -100,6 +100,22 @@ test('dashboard preserves narrow grants and makes the wallboard its final child'
   const url=new URL(dashboardPath('classes',filter),'http://localhost');
   assert.equal(url.searchParams.get('dashboardTopic'),'classes');
   assert.deepEqual(readDashboardFilters(url.searchParams),filter);
+});
+
+test('consultation channel is retained in dashboard history and carried to monitoring',()=>{
+  const selected={...filters,consultationChannel:'whatsapp' as const};
+  const dashboard=new URL(dashboardPath('acquisition',selected),'http://localhost');
+  assert.deepEqual(readDashboardFilters(dashboard.searchParams),selected);
+  const monitor=dashboardConsultationMonitor('2026-12-06','2026-12-12','zh','whatsapp');
+  assert.equal(monitor.limited,false);
+  assert.equal(monitor.href,'/monitor?lang=zh&view=overview&from=2026-12-06&to=2026-12-12&channel=whatsapp');
+  const capped=dashboardConsultationMonitor('2026-10-01','2026-11-30','zh','all');
+  assert.equal(capped.limited,true);
+  const exact=dashboardConsultationMonitor('2026-10-31','2026-11-30','zh','web');
+  assert.equal(exact.limited,false);
+  assert.equal(exact.href,'/monitor?lang=zh&view=overview&from=2026-10-31&to=2026-11-30&channel=web');
+  assert.equal(readDashboardFilters(new URLSearchParams('consultationChannel=unknown')).consultationChannel,undefined);
+  assert.equal(capped.href,'/monitor?lang=zh&view=overview&from=2026-10-31&to=2026-11-30&channel=all');
 });
 
 test('operating periods cut at Jakarta midnight and compare the same portion of the previous month',()=>{

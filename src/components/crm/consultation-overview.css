@@ -1,5 +1,7 @@
 .consultation-overview{border:1px solid var(--admin-border);border-radius:12px;padding:14px 16px;background:var(--admin-surface);color:var(--admin-text)}
-.consultation-overview header{display:flex;gap:12px;align-items:center;margin-bottom:8px}.consultation-overview small{font-size:12px;color:var(--admin-muted)}
+.consultation-overview header,.consultation-overview-actions{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.consultation-overview header{margin-bottom:8px}.consultation-overview-actions{margin-left:auto}
+.consultation-overview small{font-size:12px;color:var(--admin-muted)}
 .consultation-overview-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-bottom:8px}
 .consultation-overview-metrics a{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border-left:2px solid var(--admin-border);color:var(--admin-action)}
 .consultation-overview-metrics a strong{margin-left:auto;font-variant-numeric:tabular-nums;font-size:18px}.consultation-overview-metrics a span{font-size:13px}
