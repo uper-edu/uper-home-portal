@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import {larkApplication} from './integrationCredentialTargets.ts';
 import {larkCallback,larkSettings} from './larkSettings.ts';
 import {exchangeLarkAuthorization,matchesLarkAuthorization} from './larkOAuth.ts';
@@ -59,7 +60,7 @@ export async function processLarkBindingConfirmations(){
  for(const row of rows)await sendLarkBindingNotice(row.id);
 }
 export function mountLarkSelfService(server:Express){
- const wrap=(fn:any)=>(q:any,r:any)=>Promise.resolve(fn(q,r)).catch((e:any)=>r.status(e.status||503).json({error:e.status?e.message:'lark_service_unavailable'}));
+ const wrap=(fn:any)=>(q:any,r:any)=>Promise.resolve(fn(q,r)).catch((e:any)=>{reportHttpFailure(e,'larkSelfService');return r.status(e.status||503).json({error:e.status?e.message:'lark_service_unavailable'});});
  server.get('/api/crm/lark/me',wrap(async(q:any,r:any)=>{const e=await staff(q);r.set('Cache-Control','no-store');const result:any=await summary(e.id);
  if(q.query.flow){try{const f=await flow(q,e.id,pool,String(q.query.flow));if(f.state==='verified')result.candidate={name:f.name,flowId:q.query.flow,revision:f.bindingRevision};if(f.noticeKey){const n=await read(pool,f.noticeKey);result.confirmation=n?.state==='sending'?'unknown':n?.state;}}catch{result.authorizationError='lark_authorization_expired';}}
  r.json({...result,...await personalNotificationAvailability(pool,e)});

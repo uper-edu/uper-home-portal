@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import {mountConsultationMonitorRoutes} from './consultationMonitorRoutes.ts';
 import {mountReceptionRoutes} from './receptionRoutes.ts';
 import {mountWhatsAppRoutes} from './whatsappRoutes.ts';
@@ -174,7 +175,7 @@ function wrap(fn: (req: Request, res: Response) => Promise<any>) {
     Promise.resolve().then(()=>{if(containsRemovedProfileMetadata(req.body))fail(400,"不支持的资料字段");return fn(req,res);}).catch((e) => {
       const status = (e as any).status || 503;
       // Business rejections (fail(4xx)) stay at warn; only service failures are error-level.
-      log[status < 500 ? "warn" : "error"]("http.error", { method: req.method, status, traceId: res.locals.traceId, ...requestErrorContext(req,e) });
+      if(status>=500)reportHttpFailure(e,'runtime',status);else log.warn("http.error", { method: req.method, status, traceId: res.locals.traceId, ...requestErrorContext(req,e) });
       if (!res.headersSent)
         res.status(e.status || 503).json({
           saved: typeof e.saved === "boolean" ? e.saved : undefined,
@@ -2077,7 +2078,7 @@ export async function mountPortal(app: Express) {
         res.locals.crmEmployee = e;
         next();
       })
-      .catch((e) => res.status(e.status || 503).json({ error: e.message }));
+      .catch((e) =>{reportHttpFailure(e,'runtime');return res.status(e.status || 503).json({ error: e.message });});
   });
   app.use("/api/crm", (q, r, next) => {
     if (q.path.startsWith("/campaigns")) {
@@ -2092,7 +2093,7 @@ export async function mountPortal(app: Express) {
             error: "Legacy administrative endpoint disabled; use portal APIs",
           }),
       )
-      .catch((e) => r.status(e.status || 503).json({ error: e.message }));
+      .catch((e) =>{reportHttpFailure(e,'runtime');return r.status(e.status || 503).json({ error: e.message });});
   });
 }
 export { wrap, own, fail, visitor, chatEntrySurface };

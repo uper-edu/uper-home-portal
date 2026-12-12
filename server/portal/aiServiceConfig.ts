@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import {integrationCredential,type CredentialClient} from './integrationCredentials.ts';
 import {aiCredentialProviders,aiCredentialTarget,aiCredentialUrl, legacyAiCredential} from './integrationCredentialTargets.ts';
 import {aiModels,initialAiSelection} from '../../src/data/system-defaults/ai.ts';
@@ -107,7 +108,7 @@ export async function probeModel(model:string,reasoningEffort?:ReasoningEffort,c
 }
 export function mountAiServiceConfig(app:any){
  const guard=async(q:any)=>{const {platform}=await import('./identity.ts');const e=await platform.authenticate(q);if(!e)fail(401,'login_required');if(!isAiAdministrator(e))fail(403,'admin_required');if(q.method!=='GET'&&!validMutationOrigin(q))fail(403,'origin_rejected');return e;};
- const wrap=(f:any)=>(q:any,r:any)=>Promise.resolve(f(q,r)).catch((e:any)=>r.status(e.status||503).json({error:e.status?e.message:'unavailable'}));
+ const wrap=(f:any)=>(q:any,r:any)=>Promise.resolve(f(q,r)).catch((e:any)=>{reportHttpFailure(e,'aiServiceConfig');return r.status(e.status||503).json({error:e.status?e.message:'unavailable'});});
  app.get('/api/admin/ai-service',wrap(async(q:any,r:any)=>{await guard(q);const {pool}=await import('./store.ts');const s=await aiState();const attempts=(await pool.query('SELECT a.model,a.error,a.created_at,m.model AS final_model FROM ai_attempts a LEFT JOIN messages m ON m.id=a.message_id ORDER BY a.created_at DESC LIMIT 12')).rows.map((a:any)=>({model:a.model,ok:!a.error,at:a.created_at,fallbackModel:a.error&&a.final_model&&a.final_model!==a.model?a.final_model:null}));const extractions=(await pool.query('SELECT model,status,completed_at FROM crm_ai_extractions WHERE model IS NOT NULL ORDER BY completed_at DESC LIMIT 8')).rows;r.setHeader('Cache-Control','no-store');r.json({...s,...await aiSupplierConfiguration(s,pool),attempts,extractions});}));
  app.post('/api/admin/ai-service/test',wrap(async(q:any,r:any)=>{const e=await guard(q),before=await aiState();if(q.body.revision!==before.revision)fail(409,'conflict');
  const {models}=await aiSupplierConfiguration(before);

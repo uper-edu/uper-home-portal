@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {prepareEnrollmentWhatsAppPermission,readEnrollmentWhatsAppPermission,revokeEnrollmentWhatsAppPermission} from './enrollmentWhatsAppConsent.ts';
 import {enrollmentWhatsAppNoticeDestination} from './enrollmentWhatsAppNotices.ts';
 import {readEnrollmentAttributionOutcomes} from './enrollmentAttributionReport.ts';
@@ -94,7 +95,7 @@ export async function enrollmentAssistancePreview(c:Client,offer:{
   const preview={classId:offer.class_id,quote:offer.data.quote};
   if(mode===true||mode==='if-verified'){
     const sessionRead=readEnrollmentEmailSession(c,cookie,expectedEmail);
-    const email=await (mode===true?sessionRead:sessionRead.catch(()=>undefined));
+    const email=await (mode===true?sessionRead:sessionRead.catch(error=>{reportFailure('enrollment.session_failed',error,'warn');return undefined;}));
     if(email&&email===offer.email)return {...preview,name:offer.data.name,phone:offer.data.phone,email,orderId:offer.order_id};
     if(mode===true){
       if(!email)invalid('enrollment_verification_required',401);
@@ -259,9 +260,12 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         reasons:policy.servicing?[]:['service_disabled']});
       return;
     }
-    const readiness=await enrollTx(c=>enrollmentReadiness(c)).catch(()=>({
+    const readiness=await enrollTx(c=>enrollmentReadiness(c)).catch(error=>{
+      reportFailure('enrollment.readiness_failed',error);
+      return {
       accepting:false,servicing:policy.servicing,reasons:['check_failed'],
-    }));
+      };
+    });
     r.set('Cache-Control','no-store').json(readiness);
   }));
   app.get('/api/crm/enrollment/readiness', wrap(async (q,r) => {
@@ -802,7 +806,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         await enrollTx(c=>recordGuestOrderOutcome(c,q.body.intentId,intentVisitor.id,String(error.message)));
       }
       if(q.body.intentId&&intentVisitor&&(!error.status||Number(error.status)>=500)){
-        try{await enrollTx(c=>recordGuestOrderOutcome(c,q.body.intentId,intentVisitor.id,'enrollment_order_unconfirmed',true));}catch{/* A database outage cannot be converted into a fictitious confirmed failure. */}
+        try{await enrollTx(c=>recordGuestOrderOutcome(c,q.body.intentId,intentVisitor.id,'enrollment_order_unconfirmed',true));}catch(error){reportFailure('enrollment.outcome_failed',error);/* A database outage cannot be converted into a fictitious confirmed failure. */}
         invalid('enrollment_order_unconfirmed',503);
       }
       throw error;

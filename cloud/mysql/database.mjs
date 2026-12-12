@@ -91,6 +91,14 @@ export async function openTrialDatabase(env) {
   }));
 }
 
+export function reportMysqlFailure(event,error){
+  try {
+    const code=typeof error?.code==='string'&&/^(ER_[A-Z0-9_]+|ECONNRESET|ETIMEDOUT|PROTOCOL_CONNECTION_LOST)$/.test(error.code)?error.code:undefined;
+    const stack=error instanceof Error?error.stack?.split('\n').slice(1).filter(frame=>/^\s+at /.test(frame)).map(frame=>frame.replaceAll('\\','/').match(/\/(?:cloud|server|node_modules|tests)\/[\w@./-]+:\d+:\d+\)?$/)?.[0]).filter(Boolean).join('\n'):undefined;
+    console.error(JSON.stringify({time:new Date().toISOString(),level:'error',event,code,stack}));
+  } catch { console.error(JSON.stringify({level:'error',event})); }
+}
+
 export async function transaction(pool, operation) {
   const connection = await pool.getConnection();
   try {
@@ -100,7 +108,7 @@ export async function transaction(pool, operation) {
     await connection.commit();
     return result;
   } catch (error) {
-    await connection.rollback().catch(() => {});
+    await connection.rollback().catch(failure=>reportMysqlFailure('mysql.rollback_failed',failure));
     throw error;
   } finally { connection.release(); }
 }
@@ -121,7 +129,7 @@ export async function withLock(pool, resource, operation, timeout = 5) {
       try {
         const [rows] = await connection.execute('SELECT RELEASE_LOCK(?) AS released', [key]);
         if (Number(rows[0].released) !== 1) { connection.destroy(); destroyed = true; }
-      } catch { connection.destroy(); destroyed = true; }
+      } catch (error) { reportMysqlFailure('mysql.lock_release_failed',error); connection.destroy(); destroyed = true; }
     }
     if (!destroyed) connection.release();
   }

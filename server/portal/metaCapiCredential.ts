@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {createHash} from 'node:crypto';
 import {metaGraphVersion} from './metaAdsCredential.ts';
 import {metaReceiptDiagnostic} from './metaReceipt.ts';
@@ -26,7 +27,7 @@ export async function verifyMetaCapiCredential(target:Target,key:string,request:
       metadataRead='available';
     }else if(body.error?.code===190)return {kind:'capi_token_rejected'};
     else if([10,100,200].includes(body.error?.code)||response.status===403)metadataRead='permission_denied';
-  }catch{/* Metadata reads do not establish or disprove event upload permission. */}
+  }catch(error){reportFailure('meta.capi_metadata_failed',error,'warn');/* Metadata reads do not establish or disprove event upload permission. */}
   const eventId=`uper_${target.environment}_connection_${target.requestId}`;
   const event={event_name:'UPERConnectionCheck',event_id:eventId,event_time:Math.floor(Date.now()/1000),action_source:'other',
     user_data:{em:[createHash('sha256').update('connection-check@example.com').digest('hex')]},
@@ -43,6 +44,6 @@ export async function verifyMetaCapiCredential(target:Target,key:string,request:
       if(response.status===429||[4,17,32,613].includes(body.error.code))return {kind:'capi_rate_limited'};
       return {kind:'capi_rejected'};
     }
-  }catch{/* A timeout may occur after acceptance: no automatic retry. */}
+  }catch(error){reportFailure('meta.capi_check_unknown',error,'warn');/* A timeout may occur after acceptance: no automatic retry. */}
   return {kind:'capi_result_unknown'};
 }

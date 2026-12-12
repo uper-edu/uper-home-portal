@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import {markVisibleInbound} from './receptionRead.ts';
 import {readReceptionPresence,writeReceptionPresence} from './receptionPresence.ts';
 import {publishReceptionPresence,subscribeReceptionPresence} from './receptionEvents.ts';
@@ -33,7 +34,7 @@ import {readConsultationRecord,readConsultationSettings} from './consultationRec
 import {readPublicEnrollmentClasses} from './enrollmentCatalog.ts';
 import {prepareCourseUpdate} from './courseUpdateMail.ts';
 import type {ReceptionChannel} from '../../src/utils/reception.ts';
-const wrap=(fn:(q:Request,r:Response)=>Promise<any>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>r.status(e.status??503).json({error:e.status?e.message:'reception_unavailable'}));
+const wrap=(fn:(q:Request,r:Response)=>Promise<any>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>{reportHttpFailure(e,'receptionRoutes');return r.status(e.status??503).json({error:e.status?e.message:'reception_unavailable'});});
 async function actor(q:Request){const e=await platform.authenticate(q);if(!e||e.active===false)invalid('login_required',401);if(!e.permissions.includes('crm.read'))invalid('reception_forbidden',403);if(q.method!=='GET'&&!validMutationOrigin(q))invalid('reception_origin_forbidden',403);return e;}
 async function activitiesFor(db:any,ch:ReceptionChannel,id:string){
   return (await db.query('SELECT * FROM reception_activities WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3 ORDER BY created_at DESC,id DESC LIMIT 200',[waEnvironment(),ch,id])).rows;
@@ -94,7 +95,7 @@ export function mountReceptionRoutes(app:Express){
           if(r.writableLength>65536){r.end();break;}
           r.write('event: change\ndata: '+JSON.stringify(change)+'\n\n');
         }
-      }catch(error){if(!closed){if([401,403].includes((error as any).status))r.write('event: auth-expired\ndata: {}\n\n');r.end();}}
+      }catch(error){if(!closed){reportHttpFailure(error,'reception.stream');if([401,403].includes((error as any).status))r.write('event: auth-expired\ndata: {}\n\n');r.end();}}
       finally{working=false;if(!closed&&pending.size&&!batch)batch=setTimeout(()=>void flush(),120);}
     };
     const unsubscribe=subscribeReceptionChanges(change=>{if(closed)return;pending.set(change.channel+'/'+change.id,change);if(pending.size>256){r.end();return;}if(!working&&!batch)batch=setTimeout(()=>void flush(),120);});

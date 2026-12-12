@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {createHash} from 'node:crypto';
 import {goalReviewInput,goalRelations,type GoalRelation} from '../../src/utils/crmGoalReview.ts';
 import {isClaudeModel} from '../../src/utils/aiModelSelection.ts';
@@ -19,7 +20,7 @@ export async function compareGoals(current:unknown,candidates:unknown[],request:
   const result=JSON.parse(reply.content);
   if(Object.keys(result).length!==1||!Array.isArray(result.relations)||result.relations.length!==candidates.length||result.relations.some((v:any)=>!goalRelations.includes(v)))continue;
   return result.relations;
- }catch{/* Do not log goal text, tokens or upstream responses. Try the configured fallback. */}}
+ }catch(error){reportFailure('ai.goal_review_failed',error,'warn');/* Do not log goal text, tokens or upstream responses. Try the configured fallback. */}}
  throw Object.assign(Error('Goal comparison unavailable'),{status:503});
 }
 

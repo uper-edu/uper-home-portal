@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {recordBillingSend} from './whatsappBilling.ts';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 import {readWhatsAppSettings,whatsAppCredential,waEnvironment} from './whatsappSettings.ts';
@@ -72,7 +73,7 @@ export async function queueEnrollmentWhatsAppNotice(db:Db,kind:EnrollmentWhatsAp
     ...(typeof extra.replyBy==='string'?{replyBy:extra.replyBy}:{}),...(Number.isSafeInteger(extra.installment)?{installment:extra.installment}:{}),...(Number.isSafeInteger(extra.expected)?{expected:extra.expected}:{})},lang);
    sealed=seal(id,{...text,actionUrl,buttonValue:link,recoveryPath:orderRecoveryPath(orderId,lang,recovery,false,{payment,view,target}),recipient:permission.recipient});
    tokenHash=enrollmentNoticeHash(token);expiresAt=new Date(clock.getTime()+hours*3600000).toISOString();state='queued';
-  }catch{reason='payload_unavailable';state='failed';}
+  }catch(error){reportFailure('enrollment.notice_payload_failed',error);reason='payload_unavailable';state='failed';}
  }
  const payload={version:1,environment:waEnvironment(),id,kind,key,orderId,classId:order.class_id,occurredAt:clock.toISOString(),language:lang,
   consentId:permission?.id??null,phoneHash:permission?.phoneHash??null,conversationId:permission?.conversationId??null,
@@ -112,7 +113,7 @@ export async function dispatchEnrollmentWhatsAppNotices({transaction,request=fet
   else reason=await enrollmentNoticePermissionReason(db,order,settings);
   if(!reason&&(order.data.whatsappUpdates.id!==p.consentId||order.class_id!==p.classId||await obsolete(db,order,p.kind,p.key,clock)))reason='superseded';
   if(!reason&&(crmInstant(p.expiresAt)?.getTime()??0)<=clock.getTime())reason='link_expired';
-  if(!reason){try{content=open(p.id,p.sealed);if(!enrollmentNoticeUrl(settings.enrollmentOrigin,content.actionUrl)||content.recipient.waId!==enrollmentNoticePhone(order.data.phone))throw Error();}catch{reason='payload_unavailable';state='failed';}}
+  if(!reason){try{content=open(p.id,p.sealed);if(!enrollmentNoticeUrl(settings.enrollmentOrigin,content.actionUrl)||content.recipient.waId!==enrollmentNoticePhone(order.data.phone))throw Error();}catch(error){reportFailure('enrollment.notice_unreadable',error);reason='payload_unavailable';state='failed';}}
   if(!reason){
    const permission=order.data.whatsappUpdates,conversation=permission.conversationId?(await db.query('SELECT id,last_inbound_at FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2',[env,permission.conversationId])).rows[0]:null;
    const isWindow=customerWindow(conversation?.last_inbound_at,clock.getTime());
