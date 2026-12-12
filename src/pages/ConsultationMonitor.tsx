@@ -323,7 +323,7 @@ function MonitorWorkspace({employee,lang,setLang}:{employee:CrmEmployee;lang:Crm
       </header>
       <div ref={fixedFilters} className="monitor-filter monitor-filter-fixed">
         <ListFilter size={18} aria-hidden="true"/>
-        <MonitorDateFilter key={[appliedDates.from,appliedDates.to,search.get('dateRange'),demo,dateReset].join('/')}
+        <MonitorDateFilter key={[demo,dateReset].join('/')}
           lang={lang} isLight={isLight} range={appliedDates} custom={search.get('dateRange')==='custom'}
           activeFilter={search.has('from')||search.has('to')}
           onApply={(dateRange,isCustom)=>change({...dateRange,dateRange:isCustom?'custom':'',conversionRecord:'',

@@ -2,6 +2,17 @@
 .conversion-time-tools .crm-filter-area{width:auto;min-width:0}
 .conversion-time-count{margin-inline-start:auto;color:var(--admin-muted);font-size:12px;white-space:nowrap}
 .conversion-time-count b{color:var(--admin-text)}
+.conversion-time-custom{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px;margin-block:8px 0;padding:9px 11px;
+  background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:9px}
+.conversion-time-axis-field,.conversion-time-custom .admin-field{display:grid;gap:3px;min-width:0}
+.conversion-time-custom .admin-field-label{font-size:12px;color:var(--admin-muted)}
+.conversion-time-custom input{display:block;max-width:100%;min-height:36px;padding:5px 8px;color:var(--admin-text);
+  background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:8px;font-size:13px}
+.conversion-time-custom input[aria-invalid=true]{border-color:var(--admin-danger-border)}
+.conversion-time-custom input:focus-visible{outline:2px solid var(--admin-focus);outline-offset:2px}
+.conversion-time-custom>.monitor-inline{min-height:36px}
+.conversion-time-custom>.admin-field-error{flex-basis:100%;margin:0}
+
 .conversion-time-legend{display:grid;gap:8px;color:var(--admin-muted);font-size:12px}
 .conversion-time-legend>div{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px}
 .conversion-time-legend>div+div{border-top:1px solid var(--admin-border);padding-top:8px}

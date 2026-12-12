@@ -2,11 +2,13 @@ import {useEffect,useId,useLayoutEffect,useRef,useState,type KeyboardEvent,type 
 import {createPortal} from 'react-dom';
 import {ArrowUpRight,Maximize2,Scan} from 'lucide-react';
 import {AdminSingleSelect} from '../../admin/AdminSingleSelect';
+import {AdminField} from '../../AdminForm';
 import {AdminMetricHelp} from '../../admin/AdminMetricHelp';
-import {boundConversionRange,conversionConversationThreads,conversionDayMs,conversionLevels,conversionPointDiameter,conversionPointTime,conversionRiskPriority,
+import {boundConversionRange,conversionConversationThreads,conversionCustomTimeRange,conversionDayMs,conversionLevels,conversionPointDiameter,
+  conversionPointTime,conversionPresetTimeRange,conversionRiskPriority,conversionWibTimeInput,
   conversionStages,type ConversionLeadPoint,type ConversionLevelGroup,
-  type ConversionRisk,type ConversionStage,type ConversionThread,type ConversionTimeAxis,type ConversionTimeRange,type ConversionView} from '../../../utils/consultationConversion';
-import {monitorThreadUrl} from '../../../utils/consultationMonitor';
+  type ConversionRisk,type ConversionStage,type ConversionThread,type ConversionTimeAxis,type ConversionTimePreset,type ConversionTimeRange,type ConversionView} from '../../../utils/consultationConversion';
+import {monitorCalendarDay,monitorThreadUrl} from '../../../utils/consultationMonitor';
 import type {CrmLanguage} from '../../../utils/crmLanguage';
 import {ConversionOrderMoney} from './ConversionOrderMoney';
 import {word,type Words} from './monitorText';
@@ -29,6 +31,8 @@ export const levelName=(lang:CrmLanguage,level:ConversionLevelGroup)=>level==='m
 type Axis='x'|'y';
 type DragAxis=Axis|'both';
 type Viewport=Record<Axis,ConversionTimeRange>;
+type SavedTimeRange={key:string}&({view:Viewport}|{preset:ConversionTimePreset});
+type TimeDraft={axis:Axis;from:string;to:string};
 type Position={x:number;y:number};
 type Drag={id:number;axis:DragAxis;kind:'select'|'pan';start:Position;view:Viewport};
 const span=(range:ConversionTimeRange)=>range[1]-range[0];
@@ -111,7 +115,11 @@ type Props={
 
 export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLight,demo,onNavigate,stageLabel,view:conversionView,riskLabel,change,onSelect}:Props){
   const t=(...text:Words)=>word(lang,text);
-  const [saved,setSaved]=useState<{key:string;view:Viewport;recent?:true}>();
+  const [saved,setSaved]=useState<SavedTimeRange>();
+  const [draft,setDraft]=useState<TimeDraft>();
+  const [rangeSubmitted,setRangeSubmitted]=useState(false);
+  const rangeErrorId=useId();
+  const rangeControlId=useId();
   const [selecting,setSelecting]=useState(false);
   const [legendOpen,setLegendOpen]=useState(false);
   const [preview,setPreview]=useState<{id:string;anchor:HTMLButtonElement}>();
@@ -168,9 +176,18 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
   const full:Viewport={x:[xStart,xEnd],y:[xStart,Math.max(now,xStart+hour)]};
   const viewportKey=days.join('/');
   const stored=saved?.key===viewportKey?saved:undefined;
-  const recentRange:ConversionTimeRange=[Math.max(full.y[0],now-conversionDayMs),full.y[1]];
-  const view:Viewport=stored?{x:boundConversionRange(stored.view.x,full.x),
-    y:stored.recent?recentRange:boundConversionRange(stored.view.y,full.y)}:full;
+  const preset=stored&&'preset' in stored?stored.preset:undefined;
+  const view:Viewport=stored&&'view' in stored?{x:boundConversionRange(stored.view.x,full.x,1),
+    y:boundConversionRange(stored.view.y,full.y,1)}:preset?{x:full.x,y:conversionPresetTimeRange(preset,now,full.y)}:full;
+  const draftLimit=(target:Axis):ConversionTimeRange=>[full[target][0],Math.min(full[target][1],now)];
+  const draftResult=draft&&conversionCustomTimeRange(draft.from,draft.to,draftLimit(draft.axis));
+  const rangeIssue=rangeSubmitted&&draftResult&&'issue' in draftResult?draftResult.issue:undefined;
+  const rangeError=rangeIssue&&({
+    incomplete:t('请输入完整的开始和结束时间。','Enter a complete start and end date and time.','Masukkan tanggal dan waktu mulai serta akhir yang lengkap.'),
+    reversed:t('结束时间必须晚于开始时间。','The end must be after the start.','Waktu akhir harus setelah waktu mulai.'),
+    outside:t('请选择图表可用时间内的范围。','Choose a time range within the chart’s available dates.','Pilih rentang waktu dalam tanggal yang tersedia pada grafik.'),
+    too_short:t('时间范围至少为 15 分钟。','Choose a range of at least 15 minutes.','Pilih rentang minimal 15 menit.'),
+  }[rangeIssue]);
   const panning={x:!sameRange(view.x,full.x),y:!sameRange(view.y,full.y)};
   const zoomed=panning.x||panning.y;
   const inPlot=(point:ConversionLeadPoint,timeAxis:ConversionTimeAxis)=>
@@ -197,8 +214,24 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
   const y=(time:number)=>yPadding+drawingHeight*(view.y[1]-time)/span(view.y);
   const xTicks=timeTicks(...view.x,size.width<550?4:7),yTicks=timeTicks(...view.y,5);
   const diagonalFrom=Math.max(view.x[0],view.y[0]),diagonalTo=Math.min(view.x[1],view.y[1]);
-  const saveView=(next:Viewport,recent?:true)=>{setPreview(undefined);setSaved({key:viewportKey,view:next,recent});};
-  const reset=()=>{setPreview(undefined);setSaved(undefined);setSelecting(false);setSelection(undefined);drag.current=undefined;};
+  const clearSelection=()=>{setPreview(undefined);setSelecting(false);setSelection(undefined);drag.current=undefined;};
+  const saveView=(next:Viewport)=>{setPreview(undefined);setDraft(undefined);setSaved({key:viewportKey,view:next});};
+  const reset=()=>{clearSelection();setDraft(undefined);setSaved(undefined);document.getElementById(rangeControlId)?.focus({preventScroll:true});};
+  const closeRangeDraft=()=>{setDraft(undefined);document.getElementById(rangeControlId)?.focus({preventScroll:true});};
+  const editRange=(target:Axis)=>{
+    const [left,right]=draftLimit(target),current=view[target];
+    setDraft({axis:target,from:conversionWibTimeInput(Math.max(left,current[0])),to:conversionWibTimeInput(Math.min(right,current[1]))});
+    setRangeSubmitted(false);
+  };
+  const changeRange=(value:string)=>{
+    if(value==='full'){reset();return;}
+    clearSelection();
+    if(value==='custom'){editRange(draft?.axis??'y');return;}
+    if(value==='today'||value==='six_hours'||value==='day'){
+      setDraft(undefined);
+      setSaved({key:viewportKey,preset:value});
+    }
+  };
   const position=(event:PointerEvent<HTMLDivElement>):Position=>{
     const plane=graph.current!;
     const box=plane.getBoundingClientRect();
@@ -206,7 +239,7 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
   };
   const startDrag=(direction:DragAxis,event:PointerEvent<HTMLDivElement>)=>{
     if(!event.isPrimary||event.button!==0||drag.current)return;
-    const kind=direction==='both'?selecting?'select':zoomed?'pan':null:panning[direction]?'pan':'select';
+    const kind=direction==='both'?selecting?'select':zoomed?'pan':null:selecting||!panning[direction]?'select':'pan';
     if(!kind||direction==='both'&&kind==='pan'&&(event.target as Element).closest('button'))return;
     if(kind==='select')event.preventDefault();
     setPreview(undefined);
@@ -281,14 +314,19 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
   const localDate=new Intl.DateTimeFormat(locale,{timeZone:'Asia/Jakarta',month:'numeric',day:'numeric'});
   const localHour=new Intl.DateTimeFormat(locale,{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const exact=new Intl.DateTimeFormat(locale,{timeZone:'Asia/Jakarta',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-  const tickText=(time:number,range:number)=>range<=2*conversionDayMs?localDate.format(time)+' '+localHour.format(time):localDate.format(time);
+  const tickText=(time:number,range:ConversionTimeRange)=>{
+    if(monitorCalendarDay(range[0])===monitorCalendarDay(range[1]))return localHour.format(time);
+    return span(range)<=2*conversionDayMs?localDate.format(time)+' '+localHour.format(time):localDate.format(time);
+  };
   const rangeText=(range:ConversionTimeRange)=>exact.format(range[0])+' – '+exact.format(range[1])+' WIB';
   const activeLevels=allLevels.filter(id=>id===level||points.some(point=>point.levelGroup===id||point.levels.some(n=>n===id)));
   const riskOrder=(a:ConversionLeadPoint,b:ConversionLeadPoint)=>conversionRiskPriority[b.risk]-conversionRiskPriority[a.risk]
     ||conversionPointTime(b,axis).at-conversionPointTime(a,axis).at;
   const listTitle=(items:ConversionLeadPoint[])=>t(`${items.length} 条线索`,`${items.length} leads`,`${items.length} prospek`);
   return <div className="conversion-time-scatter" data-axis={axis} data-color={mode}
-    onKeyDown={event=>{if(event.key==='Escape'&&selecting){setSelecting(false);setSelection(undefined);drag.current=undefined;}}}>
+    onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){
+      if(selecting)clearSelection();else if(draft)closeRangeDraft();
+    }}}>
     <div className="conversion-scatter-tools conversion-time-tools">
       <AdminSingleSelect label={t('纵轴时间','Vertical axis','Sumbu vertikal')} lang={lang} isLight={isLight} value={axis} activeFilter={axis!=='inbound'}
         options={[{value:'inbound',label:t('最近客户来信','Latest customer message','Pesan pelanggan terakhir'),count:axisCount('inbound')},
@@ -304,16 +342,19 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
           ...activeLevels.map(id=>({value:id,label:levelName(lang,id),count:visiblePoints.filter(point=>matchesConversionLevel(point,id)).length}))]}
         onChange={value=>change({conversionLevel:value==='all'?'':value,conversionRecord:''})}/>
       <span className="conversion-time-count" aria-live="polite"><b>{listTitle(shown)}</b>{(level!=='all'||zoomed)&&' / '+listTitle(points)}</span>
-      <button type="button" className="monitor-button" aria-pressed={!!stored?.recent} onClick={()=>{
-        if(stored?.recent)reset();
-        else {setSelecting(false);saveView({x:full.x,y:recentRange},true);}
-      }}>
-        {stored?.recent?t('退出24小时视图','Exit last 24 hours','Keluar dari 24 jam'):t('仅最近24小时','Last 24 hours','24 jam terakhir')}
-      </button>
+      <AdminSingleSelect controlId={rangeControlId} label={t('图内时间范围','Chart time range','Rentang waktu grafik')} lang={lang} isLight={isLight}
+        value={draft?'custom':preset??(zoomed?'zoomed':'full')} activeFilter={!!draft||!!preset||zoomed}
+        options={[{value:'full',label:t('全范围','Full range','Seluruh rentang')},
+          {value:'today',label:t('今日','Today','Hari ini')},
+          {value:'six_hours',label:t('近 6 小时','Last 6 hours','6 jam terakhir')},
+          {value:'day',label:t('近 24 小时','Last 24 hours','24 jam terakhir')},
+          ...(zoomed&&!preset?[{value:'zoomed',label:t('自定义范围','Custom range','Rentang kustom'),disabled:true}]:[]),
+          {value:'custom',label:t('自定义时间','Custom time','Waktu kustom')}]}
+        onChange={changeRange}/>
       <button type="button" className="monitor-button" aria-pressed={selecting} onClick={()=>{setSelecting(!selecting);setSelection(undefined);}}>
         <Scan size={14} aria-hidden="true"/>{selecting?t('取消框选','Cancel selection','Batalkan pilihan'):t('框选放大','Box zoom','Perbesar area')}
       </button>
-      {zoomed&&<button type="button" className="monitor-button" onClick={reset}>
+      {(zoomed||preset||draft)&&<button type="button" className="monitor-button" onClick={reset}>
         <Maximize2 size={13} aria-hidden="true"/>{t('恢复全览','Reset view','Pulihkan tampilan')}
       </button>}
       <button type="button" className="monitor-inline" disabled={!shown.length} onClick={()=>onSelect(t('线索列表','Lead list','Daftar prospek'),[...shown].sort(riskOrder))}>
@@ -342,6 +383,29 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
         </div>
       </AdminMetricHelp>
     </div>
+    {draft&&<form className="conversion-time-custom" noValidate onSubmit={event=>{
+      event.preventDefault();
+      if(draftResult&&'range' in draftResult){clearSelection();saveView({...view,[draft.axis]:draftResult.range});closeRangeDraft();}
+      else setRangeSubmitted(true);
+    }}>
+      <div className="conversion-time-axis-field">
+        <span className="admin-field-label">{t('缩放坐标轴','Zoom axis','Sumbu perbesaran')}</span>
+        <AdminSingleSelect label={t('缩放坐标轴','Zoom axis','Sumbu perbesaran')} lang={lang} isLight={isLight} value={draft.axis}
+          options={[{value:'y',label:axisLabel},{value:'x',label:firstLabel}]}
+          onChange={value=>editRange(value==='x'?'x':'y')}/>
+      </div>
+      <AdminField>{t('开始时间（WIB）','Start time (WIB)','Waktu mulai (WIB)')}
+        <input type="datetime-local" value={draft.from} required aria-invalid={!!rangeError} aria-describedby={rangeError?rangeErrorId:undefined}
+          onChange={event=>{setDraft({...draft,from:event.target.value});setRangeSubmitted(false);}}/>
+      </AdminField>
+      <AdminField>{t('结束时间（WIB）','End time (WIB)','Waktu akhir (WIB)')}
+        <input type="datetime-local" value={draft.to} required aria-invalid={!!rangeError} aria-describedby={rangeError?rangeErrorId:undefined}
+          onChange={event=>{setDraft({...draft,to:event.target.value});setRangeSubmitted(false);}}/>
+      </AdminField>
+      <button type="submit" className="monitor-button primary">{t('应用','Apply','Terapkan')}</button>
+      <button type="button" className="monitor-inline" onClick={closeRangeDraft}>{t('取消','Cancel','Batal')}</button>
+      {rangeError&&<small id={rangeErrorId} role="alert" className="admin-field-error">{rangeError}</small>}
+    </form>}
     <figure className="conversion-time-figure">
       <figcaption><strong>{axisLabel} <small>{rangeText(view.y)}</small></strong>
         <span>{selecting?t('在图中拖出放大区域，Esc 取消','Drag a box to zoom. Esc cancels.','Seret kotak untuk memperbesar. Esc membatalkan.'):
@@ -351,7 +415,7 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
       <div className="conversion-time-grid">
         <div className="conversion-time-y" role="group" tabIndex={0} title={axisTitle('y')} aria-label={axisLabel+' · '+axisTitle('y')}
           data-pan={panning.y} onKeyDown={event=>panKeys('y',event)} onPointerDown={event=>startDrag('y',event)} {...dragEvents}>
-          {yTicks.map(time=><span key={time} style={{top:y(time)+'px'}}>{tickText(time,span(view.y))}</span>)}</div>
+          {yTicks.map(time=><span key={time} style={{top:y(time)+'px'}}>{tickText(time,view.y)}</span>)}</div>
         <div className="conversion-time-plane" ref={graph} aria-label={firstLabel+' × '+axisLabel}
           data-select={selecting} data-pan={zoomed} data-x-from={view.x[0]} data-x-to={view.x[1]} data-y-from={view.y[0]} data-y-to={view.y[1]}
           onPointerDown={event=>startDrag('both',event)} {...dragEvents}>
@@ -390,7 +454,7 @@ export function ConversionTimeScatter({points,axis,mode,level,now,days,lang,isLi
         </div>
         <div className="conversion-time-x" role="group" tabIndex={0} title={axisTitle('x')} aria-label={firstLabel+' · '+axisTitle('x')}
           data-pan={panning.x} onKeyDown={event=>panKeys('x',event)} onPointerDown={event=>startDrag('x',event)} {...dragEvents}>
-          {xTicks.map(time=><span key={time} style={{left:x(time)+'px'}}>{tickText(time,span(view.x))}</span>)}</div>
+          {xTicks.map(time=><span key={time} style={{left:x(time)+'px'}}>{tickText(time,view.x)}</span>)}</div>
       </div>
       <strong className="conversion-time-x-label">{firstLabel} <small>{rangeText(view.x)}</small></strong>
     </figure>
