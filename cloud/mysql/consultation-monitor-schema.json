@@ -1,0 +1,202 @@
+{
+  "tables": {
+    "consultation_monitor_calls": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "channel": [
+          "varchar(12)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "conversation_id": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "message_id": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "mode": [
+          "varchar(16)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "outcome": [
+          "varchar(12)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ],
+        "provider": [
+          "varchar(32)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "model": [
+          "varchar(100)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "provider_role": [
+          "varchar(12)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "purpose": [
+          "varchar(40)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "status": [
+          "varchar(12)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "error_code": [
+          "varchar(64)",
+          "YES",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "elapsed_ms": [
+          "int unsigned",
+          "NO",
+          null,
+          null
+        ],
+        "input_tokens": [
+          "int unsigned",
+          "YES",
+          null,
+          null
+        ],
+        "output_tokens": [
+          "int unsigned",
+          "YES",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,id"
+        ],
+        "monitor_calls_period": [
+          1,
+          "environment,channel,created_at"
+        ],
+        "monitor_calls_thread": [
+          1,
+          "environment,channel,conversation_id,message_id"
+        ]
+      }
+    },
+    "consultation_monitor_reviews": {
+      "columns": {
+        "environment": [
+          "varchar(8)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "channel": [
+          "varchar(12)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "conversation_id": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "message_id": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "reviewer": [
+          "varchar(191)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "request_id": [
+          "char(36)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "verdict": [
+          "varchar(12)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "categories": [
+          "json",
+          "NO",
+          null,
+          null
+        ],
+        "note": [
+          "varchar(1000)",
+          "NO",
+          null,
+          "utf8mb4_0900_bin"
+        ],
+        "created_at": [
+          "datetime(6)",
+          "NO",
+          null,
+          null
+        ]
+      },
+      "indexes": {
+        "PRIMARY": [
+          0,
+          "environment,channel,conversation_id,message_id"
+        ],
+        "monitor_review_request": [
+          0,
+          "environment,reviewer,request_id"
+        ],
+        "monitor_reviews_period": [
+          1,
+          "environment,channel,created_at"
+        ]
+      }
+    }
+  }
+}

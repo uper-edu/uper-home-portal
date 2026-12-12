@@ -95,7 +95,7 @@ export function mountMetadataHtml(app: Express, directory: string, db: any, read
       if(route!==q.path && !isPrivatePath(route))return r.redirect(308,route+(params.size?'?'+params:''));
       if(route==='/consult')return r.redirect(302,'/chat/session'+(params.size?'?'+params:''));
 
-      const admin = /^\/(crm|inbox|academics|finance|sales|cms|system)(\/|$)/i.test(route);
+      const admin = /^\/(crm|inbox|monitor|academics|finance|sales|cms|system)(\/|$)/i.test(route);
       const cookieName = admin ? "uper_admin_ui_lang=" : "uper_public_ui_lang=";
       const preference = (q.headers.cookie || "")
         .split(";")

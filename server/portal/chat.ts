@@ -1,3 +1,4 @@
+import {recordMonitorCalls,type MonitorCall} from './consultationMonitorTelemetry.ts';
 import {consultationClassFacts} from '../../src/utils/consultationClassFacts.ts';
 import {readBrowserContactPrefill} from './contactPrefill.ts';
 import {receptionVerifiedContext} from './receptionWork.ts';
@@ -387,6 +388,12 @@ export function mountChat(app: Express) {
         let reply = "", modelUsed: string | null = null;
         const chineseInput = !introduction && chineseChatInput(content);
         const providers=await runtimeProviders(db);
+        const monitorCalls: MonitorCall[] = [];
+        let monitorReplySaved = false;
+        const observeCall = ({provider,role}:any,purpose:string,call:any) => {
+          monitorCalls.push({provider:provider.provider,model:call.model??provider.model,role,purpose,status:call.status,errorCode:call.errorCode,elapsedMs:call.elapsedMs,input:call.usage.input,output:call.usage.output});
+          log.info('chat.token_usage',{conversationId:conv.id,messageId:assistantId,provider:provider.provider,configuredModel:provider.model,role,purpose,...call});
+        };
         await runChatProviderAttempts(providers, async attempt => {
             const {provider} = attempt;
             const history = provider.provider === 'deepseek' || provider.model === 'MiniMax-M3.1-Flash' ? formattedHistory : rawHistory;
@@ -689,11 +696,7 @@ export function mountChat(app: Express) {
               [assistantId, provider.model, content, "Blank provider stream; retrying without streaming"],
             );
           },
-          call: ({provider,role},purpose,call) => log.info('chat.token_usage', {
-            conversationId:conv.id, messageId:assistantId,
-            provider:provider.provider, configuredModel:provider.model, role,
-            purpose, serviceTier:'requested_default', ...call,
-          }),
+          call: observeCall,
           failed: async ({provider,content}, error) => {
             workspaceEntry=undefined;
             if (stream && !res.destroyed)
@@ -707,7 +710,7 @@ export function mountChat(app: Express) {
         });
         if(!introduction&&modelUsed){
           const recognized=await recognizeConsultation({value:consultationValue,messages:[{id:userEvidenceId,text:content}],currentMessageIds:[userEvidenceId],history:rawHistory,context:consultationContext,providers,
-            onCall:({provider,role},purpose,call)=>log.info('chat.token_usage',{conversationId:conv.id,messageId:assistantId,provider:provider.provider,configuredModel:provider.model,role,purpose,...call}),
+            onCall:observeCall,
             onFailure:failure=>log.warn('chat.consultation_record_failed',{conversationId:conv.id,messageId:assistantId,...failure}),
           });
           const lastShown=previousActions[0];
@@ -734,7 +737,7 @@ export function mountChat(app: Express) {
             reply=receipt;enrollment=undefined;suggestedPrompts=[];
           }
           await c.query(
-            "UPDATE messages SET content=:p2,status=:p3,model=:p4,error=:p5,metadata=JSON_SET(metadata,'$.priceCatalogueVersion',:p6,'$.enrollment',CAST(:p7 AS JSON),'$.consultationConstraints',CAST(:p8 AS JSON),'$.recommendationDeferral',CAST(:p9 AS JSON),'$.suggestedPrompts',CAST(:p10 AS JSON),'$.workspaceEntry',CAST(:p11 AS JSON)) WHERE id=:p1",
+            "UPDATE messages SET content=:p2,status=:p3,model=:p4,error=:p5,metadata=JSON_SET(metadata,'$.priceCatalogueVersion',:p6,'$.enrollment',CAST(:p7 AS JSON),'$.consultationConstraints',CAST(:p8 AS JSON),'$.recommendationDeferral',CAST(:p9 AS JSON),'$.suggestedPrompts',CAST(:p10 AS JSON),'$.workspaceEntry',CAST(:p11 AS JSON),'$.monitorCompletedAt',:p12,'$.monitorOutcome',:p13) WHERE id=:p1",
             [
               assistantId,
               reply,
@@ -747,9 +750,12 @@ export function mountChat(app: Express) {
               recommendationDeferral??null,
               JSON.stringify(modelUsed ? suggestedPrompts : []),
               JSON.stringify(modelUsed ? workspaceEntry??null : null),
+              canAnswer&&modelUsed ? new Date().toISOString() : null,
+              canAnswer&&modelUsed ? 'completed' : modelUsed ? 'deferred' : 'failed',
             ],
           );
           if(canAnswer&&modelUsed){
+            monitorReplySaved = true;
             await c.query("UPDATE messages SET metadata=JSON_SET(metadata,'$.handling.state','answered','$.handling.replyMessageId',:p3) WHERE conversation_id=:p1 AND metadata->>'$.handling.version'=:p2 AND metadata->>'$.handling.state' IN ('pending','deferred','resume_requested') AND sequence<=(SELECT stop.sequence FROM (SELECT sequence FROM messages WHERE id=:p3) stop)",[conv.id,receptionServicePolicy,assistantId]);
           }
           if (!modelUsed) {
@@ -758,6 +764,7 @@ export function mountChat(app: Express) {
             await event(c, "ai.failed", conv.lead_id, { source: conv.source,conversationId:conv.id,messageId:assistantId });
           }
         });
+        void recordMonitorCalls(pool,'web',conv.id,userEvidenceId,monitorCalls,'runtime',!modelUsed?'failed':monitorReplySaved?'completed':'deferred');
         const contactPrefill=await readBrowserContactPrefill(pool,conv.visitor_id).catch(()=>undefined);
         const result = {
           contactPrefill,

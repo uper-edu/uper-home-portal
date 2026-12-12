@@ -15,6 +15,7 @@ import {saveGuestContact} from './enrollmentGuestContact.ts';
 import {event} from './store.ts';
 import {queueEnrollmentNotification} from './enrollmentNotifications.ts';
 import {enrollmentQuote} from './enrollmentQuote.ts';
+import {readEnrollmentChatConversation} from './consultationOrderOrigin.ts';
 import {applyGuestEmailProof,applyGuestEmailSession} from './enrollmentEmailProof.ts';
 
 export type IntentClient={query:(sql:string,args?:unknown[])=>Promise<{rows:any[]}>};
@@ -53,7 +54,8 @@ export async function createEnrollmentIntent(c:IntentClient,visitorId:string,bod
  const declared=metaSource(typeof (body as any)?.source==='string'?(body as any).source:'','/enrollment'),captured=metaSourceFromHeader(request.get('X-Marketing-Source'));
  const source=Object.keys(declared.parameters).length||declared.conflicts.length?declared:captured;
  const quote=enrollmentQuote(cohort);
- const data={input,course,classTitle:enrollmentClassTitle({...cohort.data,id:cohort.id},'zh'),mailHistory:[],quote:{presentedVersion:input.quoteVersion??null,acceptedVersion:input.quoteVersion===quote.version?quote.version:null,snapshot:quote}};
+ const chatConversationId=await readEnrollmentChatConversation(c,env,visitorId,(body as any)?.chatOrigin);
+ const data={input,course,...(chatConversationId!==undefined&&{chatConversationId}),classTitle:enrollmentClassTitle({...cohort.data,id:cohort.id},'zh'),mailHistory:[],quote:{presentedVersion:input.quoteVersion??null,acceptedVersion:input.quoteVersion===quote.version?quote.version:null,snapshot:quote}};
  await c.query(`INSERT INTO enrollment_application_intents(environment,id,customer_id,visitor_id,request_id,class_id,fingerprint,state,data,source,
   mail_state,mail_attempts,last_challenge_id,created_at,updated_at,last_mail_at,verified_at,identity_ready_at,order_id,ordered_at)
   VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,'pending',:p8,:p9,'not_requested',0,NULL,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),NULL,NULL,NULL,NULL,NULL)`,

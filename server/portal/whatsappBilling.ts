@@ -1,3 +1,4 @@
+import {whatsAppBusinessPhoneLast4} from '../../src/utils/whatsapp.ts';
 import {createHash} from 'node:crypto';
 import {billingDefaults,billingPricing,billingFee,billingMonth,billingMonthBounds,billingCountry,billingRate,billingPreview,billingEntryPath,type BillingConfig} from '../../src/utils/whatsappBilling.ts';
 import {readWhatsAppSettings,waEnvironment} from './whatsappSettings.ts';
@@ -11,7 +12,7 @@ export async function recordBillingSend(db:any,settings:any,message:any,conversa
  const prior=(await db.query('SELECT * FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND environment=:p3 AND message_id=:p4 AND (provider_id IS NULL OR provider_id=:p5) ORDER BY updated_at DESC LIMIT 1 FOR UPDATE',[settings.wabaId,settings.phoneNumberId,waEnvironment(),message.id,providerId??null])).rows[0];
  const id=digest(settings.wabaId+':'+settings.phoneNumberId+':'+(providerId??waEnvironment()+':'+message.id));
  const config=await readBillingConfig(db),country=billingCountry(identity?.waId),rate=billingRate(config,country,category,clock);
- const data={category,country:country??null,currency:config.currency||null,rate:rate??null,entryPath:billingEntryPath(conversation?.source),mode:settings.mode,estimatedAt:clock.toISOString()};
+ const data={businessPhoneLast4:whatsAppBusinessPhoneLast4(settings.displayNumber),category,country:country??null,currency:config.currency||null,rate:rate??null,entryPath:billingEntryPath(conversation?.source),mode:settings.mode,estimatedAt:clock.toISOString()};
  if(prior){await db.query('UPDATE whatsapp_billing_messages SET id=:p2,provider_id=COALESCE(provider_id,:p3),delivery_state=:p4,updated_at=:p5 WHERE id=:p1',[prior.id,id,providerId??null,prior.delivered_at?prior.delivery_state:state,clock]);return;}
  await db.query(`INSERT INTO whatsapp_billing_messages(id,waba_id,phone_number_id,provider_id,environment,message_id,conversation_id,actor,delivery_state,created_at,updated_at,data)
  VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p10,:p11)
@@ -27,7 +28,7 @@ export async function recordBillingReceipt(db:any,settings:any,status:any,clock=
  let row=(await db.query('SELECT * FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND provider_id=:p3 FOR UPDATE',[settings.wabaId,settings.phoneNumberId,status.id])).rows[0];
  if(!row&&linked){row=(await db.query('SELECT * FROM whatsapp_billing_messages WHERE waba_id=:p1 AND phone_number_id=:p2 AND environment=:p3 AND message_id=:p4 AND provider_id IS NULL FOR UPDATE',[settings.wabaId,settings.phoneNumberId,waEnvironment(),linked.id])).rows[0];}
  const old=row?.data??{},delivery=['delivered','read'].includes(status.status),deliveredAt=row?.delivered_at?stamp(row.delivered_at)!:delivery?new Date(at):null;
- const choose=pricing&&(!old.pricingAt||at>=Date.parse(old.pricingAt)),data={...old,...(choose?{pricing,pricingAt:new Date(at).toISOString()}:{}),lastObservedAt:clock.toISOString()};
+ const choose=pricing&&(!old.pricingAt||at>=Date.parse(old.pricingAt)),data={businessPhoneLast4:whatsAppBusinessPhoneLast4(settings.displayNumber),...old,...(choose?{pricing,pricingAt:new Date(at).toISOString()}:{}),lastObservedAt:clock.toISOString()};
  const rank:any={sent:1,delivered:2,read:3};const state=row&&rank[row.delivery_state]> (rank[status.status]??0)?row.delivery_state:status.status;
  const config=await readBillingConfig(db),category=data.pricing?.category??data.category??'service';
  if(deliveredAt&&data.pricing?.type==='regular'&&!data.deliveryEstimate){const rate=billingRate(config,data.country,category,deliveredAt);data.deliveryEstimate={currency:config.currency||null,unitPrice:rate?.unitPrice??null,rate:rate??null};}

@@ -149,3 +149,5 @@ Created 20261209091002; targets dev/test/prod. Five empty additive tables for sh
 | 文件 | 创建时间（UTC） | 目标结构 | 作用与执行 | 验证 |
 |---|---|---|---|---|
 | [releases/v20261211060410](../releases/v20261211060410/README.md) · v20261211060410_reception_presence.sql | 2026-12-11 06:04:10 | crm_reception_presence | 分环境手工执行；新增1张空表及1条幂等审计，无客户回填 | 结构门禁、索引、重复执行及只读启动检查 |
+
+- [v20261211204926 咨询运营监控](../releases/v20261211204926/README.md)：2026-12-11 UTC；手动新增模型调用和人工抽查两表，验证结构与幂等审计后更新应用。

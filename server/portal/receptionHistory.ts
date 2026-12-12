@@ -14,7 +14,7 @@ export function receptionHistoryCursor(channel:string,id:string,value:unknown){
  }catch{invalid('reception_history_cursor_invalid');}
 }
 /** Authorised thread only; stable keyset includes private notes without leaking them to public chat. */
-export async function readReceptionHistory(db:Db,channel:'web'|'whatsapp',id:string,before?:unknown){
+export async function readReceptionHistory(db:Db,channel:'web'|'whatsapp',id:string,before?:unknown,around?:unknown){
  const cursor=receptionHistoryCursor(channel,id,before);
  // Older open pages may still hold a UUID-only web cursor. Resolve it within
  // this authorised conversation before comparing with sequence-based keys.
@@ -25,10 +25,28 @@ export async function readReceptionHistory(db:Db,channel:'web'|'whatsapp',id:str
  const source=channel==='whatsapp'?`SELECT id,provider_id,request_id,NULL AS role,NULL AS error,direction,actor,kind,body,state,data,created_at,CONCAT('m:',id) AS sort_key FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2`:
  `SELECT id,NULL AS provider_id,request_id,role,error,IF(role='user','in','out') AS direction,IF(role='user','user',IF(role='system','system','ai')) AS actor,'text' AS kind,content AS body,status AS state,metadata AS data,created_at,CONCAT('m:',LPAD(CAST(sequence AS CHAR),20,'0'),':',id) AS sort_key FROM messages WHERE conversation_id=:p2 AND status<>'generating'
  UNION ALL SELECT COALESCE(data->>'$.messageId',id),NULL,NULL,NULL,NULL,'note',actor,'text',data->>'$.text','saved',JSON_OBJECT('employeeName',COALESCE(data->>'$.employeeName',actor)),created_at,CONCAT('n:',id) FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind='note.saved' AND JSON_TYPE(data->'$.text')='STRING'`;
- const rows=(await db.query(`SELECT h.*,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS cursor_at FROM (${source}) h
- WHERE (:p3 IS NULL OR created_at<STR_TO_DATE(:p3,'%Y-%m-%dT%H:%i:%s.%fZ') OR (created_at=STR_TO_DATE(:p3,'%Y-%m-%dT%H:%i:%s.%fZ') AND sort_key<:p4))
- ORDER BY created_at DESC,sort_key DESC LIMIT ${limit+1}`,[waEnvironment(),id,cursor?.at??null,cursor?.key??null])).rows;
- const hasOlder=rows.length>limit;if(hasOlder)rows.pop();
+ const projection=`SELECT h.*,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS cursor_at FROM (${source}) h`;
+ const timestamp="STR_TO_DATE(:p3,'%Y-%m-%dT%H:%i:%s.%fZ')";
+ const env=waEnvironment();
+ let rows;
+ if(around!==undefined){
+  if(cursor||typeof around!=='string'||!/^[a-zA-Z0-9_-]{1,191}$/.test(around))invalid('reception_history_focus_invalid',400);
+  const target=(await db.query(`${projection} WHERE h.id=:p3 AND h.direction IN ('in','out') AND h.kind<>'reaction' LIMIT 1`,[env,id,around])).rows[0];
+  if(!target)invalid('reception_evidence_unavailable',404);
+  const args=[env,id,target.cursor_at,target.sort_key];
+  const [newer,older]=await Promise.all([
+   db.query(`${projection} WHERE created_at>${timestamp} OR (created_at=${timestamp} AND sort_key>:p4)
+    ORDER BY created_at,sort_key LIMIT 24`,args),
+   db.query(`${projection} WHERE created_at<${timestamp} OR (created_at=${timestamp} AND sort_key<=:p4)
+    ORDER BY created_at DESC,sort_key DESC LIMIT 26`,args),
+  ]);
+  rows=[...newer.rows.reverse(),...older.rows];
+ }else{
+  rows=(await db.query(`${projection}
+   WHERE (:p3 IS NULL OR created_at<${timestamp} OR (created_at=${timestamp} AND sort_key<:p4))
+   ORDER BY created_at DESC,sort_key DESC LIMIT ${limit+1}`,[env,id,cursor?.at??null,cursor?.key??null])).rows;
+ }
+ const hasOlder=around===undefined&&rows.length>limit;if(hasOlder)rows.pop();
  if(channel==='web'&&rows.length){
   const origins=(await db.query("SELECT actor,kind,data FROM reception_activities WHERE environment=:p1 AND channel='web' AND conversation_id=:p2 AND kind IN ('message.submitted','message.delivered') AND JSON_CONTAINS(:p3,JSON_QUOTE(data->>'$.messageId'))",[waEnvironment(),id,JSON.stringify(rows.map(m=>m.id))])).rows;
   for(const m of rows){if(m.direction!=='out')continue;const origin=origins.find(a=>a.kind==='message.submitted'&&a.data.messageId===m.id);if(origin){m.actor=origin.actor;m.data={...m.data,employeeName:origin.data.employeeName??origin.actor,replyMode:origin.data.replyMode};if(origins.some(a=>a.kind==='message.delivered'&&a.data.messageId===m.id))m.state='delivered';}}

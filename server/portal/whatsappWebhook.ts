@@ -1,3 +1,4 @@
+import {whatsAppBusinessPhoneLast4} from '../../src/utils/whatsapp.ts';
 import {recordBillingReceipt} from './whatsappBilling.ts';
 import {receptionInbound} from './reception.ts';
 import {receptionServicePolicy,readWhatsAppReaction} from '../../src/utils/receptionService.ts';
@@ -103,7 +104,7 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
         const body=typeof message.text?.body==='string'?message.text.body.slice(0,16000):
           String(message[message.type]?.caption??message.interactive?.button_reply?.title??message.interactive?.list_reply?.title??'').slice(0,16000);
         const mid=randomUUID(),media=message[message.type];
-        await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",[env,mid,conversation.id,message.id,message.type,body,{contactReview:{state:body.trim()?'pending':'not_needed'},handling:{version:receptionServicePolicy,state:'pending',receivedAt:now.toISOString()},media:media?.id?{id:media.id,mime:media.mime_type,filename:media.filename}:undefined,referral:message.referral??null,interactive:message.interactive??null,replyTo:typeof message.context?.id==='string'?message.context.id:undefined},new Date(at)]);
+        await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",[env,mid,conversation.id,message.id,message.type,body,{businessPhoneLast4:whatsAppBusinessPhoneLast4(value.metadata?.display_phone_number),contactReview:{state:body.trim()?'pending':'not_needed'},handling:{version:receptionServicePolicy,state:'pending',receivedAt:now.toISOString()},media:media?.id?{id:media.id,mime:media.mime_type,filename:media.filename}:undefined,referral:message.referral??null,interactive:message.interactive??null,replyTo:typeof message.context?.id==='string'?message.context.id:undefined},new Date(at)]);
         const captured=message.referral?{...message.referral,status:'reported'}:await resolveWhatsAppEntry(db,body,sender.key,settings.phoneNumberId);
         const referral=captured?{...captured,observedAt:captured.kind==='first_party_entry'?captured.observedAt:new Date(at).toISOString(),receivedAt:now.toISOString()}:null;
         const source={first:conversation.source?.first??referral??{kind:'direct'},last:referral??conversation.source?.last??{kind:'direct'}};

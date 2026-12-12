@@ -1,3 +1,4 @@
+import monitorSpec from '../cloud/mysql/consultation-monitor-schema.json' with {type:'json'};
 import presenceSpec from '../cloud/mysql/reception-presence-schema.json' with {type:'json'};
 import billingSpec from '../cloud/mysql/whatsapp-billing-schema.json' with {type:'json'};
 import receptionSpec from '../cloud/mysql/reception-schema.json' with {type:'json'};
@@ -21,7 +22,7 @@ import {SYSTEM_LARK_GROUP_NAME} from '../server/portal/larkSystemChannels.ts';
 import {canonicalCampaignPromotionId} from '../src/utils/threadsPromotion.ts';
 
 function fixture(){
-  const readyTables={...spec.tables,...metaSpec.tables,...intentSpec.tables,...whatsappSpec.tables,...receptionSpec.tables,...consultationSpec.tables,...presenceSpec.tables,...billingSpec.tables};
+  const readyTables={...spec.tables,...metaSpec.tables,...intentSpec.tables,...whatsappSpec.tables,...receptionSpec.tables,...consultationSpec.tables,...presenceSpec.tables,...billingSpec.tables,...monitorSpec.tables};
   for(const [name,extension] of Object.entries(guestSpec.tables)){const previous=readyTables[name]??{columns:{},indexes:{}};readyTables[name]={columns:{...previous.columns,...extension.columns},indexes:{...previous.indexes,...extension.indexes}};}
   for(const [name,extension] of Object.entries(remarkSpec.tables)){const previous=readyTables[name]??{columns:{},indexes:{}};readyTables[name]={columns:{...previous.columns,...extension.columns},indexes:{...previous.indexes,...extension.indexes}};}
   const tables=[...spec.baseline,...Object.keys(readyTables)].map(name=>({name,engine:'InnoDB'}));
@@ -60,8 +61,8 @@ function fixture(){
 test('ready and repeated startup perform only reads, including when external delivery has been configured',async()=>{
   const f=fixture();await f.check();const n=f.calls.length;await f.check();assert.equal(f.calls.length,2*n);
 });
-test('each V3 consultation table is required before startup; absence never triggers a repair',async()=>{
-  for(const name of Object.keys(consultationSpec.tables)){
+test('consultation and monitor tables are required before startup; absence never triggers a repair',async()=>{
+  for(const name of Object.keys({...consultationSpec.tables,...monitorSpec.tables})){
     const f=fixture();f.tables.splice(f.tables.findIndex(row=>row.name===name),1);
     await assert.rejects(f.check,new RegExp('table '+name));
     assert.ok(f.calls.every(sql=>/^(SELECT|SHOW)\s/.test(sql)));

@@ -1,3 +1,4 @@
+import {recordMonitorCalls} from './consultationMonitorTelemetry.ts';
 import {contactServiceReplyAllowed} from '../../src/utils/contactPreferences.ts';
 import {currentContact} from './contactPreferences.ts';
 import {reviewContactInstructions} from './contactUnderstanding.ts';
@@ -71,8 +72,9 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     if(missing.length){const extra=(await db.query("SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) ORDER BY created_at,id",[env,row.id,JSON.stringify(missing)])).rows;messages.push(...extra);messages.sort((a:any,b:any)=>(crmInstant(a.created_at)?.getTime()??0)-(crmInstant(b.created_at)?.getTime()??0)||a.id.localeCompare(b.id));}
     const latest=messages.filter((m:any)=>m.direction==='in').at(-1);
     const selection=latest&&jobs.some((j:any)=>j.message_id===latest.id)?await resolveWhatsAppClassSelection(db,row,latest):null;
+    const monitorSettings=await readWhatsAppSettings(db);
     const selectionSubject=selection?.courseEnquiry?(await readConsultationRecord(db,'whatsapp',row.id))?.data?.subject??'contact':undefined;
-    return {conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:jobs.map((j:any)=>j.message_id),messages,selection,selectionSubject,verifiedContext:receptionVerifiedContext(reception),settingsRevision:(await readWhatsAppSettings(db)).revision,contactPolicyReviewed:reception?.data.contactReviewVersion===1};
+    return {conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:jobs.map((j:any)=>j.message_id),messages,selection,selectionSubject,verifiedContext:receptionVerifiedContext(reception),settingsRevision:monitorSettings.revision,monitorMode:monitorSettings.mode,contactPolicyReviewed:reception?.data.contactReviewVersion===1};
   });
   if(!job)return;
   if(job.contactReviewOnly){
@@ -227,6 +229,8 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
       });
     }
   }
+  const calls=result?.usage??failureUsage;
+  if(calls.length)await transaction(db=>recordMonitorCalls(db,'whatsapp',job.conversation.id,job.pendingMessageIds[0],calls,job.monitorMode,!result?'failed':outcome?.state==='queued'?'completed':'deferred')).catch(()=>{});
   publishReceptionChange('whatsapp',job.conversation.id);return outcome;
 }
 let lastPrivacyCheck=0;

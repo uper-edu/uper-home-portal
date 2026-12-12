@@ -76,3 +76,9 @@ export type WhatsAppConversation={id:string;lead_id:string;control:WhatsAppContr
 export function aiTemplateSendingAllowed(settings:Pick<WhatsAppSettings,'aiTemplateSendingEnabled'>,message:{actor?:string;data?:{template?:unknown}}){
  return !(message.actor==='ai'&&message.data?.template)||settings.aiTemplateSendingEnabled===true;
 }
+
+export function whatsAppBusinessPhoneLast4(value:unknown):string|undefined{
+  if(typeof value!=='string'||!/^\+?[0-9 ()-]{6,40}$/.test(value))return;
+  const digits=value.replace(/\D/g,'');
+  if(digits.length>=6&&digits.length<=20)return digits.slice(-4);
+}

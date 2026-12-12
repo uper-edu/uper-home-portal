@@ -30,19 +30,22 @@ body:has(.reception-workspace[data-standalone]) .admin-header,body:has(.receptio
 @media(max-width:760px){.reception-urgent{height:54px;min-height:54px;max-height:54px;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:16px 21px;gap:1px 7px;padding:6px 10px}.reception-urgent strong{grid-column:1;grid-row:1;font-size:11px}.reception-urgent-link{grid-column:1;grid-row:2;max-width:none;display:flex;flex-direction:row;gap:6px;font-size:11px}.reception-urgent-customer{max-width:135px}.reception-urgent-link time{font-size:10px}.reception-urgent .reception-take{grid-row:1/3;grid-column:2;font-size:11px;padding:4px 7px}}
 
 /* Queue awareness belongs in the title, not in a separate vertical band. */
-.reception-title{height:58px;min-height:58px;max-height:58px;padding:8px 14px;box-sizing:border-box;gap:12px;flex-wrap:nowrap}
+.reception-title{min-height:58px;padding:8px 14px;box-sizing:border-box;gap:6px 12px;flex-wrap:wrap}
 .reception-title h1{font-size:17px;line-height:1.3}.reception-title p{font-size:11px;line-height:1.35;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.reception-brand{min-width:0;flex:0 1 190px}.reception-title-actions{flex:none;gap:8px}
+.reception-brand{display:grid;gap:2px;flex:0 1 auto;min-width:0;max-width:100%}
+.reception-brand-heading{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 9px}
+.reception-brand-heading>a{font-size:12px}
+.reception-title-actions{flex:0 1 auto;max-width:100%;gap:8px}
 .reception-title .reception-urgent{display:flex;flex:1 1 340px;max-width:680px;min-width:0;height:34px;min-height:34px;max-height:34px;margin-left:auto;padding:3px 8px;gap:8px;border:1px solid var(--admin-danger-border);border-radius:7px}
 .reception-title .reception-urgent[data-active=false]{border-color:var(--admin-border)}
 .reception-title .reception-urgent-link{display:flex;flex-direction:row;align-items:center;gap:8px;max-width:none;font-size:12px;min-height:26px}
 .reception-title .reception-urgent-customer{max-width:280px;white-space:nowrap}
 .reception-title .reception-urgent .reception-take{min-height:25px;padding:3px 7px;line-height:1.2}
-@media(max-width:1050px) and (min-width:761px){.reception-brand{flex-basis:160px}.reception-title .reception-urgent-customer{max-width:170px}.reception-title .reception-urgent{flex-basis:260px}}
-@media(max-width:760px){.reception-title{height:56px;min-height:56px;max-height:56px;padding:7px 10px;gap:7px}.reception-brand{flex:1 1 110px}.reception-title h1{font-size:15px}.reception-title p{font-size:10px}.reception-title-actions{gap:4px;font-size:11px}.reception-title-actions button{min-width:28px;min-height:32px}.reception-title .reception-urgent{flex:0 1 143px;height:32px;min-height:32px;max-height:32px;gap:5px;padding:3px 6px}.reception-title .reception-urgent strong{font-size:11px;gap:4px}.reception-title .reception-alert-dot{width:6px;height:6px}.reception-title .reception-urgent-customer,.reception-title .reception-urgent .reception-take{display:none}.reception-title .reception-urgent-link{gap:0;flex:1;font-size:10px;min-width:0;justify-content:flex-end}.reception-title .reception-urgent-link time{font-size:10px}}
+@media(max-width:1050px) and (min-width:761px){.reception-title .reception-urgent-customer{max-width:170px}.reception-title .reception-urgent{flex-basis:260px}}
+@media(max-width:760px){.reception-title{min-height:56px;padding:7px 10px;gap:7px}.reception-brand{flex:1 1 auto}.reception-title h1{font-size:15px}.reception-title p{font-size:10px}.reception-title-actions{gap:4px;font-size:11px}.reception-title-actions button{min-width:28px;min-height:32px}.reception-title .reception-urgent{flex:0 1 143px;height:32px;min-height:32px;max-height:32px;gap:5px;padding:3px 6px}.reception-title .reception-urgent strong{font-size:11px;gap:4px}.reception-title .reception-alert-dot{width:6px;height:6px}.reception-title .reception-urgent-customer,.reception-title .reception-urgent .reception-take{display:none}.reception-title .reception-urgent-link{gap:0;flex:1;font-size:10px;min-width:0;justify-content:flex-end}.reception-title .reception-urgent-link time{font-size:10px}}
 
-.reception-title-actions a{display:inline-flex;align-items:center;gap:4px}.reception-title-actions .reception-follow{border:1px solid var(--admin-border);border-radius:6px;display:inline-flex;align-items:center;gap:5px;justify-content:center;width:98px;min-height:30px;font-size:12px;color:var(--admin-muted);background:var(--admin-surface)}.reception-title-actions .reception-follow[data-on]{color:var(--admin-action);background:var(--admin-selected);border-color:var(--admin-action)}
-@media(max-width:760px){.reception-title-actions .reception-follow{width:28px;min-width:28px;padding:3px}.reception-follow>span,.reception-return-label{display:none}.reception-title-actions>a{min-width:24px;justify-content:center}.reception-brand{flex-basis:90px}.reception-title .reception-urgent{flex-basis:136px}}
+.reception-title-actions a{display:inline-flex;align-items:center;gap:4px}.reception-title-actions .reception-follow{border:1px solid var(--admin-border);border-radius:6px;display:inline-flex;align-items:center;gap:5px;justify-content:center;min-width:98px;min-height:30px;padding-inline:8px;white-space:nowrap;font-size:12px;color:var(--admin-muted);background:var(--admin-surface)}.reception-title-actions .reception-follow[data-on]{color:var(--admin-action);background:var(--admin-selected);border-color:var(--admin-action)}
+@media(max-width:760px){.reception-title-actions .reception-follow{width:28px;min-width:28px;padding:3px}.reception-follow>span,.reception-return-label{display:none}.reception-title-actions>a{min-width:24px;justify-content:center}.reception-title .reception-urgent{flex-basis:136px}}
 
 .reception-list-search{display:flex;align-items:center;gap:8px;margin:0 10px;min-width:0}.reception-list-search>.admin-search-field{flex:1;min-width:0}.reception-list-count{flex:none;min-width:24px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:var(--admin-muted)}
 
@@ -101,7 +104,7 @@ body:has(.reception-workspace[data-standalone]) .admin-header,body:has(.receptio
 .reception-attachment{display:flex;align-items:center;gap:8px;padding:6px 0;min-width:0}.reception-attachment div{min-width:0}.reception-attachment strong{display:block;overflow-wrap:anywhere;font-size:12px}.reception-attachment small{display:block;font-size:11px;color:var(--admin-muted)}
 .reception-message:focus{outline:2px solid var(--admin-focus);outline-offset:3px}
 @media(max-width:1100px){.reception-queue-counts button{font-size:11px;padding:4px}.reception-title{gap:8px}.reception-queue-counts{gap:4px}}
-@media(max-width:760px){.reception-queue-counts{order:3;width:100%;justify-content:flex-start;flex-basis:100%}.reception-queue-counts button{flex:1;justify-content:center}.reception-person-open{padding:10px}.reception-title-actions{margin-left:auto}}
+@media(max-width:760px){.reception-queue-counts{order:3;width:100%;justify-content:flex-start;flex-basis:100%;flex-wrap:wrap}.reception-queue-counts button{flex:1 0 auto;justify-content:center}.reception-person-open{padding:10px}.reception-title-actions{margin-left:auto}}
 
 /* The name row carries channel and message time; reply mode and work sit below. */
 .reception-person-top .reception-person-name{display:flex;align-items:center;gap:5px;min-width:0;flex:1}
@@ -271,11 +274,6 @@ body:has(.reception-workspace[data-standalone]) .admin-header,body:has(.receptio
 @media(max-width:760px){
  .reception-workspace:has(.reception-template-ready){height:calc(100dvh - 142px);min-height:0}
  .reception-workspace[data-standalone]:has(.reception-template-ready){height:100dvh}
- .reception-workspace:has(.reception-template-ready) .reception-title{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'brand actions' 'queues queues';height:86px;min-height:86px;max-height:86px;padding:6px 10px;gap:4px 8px}
- .reception-workspace:has(.reception-template-ready) .reception-brand{grid-area:brand;min-width:0}
- .reception-workspace:has(.reception-template-ready) .reception-title-actions{grid-area:actions;gap:4px;margin-left:0}
- .reception-workspace:has(.reception-template-ready) .reception-queue-counts{grid-area:queues;display:flex;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;gap:6px;white-space:nowrap;padding-bottom:2px}
- .reception-workspace:has(.reception-template-ready) .reception-queue-counts>button{flex:none}
 }
 
 /* Standalone workspace hides the CRM navigation, including its keyboard targets. */
@@ -286,3 +284,79 @@ body:has(.reception-workspace[data-standalone]) .admin-header,body:has(.receptio
 [data-admin-workspace="crm"]:has(.reception-workspace),
 .reception-workspace,
 .reception-workspace :where(*){transition-property:transform,opacity}
+
+.reception-record-bar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--admin-border);font-size:13px}
+.reception-record-bar>button{display:inline-flex;align-items:center;gap:5px;color:var(--admin-action)}
+.reception-record-bar>button:last-child{margin-inline-start:auto}
+.reception-record-notice{padding:8px 14px;margin:0}
+.reception-message[data-monitor-focus] .reception-message-content{outline:2px solid var(--admin-info);outline-offset:2px}
+.reception-record-marker{display:inline-flex;align-items:center;gap:4px;color:var(--admin-info);font-size:12px;font-weight:700;margin-bottom:5px}
+.reception-diagnostic-content>.reception-event-focus[data-monitor-focus]{border:1px solid var(--admin-danger-border);border-inline-start:3px solid var(--admin-danger);background:var(--admin-danger-bg);padding:12px;border-radius:8px}
+
+.reception-record-reason{display:block;margin:0 0 6px;color:var(--admin-danger);font-size:12px}
+
+
+@media (max-width: 760px) {
+ .reception-workspace[data-standalone] {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+ }
+ .reception-workspace[data-standalone] .reception-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  gap: 4px 8px;
+ }
+ .reception-workspace[data-standalone]:not([data-pane=list]) .reception-title { display: none; }
+ .reception-workspace[data-standalone] .reception-title-actions {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin-left: 0;
+ }
+ .reception-workspace[data-standalone] .reception-title-actions > :is(button, a),
+ .reception-workspace[data-standalone] .reception-mobile-back,
+ .reception-workspace[data-standalone] .reception-chat-controls > :is(button, a),
+ .reception-workspace[data-standalone] .reception-brand-heading > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+ }
+ .reception-workspace[data-standalone] .reception-queue-counts {
+  flex: 1 0 100%;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 2px;
+  scrollbar-width: thin;
+ }
+ .reception-workspace[data-standalone] .reception-queue-counts > button {
+  flex: 1 0 auto;
+  min-height: 44px;
+ }
+ .reception-workspace[data-standalone] .reception-list,
+ .reception-workspace[data-standalone] .reception-conversation,
+ .reception-workspace[data-standalone] .reception-context {
+  box-sizing: border-box;
+  min-width: 0;
+ }
+ .reception-workspace[data-standalone][data-pane=context] .reception-context {
+  inset: 0;
+  width: 100%;
+  box-shadow: none;
+ }
+ .reception-workspace[data-standalone] .reception-context-close { display: none !important; }
+ .reception-workspace[data-standalone] .reception-chat-head > div:not(.reception-chat-controls) { flex: 1; }
+ .reception-workspace[data-standalone] .reception-message-content { overflow-wrap: anywhere; }
+ .reception-workspace[data-standalone] .reception-composer { padding-bottom: 8px; }
+}
+@media (min-width: 761px) {
+ .reception-unavailable-head { display: none; }
+}

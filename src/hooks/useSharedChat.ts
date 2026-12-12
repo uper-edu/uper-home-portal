@@ -241,7 +241,7 @@ export function useSharedChat(source: ChatSource, paused: boolean, legacyThreadI
       if(inFlight){again=again||changed;return;}inFlight=true;
       try{
         const {receptionHeartbeat,resumeReceptionChat}=await import('../services/portalChat');
-        const result=await receptionHeartbeat(conversationId,liveThread.current?.messages.filter(m=>m.role==='assistant'&&m.metadata?.humanService).slice(-100).map(m=>m.request_id)??[]);
+        const result=await receptionHeartbeat(conversationId,liveThread.current?.messages.filter(m=>m.role==='assistant'&&(m.metadata?.humanService||m.status==='completed'&&m.metadata?.monitorCompletedAt)).slice(-100).map(m=>m.request_id)??[]);
         if(!stopped&&visitorScope()===owner&&result.delivered>0)setReceptionReceiptRevision(value=>value+1);
         if(result.resume&&!stopped&&visitorScope()===owner)await resumeReceptionChat(conversationId,result.resume);
         if(!stopped&&(changed||result.resume))refreshInBackground();

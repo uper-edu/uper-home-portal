@@ -569,7 +569,7 @@ function CrmWorkspace({
   const changeContentPage=(href:string)=>{
     const url=new URL(href,window.location.origin);
     if(url.origin!==window.location.origin)return;
-    if(url.pathname===enrollmentVerificationPath||url.pathname==='/academics'||url.pathname==='/system'&&url.pathname+url.search===admissionsMailPath){
+    if(url.pathname==='/monitor'||url.pathname===enrollmentVerificationPath||url.pathname==='/academics'||url.pathname==='/system'&&url.pathname+url.search===admissionsMailPath){
       const apply=()=>navigate(url.pathname+url.search+url.hash);
       if(discardDraft(apply))apply();
       return;
@@ -1450,6 +1450,7 @@ function CrmWorkspace({
           <button type="button" aria-current={crmModule === "campaigns" ? "page" : undefined} onClick={() => changeModule("campaigns")}><Megaphone size={16} aria-hidden="true"/>{t("Marketing Campaigns", "营销活动中心")}<CrmQueueCount queue="promotion" count={promotionQueue.data?.pendingCount} lang={lang}/></button>
           <button type="button" aria-current={crmModule === "leads" ? "page" : undefined} onClick={() => changeModule("leads")}><Users size={16}/>{adminText(lang,"Customers","Pelanggan","客户")}<CrmQueueCount queue="identity" count={identityQueue?.pendingCount} lang={lang}/></button>
           <button type="button" aria-current={crmModule==="whatsapp"?"page":undefined} onClick={()=>changeModule("whatsapp")}><Headset size={16} aria-hidden="true"/>{adminText(lang,"Conversations","Percakapan","客户会话")}</button>
+          <a href={'/monitor?lang='+lang} onClick={event=>{if(event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();changeContentPage('/monitor?lang='+lang);}}}><BarChart3 size={16} aria-hidden="true"/>{adminText(lang,"Consultation monitor","Pemantauan konsultasi","咨询运营监控")}</a>
           <button type="button" aria-current={crmModule === "opportunities" ? "page" : undefined} onClick={()=>changeModule("opportunities")}><Target size={16}/>{adminText(lang,"Opportunities","Peluang","商机")}</button>
           {canEnrollmentManagement&&<button type="button" aria-current={crmModule==="enrollment-management"||crmModule==="enrollment-aftercare"?"page":undefined} onClick={()=>changeModule("enrollment-management")}><ListChecks size={16}/>{adminText(lang,"Enrollment management","Pengelolaan pendaftaran","报名管理")}</button>}
           {canManage && <button type="button" aria-current={crmModule === "policy" ? "page" : undefined} onClick={() => changeModule("policy")}><Settings size={16}/>{t("Sales Operations", "销售运营")}</button>}
