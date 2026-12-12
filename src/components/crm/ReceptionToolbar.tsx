@@ -49,7 +49,7 @@ export function ReceptionToolbar({mobileTools,guide,lang,isLight,actorId,standal
  const more=useReceptionPopover('end'),mobile=!!mobileTools;
  const queues=[
    {key:'all',count:counts?.all,label:t('全部','All','Semua'),Icon:Inbox,tone:'muted'},
-   {key:'pending',count:counts?.pending,label:t('待处理','Pending','Perlu tindakan'),Icon:Headset,tone:'danger'},
+   {key:'pending',count:counts?.pending,label:t('待接手','Waiting','Menunggu'),Icon:Headset,tone:'danger'},
    {key:'mine',count:counts?.mine,label:t(mobile?'处理中':'我处理中','Mine','Saya'),Icon:MessageCircle,tone:'info'},
    {key:'assistance',count:counts?.assistance,label:t(mobile?'需协助':'AI 需协助','AI needs help','Bantu AI'),Icon:HandHelping,tone:'warning'}
  ];
