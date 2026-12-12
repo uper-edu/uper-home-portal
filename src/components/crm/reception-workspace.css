@@ -296,3 +296,75 @@ body:has(.reception-workspace[data-standalone]) .admin-header,body:has(.receptio
 .reception-diagnostic-content>.reception-event-focus[data-monitor-focus]{border:1px solid var(--admin-danger-border);border-inline-start:3px solid var(--admin-danger);background:var(--admin-danger-bg);padding:12px;border-radius:8px}
 
 .reception-record-reason{display:block;margin:0 0 6px;color:var(--admin-danger);font-size:12px}
+
+
+@media (max-width: 760px) {
+ .reception-workspace[data-standalone] {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+ }
+ .reception-workspace[data-standalone] .reception-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  gap: 4px 8px;
+ }
+ .reception-workspace[data-standalone]:not([data-pane=list]) .reception-title { display: none; }
+ .reception-workspace[data-standalone] .reception-brand {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+ }
+ .reception-workspace[data-standalone] .reception-title-actions {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin-left: 0;
+ }
+ .reception-workspace[data-standalone] .reception-title-actions > :is(button, a),
+ .reception-workspace[data-standalone] .reception-mobile-back,
+ .reception-workspace[data-standalone] .reception-chat-controls > :is(button, a),
+ .reception-workspace[data-standalone] .reception-brand > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+ }
+ .reception-workspace[data-standalone] .reception-queue-counts {
+  flex: 1 0 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 2px;
+  scrollbar-width: thin;
+ }
+ .reception-workspace[data-standalone] .reception-queue-counts > button {
+  flex: 1 0 auto;
+  min-height: 44px;
+ }
+ .reception-workspace[data-standalone] .reception-list,
+ .reception-workspace[data-standalone] .reception-conversation,
+ .reception-workspace[data-standalone] .reception-context {
+  box-sizing: border-box;
+  min-width: 0;
+ }
+ .reception-workspace[data-standalone][data-pane=context] .reception-context {
+  inset: 0;
+  width: 100%;
+  box-shadow: none;
+ }
+ .reception-workspace[data-standalone] .reception-context-close { display: none !important; }
+ .reception-workspace[data-standalone] .reception-chat-head > div:not(.reception-chat-controls) { flex: 1; }
+ .reception-workspace[data-standalone] .reception-message-content { overflow-wrap: anywhere; }
+ .reception-workspace[data-standalone] .reception-composer { padding-bottom: 8px; }
+}
+@media (min-width: 761px) {
+ .reception-unavailable-head { display: none; }
+}

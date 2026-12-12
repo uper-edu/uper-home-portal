@@ -9,6 +9,7 @@ import {allowed,type Employee} from './identity.ts';
 import {canReadBillingReport} from './whatsappBillingRoutes.ts';
 import {receptionIndex} from './receptionList.ts';
 import {enrollmentFirstPaidSql} from './enrollmentFinancialFacts.ts';
+import {consultationOrderOriginJoins} from './consultationOrderOrigin.ts';
 import {waEnvironment} from './whatsappSettings.ts';
 import {invalid} from './trustWorkflow.ts';
 
@@ -264,19 +265,19 @@ export async function readConsultationMonitor(db:Db, actor:Employee, selection:S
       }
       const linkedOrders=new Map<string,Thread>();
       if(live&&want('orders','attribution')){
+        const primaryConversation=wa?'w.conversation_id':'direct_chat.conversation_id';
+        const conversation=`COALESCE(${primaryConversation},IF(service_chat.channel=:p6,service_chat.conversation_id,NULL))`;
         const orders=await query(`SELECT o.id,o.created_at,o.state,o.price,o.received,
           a.attribution->>'$.verified' AS verified,a.attribution->>'$.via' AS via,
-          COALESCE(w.conversation_id,c.conversation_id) AS conversation_id,
+          ${conversation} AS conversation_id,
           ${enrollmentFirstPaidSql('o')} AS paid_at, customer.profile AS profile
           FROM enrollment_orders o
           JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id
           JOIN portal_leads original ON original.id=r.lead_id
           JOIN portal_leads customer ON customer.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)
           LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id
-          LEFT JOIN whatsapp_enrollment_links w ON w.environment=:p1 AND w.kind='order' AND w.record_id=o.id
-          LEFT JOIN consultation_service_requests s ON s.environment=:p1 AND s.id=a.attribution->>'$.emailTouch.serviceId'
-          LEFT JOIN consultation_records c ON c.environment=s.environment AND c.id=s.record_id AND c.channel=:p6
-          WHERE (w.conversation_id IN (${picked}) OR c.conversation_id IN (${picked}))
+          ${consultationOrderOriginJoins}
+          WHERE ${conversation} IN (${picked})
            AND o.created_at>=DATE_SUB(:p3, INTERVAL :p5 DAY) AND o.created_at<:p4`,[...params,Math.round((selection.to-selection.from)/day),channel]);
         for(const r of orders){
           const t=map.get(r.conversation_id);

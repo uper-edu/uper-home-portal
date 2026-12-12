@@ -1090,7 +1090,9 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
     }
     if(!intent.id){
       let saved:{intentId?:string;requestId?:string};
-      try{saved=await enrollmentPost(base+'/application-intents',{...intent,classId,email,name,phone,priority,forAnother,...(forAnother?{contactName}:{}),quoteVersion:acceptedQuote?.version??applicationClass?.quoteVersion??enrollmentQuoteVersion({...applicationClass!,id:classId}),language,source:sourceQuery()},undefined,AbortSignal.timeout(15000));}
+      const chatAnchor=chatReturnState?.chatRecommendation?.anchor;
+      const chatOrigin=chatAnchor&&{conversationId:chatAnchor.conversationId,messageId:chatAnchor.messageId};
+      try{saved=await enrollmentPost(base+'/application-intents',{...intent,classId,email,name,phone,priority,forAnother,chatOrigin,...(forAnother?{contactName}:{}),quoteVersion:acceptedQuote?.version??applicationClass?.quoteVersion??enrollmentQuoteVersion({...applicationClass!,id:classId}),language,source:sourceQuery()},undefined,AbortSignal.timeout(15000));}
       catch(error){const status=(error as {status?:number}).status;if(status&&status>=400&&status<500&&status!==408)throw error;throw Error('enrollment_intent_unconfirmed');}
       if(!formActive()||applicationIntent.current?.requestId!==intent.requestId)throw Error('enrollment_intent_changed');
       if(typeof saved?.intentId!=='string'||!saved.intentId||typeof saved.requestId!=='string'||!saved.requestId)throw Error('enrollment_intent_unconfirmed');

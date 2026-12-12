@@ -11,6 +11,7 @@ import {allowed,platform,type Employee} from './identity.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
 import {readConsultationRecord} from './consultationRecords.ts';
 import {enrollmentFirstPaidSql} from './enrollmentFinancialFacts.ts';
+import {consultationOrderOriginJoins} from './consultationOrderOrigin.ts';
 import {waEnvironment} from './whatsappSettings.ts';
 import type {MonitorChannel} from '../../src/utils/consultationMonitor.ts';
 
@@ -87,18 +88,16 @@ type OrderOrigin=ConversionOrder&{order:string;thread:string;customer:string;opp
 async function origins(db:DB,e:Employee,env:string,channel:MonitorChannel,ids:string[]):Promise<OrderOrigin[]>{
   const financial=monitorScopes(e).finance;
   const rows=(await db.query(`SELECT o.id,o.created_at,r.opportunity_id,customer.profile,customer.id AS customer_id,w.conversation_id AS wa_id,
-    cr.conversation_id AS service_id,cr.channel AS service_channel,
+    service_chat.conversation_id AS service_id,service_chat.channel AS service_channel,direct_chat.conversation_id AS web_id,
     ${financial?`o.state,o.price,o.received,${enrollmentFirstPaidSql('o')} AS paid_at`:'NULL AS state'}
     FROM enrollment_orders o
     JOIN enrollment_customer_records r ON r.kind='order' AND r.record_id=o.id
     JOIN portal_leads original ON original.id=r.lead_id
     JOIN portal_leads customer ON customer.id=COALESCE(NULLIF(original.profile->>'$.identityMergedInto','null'),original.id)
-    LEFT JOIN whatsapp_enrollment_links w ON w.environment=:p1 AND w.kind='order' AND w.record_id=o.id
     LEFT JOIN enrollment_record_attribution a ON a.kind='order' AND a.record_id=o.id
-    LEFT JOIN consultation_service_requests s ON s.environment=:p1 AND s.id=a.attribution->>'$.emailTouch.serviceId'
-    LEFT JOIN consultation_records cr ON cr.environment=s.environment AND cr.id=s.record_id
-    WHERE ${channel==='whatsapp'?`w.conversation_id IN (${idsTable}) OR `:''}
-      (cr.channel=:p3 AND cr.conversation_id IN (${idsTable}))`,[env,JSON.stringify(ids),channel])).rows;
+    ${consultationOrderOriginJoins}
+    WHERE ${channel==='whatsapp'?`w.conversation_id`:`direct_chat.conversation_id`} IN (${idsTable})
+      OR (service_chat.channel=:p3 AND service_chat.conversation_id IN (${idsTable}))`,[env,JSON.stringify(ids),channel])).rows;
   const result:OrderOrigin[]=[];
   for(const row of rows){
     const created=stamp(row.created_at);
@@ -109,6 +108,7 @@ async function origins(db:DB,e:Employee,env:string,channel:MonitorChannel,ids:st
       amounts,closed:['ended','expired','refunding','refunded'].includes(row.state),
       currentPaid:['paid','recovered'].includes(row.state)&&due>0&&received>=due};
     // Evaluate both sides of the stored order evidence before applying date or channel filters.
+    if(row.web_id)result.push({...facts,thread:conversionThreadKey('web',row.web_id)});
     if(row.wa_id)result.push({...facts,thread:conversionThreadKey('whatsapp',row.wa_id)});
     if(row.service_id&&['web','whatsapp'].includes(row.service_channel))result.push({...facts,thread:conversionThreadKey(row.service_channel,row.service_id)});
   }

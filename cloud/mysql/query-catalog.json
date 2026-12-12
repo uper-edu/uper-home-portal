@@ -2669,6 +2669,12 @@
       "server/portal/whatsappPrefill.ts"
     ]
   },
+  "SELECT c.id FROM conversations c\n    JOIN consultation_records cr ON cr.environment=:p1 AND cr.channel='web' AND cr.conversation_id=c.id\n    JOIN messages m ON m.conversation_id=c.id AND m.id=:p4 AND m.role='assistant' AND m.status='completed'\n      AND JSON_TYPE(m.metadata->'$.enrollment')='OBJECT'\n    WHERE c.visitor_id=:p2 AND c.id=:p3": {
+    "sql": "SELECT c.id FROM conversations c\n    JOIN consultation_records cr ON cr.environment=:p1 AND cr.channel='web' AND cr.conversation_id=c.id\n    JOIN messages m ON m.conversation_id=c.id AND m.id=:p4 AND m.role='assistant' AND m.status='completed'\n      AND JSON_TYPE(m.metadata->'$.enrollment')='OBJECT'\n    WHERE c.visitor_id=:p2 AND c.id=:p3",
+    "sources": [
+      "server/portal/consultationOrderOrigin.ts"
+    ]
+  },
   "SELECT c.id,c.lead_id,c.source,i.data FROM whatsapp_conversations c\n  JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id\n  JOIN portal_leads l ON l.id=c.lead_id\n  WHERE c.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n   AND SHA2(i.data->>'$.waId',256)=:p3 ORDER BY c.updated_at DESC,c.id LIMIT 1": {
     "sql": "SELECT c.id,c.lead_id,c.source,i.data FROM whatsapp_conversations c\n  JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id\n  JOIN portal_leads l ON l.id=c.lead_id\n  WHERE c.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n   AND SHA2(i.data->>'$.waId',256)=:p3 ORDER BY c.updated_at DESC,c.id LIMIT 1",
     "sources": [
