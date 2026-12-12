@@ -4457,12 +4457,6 @@
       "server/portal/receptionRoutes.ts"
     ]
   },
-  "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30": {
-    "sql": "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",
-    "sources": [
-      "server/portal/whatsappWorker.ts"
-    ]
-  },
   "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 30": {
     "sql": "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' ORDER BY created_at DESC,id DESC LIMIT 30",
     "sources": [
@@ -4471,6 +4465,12 @@
   },
   "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) ORDER BY created_at,id": {
     "sql": "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) ORDER BY created_at,id",
+    "sources": [
+      "server/portal/whatsappWorker.ts"
+    ]
+  },
+  "SELECT id,direction,body,kind,data,created_at,actor FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30": {
+    "sql": "SELECT id,direction,body,kind,data,created_at,actor FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",
     "sources": [
       "server/portal/whatsappWorker.ts"
     ]

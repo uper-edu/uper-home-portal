@@ -29,6 +29,14 @@ import {applyWhatsAppConsultationService} from './consultationServices.ts';
 import {consultationModelContext,readConsultationRecord,recordConsultationDecision,type ConsultationRecord} from './consultationRecords.ts';
 import type {ConsultationDecision} from '../../src/utils/consultationRecord.ts';
 type Transaction=<T>(work:(db:any)=>Promise<T>)=>Promise<T>;
+export function lateWhatsAppBatch(messages:{id:string;direction:string;created_at:string;actor?:string}[],pendingIds:string[]){
+  const pending=new Set(pendingIds);
+  const current=messages.filter(message=>message.direction==='in'&&pending.has(message.id));
+  if(!current.length||current.length!==pending.size)return false;
+  const latest=Math.max(...current.map(message=>crmInstant(message.created_at)?.getTime()??Infinity));
+  return messages.some(message=>message.direction==='out'&&message.actor!=='enrollment'&&message.actor!=='service'&&
+    (crmInstant(message.created_at)?.getTime()??0)>latest+1000);
+}
 export async function processWhatsApp({transaction,consult=whatsappConsultation,contactReview=reviewContactInstructions,clock=new Date(),conversationId}:{transaction:Transaction;consult?:typeof whatsappConsultation;contactReview?:typeof reviewContactInstructions;clock?:Date;conversationId?:string}){
   const env=waEnvironment();
   const job:any=await transaction(async db=>{
@@ -66,10 +74,16 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     const service=receptionServiceState({channel:'whatsapp',control:row.control,mode:reception?.mode,ownerId:row.owner_id??reception?.owner_id,help:reception?.data.help,automation:reception?.data.automation});
     if(!service.canGenerate){await deferReceptionMessages(db,row.id,jobs.map((j:any)=>j.message_id),service.code??'manual');return;}
     for(const j of jobs)await db.query("UPDATE whatsapp_jobs SET state='processing',claimed_at=:p3 WHERE environment=:p1 AND id=:p2",[env,j.id,clock]);
-    const messages=(await db.query("SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",[env,row.id])).rows.reverse().filter((m:any)=>!['enrollment_prefill','enrollment_notice_permission'].includes(m.data?.purpose));
+    const messages=(await db.query("SELECT id,direction,body,kind,data,created_at,actor FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",[env,row.id])).rows.reverse().filter((m:any)=>!['enrollment_prefill','enrollment_notice_permission'].includes(m.data?.purpose));
     // The history window must never drop current batched attachments or captions.
     const missing=jobs.map((j:any)=>j.message_id).filter((id:string)=>!messages.some((m:any)=>m.id===id));
     if(missing.length){const extra=(await db.query("SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) ORDER BY created_at,id",[env,row.id,JSON.stringify(missing)])).rows;messages.push(...extra);messages.sort((a:any,b:any)=>(crmInstant(a.created_at)?.getTime()??0)-(crmInstant(b.created_at)?.getTime()??0)||a.id.localeCompare(b.id));}
+    const batchIds=jobs.map((entry:any)=>entry.message_id);
+    if(lateWhatsAppBatch(messages,batchIds)){
+      await deferReceptionMessages(db,row.id,batchIds,'late_inbound');
+      await raiseReceptionHelp(db,'whatsapp',row.id,'A delayed message arrived after a reply. Check for unanswered questions before replying.',batchIds[0],row.lead_id,clock,{code:'late_inbound',evidenceIds:batchIds});
+      return {late:true,conversation:row};
+    }
     const latest=messages.filter((m:any)=>m.direction==='in').at(-1);
     const selection=latest&&jobs.some((j:any)=>j.message_id===latest.id)?await resolveWhatsAppClassSelection(db,row,latest):null;
     const monitorSettings=await readWhatsAppSettings(db);
@@ -77,6 +91,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     return {conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:jobs.map((j:any)=>j.message_id),messages,selection,selectionSubject,verifiedContext:receptionVerifiedContext(reception),settingsRevision:monitorSettings.revision,monitorMode:monitorSettings.mode,contactPolicyReviewed:reception?.data.contactReviewVersion===1};
   });
   if(!job)return;
+  if(job.late){publishReceptionChange('whatsapp',job.conversation.id);return {state:'late_inbound'};}
   if(job.contactReviewOnly){
     let decision:Awaited<ReturnType<typeof reviewContactInstructions>>|undefined;
     let reviewFailure:any;
