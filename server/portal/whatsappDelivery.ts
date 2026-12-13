@@ -102,7 +102,9 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
     const pendingContact=await contactReviewPending(db,conversation.id);
     const template=message.data?.template?(await db.query("SELECT name,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",[env,message.data.template.name,message.data.template.language])).rows[0]:null;
     const rendered=template&&renderWhatsAppTemplate(template.data,message.data.template);
-    const basis=template?templateContactBasis(contact?.profile,template.category,message.data.template.purpose,message.id):undefined;
+    const windowReply=message.data?.template?.basisId==='current-service-window';
+    const basis=template?templateContactBasis(contact?.profile,template.category,message.data.template.purpose,message.id,
+      windowReply&&!!contact&&!!message.data.contactReplyTo?.length&&customerWindow(conversation.last_inbound_at,clock.getTime())):undefined;
     if(rendered)message.data.templateComponents=rendered.components;
     let nativeValid=true;try{whatsAppNativeContent(settings,message);}catch(error){reportFailure('whatsapp.native_invalid',error);nativeValid=false;}
     let state:string='cancelled',reason:string|undefined,providerId:string|undefined,retryAt:string|null=null;

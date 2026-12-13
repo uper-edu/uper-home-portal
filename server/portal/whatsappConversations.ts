@@ -93,7 +93,9 @@ export async function whatsappReply(db:any,employee:Employee,id:string,body:any,
       if(!approved||template.name==='hello_world'||!['UTILITY','MARKETING'].includes(approved.category)||!contactPurposes.includes(template.purpose)||!Array.isArray(template.parameters)||template.parameters.some((p:any)=>typeof p!=='string'||!p.trim()||p.length>500))invalid('whatsapp_template_unavailable');
       const rendered=renderWhatsAppTemplate(approved.data,template);
       if(rendered===null)invalid('whatsapp_template_parameters_invalid');
-      const basis=templateContactBasis(contact?.customer?.profile,approved.category,template.purpose);
+      const basis=templateContactBasis(contact?.customer?.profile,approved.category,template.purpose,undefined,
+        !!contact?.customer&&replyIds.length>0&&customerWindow(row.last_inbound_at,now.getTime()));
+      if(basis.basisId==='current-service-window')await assertContactReply(db,id,row.lead_id,replyIds);
       if(!basis.allowed)invalid(basis.reason??'customer_request_required',409);
       template.basisId=basis.basisId;
       await claimContactRequest(db,contact!.customer,template.purpose,basis.basisId!,mid);
