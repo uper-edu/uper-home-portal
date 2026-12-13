@@ -47,7 +47,7 @@ export function readContactDecision(value:any,messages:{id:string;body:string}[]
  if(['web','whatsapp','all'].includes(value.stop)&&(value.service||value.followup!=='none'))return;
  return {stop:value.stop,service:value.service,followup:value.followup,evidence:value.evidence.map((e:any)=>({messageId:e.messageId,quote:e.quote}))};
 }
-export function templateContactBasis(profile:any,category:string,purpose:ContactPurpose,messageId?:string){
+export function templateContactBasis(profile:any,category:string,purpose:ContactPurpose,messageId?:string,openWindow=false){
  if(!['UTILITY','MARKETING'].includes(category)||!contactPurposes.includes(purpose))return {allowed:false,reason:'template_unavailable'};
  const stops=contactStops(profile,'whatsapp',category==='MARKETING');
  const request=contactRequest(profile,purpose);
@@ -56,6 +56,8 @@ export function templateContactBasis(profile:any,category:string,purpose:Contact
  if(stops.some(({scope,evidence})=>!request||Date.parse(request.at)<=Date.parse(evidence.at)||
    (scope==='marketing'||scope==='whatsapp_marketing')&&purpose==='answer'))return {allowed:false,reason:'contact_stopped'};
  if(request&&!request.fulfilledBy&&(!request.claimedBy||request.claimedBy===messageId))return {allowed:true,basisId:request.id,purpose};
+ if(openWindow&&category==='UTILITY'&&purpose==='answer'&&!stops.length&&(!request?.claimedBy||request.fulfilledBy))
+   return {allowed:true,basisId:'current-service-window',purpose};
  // An older service-contact record never grants general marketing permission.
  if(category==='UTILITY'&&purpose==='answer'&&profile?.whatsappFollowupAllowed===true)return {allowed:true,basisId:'legacy-service',purpose};
  return {allowed:false,reason:'customer_request_required'};
