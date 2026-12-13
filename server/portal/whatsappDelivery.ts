@@ -104,11 +104,13 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
     const rendered=template&&renderWhatsAppTemplate(template.data,message.data.template);
     const windowReply=message.data?.template?.basisId==='current-service-window';
     const basis=template?templateContactBasis(contact?.profile,template.category,message.data.template.purpose,message.id,
-      windowReply&&!!contact&&!!message.data.contactReplyTo?.length&&customerWindow(conversation.last_inbound_at,clock.getTime())):undefined;
+      windowReply&&!!contact&&!!message.data.contactReplyTo?.length&&customerWindow(conversation.last_inbound_at,clock.getTime()),
+      !!contact&&message.data.template.basisId==='manual-marketing'&&!['ai','service'].includes(message.actor)):undefined;
     if(rendered)message.data.templateComponents=rendered.components;
     let nativeValid=true;try{whatsAppNativeContent(settings,message);}catch(error){reportFailure('whatsapp.native_invalid',error);nativeValid=false;}
     let state:string='cancelled',reason:string|undefined,providerId:string|undefined,retryAt:string|null=null;
     if(pendingContact){state='pending';reason='contact_review_required';}
+    else if(message.data?.freeEntryUntil&&!(Date.parse(message.data.freeEntryUntil)>clock.getTime()))reason='whatsapp_charge_confirmation_required';
     else if(!aiTemplateSendingAllowed(settings,message))reason='ai_template_sending_disabled';
     else if(!message.data?.template&&!contactServiceReplyAllowed(contact?.profile,message.data?.contactReplyTo??message.data?.receptionReplyTo??[],contactThread?.data.contactServiceReturn))reason='contact_stopped';
     else if(message.data?.settingsRevision!==settings.revision||message.data?.mode!==settings.mode)reason='settings_changed';

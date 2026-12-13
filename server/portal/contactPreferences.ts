@@ -83,7 +83,7 @@ export async function assertContactReply(db:any,id:string,leadId:string,replyIds
  return {customer,thread};
 }
 export async function claimContactRequest(db:any,customer:any,purpose:ContactPurpose,basisId:string,messageId:string,finish?:'fulfilled'|'released'){
- if(basisId==='legacy-service'||basisId==='current-service-window')return;
+ if(basisId==='legacy-service'||basisId==='current-service-window'||basisId==='manual-marketing')return;
  const policy=contactPreferences(customer.profile),request=policy.requests[purpose];
  if(!request||request.id!==basisId||request.fulfilledBy||request.claimedBy&&request.claimedBy!==messageId)invalid('customer_request_unavailable',409);
  if(finish==='fulfilled'&&purpose==='marketing')delete request.claimedBy;else if(finish==='fulfilled')request.fulfilledBy=messageId;else if(finish==='released')delete request.claimedBy;else request.claimedBy=messageId;

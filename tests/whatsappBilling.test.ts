@@ -40,3 +40,12 @@ test('official billable and free counts do not require prices or infer free from
  assert.deepEqual(billingOfficialCounts(points),{paid:7,free:190,unknown:2,total:199});assert.deepEqual(points,before);
  assert.deepEqual(billingOfficialCounts([]),{paid:0,free:0,unknown:0,total:0});
 });
+import {sendCharge} from '../src/utils/whatsappBilling.ts';
+test('charge confirmation depends on the individual message and current window',()=>{
+ const billing={previews:[{category:'marketing',state:'paid',unitPrice:'120',currency:'IDR'},{category:'service',state:'free_entry_point',expiresAt:new Date(1000).toISOString()}]};
+ assert.deepEqual(sendCharge(billing,'marketing',999),{paid:true,amount:'120 IDR'});
+ assert.equal(sendCharge(billing,'service',999),null);
+ assert.ok(sendCharge(billing,'service',1000));
+ assert.ok(sendCharge(undefined,'utility'));
+ for(const state of ['quota_unknown','free_tier_estimate','unknown'])assert.ok(sendCharge({previews:[{category:'service',state}]},'service'));
+});
