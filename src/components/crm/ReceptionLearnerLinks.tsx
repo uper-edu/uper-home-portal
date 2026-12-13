@@ -141,11 +141,11 @@ export function ReceptionLearnerLinks({ lang, isLight, channel, conversationId, 
             const copyLabel = t('复制', 'Copy', 'Salin');
             const openLabel = t('打开', 'Open', 'Buka') + ' · ' + name;
             return <li className="reception-learner-row" key={path}>
-              <span className="reception-learner-name">{name}
-                {action&&onPreview&&<button className="admin-compact-action learner-send" type="button"
+              <span className="reception-learner-name">{name}</span>
+                {action&&onPreview&&<button className="learner-send" type="button"
+                  aria-label={t('发送给客户','Send to customer','Kirim ke pelanggan')+' · '+name}
                   onClick={()=>{panel.current?.hidePopover();onPreview({path,name,...action});}}>
-                  {t('发送给客户','Send to customer','Kirim ke pelanggan')}</button>}
-              </span>
+                  {t('发送给客户','Send','Kirim')}</button>}
               <button type="button" className="admin-compact-action reception-learner-copy"
                 aria-label={copyLabel + ' · ' + name} title={copyLabel + ' · ' + name} onClick={() => void copy(path, url)}>
                 <CopyIcon size={15} aria-hidden="true" />{copyLabel}

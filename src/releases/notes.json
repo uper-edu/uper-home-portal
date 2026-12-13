@@ -1,5 +1,17 @@
 [
   {
+    "id": "20261213111408",
+    "notice": {
+      "zh": ["客户资料中的快捷链接可在同一行选择发送、复制或打开。", "WhatsApp 发送前可修改默认话术，按钮和链接保持不变。"],
+      "en": ["Send, copy or open a quick link in one row in the customer profile.", "Edit the WhatsApp message before sending without changing the button or destination."],
+      "id": ["Kirim, salin, atau buka tautan cepat dari satu baris di profil pelanggan.", "Ubah pesan WhatsApp sebelum mengirim tanpa mengubah tombol atau tujuan."]
+    },
+    "teams": ["sales"],
+    "zh": ["WhatsApp 快捷链接与话术编辑", "销售可在发送前修改链接说明。"],
+    "en": ["WhatsApp quick links and editable messages", "Sales can edit the message before sending."],
+    "indonesian": ["Tautan cepat dan pesan WhatsApp", "Tim penjualan dapat mengedit pesan sebelum mengirim."]
+  },
+  {
     "id": "20261213093252",
     "notice": {
       "zh": [
