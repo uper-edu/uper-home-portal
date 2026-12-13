@@ -54,7 +54,7 @@ Langkah ini hanya membuat draf yang dapat disunting dan **tidak mengirim pesan s
 | Biaya belum dapat dipastikan | Periksa peringatan kemungkinan biaya sebelum melanjutkan. |
 
 - Periksa perkiraan biaya sebelum mengirim. Nominal dapat ditampilkan jika tarif yang valid sudah diatur.
-- **Setiap pesan manual yang berbayar atau mungkin berbayar harus dikonfirmasi secara terpisah.** Periksa isi dan biaya pada dialog sebelum memilih Konfirmasi kirim.
+- **Konfirmasi hanya pesan manual yang ditandai berbayar.** Perkiraan gratis dan biaya yang belum pasti tidak memunculkan dialog. Biaya yang belum pasti tidak berarti gratis. Periksa isi dan biaya pada dialog sebelum memilih Konfirmasi kirim.
 - Jika dibatalkan, draf tetap tersimpan. Bila status pengiriman belum jelas, periksa pesan asli dan jangan mengirim ulang berulang kali.
 - Periksa biaya aktual setelah pengiriman. Atur frekuensi tindak lanjut agar tidak mengirim pesan pemasaran yang tidak perlu atau membayar dua kali.
 

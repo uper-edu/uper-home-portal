@@ -1,3 +1,5 @@
+import {billingQuota} from './whatsappBilling.ts';
+import {billingPreview,sendCharge} from '../../src/utils/whatsappBilling.ts';
 import {learnerButton,prepareLearnerLinks} from './learnerActions.ts';
 import {contactServiceReplyAllowed,templateContactBasis,contactPurposes} from '../../src/utils/contactPreferences.ts';
 import {renderWhatsAppTemplate} from '../../src/utils/whatsappTemplate.ts';
@@ -104,7 +106,12 @@ export async function whatsappReply(db:any,employee:Employee,id:string,body:any,
       if(rendered.text.length>4000)invalid('whatsapp_message_invalid');
     }
     const settings=await readWhatsAppSettings(db);
-    if(reception&&body.kind!=='note'&&settings.mode!=='simulation'&&body.chargeConfirmed!==true&&!(Date.parse(body.freeEntryUntil)>now.getTime()))invalid('whatsapp_charge_confirmation_required',409);
+    if(reception&&body.kind!=='note'&&settings.mode!=='simulation'&&body.chargeConfirmed!==true&&!(Date.parse(body.freeEntryUntil)>now.getTime())){
+      const category=approved?approved.category.toLowerCase():'service';
+      const quota=category==='service'?await billingQuota(db,settings,now):{};
+      const preview=billingPreview({...quota,category,mode:settings.mode,lastInboundAt:row.last_inbound_at,now:now.getTime()});
+      if(sendCharge({previews:[{category,...preview}]},category,now.getTime()))invalid('whatsapp_charge_confirmation_required',409);
+    }
     let button;
     if(body.learnerPath!==undefined){
       if(!reception||reception.transcriptOnly||(!salesInboxReader(employee)&&!employee.permissions.includes('crm.assign')))invalid('reception_forbidden',403);

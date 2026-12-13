@@ -59,7 +59,7 @@ export function billingPreview({mode,lastInboundAt,freeEntryWindow,knownFreeUsed
 }
 export function sendCharge(billing:any,category:string,now=Date.now()){
  const preview=billing?.previews?.find((item:any)=>item.category===category);
- if(preview?.state==='simulation'||(preview?.state==='free_entry_point'&&Date.parse(preview.expiresAt)>now))return null;
+ if(preview?.state!=='paid'||(preview.expiresAt&&!(Date.parse(preview.expiresAt)>now)))return null;
  const amount=preview?.state==='paid'&&Number(preview.unitPrice)>0&&/^[A-Z]{3}$/.test(preview.currency??'')?`${preview.unitPrice} ${preview.currency}`:'';
  return {paid:preview?.state==='paid',amount};
 }

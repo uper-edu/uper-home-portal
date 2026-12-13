@@ -1,5 +1,10 @@
 /* Conversation workspace only. The CRM shell and the standalone entry share these rules. */
-.reception-confirm-message {max-height:30dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere}
+.reception-confirm-fee {display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;background:var(--admin-warning-bg);color:var(--admin-warning);padding:12px 16px;border-radius:10px;margin-bottom:8px}
+.reception-confirm-message {padding:14px 16px;border:1px solid var(--admin-border);border-radius:12px;background:var(--admin-surface)}
+.reception-confirm-message strong {font-size:13px;color:var(--admin-muted)}
+.reception-confirm-message p {margin:6px 0 0;max-height:26dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;color:var(--admin-text)}
+.admin-confirmation:has(.reception-confirm-message) .admin-confirmation-actions button {min-height:44px;border-radius:10px;padding-inline:18px}
+.admin-confirmation:has(.reception-confirm-message) .admin-confirmation-actions [data-confirm] {background:var(--admin-action-fill);color:var(--admin-on-action);border-color:var(--admin-action-fill);font-weight:600}
 .reception-template-send {display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end}
 .reception-template-send button {white-space:nowrap; min-height:40px}
 .reception-requests {max-height:25dvh; overflow-y:auto; margin-bottom:8px}

@@ -218,7 +218,7 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
  const shownMessages=recordFocus?.kind==='message'?(recordEvidence?.messages??[]):detail?.messages??[];
  const recordError=t('找不到这条记录，或你已无权查看。','This record is unavailable or outside your access.','Catatan ini tidak tersedia atau di luar akses Anda.');
  const backToMonitor=t('返回咨询监控','Back to consultation monitor','Kembali ke pemantauan konsultasi');
- const [confirmation,setConfirmation]=useState<{key:string;revision:number;charge:ReturnType<typeof sendCharge>;manual:boolean;text:string;resolve:(ok:boolean)=>void}>();
+ const [confirmation,setConfirmation]=useState<{key:string;revision:number;charge:NonNullable<ReturnType<typeof sendCharge>>;text:string;resolve:(ok:boolean)=>void}>();
  useEffect(()=>{if(!confirmation)return;return ()=>confirmation.resolve(false);},[confirmation]);
  useEffect(()=>{if(confirmation&&(selected!==confirmation.key||c?.revision!==confirmation.revision||frozen))setConfirmation(undefined);},[selected,c?.revision,frozen,confirmation]);
  const followPaused=!!confirmation||frozen||busy||!!uncertain||!!dialog||!!draftReplacement||!!recordFocus;
@@ -302,9 +302,9 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
    const template=extra.template;
    const category=template?detail.templates?.find((item:any)=>item.name===template.name&&item.language===template.language)?.category?.toLowerCase():'service';
    const charge=sendCharge(detail.billing,category??'unknown');
-   if(charge||extra.manualMarketing){
+   if(charge){
     if(confirmation)return;
-    const accepted=await new Promise<boolean>(resolve=>setConfirmation({key,revision:target.revision,charge,manual:!!extra.manualMarketing,text:extra.text,resolve}));
+    const accepted=await new Promise<boolean>(resolve=>setConfirmation({key,revision:target.revision,charge,text:extra.text,resolve}));
     if(!accepted||key!==selectedRef.current||sending.current||target.revision!==detailRef.current?.thread?.revision)return;
     extra={...extra,chargeConfirmed:!!charge};
    }
@@ -479,12 +479,12 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
   </CrmOperationLayer>}
   {dialog&&detail&&audit?.key===selected&&<CrmOperationLayer customerContext={false} title={t('发送状态与回传记录','Sending status & conversion records','Status pengiriman & catatan konversi')} context={c?.name} lang={lang} isLight={isLight} onClose={()=>setDialog(null)}><ReceptionDiagnostics diagnostics={audit.records.diagnostics} conversions={audit.records.conversions} consultation={detail?.consultation} thread={c} lang={lang}/><p>{t('结果未知时只核对回执，不重发。','For an unknown result, check receipts; never resend.','Jika hasil belum pasti, periksa tanda terima; jangan kirim ulang.')}</p></CrmOperationLayer>}
   {confirmation&&confirmation.key===selected&&<AdminConfirmation light={isLight}
-   title={confirmation.charge?t('确认发送收费消息？','Confirm possible charges','Konfirmasi biaya pesan'):t('确认营销跟进','Confirm marketing follow-up','Konfirmasi tindak lanjut pemasaran')}
-   description={<>{confirmation.charge&&<strong>{confirmation.charge.paid?t('预计计费 1 条','1 billable message expected','Perkiraan 1 pesan berbayar'):t('本条消息可能收费','This message may incur a fee','Pesan ini mungkin dikenai biaya')} {confirmation.charge.amount}{t('，最终以 Meta 账单为准。','. Final charges depend on Meta.','. Biaya akhir sesuai tagihan Meta.')}</strong>}{confirmation.manual&&t('请确认客户同意接收本次营销消息。',' Confirm the customer agreed to receive this marketing message.',' Pastikan pelanggan menyetujui pesan pemasaran ini.')}</>}
+   title={t('确认发送收费消息？','Send a billable message?','Kirim pesan berbayar?')}
+   description={<><span className="reception-confirm-fee"><strong>{t('预计计费 1 条','1 billable message','1 pesan berbayar')}</strong>{confirmation.charge.amount&&<b>{confirmation.charge.amount}</b>}</span>{t('实际费用以 Meta 送达回执和账单为准。','Final charges depend on Meta delivery receipts and billing.','Biaya akhir mengikuti bukti pengiriman dan tagihan Meta.')}</>}
    cancelLabel={t('取消','Cancel','Batal')} confirmLabel={t('确认发送','Confirm send','Konfirmasi kirim')}
    confirmDisabled={!!busy||!!uncertain||!mine||frozen||!!c?.contactReviewPending||needsChoice}
    onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{confirmation.resolve(true);setConfirmation(undefined);}}>
-   <p className="reception-confirm-message">{confirmation.text}</p>
+   <div className="reception-confirm-message"><strong>{t('消息预览','Message preview','Pratinjau pesan')}</strong><p>{confirmation.text}</p></div>
   </AdminConfirmation>}
   {returnAuto&&<AdminDiscardDialog isLight={isLight} lang={lang} title={t('结束人工并恢复自动？','End manual service and resume automatic replies?','Akhiri layanan manual dan lanjutkan otomatis?')} description={t('仍有问题尚未确认送达。求助会保留；仅续接本版待回复的新消息，不重发已接受或结果未知的消息。','Some replies have no confirmed delivery. Keep the help request and continue only new pending messages; accepted or uncertain sends are never replayed.','Sebagian balasan belum dipastikan sampai. Simpan bantuan dan lanjutkan pesan baru yang tertunda; pengiriman diterima atau tidak pasti tidak diulang.')} keepLabel={t('继续人工接待','Keep manual service','Tetap layanan manual')} discardLabel={t('恢复自动，保留求助','Resume and keep help','Lanjutkan dan simpan bantuan')} onKeep={()=>setReturnAuto(false)} onDiscard={()=>{setReturnAuto(false);void mutate('actions',{action:'finish',acknowledgePending:true});}}/>}
   {draftReplacement&&<AdminDiscardDialog isLight={isLight} lang={lang} title={t('替换当前草稿？','Replace current draft?','Ganti draf saat ini?')} description={t('新内容会替换这条未发送的草稿，不会发送消息。','New text replaces this unsent draft. No message is sent.','Teks baru menggantikan draf yang belum dikirim ini. Tidak ada pesan dikirim.')} keepLabel={t('保留草稿','Keep draft','Simpan draf')} discardLabel={t('替换草稿','Replace draft','Ganti draf')} onKeep={()=>setDraftReplacement(null)} onDiscard={()=>{if(draftReplacement.key===selectedRef.current){updateDraft(draftReplacement.text);requestAnimationFrame(()=>compose.current?.focus());}setDraftReplacement(null);}}/>}
