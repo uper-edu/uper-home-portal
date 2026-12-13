@@ -5470,12 +5470,6 @@
       "cloud/mysql/startup-database.mjs"
     ]
   },
-  "SELECT name,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')": {
-    "sql": "SELECT name,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",
-    "sources": [
-      "server/portal/whatsappDelivery.ts"
-    ]
-  },
   "SELECT name,language,category,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')": {
     "sql": "SELECT name,language,category,data FROM whatsapp_templates WHERE environment=:p1 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",
     "sources": [
@@ -5492,6 +5486,12 @@
     "sql": "SELECT name,language,status,category,data FROM whatsapp_templates WHERE environment=:p1 ORDER BY language,name",
     "sources": [
       "server/portal/whatsappTemplates.ts"
+    ]
+  },
+  "SELECT name,language,status,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')": {
+    "sql": "SELECT name,language,status,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",
+    "sources": [
+      "server/portal/whatsappDelivery.ts"
     ]
   },
   "SELECT NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.tier')),'null') tier,NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.currentStage')),'null') state,NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.team')),'null') team FROM portal_leads": {

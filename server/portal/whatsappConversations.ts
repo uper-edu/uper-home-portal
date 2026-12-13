@@ -1,10 +1,11 @@
 import {selectedInquiry} from '../../src/utils/contactInquiry.ts';
-import {contactStop,contactServiceReplyAllowed,templateContactBasis,contactPurposes} from '../../src/utils/contactPreferences.ts';
+import {withTemplateAdviceVersion} from './whatsappTemplateAdvice.ts';
+import {withThreadContactStops,contactStop,contactServiceReplyAllowed,templateContactBasis,contactPurposes} from '../../src/utils/contactPreferences.ts';
 import {billingQuota} from './whatsappBilling.ts';
 import {billingPreview,sendCharge} from '../../src/utils/whatsappBilling.ts';
 import {learnerButton,prepareLearnerLinks} from './learnerActions.ts';
 import {renderWhatsAppTemplate} from '../../src/utils/whatsappTemplate.ts';
-import {assertContactReply,currentContact,claimContactRequest,applyContactDecision} from './contactPreferences.ts';
+import {assertContactReply,currentContact,claimContactRequest,applyContactDecision,contactReviewPending} from './contactPreferences.ts';
 import {receptionServicePolicy} from '../../src/utils/receptionService.ts';
 import {releaseReceptionReplyCoverage} from './receptionPending.ts';
 import {randomUUID} from 'node:crypto';
@@ -99,9 +100,13 @@ export async function whatsappReply(db:any,employee:Employee,id:string,body:any,
       if(!approved||template.name==='hello_world'||!['UTILITY','MARKETING'].includes(approved.category)||!contactPurposes.includes(template.purpose)||!Array.isArray(template.parameters)||template.parameters.some((p:any)=>typeof p!=='string'||!p.trim()||p.length>500))invalid('whatsapp_template_unavailable');
       const rendered=renderWhatsAppTemplate(approved.data,template);
       if(rendered===null)invalid('whatsapp_template_parameters_invalid');
-      const basis=templateContactBasis(contact?.customer?.profile,approved.category,template.purpose,undefined,
+      if(approved.category==='MARKETING'&&await contactReviewPending(db,id))invalid('contact_review_required',409);
+      const {receptionThread}=await import('./reception.ts');
+      const thread=await receptionThread(db,'whatsapp',id,false,true);
+      const profile=withThreadContactStops(contact?.customer?.profile??{},thread?.data.contactPreferences);
+      const basis=templateContactBasis(profile,approved.category,template.purpose,undefined,
         !!contact?.customer&&replyIds.length>0&&customerWindow(row.last_inbound_at,now.getTime()),
-        !!reception&&!!contact?.customer&&body.manualMarketing===true,id);
+        !!reception&&!!contact?.customer&&body.manualMarketing===true,id,withTemplateAdviceVersion(approved));
       if(basis.basisId==='current-service-window')await assertContactReply(db,id,row.lead_id,replyIds);
       if(!basis.allowed)invalid(basis.reason??'customer_request_required',409);
       template.basisId=basis.basisId;

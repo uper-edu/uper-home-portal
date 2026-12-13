@@ -14,7 +14,22 @@ export type ContactPurpose='answer'|'schedule'|'price'|'marketing';
 export const contactPurposes:ContactPurpose[]=['answer','schedule','price','marketing'];
 export const contactTopics=['trial','business_video','timetable','interest_check'] as const;
 export type ContactTopic=typeof contactTopics[number];
-// Descriptive evidence only. Never used by templateContactBasis or delivery.
+export const wakeTemplates=[
+ {name:'uper_trial_class_wakeup_id_01',topic:'trial'},
+ {name:'customer_wake_up_call_02',topic:'business_video'},
+ {name:'customer_wake_up_call_03',topic:'timetable'},
+ {name:'customer_wake_up_call_04',topic:'interest_check'}
+] as const;
+type MarketingTemplate={name:string;language:string;category:string;status:string;adviceVerified?:boolean};
+// Verification comes from the approved catalog, never from the reply payload.
+function verifiedMarketingTopic(template?:MarketingTemplate):ContactTopic|undefined{
+ if(template?.category!=='MARKETING'||template.status!=='APPROVED'||template.language!=='id'||template.adviceVerified!==true)return;
+ return wakeTemplates.find(item=>item.name===template.name)?.topic;
+}
+export function renewedTemplateMatches(request?:ContactRequest,template?:MarketingTemplate){
+ const topic=verifiedMarketingTopic(template);
+ return !!topic&&!!readContactAdvice(request?.advice)?.topics.includes(topic);
+}
 export type ContactAdvice={topics:ContactTopic[];frequency:'ongoing'|'once'|'limited'};
 export function readContactAdvice(value:any):ContactAdvice|undefined{
  if(!value||!['ongoing','once','limited'].includes(value.frequency)||!Array.isArray(value.topics)||
@@ -65,18 +80,23 @@ export function requestAfterStops(request:ContactRequest|undefined,stops:ReturnT
 }
 export function renewedSubscription(request:ContactRequest|undefined,stops:ReturnType<typeof contactStops>,conversationId?:string){
  return !!request&&!!stops.length&&request.purpose==='marketing'&&request.channel==='whatsapp'&&
-  !!request.conversationId&&(!conversationId||request.conversationId===conversationId)&&
+  !!request.id&&!!conversationId&&request.conversationId===conversationId&&
   !!request.messageId&&request.actor==='ai'&&!!request.quote?.trim()&&requestAfterStops(request,stops);
 }
-export function templateContactBasis(profile:any,category:string,purpose:ContactPurpose,messageId?:string,openWindow=false,manualMarketing=false,conversationId?:string){
+export function templateContactBasis(profile:any,category:string,purpose:ContactPurpose,messageId?:string,openWindow=false,manualMarketing=false,conversationId?:string,template?:MarketingTemplate){
  if(!['UTILITY','MARKETING'].includes(category)||!contactPurposes.includes(purpose))return {allowed:false,reason:'template_unavailable'};
  const stops=contactStops(profile,'whatsapp',category==='MARKETING');
  const request=contactRequest(profile,purpose);
  if(manualMarketing&&category==='MARKETING'&&purpose==='marketing'&&!stops.length&&!request)
    return {allowed:true,basisId:'manual-marketing',purpose};
- // Every applicable restriction must be respected, including an older marketing
- // stop hidden behind a newer service stop. A new question is never marketing.
- if(stops.length&&!(purpose==='marketing'?renewedSubscription(request,stops,conversationId):requestAfterStops(request,stops)))return {allowed:false,reason:'contact_stopped'};
+ // A renewed subscription lifts a stop only for the topics the customer named.
+ // Changing the selected purpose or confirming a warning must never widen it.
+ if(stops.length&&category==='MARKETING'){
+  const subscription=contactRequest(profile,'marketing');
+  if(!conversationId||!renewedSubscription(subscription,stops,conversationId))return {allowed:false,reason:'contact_stopped'};
+  if(!renewedTemplateMatches(subscription,template))return {allowed:false,reason:'marketing_topic_stopped'};
+  if(purpose!=='marketing')return {allowed:false,reason:'marketing_purpose_required'};
+ }else if(stops.length&&!(purpose==='marketing'?renewedSubscription(request,stops,conversationId):requestAfterStops(request,stops)))return {allowed:false,reason:'contact_stopped'};
  if(request&&!request.fulfilledBy&&(!request.claimedBy||request.claimedBy===messageId))return {allowed:true,basisId:request.id,purpose};
  if(openWindow&&category==='UTILITY'&&purpose==='answer'&&!stops.length&&(!request?.claimedBy||request.fulfilledBy))
    return {allowed:true,basisId:'current-service-window',purpose};

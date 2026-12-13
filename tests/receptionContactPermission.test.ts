@@ -112,11 +112,11 @@ test('new timetable subscription after opt-out changes only the renewed topic an
  assert.equal(s.state,'scoped');
  assert.equal(guidance(s),'stop stop match stop');
  assert.equal(s.records.length,2);
- assert.equal(templateContactBasis(profile({marketing:renewed},restrictions),'MARKETING','marketing',undefined,false,false,id).allowed,true);
+ assert.equal(templateContactBasis(profile({marketing:renewed},restrictions),'MARKETING','marketing',undefined,false,false,id,templates[2]).allowed,true);
  for(const update of [{at:stop.at},{at:'unavailable'},{quote:''},{conversationId:'different'},{actor:'staff'},{messageId:''}]){
   const requests={marketing:{...renewed,...update}};
   assert.equal(summary(requests,restrictions).state,'stop');
-  assert.equal(templateContactBasis(profile(requests,restrictions),'MARKETING','marketing',undefined,false,false,id).allowed,false);
+  assert.equal(templateContactBasis(profile(requests,restrictions),'MARKETING','marketing',undefined,false,false,id,templates[2]).allowed,false);
  }
  const newer={...stop,at:'2026-12-12T08:00:00Z'};
  for(const additional of [{all:newer},{marketing:{...stop,at:'?'}}]){
@@ -197,6 +197,41 @@ test('a manual follow-up is not a subscription and a later refusal blocks it at 
  assert.equal(templateContactBasis(empty,'UTILITY','answer',undefined,true,false,id).basisId,'current-service-window');
  assert.equal(templateContactBasis(empty,'UTILITY','answer','out',false,false,id).allowed,false);
  const renewed=profile({marketing},{whatsapp_marketing:stop});
- assert.equal(templateContactBasis(renewed,'MARKETING','marketing','out',false,true,'another').allowed,false);
- assert.equal(templateContactBasis(renewed,'MARKETING','marketing','out',false,true,id).basisId,marketing.id);
+ assert.equal(templateContactBasis(renewed,'MARKETING','marketing','out',false,true,'another',templates[0]).allowed,false);
+ assert.equal(templateContactBasis(renewed,'MARKETING','marketing','out',false,true,id,templates[0]).basisId,marketing.id);
+});
+
+test('after a stop only reviewed, re-requested topics can be sent, regardless of manual confirmation',()=>{
+ const stops={whatsapp_marketing:stop};
+ for(const [i,entry] of wakeTemplates.entries()){
+  const record={...marketing,advice:{topics:[entry.topic],frequency:'ongoing'}};
+  const customer=profile({marketing:record,answer,schedule:{...answer,purpose:'schedule'},price:{...answer,purpose:'price'}},stops);
+  for(const [j,template] of templates.entries()){
+   for(const purpose of ['answer','marketing','schedule','price'] as const){
+    const allowed=i===j&&purpose==='marketing';
+    for(const mid of [undefined,'queued'])assert.equal(templateContactBasis(customer,'MARKETING',purpose,mid,true,true,id,template).allowed,allowed);
+    const html=renderToStaticMarkup(React.createElement(ReceptionTemplateComposer,{
+     profile:customer,summary:summary({marketing:record},stops),templates,conversationId:id,lang:'zh',isLight:true,busy:false,
+     draft:JSON.stringify({selected:template.name+'|id',purpose,parameters:['Test']}),onDraft:noop,onSend:async()=>false
+    }));
+    assert.equal(html.includes('reception-template-send-button" disabled'),!allowed);
+    if(i!==j)assert.match(html,/不在客户已确认的重新订阅范围内/);
+   }
+  }
+ }
+});
+
+test('invalid evidence, an unknown topic or unverified template cannot reopen a marketing opt-out',()=>{
+ const t=templates[2];
+ for(const scope of ['all','marketing','whatsapp','whatsapp_marketing']){
+  const stops={[scope]:stop},customer=profile({marketing},stops);
+  for(const variant of [undefined,{...t,adviceVerified:false},{...t,name:'other'},{...t,language:'en'},{...t,status:'PAUSED'},{...t,category:'UTILITY'}]){
+   assert.equal(templateContactBasis(customer,'MARKETING','marketing',undefined,true,true,id,variant).allowed,false);
+  }
+  for(const change of [{id:''},{advice:undefined},{advice:{topics:['timetable','other'],frequency:'ongoing'}},{advice:{topics:['trial'],frequency:'once'}}]){
+   assert.equal(templateContactBasis(profile({marketing:{...marketing,...change}},stops),'MARKETING','marketing',undefined,true,true,id,t).allowed,false);
+  }
+  assert.equal(templateContactBasis(customer,'MARKETING','marketing',undefined,false,false,undefined,t).allowed,false);
+  assert.equal(contactTemplateAdvice(summary({marketing},stops),{...t,adviceVerified:false},'zh')?.kind,'stop');
+ }
 });

@@ -1,12 +1,7 @@
-import {contactScopes,renewedSubscription,contactPurposes,contactRequest,contactScopeLabel,contactStops,readContactAdvice,type ContactScope,type ContactTopic,type ContactRequest,type ContactEvidence} from './contactPreferences';
+import {wakeTemplates,renewedTemplateMatches,contactScopes,renewedSubscription,contactPurposes,contactRequest,contactScopeLabel,contactStops,readContactAdvice,type ContactScope,type ContactTopic,type ContactRequest,type ContactEvidence} from './contactPreferences';
 import type {CrmLanguage} from './crmLanguage';
 
-export const wakeTemplates=[
- {name:'uper_trial_class_wakeup_id_01',topic:'trial'},
- {name:'customer_wake_up_call_02',topic:'business_video'},
- {name:'customer_wake_up_call_03',topic:'timetable'},
- {name:'customer_wake_up_call_04',topic:'interest_check'}
-] as const;
+export {wakeTemplates} from './contactPreferences';
 export type ContactEvent={recordedAt:string;confirmed?:boolean;reviewer?:string;stop?:string;followup?:string;evidence:ContactEvidence};
 export type Basis={confirmed?:boolean;recordedAt?:string;reviewer?:string;scope?:ContactScope;request?:ContactRequest;evidence:ContactEvidence};
 type State='stop'|'review'|'missing'|'request'|'scoped'|'limited';
@@ -87,6 +82,11 @@ export const permissionText=(lang:CrmLanguage)=>{
   kinds:{match:t('可考虑发送','Consider sending','Pertimbangkan'),check:t('先核实','Review first','Periksa dulu'),avoid:t('不建议发送','Not recommended','Tidak disarankan'),stop:t('已要求停发','Opted out','Berhenti promosi')}
  };
 };
+export function marketingRestriction(reason:string|undefined,lang:CrmLanguage){
+ const {t}=permissionText(lang);
+ if(reason==='marketing_topic_stopped')return t('此模板不在客户已确认的重新订阅范围内，不能发送。请查看客户原话。','This template is outside the verified resubscription. Sending is blocked. Check the original message.','Templat ini di luar cakupan langganan ulang yang terverifikasi. Pengiriman diblokir. Periksa pesan asli.');
+ if(reason==='marketing_purpose_required')return t('此主题已重新订阅。请将联系用途选为「课程营销跟进」。','This topic was requested again. Select “Course marketing follow-up”.','Pelanggan berlangganan topik ini lagi. Pilih “Tindak lanjut promosi kursus”.');
+}
 export function contactTemplateAdvice(summary:ContactSummary,row:any,lang:CrmLanguage){
  if(summary.channel!=='whatsapp'||row?.language!=='id'||row?.category!=='MARKETING'||row?.status!=='APPROVED')return;
  const index=wakeTemplates.findIndex(v=>v.name===row.name);
@@ -95,10 +95,14 @@ export function contactTemplateAdvice(summary:ContactSummary,row:any,lang:CrmLan
  const name=topics[topic],number='0'+(index+1);
  const result=(kind:keyof typeof kinds,reason:string)=>({kind,name,number,reason,label:kinds[kind]});
  if(summary.state==='stop')return result('stop',t('客户已要求停止此类联系，重新问价不会恢复订阅。','A new enquiry does not undo this restriction.','Pertanyaan baru tidak mencabut batasan ini.'));
+ if(summary.renewed&&!renewedTemplateMatches(summary.basis?.request,row)){
+  if(row.adviceVerified&&summary.advice)return result('stop',t('重新订阅未包含此主题，原拒收要求仍适用。','This topic is outside the renewed subscription. The opt-out still applies.','Topik ini tidak termasuk langganan baru. Penolakan sebelumnya tetap berlaku.'));
+  return result('stop',t('无法核实此模板在重新订阅范围内，仍需停发。','Cannot verify this template against the renewed topics. Sending remains blocked.','Topik templat belum terverifikasi dalam langganan baru. Pengiriman tetap diblokir.'));
+ }
  if(row.adviceVerified!==true)return result('check',t('模板内容与已核对版本不一致。','Template content needs a new review.','Isi templat perlu diperiksa lagi.'));
  if(summary.pending)return result('check',t('新来信的联系要求尚未核实。','Latest contact request not verified.','Permintaan terbaru belum diverifikasi.'));
  if(summary.state==='review')return result('check',t('有订阅记录，缺少可核对的主题或原话。','Subscription lacks verified scope or evidence.','Cakupan atau bukti langganan belum jelas.'));
- if(summary.advice&&!summary.advice.topics.includes(topic))return summary.renewed?result('stop',t('重新订阅未包含此主题，原拒收要求仍适用。','This topic is outside the renewed subscription. The opt-out still applies.','Topik ini tidak termasuk langganan baru. Penolakan sebelumnya tetap berlaku.')):result('avoid',t('现有订阅未涵盖此主题。','Outside the recorded topics.','Di luar topik langganan.'));
+ if(summary.advice&&!summary.advice.topics.includes(topic))return result('avoid',t('现有订阅未涵盖此主题。','Outside the recorded topics.','Di luar topik langganan.'));
  if(summary.state==='limited')return result('check',t('先核对原话中的时间、次数和适用班次。','Check dates, frequency and classes.','Periksa waktu, frekuensi dan kelas.'));
  if(summary.advice)return result('match',({
   trial:t('已订阅试课邀请，请核实免费名额和级别。','Trial invites requested. Verify free places and levels.','Undangan diminta. Cek kuota gratis dan level.'),

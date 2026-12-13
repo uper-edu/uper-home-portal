@@ -1,6 +1,7 @@
 import {reportFailure} from '../failures.ts';
 import {recordBillingSend} from './whatsappBilling.ts';
-import {contactServiceReplyAllowed,templateContactBasis,contactStop} from '../../src/utils/contactPreferences.ts';
+import {withTemplateAdviceVersion} from './whatsappTemplateAdvice.ts';
+import {withThreadContactStops,contactRequest,contactServiceReplyAllowed,templateContactBasis,contactStop} from '../../src/utils/contactPreferences.ts';
 import {renderWhatsAppTemplate} from '../../src/utils/whatsappTemplate.ts';
 import {currentContact,contactReviewPending,claimContactRequest} from './contactPreferences.ts';
 import {receptionThread} from './reception.ts';
@@ -98,14 +99,15 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
     if(message?.state!=='sending'||!conversation)return;
     const identity=(await db.query('SELECT data FROM whatsapp_identities WHERE environment=:p1 AND id=:p2',[env,conversation.identity_id])).rows[0]?.data;
     const contact=await currentContact(db,conversation.lead_id);
-    const contactThread=await receptionThread(db,'whatsapp',conversation.id);
+    const contactThread=await receptionThread(db,'whatsapp',conversation.id,false,!!message.data?.template);
     const pendingContact=await contactReviewPending(db,conversation.id);
-    const template=message.data?.template?(await db.query("SELECT name,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",[env,message.data.template.name,message.data.template.language])).rows[0]:null;
+    const template=message.data?.template?(await db.query("SELECT name,language,status,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",[env,message.data.template.name,message.data.template.language])).rows[0]:null;
     const rendered=template&&renderWhatsAppTemplate(template.data,message.data.template);
     const windowReply=message.data?.template?.basisId==='current-service-window';
-    const basis=template?templateContactBasis(contact?.profile,template.category,message.data.template.purpose,message.id,
+    const profile=withThreadContactStops(contact?.profile??{},contactThread?.data.contactPreferences);
+    const basis=template?templateContactBasis(profile,template.category,message.data.template.purpose,message.id,
       windowReply&&!!contact&&!!message.data.contactReplyTo?.length&&customerWindow(conversation.last_inbound_at,clock.getTime()),
-      !!contact&&message.data.template.basisId==='manual-marketing'&&!['ai','service'].includes(message.actor),conversation.id):undefined;
+      !!contact&&message.data.template.basisId==='manual-marketing'&&!['ai','service'].includes(message.actor),conversation.id,withTemplateAdviceVersion(template)):undefined;
     if(rendered)message.data.templateComponents=rendered.components;
     let nativeValid=true;try{whatsAppNativeContent(settings,message);}catch(error){reportFailure('whatsapp.native_invalid',error);nativeValid=false;}
     let state:string='cancelled',reason:string|undefined,providerId:string|undefined,retryAt:string|null=null;
@@ -134,7 +136,15 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
       }
     }
     await recordBillingSend(db,settings,message,conversation,identity,state,providerId,clock,template?.category?.toLowerCase()??'service');
-    if(contact&&message.data?.template&&basis?.allowed&&basis.basisId===message.data.template.basisId&&['accepted','simulated','failed','cancelled'].includes(state))await claimContactRequest(db,contact,message.data.template.purpose,message.data.template.basisId,message.id,['accepted','simulated'].includes(state)?'fulfilled':'released');
+    // A changed topic or template may invalidate this send without replacing the request.
+    // Release only our own claim so another allowed topic is not stranded.
+    const queued=message.data?.template;
+    if(contact&&queued&&['accepted','simulated','failed','cancelled'].includes(state)){
+      const permission=contactRequest(contact.profile,queued.purpose);
+      const stillClaimed=permission&&permission.id===queued.basisId&&permission.claimedBy===message.id&&!permission.fulfilledBy;
+      if((basis?.allowed&&basis.basisId===queued.basisId)||(state==='cancelled'&&stillClaimed))
+        await claimContactRequest(db,contact,queued.purpose,queued.basisId,message.id,['accepted','simulated'].includes(state)?'fulfilled':'released');
+    }
     if(contact&&!message.data?.template&&['accepted','simulated'].includes(state)){
       const answer=(await import('../../src/utils/contactPreferences.ts')).contactPreferences(contact.profile).requests.answer;
       if(answer&&!answer.fulfilledBy&&(message.data?.contactReplyTo??message.data?.receptionReplyTo??[]).includes(answer.messageId))await claimContactRequest(db,contact,'answer',answer.id,message.id,'fulfilled');

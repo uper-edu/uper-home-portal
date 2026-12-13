@@ -17,9 +17,11 @@ test('a new actual service enquiry permits only its reply while the stop remains
 });
 test('a specific new follow-up request is scoped, claimable once, and never grants unrelated marketing',()=>{
  const p={contactPreferences:{version:1,stops:{whatsapp:stopped},requests:{schedule:request}}};
- assert.equal(templateContactBasis(p,'MARKETING','schedule').allowed,true);assert.equal(templateContactBasis(p,'MARKETING','marketing').allowed,false);
- p.contactPreferences.requests.schedule={...request,claimedBy:'message-a'} as any;assert.equal(templateContactBasis(p,'MARKETING','schedule','message-a').allowed,true);assert.equal(templateContactBasis(p,'MARKETING','schedule','message-b').allowed,false);
- p.contactPreferences.requests.schedule={...request,fulfilledBy:'message-a'} as any;assert.equal(templateContactBasis(p,'MARKETING','schedule').allowed,false);
+ // A schedule request can authorize a service notice, never reopen a marketing topic.
+ assert.equal(templateContactBasis(p,'MARKETING','schedule').allowed,false);
+ assert.equal(templateContactBasis(p,'UTILITY','schedule').allowed,true);assert.equal(templateContactBasis(p,'MARKETING','marketing').allowed,false);
+ p.contactPreferences.requests.schedule={...request,claimedBy:'message-a'} as any;assert.equal(templateContactBasis(p,'UTILITY','schedule','message-a').allowed,true);assert.equal(templateContactBasis(p,'UTILITY','schedule','message-b').allowed,false);
+ p.contactPreferences.requests.schedule={...request,fulfilledBy:'message-a'} as any;assert.equal(templateContactBasis(p,'UTILITY','schedule').allowed,false);
 });
 test('model meaning must be supported by exact current-customer evidence',()=>{
  const body='No promotions please, but how much is HSK1?',messages=[{id:'new',body},{id:'old',body:'Please contact me'}];const value={stop:'marketing',service:true,followup:'answer',evidence:[{messageId:'new',quote:body}]};assert.ok(readContactDecision(value,messages,['new']));
