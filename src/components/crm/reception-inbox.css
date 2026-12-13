@@ -1,4 +1,7 @@
 /* Conversation workspace only. The CRM shell and the standalone entry share these rules. */
+.reception-confirm-message {max-height:30dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere}
+.reception-template-send {display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end}
+.reception-template-send button {white-space:nowrap; min-height:40px}
 .reception-requests {max-height:25dvh; overflow-y:auto; margin-bottom:8px}
 .reception-request {
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 12px;

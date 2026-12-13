@@ -94,7 +94,8 @@ export async function whatsappReply(db:any,employee:Employee,id:string,body:any,
       const rendered=renderWhatsAppTemplate(approved.data,template);
       if(rendered===null)invalid('whatsapp_template_parameters_invalid');
       const basis=templateContactBasis(contact?.customer?.profile,approved.category,template.purpose,undefined,
-        !!contact?.customer&&replyIds.length>0&&customerWindow(row.last_inbound_at,now.getTime()));
+        !!contact?.customer&&replyIds.length>0&&customerWindow(row.last_inbound_at,now.getTime()),
+        !!reception&&!!contact?.customer&&body.manualMarketing===true);
       if(basis.basisId==='current-service-window')await assertContactReply(db,id,row.lead_id,replyIds);
       if(!basis.allowed)invalid(basis.reason??'customer_request_required',409);
       template.basisId=basis.basisId;
@@ -103,6 +104,7 @@ export async function whatsappReply(db:any,employee:Employee,id:string,body:any,
       if(rendered.text.length>4000)invalid('whatsapp_message_invalid');
     }
     const settings=await readWhatsAppSettings(db);
+    if(reception&&body.kind!=='note'&&settings.mode!=='simulation'&&body.chargeConfirmed!==true&&!(Date.parse(body.freeEntryUntil)>now.getTime()))invalid('whatsapp_charge_confirmation_required',409);
     let button;
     if(body.learnerPath!==undefined){
       if(!reception||reception.transcriptOnly||(!salesInboxReader(employee)&&!employee.permissions.includes('crm.assign')))invalid('reception_forbidden',403);
@@ -111,7 +113,7 @@ export async function whatsappReply(db:any,employee:Employee,id:string,body:any,
       button=learnerButton(links,body.learnerPath,body.text,row,mid,settings.enrollmentOrigin,now);
     }else if(body.kind==='interactive')invalid('whatsapp_message_invalid');
     await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11)",
-      [waEnvironment(),mid,id,body.requestId,body.kind==='note'?'note':'out',employee.id,button?'interactive':template?'template':'text',body.text.trim(),body.kind==='note'?'received':'pending',{...button,revision:row.revision,mode:settings.mode,settingsRevision:settings.revision,...(template?{template}:{}),contactReplyTo:replyIds,employeeName:employee.displayName??employee.id},now]);
+      [waEnvironment(),mid,id,body.requestId,body.kind==='note'?'note':'out',employee.id,button?'interactive':template?'template':'text',body.text.trim(),body.kind==='note'?'received':'pending',{...button,revision:row.revision,mode:settings.mode,settingsRevision:settings.revision,...(template?{template}:{}),...(reception&&body.kind!=='note'?{chargeConfirmed:body.chargeConfirmed===true,freeEntryUntil:body.chargeConfirmed===true||settings.mode==='simulation'?null:body.freeEntryUntil}:{}),contactReplyTo:replyIds,employeeName:employee.displayName??employee.id},now]);
     await db.query('UPDATE whatsapp_conversations SET updated_at=:p3 WHERE environment=:p1 AND id=:p2',[waEnvironment(),id,now]);
     await fact(db,row.lead_id,body.kind==='note'?'whatsapp.note':'whatsapp.reply.queued',employee.id,{messageId:mid,conversationId:id});
     return {messageId:mid,conversationId:id};

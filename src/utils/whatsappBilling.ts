@@ -57,6 +57,12 @@ export function billingPreview({mode,lastInboundAt,freeEntryWindow,knownFreeUsed
  if(category==='service'&&knownFreeUsed<1000&&!paidServiceSeen)return {state:knownFreeUsed>0?'free_tier_estimate':'quota_unknown',units:1};
  return {state:'paid',units:1,...(rate&&currency?{unitPrice:rate.unitPrice,currency}:{})};
 }
+export function sendCharge(billing:any,category:string,now=Date.now()){
+ const preview=billing?.previews?.find((item:any)=>item.category===category);
+ if(preview?.state==='simulation'||(preview?.state==='free_entry_point'&&Date.parse(preview.expiresAt)>now))return null;
+ const amount=preview?.state==='paid'&&Number(preview.unitPrice)>0&&/^[A-Z]{3}$/.test(preview.currency??'')?`${preview.unitPrice} ${preview.currency}`:'';
+ return {paid:preview?.state==='paid',amount};
+}
 export function billingMoney(amount:unknown,currency:string,lang='zh'){
  if(amount===null||amount===undefined||amount===''||!currency)return '—';
  return new Intl.NumberFormat(lang==='zh'?'zh-CN':lang==='id'?'id-ID':'en-US',{style:'currency',currency,maximumFractionDigits:6}).format(Number(amount));

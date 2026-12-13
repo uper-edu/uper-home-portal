@@ -16,7 +16,7 @@ import {canonicalIdentity} from './identityConsolidation.ts';
 import {readConsultationRecord} from './consultationRecords.ts';
 import {acknowledgeWebConsultationReply,bindWebConsultationReply} from './consultationFollowup.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
-import type {WhatsAppFreeEntryWindow} from '../../src/utils/whatsappWindow.ts';
+import {whatsAppWindowState,type WhatsAppFreeEntryWindow} from '../../src/utils/whatsappWindow.ts';
 import type {ReceptionChannel,ReceptionHelp,ReceptionMode} from '../../src/utils/reception.ts';
 import {receptionResponseAccepted} from '../../src/utils/reception.ts';
 export type ReceptionThread={environment:string;channel:ReceptionChannel;conversation_id:string;mode:ReceptionMode;owner_id:string|null;revision:number;data:{whatsappWindowV1?:WhatsAppFreeEntryWindow;automation?:ReceptionAutomation;help?:ReceptionHelp;draft?:string;draftFor?:string;contactPreferences?:import('../../src/utils/contactPreferences.ts').ContactPreferences;contactReviewVersion?:1;contactServiceReturn?:{messageIds:string[];stopAt:string;at:string};lastSeenAt?:string;reads?:Record<string,string>;readIds?:Record<string,string>;verifiedNotes?:{issueId:string;text:string;actor:string;at:string}[]};created_at:Date;updated_at:Date};
@@ -249,7 +249,8 @@ export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,
     if(body.kind!=='note'&&!body.template&&row.data.automation?.paused?.kind==='contact_stopped')invalid('reception_contact_stopped',409);
     const issueIds=body.kind==='note'?[]:receptionReplyIssueIds(row.data.help,body.issueIds);
     const replyTo=body.kind==='note'?[]:await validateReceptionReplyIds(db,id,body.inReplyTo);
-    const result=await whatsappReply(db,e,id,{...body,requestId:'reception:'+createHash('sha256').update(String(body.requestId)+':'+id).digest('hex'),revision:a.source.revision},new Date(),a);
+    const freeEntry=whatsAppWindowState(a.source.last_inbound_at,row.data.whatsappWindowV1).freeEntry;
+    const result=await whatsappReply(db,e,id,{...body,freeEntryUntil:freeEntry.state==='open'?freeEntry.expiresAt:null,requestId:'reception:'+createHash('sha256').update(String(body.requestId)+':'+id).digest('hex'),revision:a.source.revision},new Date(),a);
     if(body.kind!=='note'){await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.receptionReplyTo',CAST(:p4 AS JSON),'$.receptionIssueIds',CAST(:p5 AS JSON),'$.receptionHelpId',:p6) WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3",[waEnvironment(),id,result.messageId,JSON.stringify(replyTo),JSON.stringify(issueIds),row.data.help?.id??null]);await markReceptionMessageCoverage(db,id,result.messageId,replyTo,'pending',true);}
     await receptionActivity(db,row,e.id,body.kind==='note'?'note.saved':'message.submitted','submit:'+result.messageId,{messageId:result.messageId,helpId:row.data.help?.id,employeeName:e.displayName??e.id,replyMode:row.mode,aiDraftAvailable:!!row.data.draft},a.source.lead_id);
     if(body.kind!=='note'){row.data.draft='';delete row.data.draftFor;if(row.data.help&&row.data.help.state!=='resolved')row.data.help.response={messageId:result.messageId,actor:e.id,state:'pending',at:new Date().toISOString()};await saveReception(db,row);}

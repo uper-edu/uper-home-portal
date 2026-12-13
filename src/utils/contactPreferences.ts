@@ -47,10 +47,12 @@ export function readContactDecision(value:any,messages:{id:string;body:string}[]
  if(['web','whatsapp','all'].includes(value.stop)&&(value.service||value.followup!=='none'))return;
  return {stop:value.stop,service:value.service,followup:value.followup,evidence:value.evidence.map((e:any)=>({messageId:e.messageId,quote:e.quote}))};
 }
-export function templateContactBasis(profile:any,category:string,purpose:ContactPurpose,messageId?:string,openWindow=false){
+export function templateContactBasis(profile:any,category:string,purpose:ContactPurpose,messageId?:string,openWindow=false,manualMarketing=false){
  if(!['UTILITY','MARKETING'].includes(category)||!contactPurposes.includes(purpose))return {allowed:false,reason:'template_unavailable'};
  const stops=contactStops(profile,'whatsapp',category==='MARKETING');
  const request=contactRequest(profile,purpose);
+ if(manualMarketing&&category==='MARKETING'&&purpose==='marketing'&&!stops.length&&!request)
+   return {allowed:true,basisId:'manual-marketing',purpose};
  // Every applicable restriction must be respected, including an older marketing
  // stop hidden behind a newer service stop. A new question is never marketing.
  if(stops.some(({scope,evidence})=>!request||Date.parse(request.at)<=Date.parse(evidence.at)||
