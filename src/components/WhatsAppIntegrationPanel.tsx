@@ -14,7 +14,7 @@ import {AdminForm,AdminField,AdminRequiredNote} from './AdminForm';
 import {AdminFormSection,AdminFormGrid,AdminFormFeedback,type AdminFeedbackState} from './AdminFormLayout';
 import {WhatsAppTemplateList,type TemplatePreview} from './WhatsAppTemplateList';
 import type {CrmLanguage} from '../utils/crmLanguage';
-import {emptyWhatsAppSettings,waIdPattern,type WhatsAppSettings} from '../utils/whatsapp';
+import {defaultWorkerConcurrency,emptyWhatsAppSettings,waIdPattern,workerLimits,type WhatsAppSettings} from '../utils/whatsapp';
 import {whatsappNotice} from '../utils/whatsappNotices';
 
 export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChange,credential}:{lang:CrmLanguage;isLight:boolean;onDraftChange:(v:boolean)=>void;onBusyChange:(v:boolean)=>void;credential:(revision:number,onChanged:()=>void,accountReady:boolean)=>ReactNode}){
@@ -112,6 +112,10 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
             {value:'live',label:t('Production delivery','Pengiriman produksi','正式发送'),disabled:environment!=='prod',description:environment!=='prod'?t('Available only in production','Hanya tersedia di produksi','仅生产环境可用'):undefined},
           ]} onChange={v=>edit('mode',v)} lang={lang} isLight={isLight} disabled={blocked}/>
           {(draft.mode==='test')&&<AdminField required={draft.mode==='test'}>{t('Allowed test recipients (commas or new lines)','Penerima uji yang diizinkan (pisahkan dengan koma atau baris baru)','允许测试的收件人（逗号或换行分隔）')}<textarea className="admin-text-input" value={recipientText} disabled={blocked} onChange={e=>{setRecipientText(e.target.value);edit('testRecipients',parseWhatsAppTestRecipients(e.target.value));}}/><small>{t('Phone numbers need a country code without +, spaces or dashes. Commas and new lines are supported.','Nomor harus memakai kode negara tanpa +, spasi, atau tanda hubung. Pisahkan dengan koma atau baris baru.','手机号请带国家号，不加 +、空格或横线；支持逗号或换行。')}</small></AdminField>}
+        </AdminFormSection>
+        <AdminFormSection title={t('AI capacity','Kapasitas AI','AI 处理能力')} variant="card"
+          description={t(`Default: ${defaultWorkerConcurrency} per worker process. Check queue time, database capacity and provider limits before increasing.`,`Default ${defaultWorkerConcurrency} per proses. Periksa antrean, kapasitas basis data dan batas penyedia sebelum menaikkan.`,`每个 Worker 进程默认并发 ${defaultWorkerConcurrency}。调高前请检查排队时间、数据库余量和模型限流情况。`)}>
+          <AdminSingleSelect label={t('Concurrent WhatsApp tasks','Tugas WhatsApp bersamaan','WhatsApp 并发任务数')} value={String(draft.workerConcurrency??defaultWorkerConcurrency)} options={workerLimits.map(limit=>({value:String(limit),label:String(limit)}))} onChange={value=>edit('workerConcurrency',Number(value))} lang={lang} isLight={isLight} disabled={blocked}/>
         </AdminFormSection>
         <AdminFormSection title={t('AI template messages','Pesan templat AI','AI模板自动发送')} variant="card"
           description={t('Controls AI-originated approved templates only. Proactive follow-up scenarios are not enabled yet; this switch does not schedule contact.','Hanya mengatur templat disetujui yang dikirim AI. Skenario tindak lanjut proaktif belum diaktifkan; sakelar ini tidak menjadwalkan kontak.','只控制AI发送获批模板的权限。主动跟进场景尚未启用，此开关不会安排联系客户。')}>

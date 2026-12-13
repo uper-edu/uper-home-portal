@@ -11,7 +11,7 @@ import {receptionThread,raiseReceptionHelp,receptionInbound} from './reception.t
 import {receptionInstruction,receptionHelpProposal} from '../../src/utils/reception.ts';
 import {readEnrollmentRules} from './enrollmentRules.ts';
 import {closedEnrollmentChatInstruction,publicEnrollmentHistory} from './chatEnrollmentOfferings.ts';
-import {mysqlConnectionLimit} from '../../cloud/mysql/database.mjs';
+import {webChatConcurrency} from '../../cloud/mysql/database.mjs';
 import {chatAdmission} from './chatAdmission.ts';
 import {assessmentWorkspaceReply,chatWorkspaceEntry,type ChatWorkspaceEntry} from '../../src/utils/chatWorkspaceAction.ts';
 import {resolveChatLocalSchedule} from './chatLocalSchedule';
@@ -58,7 +58,7 @@ import {tx} from './store.ts';
 import {consultationSubscriptionCopy} from '../../src/utils/consultationSubscription.ts';
 import {recognizeConsultation} from './consultationRecognition.ts';
 
-const admitChat = chatAdmission(mysqlConnectionLimit-1);
+const admitChat = chatAdmission(webChatConcurrency);
 
 export function mountChat(app: Express) {
   app.get('/consultation/subscription/:action/:token',wrap(async(req,res)=>{
@@ -690,6 +690,7 @@ export function mountChat(app: Express) {
             consultationConstraints=normalized.constraints;
             recommendationDeferral=timing.waiting;
         }, {
+          channel:'web',
           blankStreamRetry: async ({provider,content}) => {
             log.warn("chat.provider_blank_stream_retry", {model:provider.model, conversationId:conv.id});
             await db.query(
@@ -710,7 +711,7 @@ export function mountChat(app: Express) {
           },
         });
         if(!introduction&&modelUsed){
-          const recognized=await recognizeConsultation({value:consultationValue,messages:[{id:userEvidenceId,text:content}],currentMessageIds:[userEvidenceId],history:rawHistory,context:consultationContext,providers,
+          const recognized=await recognizeConsultation({channel:'web',value:consultationValue,messages:[{id:userEvidenceId,text:content}],currentMessageIds:[userEvidenceId],history:rawHistory,context:consultationContext,providers,
             onCall:observeCall,
             onFailure:failure=>log.warn('chat.consultation_record_failed',{conversationId:conv.id,messageId:assistantId,...failure}),
           });

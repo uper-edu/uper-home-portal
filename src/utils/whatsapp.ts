@@ -3,13 +3,22 @@ import {enrollmentWhatsAppDefaults,enrollmentWhatsAppSettings,type EnrollmentWha
 export type WhatsAppMode = 'simulation'|'test'|'live';
 export type WhatsAppControl = 'ai'|'waiting'|'human'|'closed';
 export type WhatsAppDelivery = 'received'|'pending'|'sending'|'accepted'|'sent'|'delivered'|'read'|'failed'|'unknown'|'cancelled'|'simulated';
+export const workerLimits=[1,2,3,4,5] as const;
+export const defaultWorkerConcurrency=5;
+export function workerLimit(value:unknown){
+  return typeof value==='number'&&workerLimits.some(limit=>limit===value)?value:defaultWorkerConcurrency;
+}
 export type WhatsAppSettings = {
+  workerConcurrency:number;
+  workerRevision:number;
   revision:number; mode:WhatsAppMode; businessId:string; appId:string; wabaId:string; pageId:string;
   phoneNumberId:string; displayNumber:string; apiVersion:string; testRecipients:string[];
   messagingDatasetId:string; messagingTestCode:string;
   enrollmentOrigin:string; websiteDestination:'legacy'|'cloud_api'; enrollmentNotices:EnrollmentWhatsAppSettings; aiTemplateSendingEnabled:boolean;
 };
 export const emptyWhatsAppSettings = ():WhatsAppSettings => ({
+  workerConcurrency:defaultWorkerConcurrency,
+  workerRevision:0,
   revision:0,mode:'simulation',businessId:'',appId:'',wabaId:'',pageId:'',phoneNumberId:'',displayNumber:'',
   apiVersion:'v27.0',testRecipients:[],messagingDatasetId:'',messagingTestCode:'',
   enrollmentOrigin:'https://uperedu.com',websiteDestination:'legacy',enrollmentNotices:enrollmentWhatsAppDefaults(),aiTemplateSendingEnabled:false,
@@ -17,6 +26,7 @@ export const emptyWhatsAppSettings = ():WhatsAppSettings => ({
 export const waIdPattern=/^[A-Za-z0-9._:-]{1,191}$/;
 export function whatsAppSettings(input:unknown):WhatsAppSettings {
   const x=input as WhatsAppSettings;
+  if(x?.workerConcurrency!==undefined&&workerLimit(x.workerConcurrency)!==x.workerConcurrency)throw Object.assign(Error('whatsapp_settings_invalid'),{status:400});
   if(x?.aiTemplateSendingEnabled!==undefined&&typeof x.aiTemplateSendingEnabled!=='boolean')throw Object.assign(Error('whatsapp_ai_template_settings_invalid'),{status:400});
   if(x?.testRecipients!==undefined&&(!Array.isArray(x.testRecipients)||x.testRecipients.length>30||x.testRecipients.some(v=>typeof v!=='string'||!waIdPattern.test(v))))throw Object.assign(Error('whatsapp_test_recipients_invalid'),{status:400});
   if(x?.websiteDestination!==undefined&&!['legacy','cloud_api'].includes(x.websiteDestination))throw Object.assign(Error('whatsapp_settings_invalid'),{status:400});

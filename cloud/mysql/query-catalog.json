@@ -2993,6 +2993,12 @@
       "server/portal/operationsDashboard.ts"
     ]
   },
+  "SELECT COUNT(*) AS pending,COALESCE(TIMESTAMPDIFF(SECOND,MIN(created_at),UTC_TIMESTAMP(6)),0) AS oldest FROM whatsapp_jobs WHERE environment=:p1 AND state='pending'": {
+    "sql": "SELECT COUNT(*) AS pending,COALESCE(TIMESTAMPDIFF(SECOND,MIN(created_at),UTC_TIMESTAMP(6)),0) AS oldest FROM whatsapp_jobs WHERE environment=:p1 AND state='pending'",
+    "sources": [
+      "server/portal/whatsappWorker.ts"
+    ]
+  },
   "SELECT COUNT(*) AS pending,DATE_FORMAT(MIN(created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest\n      FROM outbox WHERE processed_at IS NULL": {
     "sql": "SELECT COUNT(*) AS pending,DATE_FORMAT(MIN(created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest\n      FROM outbox WHERE processed_at IS NULL",
     "sources": [

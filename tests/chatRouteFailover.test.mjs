@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {stubModules} from './helpers/moduleStubs.mjs';
 import {test} from 'node:test';
 import {EventEmitter} from 'node:events';
-import {mysqlConnectionLimit} from '../cloud/mysql/database.mjs';
+import {webChatConcurrency} from '../cloud/mysql/database.mjs';
 import {enrollmentGuideHref} from '../src/utils/enrollmentGuidance.ts';
 import {readReceptionDiagnostics} from '../server/portal/receptionDiagnostics.ts';
 
@@ -416,7 +416,7 @@ test('Chat route queues excess turns before checkout and drops an abandoned requ
   const {fixture,send,messages,calls}=mountFixture(t);
   let letProvidersFinish;
   fixture.providerGate=new Promise(resolve=>{letProvidersFinish=resolve;});
-  const slots=mysqlConnectionLimit-1;
+  const slots=webChatConcurrency;
   const submit=(index,response)=>send({
     fixtureConversation:'conversation-'+index,messageId:'turn-'+index,response,
   });
