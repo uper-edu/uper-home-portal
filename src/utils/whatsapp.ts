@@ -87,8 +87,11 @@ export function aiTemplateSendingAllowed(settings:Pick<WhatsAppSettings,'aiTempl
  return !(message.actor==='ai'&&message.data?.template)||settings.aiTemplateSendingEnabled===true;
 }
 
-export function whatsAppBusinessPhoneLast4(value:unknown):string|undefined{
+export function whatsAppBusinessPhoneDigits(value:unknown):string|undefined{
   if(typeof value!=='string'||!/^\+?[0-9 ()-]{6,40}$/.test(value))return;
   const digits=value.replace(/\D/g,'');
-  if(digits.length>=6&&digits.length<=20)return digits.slice(-4);
+  if(digits.length>=6&&digits.length<=20)return digits;
+}
+export function whatsAppBusinessPhoneLast4(value:unknown):string|undefined{
+  return whatsAppBusinessPhoneDigits(value)?.slice(-4);
 }

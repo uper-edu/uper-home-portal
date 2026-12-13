@@ -1,4 +1,5 @@
 import {consultationClassFacts} from '../../src/utils/consultationClassFacts.ts';
+import {adBrowseAvailable,adOpeningFacts,adOpeningInstruction,isFirstAdTurn} from './whatsappAdOpening.ts';
 import {whatsAppNoMatchPreference} from '../../src/utils/whatsappPreference.ts';
 import type {PublicEnrollmentClass} from '../../src/utils/enrollmentCatalog.ts';
 import {receptionHelpProposal} from '../../src/utils/reception.ts';
@@ -26,6 +27,7 @@ export type WhatsAppConsultation={
   contact?:{name?:string;email?:string};classIds:string[];evidenceMessageIds:string[];
   language?:WhatsAppLanguage;
   enrollmentBrowse?:WhatsAppEnrollmentBrowse;
+  adOpeningBrowse?:boolean;
   enrollmentPreference?:boolean;
   workspaceEntry?:ChatWorkspaceEntry;
   courseDecision?:CourseDecision;
@@ -38,10 +40,11 @@ export type WhatsAppConsultation={
 /** Same provider engine, knowledge and public catalogue as the website; no browser session emulation. */
 export async function whatsappConsultation(db:any,messages:{id:string;direction:string;body:string;kind:string;data?:Record<string,any>}[],request:typeof fetch=fetch,context?:{currentMessageIds:string[];verifiedContext?:string;consultationContext?:unknown}):Promise<WhatsAppConsultation>{
   const rules=await readEnrollmentRules(db);
-  const classes=rules.enrollmentEnabled?consultationClassFacts(await readPublicEnrollmentClasses(db,{summaryOnly:true})):[];
+  const classes=rules.enrollmentEnabled?consultationClassFacts<PublicEnrollmentClass>(await readPublicEnrollmentClasses(db,{summaryOnly:true})):[];
   const offers=await readEnrollmentCourseOffers(db);
   const inboundIds=messages.filter(m=>m.direction==='in').map(m=>m.id);
   const sourceIds=new Set(context?.currentMessageIds.filter(id=>inboundIds.includes(id))??inboundIds.slice(-1));
+  const adOpening=isFirstAdTurn(messages,sourceIds,context?.consultationContext)?adOpeningFacts(classes):undefined;
   let result:WhatsAppConsultation|undefined,reference:string|undefined;
   const failures:NonNullable<WhatsAppConsultation['failures']>=[];
   let purpose='consultation',stage:'request'|'validation'='request';
@@ -65,7 +68,8 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
       (!rules.enrollmentEnabled?'Enrollment is CLOSED. Do not repeat old batch dates, weekly schedules, seats or enrollment links from history. General course offers and aftercare advice remain available.\n':'')+
       'stopContact=true is reserved for an explicit CURRENT request to stop all contact/automatic service on this channel. Declining to give email/phone or declining marketing updates is narrower: record consultation.contactInvitation as declined/stopped as appropriate, but keep stopContact=false and answer the current course question. A greeting, thanks or not booking today does not stop the channel.\n'+
       'Only the server-designated currentMessageIds are the current customer turn. Older transfer requests, negations, conditions and references remain history, not renewed instructions. After staff resumes automatic service, answer new questions normally unless the CURRENT turn requests staff again. Ground evidenceMessageIds in the current turn; do not re-raise an old human request merely because it appears in history.\n'+
-      JSON.stringify({currentMessageIds:[...sourceIds],consultationContext:context?.consultationContext??{availableServices:[],channel:'whatsapp',knownChannelRoute:true},enrollmentOpen:rules.enrollmentEnabled,publishedClasses:classes,courseOffers:offers});
+      (adOpening?adOpeningInstruction:'')+
+      JSON.stringify({adOpening,currentMessageIds:[...sourceIds],consultationContext:context?.consultationContext??{availableServices:[],channel:'whatsapp',knownChannelRoute:true},enrollmentOpen:rules.enrollmentEnabled,publishedClasses:classes,courseOffers:offers});
     await attempt.request('consultation',[{role:'system',content:instruction},...history],2200);
     let parsed=parseConsultationJson(attempt.content);
     if(parsed?.referenceTopic){
@@ -128,6 +132,12 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
     failures.push({provider:attempt.provider.provider,model:attempt.actualModel,role:attempt.role,purpose,stage,code:receptionFailureCode(error),...((error as any)?.issues?{issues:(error as any).issues}: {})});
   }},request);
   if(!result)throw Object.assign(Error('whatsapp_ai_unavailable'),{usage,failures});
+  // The model may request an existing browse action, but cannot opt into the ad treatment.
+  delete result.adOpeningBrowse;
+  if(adOpening&&result.enrollmentBrowse){
+    if(result.stopContact||result.humanRequested||!adBrowseAvailable(classes,result.enrollmentBrowse))delete result.enrollmentBrowse;
+    else if(result.courseDecision?.purpose==='browse')result.adOpeningBrowse=true;
+  }
   const recognized=await recognizeConsultation({channel:'whatsapp',value:result.consultation,messages:messages.filter(m=>m.direction==='in').map(m=>({id:m.id,text:m.body})),currentMessageIds:[...sourceIds],history,context:context?.consultationContext??{channel:'whatsapp'},providers,request,
    onCall:(attempt,purpose,call)=>usage.push({provider:attempt.provider.provider,model:call.model??attempt.actualModel,role:attempt.role,purpose,stream:call.stream,retry:call.retry,status:call.status,...(call.errorCode?{errorCode:call.errorCode}:{}),elapsedMs:call.elapsedMs,input:call.usage.input,output:call.usage.output}),
    onFailure:failure=>failures.push({...failure,role:failure.role as 'primary'|'fallback',purpose:'consultation_record',stage:'validation'}),
