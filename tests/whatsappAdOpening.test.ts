@@ -10,7 +10,7 @@ const hooks=stubModules([
   ['/cloud/mysql/runtime.mjs',`const deny=()=>{throw Error('Unexpected real database access')};export const pool={query:deny},nativePool=pool,tx=deny,id=deny,connection=deny,initialize=deny,event=deny;`],
   ['/server/portal/aiServiceConfig.ts',`export const runtimeProviders=async()=>[{provider:'openai',model:'mock',url:'https://mock.invalid',key:'synthetic'}];`],
   ['/server/portal/enrollmentCatalog.ts',`export const readPublicEnrollmentClasses=async db=>db.classes;`],
-  ['/server/portal/chatEnrollmentOfferings.ts',`export const readEnrollmentCourseOffers=async()=>[];`],
+  ['/server/portal/chatEnrollmentOfferings.ts',`export const readEnrollmentCourseOffers=async db=>db.offers;`],
   ['/server/portal/enrollmentRules.ts',`export const readEnrollmentRules=async db=>({enrollmentEnabled:db.enabled});`],
   ['/server/portal/whatsappSettings.ts',`export const waEnvironment=()=>'dev',readWhatsAppSettings=async()=>({wabaId:'waba',phoneNumberId:'phone',businessId:'biz',enrollmentOrigin:'http://localhost:3000'}),whatsAppCredential=()=>{},whatsAppVerifySource=()=>{},waCredentialTarget=()=>{},waSettingsKey=()=>{},saveWhatsAppSettings=()=>{};`],
   ['/server/portal/identityConsolidation.ts',`export const lockIdentityRegistry=async()=>{};`],
@@ -30,7 +30,9 @@ hooks.deregister();
 
 const question='Halo! Bisakah saya mendapatkan info selengkapnya tentang ini?';
 const ad={source_type:'ad',headline:'Kursus Mandarin untuk pemula',body:'HSK 1 online',source_id:'999999999999999',ctwa_clid:'private-click'};
-const batch={level:'HSK 1',format:'standard',period:'weekend',price:987000,sessions:23,minutes:45,availability:'available'} as const;
+const batch={level:'HSK 1',format:'standard',period:'weekend',price:987000,classSize:{usualMinimum:10,maximum:15},sessions:23,minutes:45,availability:'available'} as const;
+const small={...batch,format:'small',period:'weekday-evening',classSize:{usualMinimum:4,maximum:6}} as const;
+const followUp='Kakak ingin mulai dari nol atau sudah pernah belajar Mandarin?';
 const clock=new Date('2026-12-13T01:00:00Z');
 const replyId='00000000-0000-4000-8000-000000000010';
 type Entry={number?:string;phoneId?:string;referral?:Partial<typeof ad>|null;existing?:boolean;body?:string;handoff?:unknown};
@@ -50,10 +52,10 @@ async function inbound({number='+62 811-1006-1317',phoneId='phone',referral=ad,e
   return {message,source};
 }
 const browse={enrollmentBrowse:{},courseDecision:{purpose:'browse',repeat:'none'}};
-type Options={classes?:Parameters<typeof adOpeningFacts>[0];enabled?:boolean;automaticReply?:boolean;more?:{id:string;kind:string;direction:string;body:string}[]};
-async function simulate(input:Awaited<ReturnType<typeof inbound>>,output:Record<string,unknown>,{classes=[batch],enabled=true,automaticReply=true,more=[]}:Options={}){
+type Options={classes?:Parameters<typeof adOpeningFacts>[0];offers?:{level:string;format:string}[];enabled?:boolean;automaticReply?:boolean;more?:{id:string;kind:string;direction:string;body:string}[]};
+async function simulate(input:Awaited<ReturnType<typeof inbound>>,output:Record<string,unknown>,{classes=[batch],offers=[],enabled=true,automaticReply=true,more=[]}:Options={}){
   const {message,source}=input,messages=[message,...more],last=messages.at(-1);
-  const db={classes,enabled,query:async(sql:string)=>({rows:sql.includes('FROM whatsapp_conversations')?[{id:'thread',source}]:[]})};
+  const db={classes,offers,enabled,query:async(sql:string)=>({rows:sql.includes('FROM whatsapp_conversations')?[{id:'thread',source}]:[]})};
   const context={currentMessageIds:messages.map(m=>m.id),consultationContext:automaticReply?await consultationModelContext(db,'whatsapp','thread'):undefined};
   const calls:string[]=[];
   const result=await whatsappConsultation(db,messages,async(_url,init)=>{
@@ -72,18 +74,23 @@ async function simulate(input:Awaited<ReturnType<typeof inbound>>,output:Record<
 test('new direct ad on 1317 gets one source-preserving CTA and safe course facts without forcing qualification',async()=>{
   const input=await inbound();
   assert.equal(input.message.data.businessPhoneLast4,'1317');
-  const reply='Halo, Kak! UPER punya kelas Mandarin online langsung bersama guru. Untuk HSK 1, pengajarnya guru lokal Indonesia yang bilingual.\n\nContoh kelas reguler akhir pekan (10–15 peserta) Rp987.000 untuk seluruh program, 23 jam pelajaran × 45 menit.\n\nKakak mulai dari nol atau sudah pernah belajar Mandarin?';
-  const {result,prompt,prepared,button}=await simulate(input,{...browse,reply});
+  const {result,prompt,prepared,button}=await simulate(input,{...browse,adOverview:true,enrollmentBrowse:{level:'1'},reply:followUp});
   assert.match(prompt,/First direct WhatsApp ad enquiry/);
   assert.ok(prompt.includes(ad.headline)&&!prompt.includes(ad.ctwa_clid)&&!prompt.includes(ad.source_id));
   assert.match(prompt,/"totalIDR":987000,"teachingPeriods":23,"minutesPerPeriod":45/);
   assert.equal(result.courseEnquiry,false);
   assert.equal(result.consultation?.contactInvitation,'none');
   assert.equal(prepared.kind,'interactive');
-  assert.equal(prepared.body,reply);
-  assert.equal(prepared.data.interactive?.body.text,reply);
+  assert.match(prepared.body,/UPER Education & Tech/);
+  assert.match(prepared.body,/Reguler — 10–15 siswa/);
+  assert.match(prepared.body,/Rp987\.000.*seluruh program.*23 × 45 menit/);
+  assert.match(prepared.body,/Akhir pekan/);
+  assert.doesNotMatch(prepared.body,/Privat|HSK 2|Hari kerja|Kelas kecil/);
+  assert.ok(prepared.body.endsWith(followUp));
+  assert.equal(prepared.data.interactive?.body.text,prepared.body);
   assert.equal(button.display_text,'Lihat jadwal & biaya');
   const url=new URL(button.url);
+  assert.equal(url.searchParams.get('level'),'1');
   assert.equal(url.pathname,'/enrollment');assert.equal(url.searchParams.get('lang'),'id');
   assert.equal(url.searchParams.get('enrollment_via'),'whatsapp');
   assert.ok(url.searchParams.get('wa_context')?.startsWith('c.'+replyId+'.'));
@@ -98,7 +105,8 @@ test('old, organic, relayed, other-number and manual cases stay on the ordinary 
     ...await Promise.all(['/chat','/enrollment'].map(landingPath=>inbound({referral:null,handoff:{kind:'first_party_entry',landingPath,parameters:{utm_source:'meta'}}}))),
   ]){
     assert.equal(input.message.data.firstAdEntry,undefined);
-    const {prompt,button}=await simulate(input,{...browse,adOpeningBrowse:true});
+    const {prompt,button,prepared}=await simulate(input,{...browse,adOpeningBrowse:true,adOverview:true,reply:followUp});
+    assert.equal(prepared.body,followUp);
     assert.doesNotMatch(prompt,/First direct WhatsApp ad enquiry/);
     assert.equal(button.display_text,'Lihat semua kelas');
   }
@@ -139,4 +147,50 @@ test('respect the model’s actual task and do not attach a second action or sen
   const {button,result}=await simulate(await inbound({body:'Bisa ikut tes level?'}),{workspaceAction:'assessment'});
   assert.equal(button.display_text,'Tes HSK gratis');
   assert.equal(result.enrollmentBrowse,undefined);
+});
+
+test('a general ad uses current formats, teachers, levels and times without turning the ad into a course preference',async()=>{
+  const input=await inbound({referral:{source_type:'ad',headline:'Kursus Mandarin'}});
+  const classes=[batch,small,{...small,level:'HSK 2'},{...batch,level:'HSK 3'},{...batch,level:'HSK 4'}] as const;
+  const {result,button,prepared}=await simulate(input,{...browse,adOverview:true,reply:followUp},
+    {classes,offers:[{level:'HSK 1',format:'one-on-one'}]});
+  for(const fact of ['HSK 1–4','10–15 siswa','4–6 siswa','Privat (1-on-1)','guru lokal Indonesia','guru dari Tiongkok','Hari kerja (malam)','Akhir pekan'])
+    assert.ok(prepared.body.includes(fact),fact);
+  assert.doesNotMatch(prepared.body,/Rp|https?:/);
+  assert.ok(prepared.body.endsWith(followUp)&&[...prepared.body].length<=1024);
+  assert.deepEqual(result.consultation?.facts,[]);
+  assert.equal(new URL(button.url).searchParams.has('level'),false);
+  assert.equal(new URL(button.url).searchParams.has('format'),false);
+});
+
+test('a small group overview follows the active filter, excluding unrelated and full classes',async()=>{
+  const input=await inbound({referral:{source_type:'ad',headline:'Kelas kecil'}});
+  const {prepared,button}=await simulate(input,{...browse,enrollmentBrowse:{format:'small'},adOverview:true,reply:followUp},
+    {classes:[batch,small,{...small,level:'HSK 2',period:'weekend',availability:'full'}],offers:[{level:'HSK 1',format:'one-on-one'}]});
+  assert.match(prepared.body,/Kelas kecil — 4–6 siswa/);
+  assert.doesNotMatch(prepared.body,/Reguler|Privat|Akhir pekan|Rp|HSK 2|Tiongkok/);
+  assert.equal(new URL(button.url).searchParams.get('format'),'small');
+});
+
+test('conflicting prices, durations or unavailable batches cannot create a misleading overview',async()=>{
+  const input=await inbound(),output={...browse,adOverview:true,reply:followUp,enrollmentBrowse:{level:'1'}};
+  for(const other of [{...batch,price:222000},{...batch,sessions:12},{...batch,minutes:30}]){
+    const {prepared}=await simulate(input,output,{classes:[batch,other]});
+    assert.match(prepared.body,/UPER Education & Tech/);
+    assert.doesNotMatch(prepared.body,/Rp/);
+  }
+  const {prepared}=await simulate(input,output,{classes:[{...batch,availability:'full'}]});
+  assert.equal(prepared.kind,'text');
+  assert.equal(prepared.body,followUp);
+  await assert.rejects(simulate(input,{...output,reply:'x'.repeat(1000)}),/whatsapp_ai_unavailable/);
+});
+
+test('an overview marker cannot override staff, refusal, aftercare or create a new link',async()=>{
+  const input=await inbound();
+  for(const output of [{...browse,humanRequested:true},{...browse,stopContact:true},
+    {...browse,courseDecision:{purpose:'aftercare',repeat:'none'}},{}]){
+    const {prepared}=await simulate(input,{...output,adOverview:true,reply:'Baik, Kak.'});
+    assert.equal(prepared.kind,'text');
+    assert.equal(prepared.body,'Baik, Kak.');
+  }
 });

@@ -1,5 +1,5 @@
 import {consultationClassFacts} from '../../src/utils/consultationClassFacts.ts';
-import {adBrowseAvailable,adOpeningFacts,adOpeningInstruction,isFirstAdTurn} from './whatsappAdOpening.ts';
+import {adBrowseAvailable,adOpeningFacts,adOpeningInstruction,isFirstAdTurn,whatsAppAdOverview} from './whatsappAdOpening.ts';
 import {whatsAppNoMatchPreference} from '../../src/utils/whatsappPreference.ts';
 import type {PublicEnrollmentClass} from '../../src/utils/enrollmentCatalog.ts';
 import {receptionHelpProposal} from '../../src/utils/reception.ts';
@@ -122,6 +122,20 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
     if(typeof contact!=='object'||Array.isArray(contact)||Object.keys(contact).some(k=>!['name','email'].includes(k))||Object.values(contact).some(v=>typeof v!=='string'||v.length>191))throw Object.assign(Error('whatsapp_ai_contact_invalid'),{issues:['contact_shape_invalid']});
     if(contact.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email))delete contact.email;
     const shared=readConsultationDecision(parsed.consultation,messages.filter(m=>m.direction==='in').map(m=>({id:m.id,text:m.body})),[...sourceIds]);
+    // An overview is an optional presentation of an explicit, validated catalogue
+    // action. It cannot create a browse action, a qualification or a permission.
+    const overview=adOpening&&parsed.adOverview===true;
+    delete parsed.adOverview;
+    if(overview&&parsed.enrollmentBrowse&&parsed.courseDecision?.purpose==='browse'&&!parsed.humanRequested&&
+       !parsed.stopContact&&!help?.needed&&!parsed.courseContent&&!shared.decision?.offer?.requested&&
+       (!shared.decision?.contactControl||shared.decision.contactControl.stop==='none')){
+      const intro=whatsAppAdOverview(classes,offers,readWhatsAppEnrollmentBrowse(parsed.enrollmentBrowse)!,language);
+      if(intro){
+        const body=intro+'\n\n'+parsed.reply.trim();
+        if([...body].length>1024)throw Object.assign(Error('whatsapp_ai_contract_invalid'),{issues:['interactive_reply_too_long']});
+        parsed.reply=body;
+      }
+    }
     // A missing/invalid business decision is visible for diagnosis but never guessed from
     // the legacy flag. The useful reply can still be delivered without creating a Lead.
     result={...parsed,...(workspace?{workspaceEntry:workspace}:{}),stopContact:shared.decision?.contactControl?(shared.decision.contactControl.stop!=='none'&&contactScopeAffects(shared.decision.contactControl.stop,'whatsapp')):parsed.stopContact,receptionHelp:help,reply:parsed.reply.trim(),language:whatsAppLanguage(parsed.language),courseDecision:readCourseDecision(parsed.courseDecision),
