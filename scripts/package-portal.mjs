@@ -16,6 +16,7 @@ const releaseMarker=path.join(out,'.uper-release.json');
 // Rebuilding in place supersedes the old release as soon as output can change.
 await fs.rm(releaseMarker,{force:true});
 execFileSync(process.execPath,['node_modules/vite/bin/vite.js','build','--mode',target,'--outDir',path.join(out,'web')],{stdio:'inherit',env:{...process.env,UPER_BUILD_IDENTITY:JSON.stringify(identity)}});
+execFileSync(process.execPath,['src/releases/preview.mjs',path.join(out,'web')],{stdio:'inherit'});
 // Preserve ESM module boundaries: a single bundle changes import.meta.url and async cycle semantics.
 const entryPoints=['server.ts','cloud/mysql/access-recovery.mjs','cloud/company-trial/maintenance.mjs','cloud/mysql/retire-test-policy.mjs'];
 if(target==='test'||target==='prod')entryPoints.push('cloud/company-trial/sync-enrollment-funnel.mjs');

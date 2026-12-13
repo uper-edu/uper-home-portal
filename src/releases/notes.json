@@ -1,0 +1,47 @@
+[
+  {
+    "id": "20261213093252",
+    "notice": {
+      "zh": [
+        "学员咨询｜可查看课程对比、申请班次提醒。更改级别或上课时间后，请使用最新推荐卡。",
+        "销售交接｜所有销售可查看共享会话。接班时请检查 WhatsApp 和官网 Chat，先看接待人，避免重复回复。",
+        "WhatsApp 跟进｜24 小时内可将模板填入普通回复。营销模板仍可能收费，每条可能收费的消息都需确认。",
+        "报名缴费｜销售请发送完整专属链接。学员转账须填写订单备注并上传凭证，银行流水号选填。财务按备注核对收款。",
+        "运营与市场｜可按日期和渠道追踪咨询、报名及付款。对比广告效果时，请区分咨询量和已付款订单量。"
+      ],
+      "en": [
+        "Students: Compare classes and request alerts. Use the latest recommendation after changing your level or schedule.",
+        "Sales handover: All sales staff share the inbox. Check WhatsApp and website Chat, then check who is handling each chat before replying.",
+        "WhatsApp: Reuse template text as a regular reply within 24 hours. Marketing templates may still cost money. Confirm each potentially billable message.",
+        "Payments: Sales must share the full personalized link. Students must enter the order remark and upload a receipt. The bank reference is optional. Finance matches transfers by remark.",
+        "Operations and Marketing: Track inquiries, enrollments and payments by date and channel. Compare ad results using separate counts for inquiries and paid orders."
+      ],
+      "id": [
+        "Siswa: Bandingkan kelas dan minta pemberitahuan. Gunakan rekomendasi terbaru setelah mengubah tingkat atau jadwal.",
+        "Serah terima sif: Semua staf penjualan dapat melihat kotak masuk bersama. Periksa WhatsApp dan Chat situs web serta petugas yang menangani sebelum membalas.",
+        "WhatsApp: Dalam 24 jam, isi templat bisa digunakan sebagai balasan biasa. Templat pemasaran masih bisa berbayar. Konfirmasikan setiap pesan yang mungkin berbayar.",
+        "Pembayaran: Kirim tautan khusus secara utuh. Siswa wajib mengisi berita transfer sesuai pesanan dan mengunggah bukti. Nomor referensi bank opsional. Tim keuangan mencocokkan dana melalui berita transfer.",
+        "Operasional dan Pemasaran: Telusuri konsultasi, pendaftaran, dan pembayaran berdasarkan tanggal dan kanal. Bedakan jumlah konsultasi dari pesanan yang sudah dibayar saat menilai iklan."
+      ]
+    },
+    "teams": [
+      "student",
+      "sales",
+      "ops",
+      "marketing",
+      "finance"
+    ],
+    "zh": [
+      "12 月 13 日｜从客户咨询到报名缴费",
+      "销售可跨班次查看咨询，WhatsApp 收费消息须逐条确认。运营可追溯咨询来源，财务可按订单备注核对收款。"
+    ],
+    "en": [
+      "Dec 13 | From first inquiry to payment",
+      "Sales teams now share chats across shifts and confirm potentially billable WhatsApp messages individually. Operations can trace inquiries and Finance can match transfers by order remark."
+    ],
+    "indonesian": [
+      "13 Desember | Dari konsultasi hingga pembayaran",
+      "Tim penjualan berbagi percakapan antarsif dan mengonfirmasi setiap pesan WhatsApp yang mungkin berbayar. Tim operasional dapat menelusuri sumber konsultasi, dan tim keuangan dapat mencocokkan berita transfer dengan pesanan."
+    ]
+  }
+]
