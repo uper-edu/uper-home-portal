@@ -45,7 +45,7 @@ test('charge confirmation depends on the individual message and current window',
  const billing={previews:[{category:'marketing',state:'paid',unitPrice:'120',currency:'IDR'},{category:'service',state:'free_entry_point',expiresAt:new Date(1000).toISOString()}]};
  assert.deepEqual(sendCharge(billing,'marketing',999),{paid:true,amount:'120 IDR'});
  assert.equal(sendCharge(billing,'service',999),null);
- assert.ok(sendCharge(billing,'service',1000));
- assert.ok(sendCharge(undefined,'utility'));
- for(const state of ['quota_unknown','free_tier_estimate','unknown'])assert.ok(sendCharge({previews:[{category:'service',state}]},'service'));
+ assert.equal(sendCharge(billing,'service',1000),null);
+ assert.equal(sendCharge(undefined,'utility'),null);
+ for(const state of ['quota_unknown','free_tier_estimate','unknown','simulation','free_tier','paid_exempt'])assert.equal(sendCharge({previews:[{category:'service',state}]},'service'),null);
 });

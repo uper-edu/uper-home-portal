@@ -47,7 +47,10 @@ for(const language of ['zh','en','id']){
       if(!points.length||points.length!==note.notice.zh.length||points.some(point=>!point.trim()))throw Error(`Incomplete notice: ${note.id} ${locale}`);
       const brief=points.map((point,index)=>`${index+1}. ${point}`).join('\n');
       const guide={zh:'各部门的操作步骤和注意事项，请点击下方链接查看：',en:'For team instructions and important reminders, open the full notice below:',id:'Untuk panduan tiap tim dan hal yang perlu diperhatikan, buka tautan berikut:'};
-      return {brief:brief+'\n\n'+guide[locale],path:url(note.id,locale)};
+      const day=new Date(Date.UTC(Number(note.id.slice(0,4)),Number(note.id.slice(4,6))-1,Number(note.id.slice(6,8))));
+      const stamp=locale==='zh'?`${day.getUTCFullYear()} 年 ${day.getUTCMonth()+1} 月 ${day.getUTCDate()} 日`:day.toLocaleDateString({en:'en-US',id:'id-ID'}[locale],{dateStyle:'long',timeZone:'UTC'});
+      const name={zh:'UPER 系统更新',en:'UPER System Update',id:'Pembaruan Sistem UPER'}[locale];
+      return {brief:'📣 **'+name+' · '+stamp+'**\n\n'+brief+'\n\n'+guide[locale],path:url(note.id,locale)};
     });
     const body=!note?home:`<article><a class="back" href="${url()}">←　${text('全部更新','All updates','Semua pembaruan')}</a>
       <div class="actions"><button id="notice" data-notice="${escape(JSON.stringify(notice))}">${text('复制通告','Copy notice','Salin pengumuman')}</button><button id="link">${text('复制链接','Copy link','Salin tautan')}</button><output></output></div>

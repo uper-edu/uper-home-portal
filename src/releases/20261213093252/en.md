@@ -54,7 +54,7 @@ This creates an editable draft and **does not send it automatically**. Use Send 
 | Cost cannot be determined | Review the possible charge before proceeding. |
 
 - Check the estimate before sending. A monetary estimate may appear when a valid rate is configured.
-- **Confirm each billable or potentially billable manual message separately.** Check the content and charge in the dialog before choosing Confirm send.
+- **Confirm only manual messages marked billable.** Estimated free and unknown costs do not trigger a dialog. Unknown does not mean free. Check the content and charge in the dialog before choosing Confirm send.
 - Cancelling keeps your draft. If the delivery result is unclear, check the original message rather than sending it again.
 - Review actual charges afterward. Limit unnecessary marketing messages and avoid duplicate sends.
 
