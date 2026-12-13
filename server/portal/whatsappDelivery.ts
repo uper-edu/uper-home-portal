@@ -1,5 +1,5 @@
 import {recordBillingSend} from './whatsappBilling.ts';
-import {contactServiceReplyAllowed,templateContactBasis} from '../../src/utils/contactPreferences.ts';
+import {contactServiceReplyAllowed,templateContactBasis,contactStop} from '../../src/utils/contactPreferences.ts';
 import {renderWhatsAppTemplate} from '../../src/utils/whatsappTemplate.ts';
 import {currentContact,contactReviewPending,claimContactRequest} from './contactPreferences.ts';
 import {receptionThread} from './reception.ts';
@@ -96,12 +96,13 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
     const pendingContact=await contactReviewPending(db,conversation.id);
     const template=message.data?.template?(await db.query("SELECT name,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",[env,message.data.template.name,message.data.template.language])).rows[0]:null;
     const rendered=template&&renderWhatsAppTemplate(template.data,message.data.template);
-    const basis=template?templateContactBasis(contact?.profile,template.category,message.data.template.purpose,message.id):undefined;
+    const basis=template?templateContactBasis(contact?.profile,template.category,message.data.template.purpose,message.id,conversation.id):undefined;
     if(rendered)message.data.templateComponents=rendered.components;
     let nativeValid=true;try{whatsAppNativeContent(settings,message);}catch{nativeValid=false;}
     let state:string='cancelled',reason:string|undefined,providerId:string|undefined,retryAt:string|null=null;
     if(pendingContact){state='pending';reason='contact_review_required';}
     else if(!aiTemplateSendingAllowed(settings,message))reason='ai_template_sending_disabled';
+    else if(message.data?.permissionPrompt&&contactStop(contact?.profile,'whatsapp',true))reason='contact_stopped';
     else if(!message.data?.template&&!contactServiceReplyAllowed(contact?.profile,message.data?.contactReplyTo??message.data?.receptionReplyTo??[],contactThread?.data.contactServiceReturn))reason='contact_stopped';
     else if(message.data?.settingsRevision!==settings.revision||message.data?.mode!==settings.mode)reason='settings_changed';
     else if(!nativeValid){state='failed';reason='interactive_payload_invalid';}

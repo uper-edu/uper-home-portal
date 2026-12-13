@@ -96,7 +96,7 @@ export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel
       const pending=channel==='whatsapp'?(await db.query("SELECT id,body FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND data->>'$.contactReview.state' IN ('pending','needs_review') ORDER BY created_at,id LIMIT 100",[waEnvironment(),id])).rows:[];
       if(body.action==='contact_review'&&!pending.length)invalid('contact_review_unavailable',409);
       const decision={stop:body.action==='contact_stop'?body.scope:'none',service:body.action==='contact_review',followup:'none',evidence:pending.filter((m:any)=>m.body?.trim()).map((m:any)=>({messageId:m.id,quote:m.body.slice(0,2000)}))} as const;
-      const applied=await applyContactDecision(db,{channel,id,leadId:access.source.lead_id,decision:decision as any,actor:e.id,at:new Date(),source:body.source??channel,manualQuote:body.reason});
+      const applied=await applyContactDecision(db,{channel,id,leadId:access.source.lead_id,decision:decision as any,actor:e.id,at:new Date(),source:body.action==='contact_stop'?body.source:channel,manualQuote:body.action==='contact_stop'?body.reason:undefined,reviewer:e.displayName??e.id});
       if(channel==='whatsapp'&&pending.length)await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.state','reviewed','$.contactReview.actor',:p4) WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",[waEnvironment(),id,JSON.stringify(pending.map((m:any)=>m.id)),e.id]);
       if(body.action==='contact_review'&&applied?.thread.data.automation?.paused?.code==='contact_review_required'){
         const reviewed=applied.thread;

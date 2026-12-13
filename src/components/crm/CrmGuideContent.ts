@@ -425,6 +425,16 @@ const originalGuideSections = [
     ],
     body: [
       [
+        "In an open WhatsApp service window, choose Ask permission after answering the question. Select the message language and one topic. Add to draft preserves your reply. AI hints are private. Only a customer response can support a request. In Records, check the original message, AI interpretation and staff reviews. A renewed subscription covers only the new request. If the template conflicts with the purpose, verify the original before confirming.",
+        "Selama balasan biasa WhatsApp tersedia, jawab pertanyaan lalu pilih Tanya izin. Pilih bahasa dan satu topik untuk ditambahkan ke draf. Saran AI hanya untuk staf. Permintaan harus didukung jawaban pelanggan. Periksa pesan asli, analisis AI, dan tinjauan staf di Riwayat. Langganan baru hanya berlaku sesuai permintaan terbaru. Periksa pesan asli sebelum mengonfirmasi jika tujuan dan templat tidak sesuai.",
+        "人工接待且可发普通回复时，先解答客户问题，再点「询问意愿」，选择客户语言和一个主题加入草稿。AI 建议仅销售可见，加入草稿或未收到回复都不代表客户同意。「记录」中可核对客户原话、AI 判断和人工复核。重新订阅仅覆盖新请求。模板和用途不一致时，先核实原话再决定是否发送。",
+      ],
+      [
+        "In Conversations or /inbox, open Customer details → Overview → Contact permission & preferences. Check the channel, scope and date, then locate the customer’s words. An ad enquiry alone does not grant marketing permission. Compare template guidance with the selected purpose. Previewing does not send or create consent. Check restrictions before replying.",
+        "Di Percakapan atau /inbox, buka detail pelanggan → ringkasan → Izin dan preferensi kontak. Periksa kanal, cakupan dan waktu, lalu cari pesan asli. Pertanyaan dari iklan belum berarti setuju menerima promosi. Bandingkan saran templat dengan tujuan yang dipilih. Pratinjau tidak mengirim pesan atau memberikan izin. Periksa batasan sebelum membalas.",
+        "在客户会话或 /inbox 打开「客户资料 → 概览 → 联系许可与偏好」，核对渠道、范围和时间，点「查看客户原话」可定位原消息。客户从广告进来询价，只能说明客户有问题要问。请逐条查看模板建议，按实际目的选择联系用途。预览不会发送或新增授权。客户拒收营销后再次提问，仍应尊重拒收要求。",
+      ],
+      [
         "A receipt confirms that the request was saved, not handled. Follow-up shows either its linked task or a new request awaiting assignment. Staff compare its original message, choose the same matter or a separate task, and keep its response deadline from receipt. Task completion explicitly confirms the linked requests handled. Historical receipts are never rewritten as current progress.",
         "Konfirmasi sistem berarti permintaan tersimpan, belum ditangani. Tindak lanjut menampilkan tugas terkait atau permintaan baru yang belum ditautkan. Staf meninjau pesan asli, memilih urusan yang sama atau tugas terpisah, dan mempertahankan tenggat sejak diterima. Penyelesaian tugas mengonfirmasi permintaan terkait yang ditangani. Konfirmasi lama tetap historis.",
         "系统回执仅表示请求已保存，跟进页显示关联任务或待确认关联的新请求。员工核对原话，选择补充同一事项或另建任务，响应期限从收到请求起保留。完成任务须明确确认已处理哪些关联请求；旧回执不改写为当前处理进度。",

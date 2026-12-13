@@ -49,3 +49,30 @@
 .reception-context-workspace .reception-customer-group .reception-issues{margin:0;padding:0;border:0}
 .reception-context-workspace .reception-customer-group .reception-issue p{margin:4px 0}
 .reception-context-workspace .reception-customer-group .reception-issue blockquote{margin:4px 0}
+
+/* Contact evidence is read-only. Selection and advisory state use separate colours. */
+.reception-permission-records article{padding:8px 0;font-size:13px;border-bottom:1px solid var(--admin-border)}
+.reception-permission-records blockquote{margin:6px 0 0;padding:8px 10px;border-inline-start:3px solid var(--admin-quote);background:var(--admin-quote-bg);color:var(--admin-quote);white-space:pre-wrap;overflow-wrap:anywhere}
+.reception-permission-list{display:grid;gap:6px}
+.reception-permission-list>button{display:grid;gap:4px;padding:8px 10px;text-align:start;line-height:1.5;font-size:12px;color:var(--admin-muted);border:1px solid var(--admin-border);border-radius:10px;background:var(--admin-surface);cursor:pointer}
+.reception-permission-list>button:hover,.reception-permission-list>button[aria-pressed=true]{background:var(--admin-selected);border-color:var(--admin-action)}
+.reception-permission-heading{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.reception-permission-heading>strong{font-size:13px;color:var(--admin-text)}
+.reception-permission-heading>span:first-child{padding:1px 4px;border-radius:5px;background:var(--admin-selected);color:var(--admin-action);font-weight:600}
+.reception-permission-list>button[aria-pressed=true] .reception-permission-heading>span:first-child{background:var(--admin-action-fill);color:var(--admin-on-action)}
+.reception-permission-heading>.admin-status,.reception-advice-line>button{margin-inline-start:auto}
+.reception-advice-line{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;color:var(--admin-muted);font-size:12px;line-height:1.5;padding:4px 12px}
+.reception-permission-preview{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;color:var(--admin-text);background:var(--admin-selected);border-radius:12px}
+.reception-permission-list>button:focus-visible{outline:2px solid var(--admin-action);outline-offset:2px}
+
+.reception-permission-records h4{margin:8px 0 0;font-size:13px}
+.reception-compose-toolbar .reception-ask{font-size:12px;color:var(--admin-action);white-space:nowrap}
+.reception-ask:hover,.reception-ask-layer article[data-suggested=true]{background:var(--admin-selected)}
+.reception-ask-layer article,.reception-ask-hint{margin-top:8px;padding:12px;border-radius:10px;border:1px solid var(--admin-border);color:var(--admin-text)}
+.reception-ask-layer article span,.reception-ask-hint{color:var(--admin-ai);font-size:13px}
+.reception-ask-layer article span{display:inline-flex;align-items:center;gap:4px;margin-inline-start:8px}
+.reception-ask-layer p,.reception-ask-hint p{margin:4px 0 8px;line-height:1.6;color:var(--admin-text);overflow-wrap:anywhere}
+.reception-ask-layer .crm-operation-content{font-size:14px}
+.reception-ask-layer button:focus-visible,.reception-ask:focus-visible{outline:2px solid var(--admin-focus);outline-offset:2px}
+@media(max-width:1180px){.reception-ask span{display:none}}
+@media(max-width:440px){.reception-compose-toolbar:has(.reception-ask) .reception-ai-tool span{display:none}}
