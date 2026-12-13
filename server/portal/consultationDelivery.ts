@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {contactStop} from '../../src/utils/contactPreferences.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
 import {receptionThread} from './reception.ts';
@@ -88,8 +89,8 @@ export async function dispatchConsultationServices({transaction,clock=new Date()
     if(claim.kind==='course_update'&&!await courseUpdateEligibility(db,current,record))return {state:'cancelled',reason:'subscription_or_context_changed'};
     return deliver('consultation:'+env+':'+claim.id,claim.recipient,message,{deliveryId:'consultation:'+claim.id,expected:claim.data.mailDelivery});
    });state=result.state==='waiting'?'requested':result.state==='rejected'?'failed':result.state;reason=result.reason??'';
-  }catch{state='unknown';reason='delivery_result_unknown';}
-  } catch {state='failed';reason='message_preparation_failed';}
+  }catch(error){reportFailure('consultation.delivery_unknown',error);state='unknown';reason='delivery_result_unknown';}
+  } catch(error){reportFailure('consultation.preparation_failed',error);state='failed';reason='message_preparation_failed';}
  }
  await transaction(async db=>{const row=(await db.query('SELECT state FROM consultation_service_requests WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,claim.id])).rows[0];if(row?.state!=='sending')return;await db.query('UPDATE consultation_service_requests SET state=:p3,data=JSON_SET(data,\'$.deliveryReason\',:p4),updated_at=:p5 WHERE environment=:p1 AND id=:p2',[env,claim.id,state,reason,clock]);});
  return {id:claim.id,state};

@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {recordMonitorCalls,type MonitorCall} from './consultationMonitorTelemetry.ts';
 import {consultationClassFacts} from '../../src/utils/consultationClassFacts.ts';
 import {readBrowserContactPrefill} from './contactPrefill.ts';
@@ -10,7 +11,7 @@ import {receptionThread,raiseReceptionHelp,receptionInbound} from './reception.t
 import {receptionInstruction,receptionHelpProposal} from '../../src/utils/reception.ts';
 import {readEnrollmentRules} from './enrollmentRules.ts';
 import {closedEnrollmentChatInstruction,publicEnrollmentHistory} from './chatEnrollmentOfferings.ts';
-import {mysqlConnectionLimit} from '../../cloud/mysql/database.mjs';
+import {webChatConcurrency} from '../../cloud/mysql/database.mjs';
 import {chatAdmission} from './chatAdmission.ts';
 import {assessmentWorkspaceReply,chatWorkspaceEntry,type ChatWorkspaceEntry} from '../../src/utils/chatWorkspaceAction.ts';
 import {resolveChatLocalSchedule} from './chatLocalSchedule';
@@ -57,7 +58,7 @@ import {tx} from './store.ts';
 import {consultationSubscriptionCopy} from '../../src/utils/consultationSubscription.ts';
 import {recognizeConsultation} from './consultationRecognition.ts';
 
-const admitChat = chatAdmission(mysqlConnectionLimit-1);
+const admitChat = chatAdmission(webChatConcurrency);
 
 export function mountChat(app: Express) {
   app.get('/consultation/subscription/:action/:token',wrap(async(req,res)=>{
@@ -189,7 +190,7 @@ export function mountChat(app: Express) {
           publishReceptionChange('web',conv.id);
           return result;
         } catch (e) {
-          await db.query("ROLLBACK").catch(() => {});
+          await db.query("ROLLBACK").catch(error=>reportFailure('chat.rollback_failed',error));
           throw e;
         }
       };
@@ -271,7 +272,7 @@ export function mountChat(app: Express) {
             await transaction(async c=>{await (await import('./contactPreferences.ts')).applyContactDecision(c,{channel:'web',id:conv.id,leadId:conv.lead_id,decision,actor:'ai',at:new Date()});});
             const fresh=await receptionThread(db,'web',conv.id);if(fresh&&receptionStart)Object.assign(receptionStart,fresh);
             webContactProfile=await transaction(c=>readThreadContact(c,'web',conv.id,conv.lead_id));
-          }catch{/* Keep the channel stop effective; no guessed service return. */}
+          }catch(error){reportFailure('chat.contact_review_failed',error);/* Keep the channel stop effective; no guessed service return. */}
         }
         const webContactAllowed=contactServiceReplyAllowed(webContactProfile,[userEvidenceId],receptionStart?.data.contactServiceReturn,'web');
         const receipt=req.body.lang==='zh'?'消息已收到，我会继续帮你核实。':req.body.lang==='en'?'Thanks, I have your message and will help check this.':'Pesan Anda sudah diterima. Saya akan membantu memeriksanya.';
@@ -329,7 +330,7 @@ export function mountChat(app: Express) {
         }));
         const currentEnrollmentContext = !enrollmentEnabled?undefined:enrollmentContext?.kind==='class' ? {
           ...enrollmentContext,
-          publicClass: await readPublicEnrollmentClassReference(db,enrollmentContext.classId).catch(()=>null),
+          publicClass: await readPublicEnrollmentClassReference(db,enrollmentContext.classId).catch(error=>{reportFailure('chat.class_lookup_failed',error,'warn');return null;}),
         } : enrollmentContext;
         const previousConstraints=newestMessages.find(message=>
           message.role==='assistant'&&message.metadata?.consultationConstraints)?.metadata.consultationConstraints as ConsultationConstraints|undefined;
@@ -689,6 +690,7 @@ export function mountChat(app: Express) {
             consultationConstraints=normalized.constraints;
             recommendationDeferral=timing.waiting;
         }, {
+          channel:'web',
           blankStreamRetry: async ({provider,content}) => {
             log.warn("chat.provider_blank_stream_retry", {model:provider.model, conversationId:conv.id});
             await db.query(
@@ -709,7 +711,7 @@ export function mountChat(app: Express) {
           },
         });
         if(!introduction&&modelUsed){
-          const recognized=await recognizeConsultation({value:consultationValue,messages:[{id:userEvidenceId,text:content}],currentMessageIds:[userEvidenceId],history:rawHistory,context:consultationContext,providers,
+          const recognized=await recognizeConsultation({channel:'web',value:consultationValue,messages:[{id:userEvidenceId,text:content}],currentMessageIds:[userEvidenceId],history:rawHistory,context:consultationContext,providers,
             onCall:observeCall,
             onFailure:failure=>log.warn('chat.consultation_record_failed',{conversationId:conv.id,messageId:assistantId,...failure}),
           });
@@ -765,7 +767,7 @@ export function mountChat(app: Express) {
           }
         });
         void recordMonitorCalls(pool,'web',conv.id,userEvidenceId,monitorCalls,'runtime',!modelUsed?'failed':monitorReplySaved?'completed':'deferred');
-        const contactPrefill=await readBrowserContactPrefill(pool,conv.visitor_id).catch(()=>undefined);
+        const contactPrefill=await readBrowserContactPrefill(pool,conv.visitor_id).catch(error=>reportFailure('chat.prefill_failed',error,'warn'));
         const result = {
           contactPrefill,
           reply: modelUsed ? reply : receipt,

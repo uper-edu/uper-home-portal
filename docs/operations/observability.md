@@ -1,5 +1,12 @@
 # 可观测性：架构、规范与操作
 
+## 应用异常排查
+
+- 用响应头 `X-Trace-Id` 搜索 `traceId`，对照 `http.request`、`http.error`、`whatsapp.webhook.failed`。优先看 `stage`、路由模板、`code`、`cause` 与 `stack`。`http.unreported_5xx` 表示请求结束时没有标记专门的 HTTP 错误记录，无法从状态码恢复原始堆栈，需要回查处理分支。网关直接返回的错误需查网关日志。
+- `mysql.rollback_failed` 应与最初的业务异常分开查。`whatsapp.transport_unknown` 和 `whatsapp.response_unreadable` 不代表未送达，先核对回执，不要直接补发。后台任务可能没有请求 ID，按事件、实例、时间和可用的 `jobId` 查找。
+- `deploy/monitoring/50-elastalert.yaml` 中错误激增规则是 15 分钟至少 20 条 error/fatal，单次异常和 warn 不保证触发。上线后核对采集端 JSON 字段解析、索引和通知送达。
+- 仓库根目录运行 `node scripts/audit-error-handling.mjs --details`。它按语法识别 catch、Promise 拒绝处理及常用日志函数，不能证明每个分支均已记录。优先人工检查 `empty` 和 `review`，不要给预期取消、可选存储或诊断传输失败递归上报。
+
 决策记录见 [ops-monitoring-screen-plan.md](./ops-monitoring-screen-plan.md)，指标清单见 [metrics-catalog.md](./metrics-catalog.md)，集群清单在 [`deploy/monitoring/`](../../deploy/monitoring/README.md)。
 
 ## 架构

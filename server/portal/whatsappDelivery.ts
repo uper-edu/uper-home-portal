@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {recordBillingSend} from './whatsappBilling.ts';
 import {contactServiceReplyAllowed,templateContactBasis,contactStop} from '../../src/utils/contactPreferences.ts';
 import {renderWhatsAppTemplate} from '../../src/utils/whatsappTemplate.ts';
@@ -24,7 +25,11 @@ export function whatsAppNativeContent(settings:any,message:any){
     const url=new URL(interactive.action.parameters.url);
     const token=url.searchParams.get('wa_context'),browse=parseWhatsAppBrowseToken(token);
     if(url.origin!==settings.enrollmentOrigin||url.searchParams.get('enrollment_via')!=='whatsapp')throw Error('whatsapp_interactive_invalid');
-    if(url.pathname==='/chat/session'){
+    if(message.data.learnerPath){
+      const context=message.data.enrollmentBrowseContext;
+      if(!browse||browse.messageId!==message.id||context?.tokenHash!==waContextHash(browse.token)||context.destinationHash!==waContextHash(url.href)||
+        !url.searchParams.get('consult_ref')||!url.searchParams.get('sales_ref'))throw Error('whatsapp_interactive_invalid');
+    }else if(url.pathname==='/chat/session'){
       const entry=chatWorkspaceFromQuery(url.search,message.data?.language);
       if(!browse||browse.messageId!==message.id||!entry||entry.action==='learning_profile'||entry.action!==message.data?.workspaceEntry?.action||message.data.enrollmentBrowseContext?.destinationHash!==waContextHash(url.href))throw Error('whatsapp_interactive_invalid');
     }else if(url.pathname==='/enrollment'){
@@ -43,7 +48,7 @@ export async function sendWhatsApp(settings:any,credential:any,identity:any,mess
   const allowedTestPhone=settings.mode==='test'&&/^\d{6,20}$/.test(identity.waId??'')&&
     Array.isArray(settings.testRecipients)&&settings.testRecipients.includes(identity.waId);
   const recipient=allowedTestPhone?{to:identity.waId}:waRecipient(identity),template=message.data?.template;
-  let interactive;try{interactive=whatsAppNativeContent(settings,message);}catch{return {state:'failed',reason:'interactive_payload_invalid'};}
+  let interactive;try{interactive=whatsAppNativeContent(settings,message);}catch(error){reportFailure('whatsapp.payload_invalid',error);return {state:'failed',reason:'interactive_payload_invalid'};}
   const enrollment=message.data?.enrollmentNotice?enrollmentNoticeTransport(settings.enrollmentOrigin,message):undefined;
   if(message.data?.enrollmentNotice&&!enrollment)return {state:'failed',reason:'enrollment_notice_payload_invalid'};
   const payload={messaging_product:'whatsapp',recipient_type:'individual',...recipient,
@@ -54,10 +59,11 @@ export async function sendWhatsApp(settings:any,credential:any,identity:any,mess
   try{response=await request('https://graph.facebook.com/'+settings.apiVersion+'/'+settings.phoneNumberId+'/messages',{
     method:'POST',headers:{Authorization:'Bearer '+credential.accessToken,'Content-Type':'application/json'},
     body:JSON.stringify(payload),signal:AbortSignal.timeout(15000),
-  });}catch{return {state:'unknown',reason:'transport_result_unknown'};}
-  let data:any;try{data=await response.json();}catch{return {state:'unknown',reason:'response_unreadable'};}
-  if(response.ok&&typeof data.messages?.[0]?.id==='string')return {state:'accepted',providerId:data.messages[0].id};
-  if(response.status>=400&&response.status<500&&data.error)return {state:'failed',reason:'provider_'+String(data.error.code??response.status),retryable:response.status===429};
+  });}catch(error){reportFailure('whatsapp.transport_unknown',error);return {state:'unknown',reason:'transport_result_unknown'};}
+  let data:any;try{data=await response.json();}catch(error){reportFailure('whatsapp.response_unreadable',error);return {state:'unknown',reason:'response_unreadable'};}
+  if(response.ok&&typeof data?.messages?.[0]?.id==='string')return {state:'accepted',providerId:data.messages[0].id};
+  reportFailure('whatsapp.provider_failed',new Error(),'error',{status:response.status,providerCode:Number.isSafeInteger(data?.error?.code)?data.error.code:undefined});
+  if(response.status>=400&&response.status<500&&data?.error)return {state:'failed',reason:'provider_'+String(data.error.code??response.status),retryable:response.status===429};
   return {state:'unknown',reason:'provider_result_unknown'};
 }
 /** Conversation lock serializes final dispatch with human takeover. Never hold it during AI generation. */
@@ -96,11 +102,15 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
     const pendingContact=await contactReviewPending(db,conversation.id);
     const template=message.data?.template?(await db.query("SELECT name,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",[env,message.data.template.name,message.data.template.language])).rows[0]:null;
     const rendered=template&&renderWhatsAppTemplate(template.data,message.data.template);
-    const basis=template?templateContactBasis(contact?.profile,template.category,message.data.template.purpose,message.id,conversation.id):undefined;
+    const windowReply=message.data?.template?.basisId==='current-service-window';
+    const basis=template?templateContactBasis(contact?.profile,template.category,message.data.template.purpose,message.id,
+      windowReply&&!!contact&&!!message.data.contactReplyTo?.length&&customerWindow(conversation.last_inbound_at,clock.getTime()),
+      !!contact&&message.data.template.basisId==='manual-marketing'&&!['ai','service'].includes(message.actor),conversation.id):undefined;
     if(rendered)message.data.templateComponents=rendered.components;
-    let nativeValid=true;try{whatsAppNativeContent(settings,message);}catch{nativeValid=false;}
+    let nativeValid=true;try{whatsAppNativeContent(settings,message);}catch(error){reportFailure('whatsapp.native_invalid',error);nativeValid=false;}
     let state:string='cancelled',reason:string|undefined,providerId:string|undefined,retryAt:string|null=null;
     if(pendingContact){state='pending';reason='contact_review_required';}
+    else if(message.data?.freeEntryUntil&&!(Date.parse(message.data.freeEntryUntil)>clock.getTime()))reason='whatsapp_charge_confirmation_required';
     else if(!aiTemplateSendingAllowed(settings,message))reason='ai_template_sending_disabled';
     else if(message.data?.permissionPrompt&&contactStop(contact?.profile,'whatsapp',true))reason='contact_stopped';
     else if(!message.data?.template&&!contactServiceReplyAllowed(contact?.profile,message.data?.contactReplyTo??message.data?.receptionReplyTo??[],contactThread?.data.contactServiceReturn))reason='contact_stopped';

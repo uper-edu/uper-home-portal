@@ -1,3 +1,4 @@
+import {reportHttpFailure,reportFailure} from '../failures.ts';
 import {conversionSourceDiagnostic} from './conversionDiagnostics.ts';
 import {readMetaSettings,saveMetaSettings,metaCredentialTarget,metaEnvironment} from './metaConversionSettings.ts';
 import {verifyMetaCapiCredential,type MetaCapiVerification,type MetaCapiReceipt} from './metaCapiCredential.ts';
@@ -197,6 +198,7 @@ export function mountIntegrationCredentials(app: Express, {
     // Provider errors can contain the target URL or credential. Only expose local diagnostic codes.
     void work(q,r).catch(error => {
       const code = error instanceof Error && /^credential_[a-z_]+$/.test(error.message) ? error.message : 'credential_unavailable';
+      reportHttpFailure(error,'integrationCredentialAdmin',code==='credential_unavailable'?503:error.status||503);
       r.status(code==='credential_unavailable'?503:error.status||503).json({error:code});
     });
   };
@@ -561,7 +563,7 @@ export function mountIntegrationCredentials(app: Express, {
           metaCapi=result.metaCapi;verification=true;
         }else verification=result;
       }
-      catch { verification=slot.type==='smtp'?{kind:'smtp_unknown'}:slot.type==='ai'?{kind:'ai_check_failed'}:slot.type==='meta-capi'?{kind:'capi_result_unknown'}:false; }
+      catch(error){reportFailure('credential.verification_failed',error,'warn');verification=slot.type==='smtp'?{kind:'smtp_unknown'}:slot.type==='ai'?{kind:'ai_check_failed'}:slot.type==='meta-capi'?{kind:'capi_result_unknown'}:false; }
     }
     const result=await tx((db:CredentialClient)=>run(db,verification,expectedTarget)).catch(error=>{
       // The probe may have succeeded before the final transaction failed. Keep its

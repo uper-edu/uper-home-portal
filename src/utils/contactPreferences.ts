@@ -68,14 +68,18 @@ export function renewedSubscription(request:ContactRequest|undefined,stops:Retur
   !!request.conversationId&&(!conversationId||request.conversationId===conversationId)&&
   !!request.messageId&&request.actor==='ai'&&!!request.quote?.trim()&&requestAfterStops(request,stops);
 }
-export function templateContactBasis(profile:any,category:string,purpose:ContactPurpose,messageId?:string,conversationId?:string){
+export function templateContactBasis(profile:any,category:string,purpose:ContactPurpose,messageId?:string,openWindow=false,manualMarketing=false,conversationId?:string){
  if(!['UTILITY','MARKETING'].includes(category)||!contactPurposes.includes(purpose))return {allowed:false,reason:'template_unavailable'};
  const stops=contactStops(profile,'whatsapp',category==='MARKETING');
  const request=contactRequest(profile,purpose);
+ if(manualMarketing&&category==='MARKETING'&&purpose==='marketing'&&!stops.length&&!request)
+   return {allowed:true,basisId:'manual-marketing',purpose};
  // Every applicable restriction must be respected, including an older marketing
  // stop hidden behind a newer service stop. A new question is never marketing.
  if(stops.length&&!(purpose==='marketing'?renewedSubscription(request,stops,conversationId):requestAfterStops(request,stops)))return {allowed:false,reason:'contact_stopped'};
  if(request&&!request.fulfilledBy&&(!request.claimedBy||request.claimedBy===messageId))return {allowed:true,basisId:request.id,purpose};
+ if(openWindow&&category==='UTILITY'&&purpose==='answer'&&!stops.length&&(!request?.claimedBy||request.fulfilledBy))
+   return {allowed:true,basisId:'current-service-window',purpose};
  // An older service-contact record never grants general marketing permission.
  if(category==='UTILITY'&&purpose==='answer'&&profile?.whatsappFollowupAllowed===true)return {allowed:true,basisId:'legacy-service',purpose};
  return {allowed:false,reason:'customer_request_required'};

@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {conversionDeliveryIdentity} from './conversionDeliveryIdentity.ts';
 import {randomUUID} from 'node:crypto';
 import {metaPolicyVersion,metaRetentionMs,type MetaEnvironment} from '../../src/utils/metaConversions.ts';
@@ -25,7 +26,7 @@ export async function maintainMetaPrivacy(db:MetaDb,env:MetaEnvironment,clock=ne
   // refreshes updated_at or extends the retention of other matching material.
   const ctwaExpired=(await db.query("SELECT id,payload,last_source FROM meta_conversion_touches WHERE environment=:p1 AND last_source->>'$.whatsappMatchingExpiresAt'<=:p2 AND payload IS NOT NULL ORDER BY updated_at,id LIMIT 50 FOR UPDATE SKIP LOCKED",[env,clock.toISOString()])).rows;
   for(const row of ctwaExpired){
-    let payload:string|null=null;try{payload=sealMetaData(env,row.id,withoutCtwaMatching(openMetaData(env,row.id,row.payload)));}catch{/* Unreadable matching is discarded, not retained indefinitely. */}
+    let payload:string|null=null;try{payload=sealMetaData(env,row.id,withoutCtwaMatching(openMetaData(env,row.id,row.payload)));}catch(error){reportFailure('meta.conversion_payload_failed',error);/* Unreadable matching is discarded, not retained indefinitely. */}
     const source={...row.last_source};delete source.whatsappMatchingExpiresAt;
     await db.query('UPDATE meta_conversion_touches SET payload=:p3,last_source=:p4 WHERE environment=:p1 AND id=:p2',[env,row.id,payload,source]);
   }
@@ -90,9 +91,9 @@ export async function dispatchMetaConversions({transaction,request=fetch,clock=n
           const url=`https://graph.facebook.com/${metaGraphVersion}/${settings.datasetId}/events`;
           const response=await request(url,{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+credentials.key,'Content-Type':'application/json'},
             body:JSON.stringify({data:[payload],...(settings.mode==='test_events'?{test_event_code:settings.testEventCode}:{})}),signal:AbortSignal.timeout(10_000)});
-          const body=await response.json().catch(()=>null);
+          const body=await response.json().catch(error=>{reportFailure('meta.conversion_response_invalid',error);return null;});
           outcome=metaResponseOutcome(response.status,body,candidate.attempts);
-        }catch{outcome={state:'unknown',reason:'network_result_unknown'};}
+        }catch(error){reportFailure('meta.conversion_unknown',error);outcome={state:'unknown',reason:'network_result_unknown'};}
       }
     }
     const delay=[60_000,300_000,1800_000,7200_000][Math.min(candidate.attempts-1,3)];

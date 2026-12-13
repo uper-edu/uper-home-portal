@@ -47,7 +47,7 @@ export const ReceptionLegend=forwardRef<ReceptionLegendHandle,{lang:CrmLanguage}
    <section>
     <h4>{t('列表标记','List markers','Penanda daftar')}</h4>
     <div><span><Clock size={15}/></span>{t('“剩余”指距响应目标的时间，红色表示已超时。','Remaining time is for the response target. Red means overdue.','Sisa waktu mengacu pada target respons. Merah berarti terlambat.')}</div>
-    <div><span><i className="reception-unread"/></span>{t('姓名旁的圆点表示有未读消息。','A dot beside a name means unread messages.','Titik di samping nama menandakan pesan belum dibaca.')}</div>
+    <div><span><i className="reception-unread">{t('未读','Unread','Baru')}</i></span>{t('未读仅表示你尚未阅读，不表示客户在线或等待回复。','Unread does not mean online or waiting for a reply.','Belum dibaca bukan berarti online atau menunggu balasan.')}</div>
     <div><span>+1</span>{t('这位客户还在另一个渠道咨询过。','This customer also used another channel.','Pelanggan ini juga bertanya di kanal lain.')}</div>
     <div><span><SocialProfileIcon platform="whatsapp"/><Globe size={15}/></span>{t('分别代表 WhatsApp 和官网 Chat。','WhatsApp and website Chat, respectively.','WhatsApp dan Chat situs web.')}</div>
    </section>

@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import { auditLog } from "./audit.ts";
 import { tx, pool } from "./store.ts";
 import { operationContext } from "./operationContext.ts";
@@ -85,6 +86,7 @@ export function mountAccessOperations(app: any) {
         result: row.result,
       });
     } catch (e: any) {
+      reportHttpFailure(e,'accessOperations');
       r.status(e.status || 503).json({
         error: e.status ? e.message : "access_outcome_unknown",
       });
@@ -175,6 +177,7 @@ export function mountAccessOperations(app: any) {
         r.setHeader("Cache-Control", "no-store");
         r.json({ ...outcome, operationId });
       } catch (e: any) {
+        reportHttpFailure(e,'accessOperations');
         r.status(e.status || 503).json({
           error: e.status ? e.message : "access_outcome_unknown",
         });
@@ -314,6 +317,7 @@ export function mountAccessOperations(app: any) {
       }
       originalJson.call(r, { ...result.body, operationId, replayed });
     } catch (e: any) {
+      reportHttpFailure(e,'accessOperations');
       r.json = originalJson;
       r.statusCode = initialStatus;
       originalJson.call(r.status(e.status || 503), {

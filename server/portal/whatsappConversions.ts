@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {conversionDeliveryIdentity} from './conversionDeliveryIdentity.ts';
 import {validCtwaClick} from '../../src/utils/metaWhatsApp.ts';
 import {metaRetentionMs} from '../../src/utils/metaConversions.ts';
@@ -42,7 +43,7 @@ export async function queueWhatsAppLead(db:any,leadId:string,conversation:any,cl
     user_data:{whatsapp_business_account_id:settings.wabaId,...(!click&&settings.pageId?{page_id:settings.pageId}:{}),...(typeof click==='string'&&click.length<=2000?{ctwa_clid:click}:{}),...contact,...(external?{external_id:external}:{})}};
   const reason=typeof lead.profile.age==='number'&&lead.profile.age<18?'known_child':!settings.messagingDatasetId?'whatsapp_dataset_missing':settings.mode==='test'&&!settings.messagingTestCode?'test_code_missing':!click&&!settings.pageId?'whatsapp_page_id_missing':!click&&!contact.em&&!contact.ph?'matching_information_missing':null;
   let sealed:string|null=null;
-  if(!reason)try{sealed=sealMetaData(env,payload.event_id,{event:JSON.stringify(payload),...(clickObservedAt?{ctwaObservedAt:clickObservedAt}:{})});}catch{/* The diagnostic stays local; never silently send plaintext. */}
+  if(!reason)try{sealed=sealMetaData(env,payload.event_id,{event:JSON.stringify(payload),...(clickObservedAt?{ctwaObservedAt:clickObservedAt}:{})});}catch(error){reportFailure('whatsapp.conversion_seal_failed',error);/* The diagnostic stays local; never silently send plaintext. */}
   await db.query(`INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)
     VALUES(:p1,:p2,'LeadSubmitted',:p3,NULL,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p7,:p7) ON DUPLICATE KEY UPDATE id=id`,
     [env,payload.event_id,'lead:'+leadId,'wa:'+settings.revision,settings.messagingDatasetId,settings.mode==='simulation'?'simulation':settings.mode==='test'?'test_events':'live',clock,
@@ -95,7 +96,7 @@ export async function dispatchWhatsAppConversions({transaction,request=fetch,clo
               }else{event=undefined;state='expired';reason=Number.isFinite(at)&&clock.getTime()-at>=metaRetentionMs?'ctwa_click_expired':'ctwa_click_unavailable';}
             }
           }
-        }catch{event=undefined;state='failed';reason='payload_unavailable';}
+        }catch(error){reportFailure('whatsapp.conversion_payload_failed',error);event=undefined;state='failed';reason='payload_unavailable';}
         if(omitted)await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',['system','meta.ctwa.matching',{environment:env,eventId:row.id,eventName:'LeadSubmitted',status:'omitted_before_delivery'}]);
         if(event)try{
           const response=await request('https://graph.facebook.com/'+settings.apiVersion+'/'+settings.messagingDatasetId+'/events',{
@@ -105,7 +106,7 @@ export async function dispatchWhatsAppConversions({transaction,request=fetch,clo
           receipt={events_received:body.events_received,fbtrace_id:body.fbtrace_id,errorCode:body.error?.code,errorSubcode:body.error?.error_subcode};
           const outcome=metaResponseOutcome(response.status,body,Number(claim.attempts)+1);
           state=outcome.state;reason=outcome.reason;receipt=outcome.providerReceipt??receipt;
-        }catch{state='unknown';reason='transport_result_unknown';}
+        }catch(error){reportFailure('whatsapp.conversion_unknown',error);state='unknown';reason='transport_result_unknown';}
       }
     }
     const next=new Date(clock.getTime()+Math.min(3600000,60000*2**Number(claim.attempts)));

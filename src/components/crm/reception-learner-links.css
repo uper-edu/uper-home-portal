@@ -1,3 +1,18 @@
+.reception-learner-panel .learner-send {
+  grid-column: 2; grid-row: 1; white-space: nowrap; padding: 6px 10px; min-height: 40px;
+  color: var(--admin-action); background: var(--admin-selected); border: 1px solid var(--admin-border);
+  border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.reception-learner-panel .learner-send:hover { border-color: currentColor; }
+.learner-preview textarea { display:block; width:100%; padding:10px; background:var(--admin-surface); color:var(--admin-text); border:1px solid var(--admin-border); border-radius:10px; resize:vertical; }
+.learner-preview textarea:focus { outline:2px solid var(--admin-focus); }
+.learner-preview label { display:block; color:var(--admin-muted); font-size:13px; margin-bottom:6px; }
+.learner-preview .learner-cancel { width:auto; min-height:40px; padding:0 14px; color:var(--admin-text); white-space:nowrap; }
+.learner-preview { width: 100%; text-align: right; overflow-wrap: anywhere; }
+.learner-preview strong { display: block; text-align: left; font-size: 12px; }
+.learner-preview > div { padding: 10px 14px; margin: 8px 0; border: 1px solid var(--admin-border); border-radius: 12px; text-align: left; background: var(--admin-surface); }
+.learner-preview span { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--admin-border); color: var(--admin-action); text-align: center; }
+.learner-preview button + button { margin-inline-start: 8px; }
 .reception-context-workspace > header > h2 { flex: 1; min-width: min-content; }
 .reception-learner-trigger {
   display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 40px;
@@ -8,7 +23,7 @@
 .reception-learner-trigger:focus-visible { outline: 2px solid var(--admin-focus); outline-offset: 2px; }
 .reception-learner-panel {
   position: fixed; inset: var(--learner-links-top, 8px) auto auto var(--learner-links-left, 8px);
-  width: min(340px, calc(100vw - 16px)); box-sizing: border-box; max-height: calc(100dvh - 16px);
+  width: min(396px, calc(100vw - 16px)); box-sizing: border-box; max-height: calc(100dvh - 16px);
   overflow: auto; overscroll-behavior: contain; margin: 0; padding: 8px 12px 12px;
   color: var(--admin-text); background: var(--admin-surface); border: 1px solid var(--admin-border);
   border-radius: 14px; box-shadow: 0 8px 24px rgb(15 23 42 / 15%);
@@ -19,17 +34,17 @@
 .reception-learner-panel h4 { margin: 10px 4px 3px; color: var(--admin-muted); font-size: 12px; font-weight: 600; }
 .reception-learner-panel ul { list-style: none; padding: 0; margin: 0; }
 .reception-learner-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) max-content 40px; align-items: center;
-  column-gap: 3px; padding: 0 4px; border-radius: 8px; font-size: 13px;
+  display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content 40px; align-items: center;
+  column-gap: 4px; padding: 4px; border-radius: 8px; font-size: 14px;
 }
 .reception-learner-row:hover { background: var(--admin-selected); }
 .reception-learner-name { grid-column: 1; grid-row: 1; min-width: 0; overflow-wrap: anywhere; }
 .reception-learner-panel .reception-learner-copy {
-  grid-column: 2; grid-row: 1; display: inline-flex; justify-content: center;
+  grid-column: 3; grid-row: 1; display: inline-flex; justify-content: center; white-space: nowrap;
   gap: 5px; width: auto; padding-inline: 6px;
 }
 .reception-learner-panel a.reception-learner-open {
-  grid-column: 3; grid-row: 1; display: inline-grid; padding: 0;
+  grid-column: 4; grid-row: 1; display: inline-grid; padding: 0;
 }
 .reception-learner-result {
   grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
@@ -52,6 +67,7 @@
     padding: 10px 16px max(12px, env(safe-area-inset-bottom));
   }
   .reception-learner-panel::backdrop { background: rgb(15 23 42 / 25%); }
-  .reception-learner-row { grid-template-columns: minmax(0, 1fr) max-content 44px; }
+  .reception-learner-row { grid-template-columns: minmax(0, 1fr) max-content max-content 44px; }
+  .reception-learner-panel .learner-send { min-height:44px; padding-inline:6px; }
   .reception-learner-panel .admin-compact-action { min-width: 44px; min-height: 44px; }
 }

@@ -45,6 +45,7 @@ test('queue drill-downs separate waiting for staff, my active handling and conti
  const waiting=row({id:'waiting',service:{state:'waiting_human'}}),minePending=row({id:'mine-pending',ownerId:'a',pendingCount:1}),mineReplied=row({id:'mine-replied',ownerId:'a',pendingCount:0,help:{...help,issues:[]}}),other=row({id:'other',ownerId:'b',pendingCount:2,pendingSince:at}),blocked=row({id:'blocked',help:{...help,issues:[{...help.issues[0],blocking:true}]}}),paused=row({id:'paused',service:{state:'paused'}}),unknown=row({id:'unknown',ownerId:'a',automation:{paused:{kind:'delivery_unknown'}}}),closed=row({id:'closed',ownerId:'a',control:'closed'}),stopped=row({id:'stopped',ownerId:'a',automation:{paused:{kind:'contact_stopped'}}}),normal=row({id:'normal',help:undefined,service:{state:'automatic'}}),assistance=row({id:'assistance'});
  const items=[waiting,minePending,mineReplied,other,blocked,paused,unknown,closed,stopped,normal,assistance];
  const ids=(queue:string)=>items.filter(r=>receptionMatchesQueue(r,'a',queue,now)).map(r=>r.id);
+ assert.deepEqual(ids('pending'),['waiting','mine-pending','other']);
  assert.deepEqual(ids('urgent'),['waiting']);
  assert.deepEqual(ids('mine'),['mine-pending','mine-replied','unknown']);
  assert.deepEqual(ids('mine_waiting'),['mine-pending']);
@@ -61,4 +62,13 @@ test('question highlight uses open incoming evidence only, never similar text or
  assert.equal(receptionMessageIssues({...help,issues:[{...help.issues[0],status:'verified'}]},{id:'m',direction:'in'}).length,0);
  assert.deepEqual(source,before);
  assert.equal(receptionAttentionTone('assistance',help.issues),'warning');assert.equal(receptionAttentionTone('waiting_human',help.issues),'danger');assert.equal(receptionAttentionTone('mine_waiting',help.issues),'info');assert.equal(receptionAttentionTone('assistance',[{...help.issues[0],blocking:true}]),'danger');
+});
+test('unanswered colleague work precedes new AI activity, old replied work does not',()=>{
+ const older={id:'old',ownerId:'me',updatedAt:'2026-12-09T00:00:00Z'};
+ const recent={id:'recent',updatedAt:'2026-12-12T00:00:00Z'};
+ const colleague={...older,id:'waiting',ownerId:'other',pendingCount:1};
+ assert.deepEqual([older,recent,colleague].sort((left,right)=>compareReceptionWork(left,right,'me')).map(row=>row.id),['waiting','recent','old']);
+ assert.ok(receptionMatchesQueue(colleague,'me','pending'));
+ assert.ok(!receptionMatchesQueue({...older,unread:true},'me','pending'));
+ assert.ok(!receptionMatchesQueue({...recent,pendingCount:1},'me','pending'));
 });

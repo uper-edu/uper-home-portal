@@ -28,6 +28,29 @@ function searchFixture(){
  return {db,searches};
 }
 
+test('welcome messages are hidden and cross-channel pending work is counted separately from unclaimed work',async context=>{
+ const previous=process.env.PORTAL_ENV;
+ process.env.PORTAL_ENV='dev';
+ context.after(()=>{if(previous===undefined)delete process.env.PORTAL_ENV;else process.env.PORTAL_ENV=previous;});
+ const db={query:async(sql:string)=>{
+  const profile={owner:actor.id};
+  if(sql.includes('c.id>:p2'))return {rows:sql.includes('FROM whatsapp_conversations c')?
+    [{id:'wa',lead_id:'shared',profile,visible_inbound_id:'question'}]:
+    [{id:'web',lead_id:'shared',profile,visible_inbound_id:'answered'},
+     {id:'welcome',profile,visible_inbound_id:null,manual_contact:0},
+     {id:'sales',profile,visible_inbound_id:null,manual_contact:1}]};
+  if(sql.includes('FROM reception_threads'))return {rows:[{conversation_id:'wa',owner_id:'colleague',mode:'manual',data:{}}]};
+  if(sql.includes('SUM(is_pending)'))return {rows:[{conversation_id:'wa',pending_count:1}]};
+  return {rows:[]};
+ }};
+ const inbox=await listReception(db,actor,{});
+ assert.equal(inbox.total,2);
+ assert.equal(inbox.counts.all,2);
+ assert.equal(inbox.counts.pending,1);
+ assert.equal(inbox.counts.waiting,0);
+ assert.deepEqual((await listReception(db,actor,{filter:'pending'})).items.map(row=>row.id),['wa']);
+});
+
 test('list searches historical messages by literal text and never returns inaccessible threads',async context=>{
  const previous=process.env.PORTAL_ENV;
  process.env.PORTAL_ENV='dev';

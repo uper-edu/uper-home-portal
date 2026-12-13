@@ -2993,6 +2993,12 @@
       "server/portal/operationsDashboard.ts"
     ]
   },
+  "SELECT COUNT(*) AS pending,COALESCE(TIMESTAMPDIFF(SECOND,MIN(created_at),UTC_TIMESTAMP(6)),0) AS oldest FROM whatsapp_jobs WHERE environment=:p1 AND state='pending'": {
+    "sql": "SELECT COUNT(*) AS pending,COALESCE(TIMESTAMPDIFF(SECOND,MIN(created_at),UTC_TIMESTAMP(6)),0) AS oldest FROM whatsapp_jobs WHERE environment=:p1 AND state='pending'",
+    "sources": [
+      "server/portal/whatsappWorker.ts"
+    ]
+  },
   "SELECT COUNT(*) AS pending,DATE_FORMAT(MIN(created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest\n      FROM outbox WHERE processed_at IS NULL": {
     "sql": "SELECT COUNT(*) AS pending,DATE_FORMAT(MIN(created_at),'%Y-%m-%dT%H:%i:%s.%fZ') AS oldest\n      FROM outbox WHERE processed_at IS NULL",
     "sources": [
@@ -3216,6 +3222,12 @@
     "sql": "SELECT data->'$.invitation' AS invitation FROM consultation_records WHERE environment=:p1 AND channel=:p5\n  AND (id=:p2 OR (:p3 IS NOT NULL AND visitor_scope=:p3) OR (:p4 IS NOT NULL AND lead_id=:p4))\n  AND data->>'$.invitation.state' IN ('declined','stopped','requested') ORDER BY data->>'$.invitation.at' DESC,id LIMIT 1",
     "sources": [
       "server/portal/consultationRecords.ts"
+    ]
+  },
+  "SELECT data->>'$.language' AS language FROM whatsapp_messages\n    WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND data->>'$.language' IN ('zh','en','id')\n    ORDER BY created_at DESC,id DESC LIMIT 1": {
+    "sql": "SELECT data->>'$.language' AS language FROM whatsapp_messages\n    WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND data->>'$.language' IN ('zh','en','id')\n    ORDER BY created_at DESC,id DESC LIMIT 1",
+    "sources": [
+      "server/portal/learnerActions.ts"
     ]
   },
   "SELECT data->>'$.level' AS level,data->>'$.format' AS format FROM enrollment_classes WHERE id=:p1 AND state IN ('published','cancelled')": {
@@ -4471,6 +4483,12 @@
   },
   "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) ORDER BY created_at,id": {
     "sql": "SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) ORDER BY created_at,id",
+    "sources": [
+      "server/portal/whatsappWorker.ts"
+    ]
+  },
+  "SELECT id,direction,body,kind,data,created_at,actor FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30": {
+    "sql": "SELECT id,direction,body,kind,data,created_at,actor FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",
     "sources": [
       "server/portal/whatsappWorker.ts"
     ]

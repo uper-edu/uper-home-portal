@@ -2,7 +2,16 @@ import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {stubModules} from './helpers/moduleStubs.mjs';
 const hooks=stubModules(new Map([['/cloud/mysql/runtime.mjs',`const deny=()=>{throw Error('Unexpected real database access');};export const pool={query:deny};export const tx=deny;export const id=deny;export const connection=deny;export const initialize=deny;export const event=deny;`]]));
-const {processWhatsApp}=await import('../server/portal/whatsappWorker.ts');hooks.deregister();
+const {processWhatsApp,lateWhatsAppBatch}=await import('../server/portal/whatsappWorker.ts');hooks.deregister();
+test('late-only batches need review, not a second reply; current questions and unrelated notices do not',()=>{
+ const delayed={id:'old',direction:'in',created_at:'2026-12-12 10:43:04'};
+ const answer={id:'answer',actor:'ai',direction:'out',created_at:'2026-12-12 11:25:56'};
+ const current={...delayed,id:'current',created_at:'2026-12-12 11:40:51'};
+ assert.equal(lateWhatsAppBatch([delayed,answer],['old']),true);
+ assert.equal(lateWhatsAppBatch([delayed,answer,current],['old','current']),false);
+ assert.equal(lateWhatsAppBatch([delayed,{...answer,actor:'enrollment'}],['old']),false);
+ assert.equal(lateWhatsAppBatch([answer,current],['current']),false);
+});
 const prior=process.env.PORTAL_ENV;before(()=>{process.env.PORTAL_ENV='test';});after(()=>{if(prior===undefined)delete process.env.PORTAL_ENV;else process.env.PORTAL_ENV=prior;});
 function fixture(alreadyProcessing:boolean){
  const conversation={id:'synthetic-thread',identity_id:'synthetic-identity',lead_id:'synthetic-contact',control:'ai',owner_id:null,revision:1};let modelCalls=0;

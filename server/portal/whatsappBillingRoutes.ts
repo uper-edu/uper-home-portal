@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import type {Express,Request,Response} from 'express';
 import {createHash} from 'node:crypto';
 import {platform,type Employee} from './identity.ts';
@@ -10,7 +11,7 @@ import {pool,tx} from './store.ts';
 import {validMutationOrigin} from './accessTransport.ts';
 import {operation,invalid} from './trustWorkflow.ts';
 export const canReadBillingReport=(e:Employee)=>e?.active!==false&&e?.permissions?.includes('crm.read')&&(isCrmManager(e)||isAiAdministrator(e));
-const wrap=(fn:(q:Request,r:Response)=>Promise<any>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>r.status(e.status??503).json({error:e.status&&e.status<500?e.message:'whatsapp_billing_unavailable'}));
+const wrap=(fn:(q:Request,r:Response)=>Promise<any>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>{reportHttpFailure(e,'whatsappBillingRoutes');return r.status(e.status??503).json({error:e.status&&e.status<500?e.message:'whatsapp_billing_unavailable'});});
 /** Only GET requests to Meta. Statistical data is approximate, never relabelled as an invoice. */
 export async function syncBillingAnalytics(db:any,input:any,request:typeof fetch=fetch,clock=new Date()){
  const settings=await readWhatsAppSettings(db),config=await readBillingConfig(db);

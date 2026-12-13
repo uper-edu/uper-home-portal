@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import {larkApplication} from './integrationCredentialTargets.ts';
 import {larkSettings,larkSettingsTarget} from './larkSettings.ts';
 import {larkApp,larkBindings,larkPublicError,larkLookupInput} from './larkApp.ts';
@@ -191,11 +192,12 @@ export function mountAccessManagement(app: Express) {
     next();
   });
   const wrap = (fn: any) => (q: any, r: any) =>
-    Promise.resolve(fn(q, r)).catch((e: any) =>
+    Promise.resolve(fn(q, r)).catch((e: any) => {
+      reportHttpFailure(e,'accessManagement');
       r
         .status(e.status || 503)
-        .json({ error: e.status ? e.message : "access_unavailable" }),
-    );
+        .json({ error: e.status ? e.message : "access_unavailable" });
+    });
   app.get('/api/admin/access/lark-bindings',wrap(async(q:any,r:any)=>{
     await guard(q,'access.users');
     r.setHeader('Cache-Control','no-store');

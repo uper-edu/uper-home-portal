@@ -19,7 +19,7 @@ export function receptionAttentionTone(state:ReceptionWorkState,issues:Reception
  return ['mine_waiting','mine_replied','colleague'].includes(state)?'info':'warning';
 }
 export type ReceptionWorkState='automatic'|'assistance'|'assistance_blocked'|'waiting_human'|'mine_waiting'|'mine_replied'|'colleague'|'paused'|'unknown'|'stopped'|'closed';
-export type ReceptionWork={state:ReceptionWorkState;rank:number;tone:'muted'|'ai'|'warning'|'danger'|'info'|'success';since:string|null;dueAt:string|null;expired:boolean;issueCount:number;reason:string;pendingCount:number;canClaim:boolean;canVerify:boolean};
+export type ReceptionWork={needsHuman:boolean;state:ReceptionWorkState;rank:number;tone:'muted'|'ai'|'warning'|'danger'|'info'|'success';since:string|null;dueAt:string|null;expired:boolean;issueCount:number;reason:string;pendingCount:number;canClaim:boolean;canVerify:boolean};
 const instant=(v:unknown)=>(v instanceof Date?v:typeof v==='string'?crmInstant(v):null)?.getTime()??null;
 export function receptionWork(row:any,actorId:string,now=Date.now()):ReceptionWork{
  const help:ReceptionHelp|undefined=row.help,issues=receptionOpenIssues(help),service=row.service??{},pause=row.automation?.paused;
@@ -41,13 +41,14 @@ export function receptionWork(row:any,actorId:string,now=Date.now()):ReceptionWo
  const seconds=owner?help?.replySeconds:help?.claimSeconds;
  const due=timed&&since&&typeof seconds==='number'&&seconds>0?Date.parse(since)+seconds*1000:null;
  const expired=due!==null&&now>=due;
- if(state==='colleague'&&pending&&expired)rank=1;
+ if(state==='colleague'&&pending)rank=expired?1:2;
  const reason=issues.find(i=>i.blocking)?.reason??issues[0]?.reason??(help?.state!=='resolved'?help?.reason:'')??'';
- return {state,rank,tone,since,dueAt:due===null?null:new Date(due).toISOString(),expired,issueCount:issues.length,reason,pendingCount:count,canClaim:!!row.canReply&&!owner&&['waiting_human','automatic','assistance','assistance_blocked'].includes(state),canVerify:!!row.canReply&&(!owner||owner===actorId)&&issues.some(i=>['knowledge_gap','business_action'].includes(i.category))};
+ return {needsHuman:state==='waiting_human'||state==='mine_waiting'||(state==='colleague'&&pending),state,rank,tone,since,dueAt:due===null?null:new Date(due).toISOString(),expired,issueCount:issues.length,reason,pendingCount:count,canClaim:!!row.canReply&&!owner&&['waiting_human','automatic','assistance','assistance_blocked'].includes(state),canVerify:!!row.canReply&&(!owner||owner===actorId)&&issues.some(i=>['knowledge_gap','business_action'].includes(i.category))};
 }
 /** Queue counts and drill-downs share the same scope; ownership is separate from reply urgency. */
 export function receptionMatchesQueue(row:any,actorId:string,queue:string,now=Date.now(),work=receptionWork(row,actorId,now)):boolean{
  switch(queue){
+  case 'pending':return work.needsHuman;
   case 'urgent':return work.state==='waiting_human';
   case 'mine':return !!actorId&&row.ownerId===actorId&&row.control!=='closed'&&work.state!=='stopped';
   case 'mine_waiting':return work.state==='mine_waiting';
@@ -59,7 +60,8 @@ export function compareReceptionWork(a:any,b:any,actorId:string,mode='priority',
  const recent=(r:any)=>instant(r.lastActivityAt??r.updatedAt)??0;
  if(mode==='recent')return recent(b)-recent(a)||String(a.channel+'/'+a.id).localeCompare(String(b.channel+'/'+b.id));
  const x=work(a),y=work(b);
- if(x.rank!==y.rank)return x.rank-y.rank;
+ const tier=(value:ReceptionWork)=>value.rank<=2?value.rank:value.rank===6?4:3;
+ if(tier(x)!==tier(y))return tier(x)-tier(y);
  if(x.rank<=2){
   if(x.expired!==y.expired)return Number(y.expired)-Number(x.expired);
   const due=(x.dueAt?Date.parse(x.dueAt):Infinity)-(y.dueAt?Date.parse(y.dueAt):Infinity);if(Number.isFinite(due)&&due)return due;

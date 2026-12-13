@@ -1,3 +1,4 @@
+import {reportHttpFailure} from './failures.ts';
 import {closeReceptionStreams} from './portal/receptionEvents.ts';
 import {mountWhatsAppWebhook} from './portal/whatsappWebhook.ts';
 import {readPublicHomeContent} from './publicHomeContent.ts';
@@ -92,7 +93,7 @@ app.post('/api/crm/leads/:id/logs',(_q,r,next)=>{
   failFollowup=false;r.status(503).json({error:'TEST injected unavailable service; retry the same request'});
 });
 mountHskAssets(app);
-const wrap=(fn:any)=>(q:any,r:any)=>Promise.resolve(fn(q,r)).catch((e:any)=>{const status=e.status||503;log[status<500?'warn':'error']('http.error',{method:q.method,path:q.path,status,traceId:r.locals.traceId,error:e});r.status(status).json({error:status<500?e.message:'Storage unavailable; operation not saved'});});
+const wrap=(fn:any)=>(q:any,r:any)=>Promise.resolve(fn(q,r)).catch((e:any)=>{const status=e.status||503;if(status>=500)reportHttpFailure(e,'mysqlApplication',status);else log.warn('http.error',{method:q.method,path:q.path,status,traceId:r.locals.traceId,error:e});r.status(status).json({error:status<500?e.message:'Storage unavailable; operation not saved'});});
 app.get(`${PROMOTION_SHORT_CODE_PREFIX}/:code`,wrap(async(q:any,r:any)=>{
  r.set('Cache-Control','no-store');
  const code=q.params.code;
@@ -164,7 +165,7 @@ if(process.env.TRIAL_FRONTEND_DIRECTORY){
   app.use(express.static(directory,frontendStaticOptions(directory)));
   mountMetadataHtml(app,directory,nativePool,{home:readHome,courses:()=>import('./publicDiscovery.ts').then(m=>m.readPublicCourses(pool)),catalog:()=>readPublicEnrollmentClasses(pool),appointments:()=>readPublicEnrollmentAppointments(pool),promotion:async p=>(await resolvePromotion(pool,p))?.link.language});
 }
-app.use((e:any,q:any,r:any,_next:any)=>{const status=e.status||503;log[status<500?'warn':'error']('http.error',{method:q.method,status,traceId:r.locals.traceId,...requestErrorContext(q,e)});r.status(status).json({error:status===413?'Request too large':'Request could not be processed'});});
+app.use((e:any,q:any,r:any,_next:any)=>{const status=e.status||503;if(status>=500)reportHttpFailure(e,'mysqlApplication',status);else log.warn('http.error',{method:q.method,status,traceId:r.locals.traceId,...requestErrorContext(q,e)});r.status(status).json({error:status===413?'Request too large':'Request could not be processed'});});
 if(workerEnabled&&!activeLocal&&!company&&!production){
  const channels=(await pool.query("SELECT * FROM notification_channels")).rows;
  if(channels.some(c=>!c.config.deleted&&c.config.mode!=='simulation'))throw Error('Live channels must not be consumed by local acceptance workers');

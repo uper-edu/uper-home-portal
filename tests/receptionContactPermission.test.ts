@@ -112,11 +112,11 @@ test('new timetable subscription after opt-out changes only the renewed topic an
  assert.equal(s.state,'scoped');
  assert.equal(guidance(s),'stop stop match stop');
  assert.equal(s.records.length,2);
- assert.equal(templateContactBasis(profile({marketing:renewed},restrictions),'MARKETING','marketing',undefined,id).allowed,true);
+ assert.equal(templateContactBasis(profile({marketing:renewed},restrictions),'MARKETING','marketing',undefined,false,false,id).allowed,true);
  for(const update of [{at:stop.at},{at:'unavailable'},{quote:''},{conversationId:'different'},{actor:'staff'},{messageId:''}]){
   const requests={marketing:{...renewed,...update}};
   assert.equal(summary(requests,restrictions).state,'stop');
-  assert.equal(templateContactBasis(profile(requests,restrictions),'MARKETING','marketing',undefined,id).allowed,false);
+  assert.equal(templateContactBasis(profile(requests,restrictions),'MARKETING','marketing',undefined,false,false,id).allowed,false);
  }
  const newer={...stop,at:'2026-12-12T08:00:00Z'};
  for(const additional of [{all:newer},{marketing:{...stop,at:'?'}}]){
@@ -186,4 +186,17 @@ test('content mismatch prompts manual verification while pending review continue
  assert.match(render(false),/用途有记录，但未能确认/);
  assert.match(render(true),/新来信的联系要求待核对/);
  assert.match(render(true),/reception-template-send-button" disabled/);
+});
+
+test('a manual follow-up is not a subscription and a later refusal blocks it at dispatch',()=>{
+ const empty=profile({});
+ const manual=templateContactBasis(empty,'MARKETING','marketing',undefined,false,true,id);
+ assert.equal(manual.basisId,'manual-marketing');
+ assert.equal(templateContactBasis(empty,'MARKETING','marketing',undefined,true,false,id).allowed,false);
+ assert.equal(templateContactBasis(profile({},{whatsapp_marketing:stop}),'MARKETING','marketing','out',true,true,id).allowed,false);
+ assert.equal(templateContactBasis(empty,'UTILITY','answer',undefined,true,false,id).basisId,'current-service-window');
+ assert.equal(templateContactBasis(empty,'UTILITY','answer','out',false,false,id).allowed,false);
+ const renewed=profile({marketing},{whatsapp_marketing:stop});
+ assert.equal(templateContactBasis(renewed,'MARKETING','marketing','out',false,true,'another').allowed,false);
+ assert.equal(templateContactBasis(renewed,'MARKETING','marketing','out',false,true,id).basisId,marketing.id);
 });

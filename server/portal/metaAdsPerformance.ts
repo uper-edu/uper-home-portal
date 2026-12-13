@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {createHash} from 'node:crypto';
 import {dashboardAdSpendScale,dashboardDate,dashboardReportingDates} from '../../src/utils/crmOperationsDashboard.ts';
 import {metaAdsAccountId,validMetaAdsAccountId} from '../../src/utils/metaAdsIntegration.ts';
@@ -313,7 +314,7 @@ export async function syncMetaPerformanceOpen(store:Store,env:Environment,from:s
         const old=(await store.db.query('SELECT value FROM portal_settings WHERE id=:p1',[key])).rows[0]?.value as MetaPerformanceSnapshot|undefined;
         if(!old)return;
         await store.db.query('INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE value=:p2',[key,{...old,syncError:code,syncFailedAt:new Date(now).toISOString()}]);
-      }catch{/* The failed read must keep the previous snapshot. */}
+      }catch(error){reportFailure('meta.snapshot_refresh_failed',error,'warn');/* The failed read must keep the previous snapshot. */}
     };
     try{
       const credential=await activeCredential(store.db,env);

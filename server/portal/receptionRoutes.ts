@@ -1,4 +1,5 @@
 import {withTemplateAdviceVersion} from './whatsappTemplateAdvice.ts';
+import {reportHttpFailure} from '../failures.ts';
 import {markVisibleInbound} from './receptionRead.ts';
 import {readReceptionPresence,writeReceptionPresence} from './receptionPresence.ts';
 import {publishReceptionPresence,subscribeReceptionPresence} from './receptionEvents.ts';
@@ -11,7 +12,7 @@ import {readCustomerConversations,readCustomerConversationHistory} from './custo
 import {listReception,receptionPeers} from './receptionList.ts';
 export {listReception} from './receptionList.ts';
 import {readReceptionHistory} from './receptionHistory.ts';
-import {receptionSalesLink} from './enrollmentAttribution.ts';
+import {prepareLearnerLinks} from './learnerActions.ts';
 import {readReceptionConversions,readReceptionDiagnostics} from './receptionDiagnostics.ts';
 import {projectReceptionHelp} from './receptionWork.ts';
 import {receptionServiceState,receptionServicePolicy} from '../../src/utils/receptionService.ts';
@@ -34,7 +35,7 @@ import {readConsultationRecord,readConsultationSettings} from './consultationRec
 import {readPublicEnrollmentClasses} from './enrollmentCatalog.ts';
 import {prepareCourseUpdate} from './courseUpdateMail.ts';
 import type {ReceptionChannel} from '../../src/utils/reception.ts';
-const wrap=(fn:(q:Request,r:Response)=>Promise<any>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>r.status(e.status??503).json({error:e.status?e.message:'reception_unavailable'}));
+const wrap=(fn:(q:Request,r:Response)=>Promise<any>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>{reportHttpFailure(e,'receptionRoutes');return r.status(e.status??503).json({error:e.status?e.message:'reception_unavailable'});});
 async function actor(q:Request){const e=await platform.authenticate(q);if(!e||e.active===false)invalid('login_required',401);if(!e.permissions.includes('crm.read'))invalid('reception_forbidden',403);if(q.method!=='GET'&&!validMutationOrigin(q))invalid('reception_origin_forbidden',403);return e;}
 async function activitiesFor(db:any,ch:ReceptionChannel,id:string){
   return (await db.query('SELECT * FROM reception_activities WHERE environment=:p1 AND channel=:p2 AND conversation_id=:p3 ORDER BY created_at DESC,id DESC LIMIT 200',[waEnvironment(),ch,id])).rows;
@@ -54,7 +55,7 @@ export async function receptionDetail(db:any,e:Employee,ch:ReceptionChannel,id:s
   const customerId=a.source.lead_id?(a.profile.id??a.source.lead_id):null;
   const peers=await receptionPeers(db,e,customerId,ch,id,true);
   if(a.transcriptOnly){
-    return {...history,thread:{id,channel:ch,name:a.profile.fullName??'Anonymous visitor',profile:{owner:a.profile.owner},control:a.source.control,ownerId:row?.owner_id,mode:row?.mode??'auto',revision:row?.revision??0,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at},peers,activities:[],orders:[],pending:[],templates:[],canReply:false,actorId:e.id};
+    return {...history,canTakeOver:a.canTakeOver,replyOnly:true,thread:{automation:row?.data.automation,id,channel:ch,name:a.profile.fullName??'Anonymous visitor',profile:{owner:a.profile.owner},control:a.source.control,ownerId:row?.owner_id,mode:row?.mode??'auto',revision:row?.revision??0,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at},peers,activities:[],orders:[],pending:[],templates:[],canReply:a.shiftReply,actorId:e.id};
   }
   const customerProgress=customerId?await readReceptionCustomerProgress(db,{...a.profile,id:customerId}):{records:[],opportunities:[],summary:null};
   const orders=customerProgress.records.filter(record=>record.kind==='order').map(record=>({...record,class_id:record.class?.id,student:record.learnerName,opportunity_id:record.opportunityId,created_at:record.createdAt}));
@@ -67,7 +68,7 @@ export async function receptionDetail(db:any,e:Employee,ch:ReceptionChannel,id:s
   const review=ch==='whatsapp'&&row?.data.contactReviewVersion===1?await contactReviewSource(db,id):undefined;
   const reviewing=!!review,reviewRequired=review?.review_state==='needs_review';
   const profile=ch==='web'?withThreadContactStops(a.profile,row?.data.contactPreferences):a.profile;
-  return {...history,canManageTemplates:isAiAdministrator(e),canReadBillingReport:canReadBillingReport(e),...(ch==='whatsapp'?{billing:await billingConversation(db,{...a.source,freeEntryWindow:row?.data.whatsappWindowV1})}:{}),canRecordContact:canWhatsAppReply(e,a.profile),templates,consultation,...(defer?{recordsDeferred:true}:{diagnostics:await readReceptionDiagnostics(db,ch,id),contactEvents:await contactEventsFor(db,ch,id,customerId)}),conversions:await readReceptionConversions(db,customerId,{channel:ch,id},undefined,defer),pending,thread:{contactReviewPending:reviewing,contactReviewRequired:reviewRequired,contactReviewSourceId:review?.conversation_id,contactServiceReturn:row?.data.contactServiceReturn,pendingCount:projected?.pendingCount??0,pendingSince:projected?.pendingSince,lastActivityAt:projected?.lastActivityAt,control:a.source.control,service:receptionServiceState({channel:ch,control:a.source.control,mode:row?.mode,ownerId:row?.owner_id,help,automation:row?.data.automation}),automation:row?.data.automation,channel:ch,id,leadId:a.source.lead_id,name:a.profile.fullName??'Anonymous visitor',profile:{...profile,...(!profile.contactPreferences&&row?.data.contactPreferences?{contactPreferences:row.data.contactPreferences}:{})},source:ch==='web'?a.source.attribution:whatsAppPublicSource(a.source.source),mode:row?.mode??'auto',ownerId:row?.owner_id??null,revision:row?.revision??0,help,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at,freeEntryWindow:row?.data.whatsappWindowV1},messages,peers,orders,customerProgress,customerId,activities,draft:row?.data.draft??'',draftFor:row?.data.draftFor,canReply:a.canReply,actorId:e.id};
+  return {...history,canManageTemplates:isAiAdministrator(e),canReadBillingReport:canReadBillingReport(e),...(ch==='whatsapp'?{billing:await billingConversation(db,{...a.source,freeEntryWindow:row?.data.whatsappWindowV1})}:{}),canRecordContact:canWhatsAppReply(e,a.profile),templates,consultation,...(defer?{recordsDeferred:true}:{diagnostics:await readReceptionDiagnostics(db,ch,id),contactEvents:await contactEventsFor(db,ch,id,customerId)}),conversions:await readReceptionConversions(db,customerId,{channel:ch,id},undefined,defer),pending,thread:{contactReviewPending:reviewing,contactReviewRequired:reviewRequired,contactReviewSourceId:review?.conversation_id,contactServiceReturn:row?.data.contactServiceReturn,pendingCount:projected?.pendingCount??0,pendingSince:projected?.pendingSince,lastActivityAt:projected?.lastActivityAt,control:a.source.control,service:receptionServiceState({channel:ch,control:a.source.control,mode:row?.mode,ownerId:row?.owner_id,help,automation:row?.data.automation}),automation:row?.data.automation,channel:ch,id,leadId:a.source.lead_id,name:a.profile.fullName??'Anonymous visitor',profile:{...profile,...(!profile.contactPreferences&&row?.data.contactPreferences?{contactPreferences:row.data.contactPreferences}:{})},source:ch==='web'?a.source.attribution:whatsAppPublicSource(a.source.source),mode:row?.mode??'auto',ownerId:row?.owner_id??null,revision:row?.revision??0,help,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at,freeEntryWindow:row?.data.whatsappWindowV1},messages,peers,orders,customerProgress,customerId,activities,draft:row?.data.draft??'',draftFor:row?.data.draftFor,canTakeOver:a.canTakeOver,replyOnly:!a.canReply,canReply:a.canReply||a.shiftReply,actorId:e.id};
 }
 export function mountReceptionRoutes(app:Express){
   const base='/api/crm/reception';
@@ -104,7 +105,7 @@ export function mountReceptionRoutes(app:Express){
           if(r.writableLength>65536){r.end();break;}
           r.write('event: change\ndata: '+JSON.stringify(change)+'\n\n');
         }
-      }catch(error){if(!closed){if([401,403].includes((error as any).status))r.write('event: auth-expired\ndata: {}\n\n');r.end();}}
+      }catch(error){if(!closed){reportHttpFailure(error,'reception.stream');if([401,403].includes((error as any).status))r.write('event: auth-expired\ndata: {}\n\n');r.end();}}
       finally{working=false;if(!closed&&pending.size&&!batch)batch=setTimeout(()=>void flush(),120);}
     };
     const unsubscribe=subscribeReceptionChanges(change=>{if(closed)return;pending.set(change.channel+'/'+change.id,change);if(pending.size>256){r.end();return;}if(!working&&!batch)batch=setTimeout(()=>void flush(),120);});
@@ -159,14 +160,7 @@ export function mountReceptionRoutes(app:Express){
     const link=await tx(async db=>{
       const access=await receptionAccess(db,employee,channel,String(request.params.id),false,true);
       if(access.transcriptOnly)invalid('reception_forbidden',403);
-      const result=await receptionSalesLink(db,channel,access.source,employee);
-      if(!result)invalid('reception_link_unavailable',409);
-      const customerId=access.source.lead_id&&(access.profile.id??access.source.lead_id);
-      const progress=customerId?await readReceptionCustomerProgress(db,{...access.profile,id:customerId}):null;
-      const payments=progress?.records.filter(record=>record.kind==='order'&&['awaiting_payment','partial'].includes(record.state)&&
-        !record.pendingProof&&!record.paymentPaused&&!record.classCancelled&&Number(record.price)>Number(record.received))
-        .map(record=>({id:record.id,level:record.class?.level,balance:record.state==='partial'}))??[];
-      return {...result,payments};
+      return prepareLearnerLinks(db,channel,access,employee);
     });
     response.set('Cache-Control','no-store').json(link);
   }));

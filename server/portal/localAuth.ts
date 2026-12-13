@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import {access as accessDefaults} from '../../src/data/system-defaults/index.ts';
 import {validStaffPassword} from '../../src/utils/staffPassword.ts';
 import {auditLog} from './audit.ts';
@@ -59,7 +60,7 @@ export function passwordChangeGate(req:any,res:any,next:any){
  const passwordOperationClose = req.method === 'POST' && req.body?.url === '/api/crm/auth/password' &&
    /^\/crm\/auth\/operations\/[a-zA-Z0-9_-]{16,100}\/close$/.test(req.path);
  if(!token(req)||operationQuery||passwordOperationClose||['/crm/auth/me','/crm/auth/login','/crm/auth/logout','/crm/auth/password'].includes(req.path))return next();
- localEmployee(req).then(e=>e?.passwordChangeRequired?res.status(403).json({error:'password_change_required'}):next()).catch(()=>res.status(503).json({error:'Authentication service unavailable'}));
+ localEmployee(req).then(e=>e?.passwordChangeRequired?res.status(403).json({error:'password_change_required'}):next()).catch((error:unknown)=>{reportHttpFailure(error,'localAuth',503);return res.status(503).json({error:'Authentication service unavailable'});});
 }
 export async function localDirectory() {
   const rows = (
@@ -90,9 +91,10 @@ export function mountLocalAuth(
   const wrap =
     (fn: (q: Request, r: Response) => Promise<void>) =>
     (q: Request, r: Response) => {
-      fn(q, r).catch(() =>
-        r.status(503).json({ error: "Authentication service unavailable" }),
-      );
+      fn(q, r).catch((error: unknown) => {
+      reportHttpFailure(error,'localAuth',503);
+        r.status(503).json({ error: "Authentication service unavailable" });
+      });
     };
   app.get(
     "/api/crm/auth/me",

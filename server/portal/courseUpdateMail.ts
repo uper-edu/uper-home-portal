@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import {consultationHash,readConsultationSettings,scopedConsultationInvitation,type ConsultationDb} from './consultationRecords.ts';
 import {waEnvironment} from './whatsappSettings.ts';
@@ -19,7 +20,7 @@ export async function subscriptionControlLinks(db:ConsultationDb,id:string,origi
  if(row.data?.managementPayload)token=openMetaData(env,id,row.data.managementPayload).unsubscribe;
  else {
   const requests=(await db.query("SELECT id,data FROM consultation_service_requests WHERE environment=:p1 AND record_id=:p2 AND kind='newsletter' ORDER BY requested_at DESC,id",[env,row.record_id])).rows;
-  for(const request of requests){try{const candidate=openMetaData(env,request.id,request.data.confirmationPayload).unsubscribe;if(typeof candidate==='string'&&digest(candidate)===row.unsubscribe_digest){token=candidate;break;}}catch{/* A superseded token cannot manage the current subscription. */}}
+  for(const request of requests){try{const candidate=openMetaData(env,request.id,request.data.confirmationPayload).unsubscribe;if(typeof candidate==='string'&&digest(candidate)===row.unsubscribe_digest){token=candidate;break;}}catch(error){reportFailure('course.mail_payload_failed',error,'warn');/* A superseded token cannot manage the current subscription. */}}
  }
  if(!token||digest(token)!==row.unsubscribe_digest)return fail('consultation_subscription_link_unavailable');
  return {unsubscribeUrl:origin+'/consultation/subscription/unsubscribe/'+token+'?lang='+language,

@@ -1,0 +1,71 @@
+[
+  {
+    "id": "20261213111408",
+    "notice": {
+      "zh": ["客户资料中的快捷链接可在同一行选择发送、复制或打开。", "WhatsApp 发送前可修改默认话术，按钮和链接保持不变。"],
+      "en": ["Send, copy or open a quick link in one row in the customer profile.", "Edit the WhatsApp message before sending without changing the button or destination."],
+      "id": ["Kirim, salin, atau buka tautan cepat dari satu baris di profil pelanggan.", "Ubah pesan WhatsApp sebelum mengirim tanpa mengubah tombol atau tujuan."]
+    },
+    "teams": ["sales"],
+    "zh": ["WhatsApp 快捷链接与话术编辑", "销售可在发送前修改链接说明。"],
+    "en": ["WhatsApp quick links and editable messages", "Sales can edit the message before sending."],
+    "indonesian": ["Tautan cepat dan pesan WhatsApp", "Tim penjualan dapat mengedit pesan sebelum mengirim."]
+  },
+  {
+    "id": "20261213093252",
+    "notice": {
+      "zh": [
+        "WhatsApp 会话已接入 CRM，销售可查看历史消息并接手 AI 咨询。",
+        "全体销售共享收件箱，交班请查 WhatsApp 和官网 Chat 的未处理咨询。",
+        "客户来信后 24 小时内，可发获批模板或将话术填入普通回复。",
+        "营销模板在 24 小时内也可能收费，仅明确预计计费的人工消息需逐条确认。",
+        "销售可在 WhatsApp 发送报名、缴费按钮，学员点按即可办理。",
+        "学员可对比班次、申请提醒，修改需求后请使用最新推荐卡。",
+        "订单创建或凭证提交后，客户负责人可收到提醒。",
+        "转账须填订单备注并上传凭证，银行流水号选填。",
+        "运营可按渠道追踪咨询；Meta 报表分开统计 WhatsApp 对话与购买。"
+      ],
+      "en": [
+        "Sales can review WhatsApp history and take over AI chats in CRM.",
+        "Check both WhatsApp and website Chat for pending requests at handover.",
+        "Within 24 hours of a customer message, send an approved template or reuse its text in a reply.",
+        "Confirm only messages marked billable. Marketing templates may incur charges even within 24 hours.",
+        "Students can enroll or pay via buttons sent in WhatsApp.",
+        "Students can compare classes and request alerts. Use the latest card after changing preferences.",
+        "Customer owners can receive alerts for new orders and receipt uploads.",
+        "Enter the order remark and upload a receipt. The bank reference is optional.",
+        "Track inquiries by channel. Meta reports separate WhatsApp conversations from purchases."
+      ],
+      "id": [
+        "Tim penjualan dapat melihat riwayat WhatsApp dan mengambil alih chat AI di CRM.",
+        "Saat berganti sif, periksa percakapan tertunda di WhatsApp dan Chat situs web.",
+        "Dalam 24 jam sejak pesan pelanggan, kirim templat yang disetujui atau gunakan teksnya untuk membalas.",
+        "Konfirmasi hanya pesan yang ditandai berbayar. Templat pemasaran bisa berbayar meski dalam 24 jam.",
+        "Siswa dapat mendaftar atau membayar melalui tombol di WhatsApp.",
+        "Siswa dapat membandingkan kelas dan meminta pengingat. Gunakan kartu terbaru setelah mengubah pilihan.",
+        "Penanggung jawab pelanggan dapat menerima notifikasi pesanan baru dan unggahan bukti pembayaran.",
+        "Isi berita transfer dan unggah bukti pembayaran. Nomor referensi bank opsional.",
+        "Pantau konsultasi per kanal. Laporan Meta memisahkan percakapan WhatsApp dari pembelian."
+      ]
+    },
+    "teams": [
+      "student",
+      "sales",
+      "ops",
+      "marketing",
+      "finance"
+    ],
+    "zh": [
+      "12 月 13 日｜WhatsApp 会话与销售跟进",
+      "销售可跨班次查看咨询，WhatsApp 收费消息须逐条确认。运营可追溯咨询来源，财务可按订单备注核对收款。"
+    ],
+    "en": [
+      "Dec 13 | WhatsApp conversations and sales follow-ups",
+      "Sales teams now share chats across shifts and confirm billable WhatsApp messages individually. Operations can trace inquiries and Finance can match transfers by order remark."
+    ],
+    "indonesian": [
+      "13 Desember | Percakapan WhatsApp dan tindak lanjut penjualan",
+      "Tim penjualan berbagi percakapan antarsif dan mengonfirmasi pesan WhatsApp yang ditandai berbayar. Tim operasional dapat menelusuri sumber konsultasi, dan tim keuangan dapat mencocokkan berita transfer dengan pesanan."
+    ]
+  }
+]

@@ -39,7 +39,7 @@ function fixture(body='What is the tuition?'){
  const row={id:'demo',lead_id:'lead1',revision:1,control:'ai',owner_id:null};
  const evidence=[{messageId:msg.id,quote:body}];
  const decision:any={stop:'none',followup:'answer',service:true,evidence};
- const opts={suggest:false,override:undefined as unknown,missing:false,conflict:false,lost:false,failReply:false,failReview:false,during:()=>{}};
+ const opts={late:false,suggest:false,override:undefined as unknown,missing:false,conflict:false,lost:false,failReply:false,failReview:false,during:()=>{}};
  const db:any={events:[] as string[],usage:[],providers:[{provider:'openai',model:'demo',url:'https://never.invalid',key:'unused'}],
   thread:{data:{contactReviewVersion:1},mode:'auto'},settings:1,lead:{id:'lead1',profile:{}},
   query:async(sql:string,params:any[])=>{
@@ -53,6 +53,7 @@ function fixture(body='What is the tuition?'){
    if(sql==='SELECT profile FROM portal_leads WHERE id=:p1 FOR UPDATE')return rows(db.lead);
    if(sql.startsWith('SELECT id,profile FROM portal_leads'))return rows(db.lead);
    if(sql.includes("direction IN ('in','out')"))assert.ok(sql.includes("state NOT IN ('failed','cancelled','pending','sending','unknown')"));
+   if(opts.late&&sql.includes("direction IN ('in','out')"))return rows({id:'newer',direction:'out',actor:'ai',kind:'text',body:'A newer reply',created_at:new Date(clock.getTime()+2500),data:{}},msg);
    if(opts.suggest&&sql.includes("direction IN ('in','out')"))return rows(msg,{id:'earlier',direction:'out',body:'Welcome',kind:'text',data:{}});
    if(sql.startsWith('SELECT id,direction,body')||sql.startsWith('SELECT id,created_at,data FROM whatsapp_messages'))return rows(msg);
    if(sql.startsWith('UPDATE whatsapp_jobs'))return rows();
@@ -214,4 +215,15 @@ test('the first inbound cannot generate an optional topic even with a qualified 
  await f.run();
  assert.deepEqual(f.calls,['consultation']);
  assert.equal(f.db.outgoing[6].permissionHint,undefined);
+});
+
+test('a delayed first message still gets its contact review without an automatic reply',async()=>{
+ const f=fixture('Please stop contacting me on WhatsApp.');
+ f.opts.late=true;
+ Object.assign(f.decision,{stop:'whatsapp',followup:'none',service:false});
+ assert.equal((await f.run())?.state,'contact_reviewed');
+ assert.deepEqual(f.calls,['review']);
+ assert.ok(f.db.lead.profile.contactPreferences.stops.whatsapp);
+ assert.ok(f.db.events.includes('reviewed'));
+ assert.ok(!f.db.events.includes('outbox'));
 });

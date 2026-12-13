@@ -2,6 +2,7 @@ import './helpers/mockPortalDatabase.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {EventEmitter} from 'node:events';
+import {beginAiCall,observeQueue,observeWait} from '../server/observability/aiCapacity.ts';
 import {startTelemetry,stopTelemetry} from '../server/observability/telemetry.ts';
 import {httpRoute,mountHttpMetrics,requestAttributes} from '../server/observability/httpMetrics.ts';
 import {collectors,operationalInstruments,resetOperationalState} from '../server/observability/businessMetrics.ts';
@@ -40,6 +41,23 @@ function fixtureCollectors(){
   resetOperationalState();
 }
 
+test('AI capacity exporter separates channels and releases slots on timeouts and throttling',async()=>{
+  fixtureCollectors();
+  try{
+    await scrape();
+    observeQueue(5,31,3);
+    observeWait(6);
+    const finish=beginAiCall('web');
+    assert.match(await scrape(),/uper_ai_inflight\{[^}]*channel="web"[^}]*\} 1/);
+    finish(90000,'error','provider_timeout');
+    beginAiCall('whatsapp')(100,'error','provider_http_429');
+    const text=await scrape();
+    assert.match(text,/uper_ai_inflight\{[^}]*channel="web"[^}]*\} 0/);
+    assert.match(text,/uper_ai_calls_total\{[^}]*outcome="limited"[^}]*\} 1/);
+    assert.match(text,/uper_ai_calls_total\{[^}]*outcome="timeout"[^}]*\} 1/);
+    for(const name of ['uper_ai_call_duration_seconds_bucket','uper_wa_queue_wait_seconds_bucket','uper_wa_queue_oldest_seconds','uper_wa_worker_limit','uper_wa_snapshot_age_seconds','uper_wa_queue_pending'])assert.ok(text.includes(name),name);
+  }finally{await stopTelemetry();}
+});
 test('only the matched route template becomes a label; unknown methods are folded', () => {
   assert.equal(httpRoute({baseUrl:'/api/crm',route:{path:'/leads/:id'}} as any),'/api/crm/leads/:id');
   assert.equal(httpRoute({baseUrl:'',route:undefined} as any),undefined,'static files and 404s carry no route');

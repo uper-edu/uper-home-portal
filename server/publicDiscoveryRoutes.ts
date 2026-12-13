@@ -1,3 +1,4 @@
+import {reportHttpFailure} from './failures.ts';
 import type { PublicHomeContent } from "../src/utils/publicHomeContent.ts";
 import type { Express } from "express";
 import {
@@ -75,7 +76,7 @@ export function mountPublicDiscoveryRoutes(
   if (readers) app.get("/api/public/home", async (_q, r) => {
     r.set("Cache-Control", "private, no-store");
     try { return r.json(await readers.home()); }
-    catch { return r.status(503).json({error: "public_content_unavailable"}); }
+    catch(error){reportHttpFailure(error,'publicDiscoveryRoutes',503); return r.status(503).json({error: "public_content_unavailable"}); }
   });
   const closed = () =>
     process.env.PORTAL_ENV === "dev" ||
@@ -92,7 +93,7 @@ export function mountPublicDiscoveryRoutes(
       return course
         ? r.json({ course })
         : r.status(404).json({ error: "course_not_found" });
-    } catch {
+    } catch(error){reportHttpFailure(error,'publicDiscoveryRoutes',503);
       return r.status(503).json({ error: "course_unavailable" });
     }
   });
@@ -154,7 +155,7 @@ export function mountPublicDiscoveryRoutes(
             ),
           ),
         );
-    } catch {
+    } catch(error){reportHttpFailure(error,'publicDiscoveryRoutes',503);
       return r.status(503).type("text").send("Sitemap temporarily unavailable");
     }
   });
@@ -186,7 +187,7 @@ export function mountPublicDiscoveryRoutes(
             .join("\n") +
           "\n",
       );
-    } catch {
+    } catch(error){reportHttpFailure(error,'publicDiscoveryRoutes',503);
       return r
         .status(503)
         .type("text")

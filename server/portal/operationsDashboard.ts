@@ -1,3 +1,4 @@
+import {reportFailure} from '../failures.ts';
 import {readOrderProgress} from './enrollmentOrderProgress.ts';
 import type {EnrollmentProgressState} from '../../src/utils/crmEnrollmentProgress.ts';
 import {readSalesDaily} from './salesDailyReport.ts';
@@ -49,15 +50,15 @@ async function ensureSelectedMetaPerformance(selection:{from:string;to:string},n
   const rangeStore={db:pool,transaction:writeTx,lock:(work:()=>Promise<unknown>)=>withLock(nativePool,'meta-ad-performance:'+environment+':'+target.database,work,0)};
   const todayStore={db:pool,transaction:writeTx,lock:(work:()=>Promise<unknown>)=>withLock(nativePool,'meta-ad-performance-today:'+environment+':'+target.database,work,0)};
   if(selected.open&&selected.from!==selected.to){
-    const performance=await syncMetaPerformanceOpen(rangeStore,environment,selected.from,selected.to).catch(()=>null);
-    if(performance&&'error' in performance&&performance.error)log.info('meta.performance_open',{environment,scheduled:false,error:performance.error});
+    const performance=await syncMetaPerformanceOpen(rangeStore,environment,selected.from,selected.to).catch(error=>{reportFailure('meta.performance_failed',error,'warn');return null;});
+    if(performance&&'error' in performance&&performance.error)log.warn('meta.performance_open',{environment,scheduled:false,error:performance.error});
     return;
   }
   if(selected.open){
     const present=await writeTx(async c=>Boolean((await readMetaPerformanceToday(c,environment,now)).snapshot));
     if(!present){
-      const today=await syncMetaPerformanceToday(todayStore,environment).catch(()=>null);
-      if(today&&'error' in today&&today.error)log.info('meta.performance_today',{environment,scheduled:false,error:today.error});
+      const today=await syncMetaPerformanceToday(todayStore,environment).catch(error=>{reportFailure('meta.today_failed',error,'warn');return null;});
+      if(today&&'error' in today&&today.error)log.warn('meta.performance_today',{environment,scheduled:false,error:today.error});
     }
     return;
   }
@@ -66,12 +67,12 @@ async function ensureSelectedMetaPerformance(selection:{from:string;to:string},n
     today:Boolean((await readMetaPerformanceToday(c,environment,now)).snapshot),
   }));
   if(!present.range){
-    const performance=await syncMetaPerformance(rangeStore,environment,{from:selected.from,to:selected.to}).catch(()=>null);
-    if(performance&&'error' in performance&&performance.error)log.info('meta.performance_sync',{environment,scheduled:false,error:performance.error});
+    const performance=await syncMetaPerformance(rangeStore,environment,{from:selected.from,to:selected.to}).catch(error=>{reportFailure('meta.performance_failed',error,'warn');return null;});
+    if(performance&&'error' in performance&&performance.error)log.warn('meta.performance_sync',{environment,scheduled:false,error:performance.error});
   }
   if(!present.today){
-    const today=await syncMetaPerformanceToday(todayStore,environment).catch(()=>null);
-    if(today&&'error' in today&&today.error)log.info('meta.performance_today',{environment,scheduled:false,error:today.error});
+    const today=await syncMetaPerformanceToday(todayStore,environment).catch(error=>{reportFailure('meta.today_failed',error,'warn');return null;});
+    if(today&&'error' in today&&today.error)log.warn('meta.performance_today',{environment,scheduled:false,error:today.error});
   }
 }
 export async function ensureMetaPerformanceSnapshots(_filters:DashboardFilters,now=Date.now(),selection?:{from:string;to:string}|null){

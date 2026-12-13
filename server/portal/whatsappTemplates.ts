@@ -28,8 +28,23 @@ export async function syncWhatsAppTemplates(db:any,actor:string,request:typeof f
   return {count:items.length};
 }
 
+export function templateFields(data:any){
+ const fields:{kind:'HEADER'|'BODY'|'FOOTER'|'BUTTON'|'URL';value:string}[]=[];
+ for(const part of Array.isArray(data?.components)?data.components:[]){
+  if(['HEADER','BODY','FOOTER'].includes(part?.type)&&typeof part.text==='string'&&part.text)fields.push({kind:part.type,value:part.text});
+  if(part?.type==='BUTTONS'&&Array.isArray(part.buttons))for(const button of part.buttons){
+   if(typeof button?.text==='string'&&button.text)fields.push({kind:'BUTTON',value:button.text});
+   if(button?.type==='URL'&&typeof button.url==='string'&&button.url)fields.push({kind:'URL',value:button.url});
+  }
+ }
+ return fields;
+}
+
 export async function readEnrollmentWhatsAppTemplateStatus(db:any,settings:import('../../src/utils/whatsapp.ts').WhatsAppSettings){
  const {enrollmentNoticeTemplateValid}=await import('../../src/utils/enrollmentWhatsAppNotifications.ts');
  const rows=(await db.query('SELECT name,language,status,category,data FROM whatsapp_templates WHERE environment=:p1 ORDER BY language,name',[waEnvironment()])).rows;
- return rows.map((r:any)=>({name:r.name,language:r.language,status:r.status,compatible:r.status==='APPROVED'&&r.category==='UTILITY'&&(['en','id','zh'] as const).some(lang=>r.language.startsWith(lang)&&enrollmentNoticeTemplateValid(r.data,settings.enrollmentOrigin,lang))}));
+ return rows.filter((row:any)=>!['UNAVAILABLE','DELETED','PENDING_DELETION'].includes(row.status)).map((row:any)=>({
+  name:row.name,language:row.language,status:row.status,category:row.category,fields:templateFields(row.data),
+  compatible:row.status==='APPROVED'&&row.category==='UTILITY'&&(['en','id','zh'] as const).some(lang=>row.language.startsWith(lang)&&enrollmentNoticeTemplateValid(row.data,settings.enrollmentOrigin,lang))
+ }));
 }

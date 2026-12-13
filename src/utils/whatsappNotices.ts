@@ -26,6 +26,7 @@ const notices:Record<string,[string,string,string]>={
   whatsapp_revision_conflict:['This conversation changed. Refresh and review before trying again.','Percakapan berubah. Segarkan dan periksa sebelum mencoba lagi.','会话已更新，请刷新核对后再操作。'],
   whatsapp_owned_by_another:['Another employee has taken over this conversation.','Percakapan telah diambil alih staf lain.','其他员工已接管这段会话。'],
   whatsapp_claim_required:['Take over the conversation before sending a reply.','Ambil alih percakapan sebelum membalas.','请先接管会话，再回复客户。'],
+  whatsapp_charge_confirmation_required:['Pricing changed. Refresh the conversation and check the charge before sending.','Biaya berubah. Muat ulang percakapan dan periksa biayanya sebelum mengirim.','计费状态已变化，请刷新会话并核对费用后再发送。'],
   whatsapp_template_required:['Only approved templates can be sent until the customer writes again.','Hanya templat yang disetujui yang dapat dikirim hingga pelanggan mengirim pesan lagi.','当前仅限获批模板。客户再次来信后可恢复普通回复。'],
   whatsapp_template_changed:['The approved template changed. Refresh and review the preview.','Templat berubah. Segarkan dan periksa pratinjau.','获批模板已变更，请刷新并重新核对预览。'],
   whatsapp_followup_permission_required:['Record the customer’s explicit follow-up permission first.','Catat izin tindak lanjut yang jelas dari pelanggan terlebih dahulu.','请先根据客户原话记录后续联系许可。'],

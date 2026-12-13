@@ -52,9 +52,20 @@ test('uncertain link creation can still be checked after its class leaves the av
  assert.ok(html.includes('核对链接结果'));assert.match(html,/class="crm-work-button reception-template-send-button" disabled=""/);
 });
 
+test('a current enquiry permits utility answers only until the service window expires',()=>{
+ const now=Date.parse('2026-12-10T12:00:00Z');
+ const options={now,profile:{},lastInboundAt:'2026-12-09T12:00:01Z',draft:JSON.stringify({selected:'course_update|id',purpose:'answer',parameters:['Nadia','HSK1','Sabtu'],buttonParameters:{0:'class-a?enrollment_via=whatsapp&wa_context=synthetic'}})};
+ const utility={...options,templates:[{...template,category:'UTILITY'}]};
+ assert.match(render(utility),/reception-template-send-button"(?![^>]*disabled)/);
+ assert.match(render({...utility,now:now+1000}),/没有可用的回复依据/);
+ assert.match(render(options),/刚刚聊天不代表同意营销/);
+});
 test('ordinary reply limit is explained only when known, with and without approved templates',()=>{
  const now=Date.parse('2026-12-10T12:00:00Z');
  for(const templates of [[template],[]]){
+  const open=render({now,lastInboundAt:'2026-12-09T12:00:01Z',templates});
+  assert.match(open,/当前可普通回复/);
+  assert.doesNotMatch(open,/无法确认客户上次来信时间|只能发获批模板/);
   const closed=render({now,lastInboundAt:'2026-12-09T12:00:00Z',templates});
   assert.match(closed,/距客户上次来信已满 24 小时/);
   assert.match(closed,/只能发获批模板/);

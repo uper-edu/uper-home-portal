@@ -104,3 +104,12 @@ test('new scoped decisions retain exact current evidence and do not accept servi
  }
  assert.equal(readContactDecision({stop:'email',service:false,followup:'none',evidence:[{messageId:'m',quote:body}]},messages,['m']),undefined);
 });
+test('one-off manual marketing does not grant automation permission or override stops',()=>{
+ const profile={contactPreferences:{version:1,stops:{},requests:{}}};
+ assert.equal(templateContactBasis(profile,'MARKETING','marketing',undefined,false,true).basisId,'manual-marketing');
+ assert.equal(templateContactBasis(profile,'MARKETING','marketing').allowed,false);
+ for(const scope of ['all','marketing','whatsapp','whatsapp_marketing']){
+  const blocked={contactPreferences:{...profile.contactPreferences,stops:{[scope]:stopped}}};
+  assert.equal(templateContactBasis(blocked,'MARKETING','marketing','out',true,true).allowed,false);
+ }
+});

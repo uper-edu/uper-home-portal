@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import {whatsAppReturnPage} from './whatsappReturnPage.ts';
 import {mountWhatsAppBillingRoutes} from './whatsappBillingRoutes.ts';
 import {whatsappTemplateDefinition} from '../../src/utils/whatsappTemplate.ts';
@@ -22,6 +23,7 @@ import {createWhatsAppEnrollmentContext} from './whatsappEnrollment.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
 import {canClaimRecord,permittedRecord} from '../../src/utils/accessControl.ts';
 const wrap=(fn:(q:Request,r:Response)=>Promise<unknown>)=>(q:Request,r:Response)=>void fn(q,r).catch(e=>{
+  reportHttpFailure(e,'whatsappRoutes');
   r.status(e.status??503).json({error:e.status&&e.status<500?e.message:'whatsapp_service_unavailable'});
 });
 async function actor(q:Request,admin=false):Promise<Employee>{

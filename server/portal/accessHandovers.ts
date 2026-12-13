@@ -1,3 +1,4 @@
+import {reportHttpFailure} from '../failures.ts';
 import {pendingIdentity} from './identityReview.ts';
 import {auditLog} from './audit.ts';
 import {loadCrmAccessControls} from './crmAccessControls.ts';
@@ -86,11 +87,12 @@ const deny = (status: number, message: string): never => {
 };
 export function mountAccessHandovers(app: any) {
   const wrap = (fn: any) => (q: any, r: any) =>
-    Promise.resolve(fn(q, r)).catch((e: any) =>
+    Promise.resolve(fn(q, r)).catch((e: any) => {
+      reportHttpFailure(e,'accessHandovers');
       r
         .status(e.status || 503)
-        .json({ error: e.status ? e.message : "access_unavailable" }),
-    );
+        .json({ error: e.status ? e.message : "access_unavailable" });
+    });
   app.get(
     ["/api/admin/access/handovers", "/api/crm/access-handovers"],
     wrap(async (q: any, r: any) => {

@@ -1,3 +1,4 @@
+import {reportFailure,failureDetails} from '../failures.ts';
 import {scheduleWhatsApp} from './whatsappWorker.ts';
 import {dispatchConsultationServices} from './consultationDelivery.ts';
 import {readSalesDaily} from './salesDailyReport.ts';
@@ -581,6 +582,7 @@ export async function tick(clock = new Date()) {
       result = "";
     let retry = false;
     let serverWait = 0;
+    let deliveryFailure:Record<string,unknown>|undefined;
     try {
       const text = (
         agreement ? '{{event}}: {{name}} · {{owner}} · {{action}} · {{due}}' : internalHandling && task
@@ -666,6 +668,7 @@ export async function tick(clock = new Date()) {
       });
       ({state, result, retry, serverWait} = await readLarkDeliveryReceipt(response, clock));
     } catch (e) {
+      deliveryFailure=failureDetails(e);
       const stopped=(e as Error).message===LARK_BUSINESS_STOPPED;
       state = stopped ? "simulated" : "unknown";
       result = stopped ? 'Lark business delivery stopped before sending' : personalEmployee ? (e as Error).message : "Lark group delivery could not be confirmed";
@@ -675,11 +678,11 @@ export async function tick(clock = new Date()) {
         "UPDATE notification_jobs SET state='pending',due_at=UTC_TIMESTAMP(6)+INTERVAL (:p2 * 60) SECOND,result=:p3 WHERE id=:p1",
         [job.id, Math.max(r.retries[job.attempts], serverWait / 60), result],
       );
-      log.warn("notification.retry",{jobId:job.id,notificationEvent:job.snapshot.event,attempts:job.attempts,result});
+      log.warn("notification.retry",{jobId:job.id,notificationEvent:job.snapshot.event,attempts:job.attempts,...deliveryFailure});
     } else {
       if (retry) result += "; retry limit reached";
       if (["failed", "unknown"].includes(state))
-        log.error("notification.failed",{jobId:job.id,notificationEvent:job.snapshot.event,state,attempts:job.attempts,result});
+        log.error("notification.failed",{jobId:job.id,notificationEvent:job.snapshot.event,state,attempts:job.attempts,...deliveryFailure});
       await tx(async (c) => {
         await c.query(
           "UPDATE notification_jobs SET state=:p2,result=:p3,completed_at=:p4 WHERE id=:p1",
@@ -700,7 +703,7 @@ export async function tick(clock = new Date()) {
           "lark:" + job.recipient,
         ]);
       } catch (e) {
-        log.error("worker.lock_release_failed", { recipient: job.recipient, error: e as Error });
+        log.error("worker.lock_release_failed", { jobId: job.id, ...failureDetails(e) });
       } finally {
         lease?.release();
       }
@@ -722,14 +725,14 @@ export function startWorker({paymentAnalytics=false} = {}) {
     if (stopped) return;
     if(!consultationRunning&&Date.now()>=nextConsultationDispatch){
       nextConsultationDispatch=Date.now()+3000;
-      consultationRunning=(async()=>{if(!(await restoreState())?.required)return dispatchConsultationServices({transaction:work=>tx(work)});})().catch(()=>log.error('worker.consultation_delivery_error')).finally(()=>{consultationRunning=null;});
+      consultationRunning=(async()=>{if(!(await restoreState())?.required)return dispatchConsultationServices({transaction:work=>tx(work)});})().catch(error=>reportFailure('worker.consultation_delivery_error',error)).finally(()=>{consultationRunning=null;});
     }
     if (paymentAnalytics && !paymentAnalyticsRunning) {
       paymentAnalyticsRunning = (async () => {
         if ((await restoreState())?.required) return;
         await dispatchPaymentAnalytics({transaction:tx});
         if(Date.now()>=nextMetaDispatch){nextMetaDispatch=Date.now()+10000;await dispatchMetaConversions({transaction:work=>tx(work,{isolation:'READ COMMITTED'})});}
-      })().catch(() => log.error("worker.payment_analytics_dispatch_error"))
+      })().catch(error => reportFailure("worker.payment_analytics_dispatch_error",error))
         .finally(() => { paymentAnalyticsRunning = null; });
     }
     if (running) return;
