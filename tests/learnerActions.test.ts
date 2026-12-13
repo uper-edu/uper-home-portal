@@ -31,9 +31,19 @@ for(const path of ['/enrollment','/enrollment/mine','/enrollment/interest','/cha
     assert.throws(()=>whatsAppNativeContent({enrollmentOrigin:origin},message));
   });
 }
-test('Reject arbitrary URLs, injected parameters, stale orders and altered previews',()=>{
-  for(const path of ['https://example.com','/faq?extra=1',paymentPath(order),'/hsk']){
-    const text=path==='/hsk'?'altered':learnerAction(path,link.language)?.text??'invalid';
+test('An agent can edit the text without changing the student button',()=>{
+  const id=randomUUID(),body='你好，欢迎选课！\n请查看下方课程。';
+  const data=learnerButton(link,'/hsk',body,{},id,origin,new Date());
+  const native=whatsAppNativeContent({enrollmentOrigin:origin},{id,kind:'interactive',body,data});
+  assert.ok(native?.type==='cta_url');
+  assert.equal(native.body.text,body);
+  assert.equal(native.action.parameters.display_text,learnerAction('/hsk',link.language)!.label);
+  assert.equal(new URL(native.action.parameters.url).pathname,'/hsk');
+  for(const invalidText of ['   ','a'.repeat(1025)])assert.throws(()=>learnerButton(link,'/hsk',invalidText,{},id,origin,new Date()),/reception_link_unavailable/);
+});
+test('Reject arbitrary URLs, injected parameters and stale orders',()=>{
+  for(const path of ['https://example.com','/faq?extra=1',paymentPath(order)]){
+    const text=learnerAction(path,link.language)?.text??'invalid';
     assert.throws(()=>learnerButton({...link,payments:[]},path,text,{},randomUUID(),origin,new Date()),/reception_link_unavailable/);
   }
 });

@@ -447,10 +447,13 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
      {!note&&contactRestrictionText&&(c.channel!=='whatsapp'||customerWindow(c.lastInboundAt))&&<p className="reception-contact-restriction" id="reception-contact-reply-restriction" role="status">{contactRestrictionText}</p>}
      {!showTemplate&&!note&&learnerPreview?.thread===selected&&learnerPreview&&customerWindow(c.lastInboundAt)?<div className="learner-preview" role="group" aria-label={t('发送预览','Message preview','Pratinjau pesan')}>
        <strong>{t('发送预览','Message preview','Pratinjau pesan')} · {learnerPreview.name}</strong>
-       <div>{learnerPreview.text}<span>↗ {learnerPreview.label}</span></div>
-       <button type="button" className="admin-compact-action" disabled={busy} onClick={()=>setLearnerPreview(undefined)}>{t('取消','Cancel','Batal')}</button>
-       <button type="button" className="admin-page-action" disabled={!canSend||busy||!!uncertain} onClick={async()=>{
-         const sent=await mutate('messages',{kind:'interactive',learnerPath:learnerPreview.path,text:learnerPreview.text});
+       <div><label>{t('发送内容（可直接修改默认话术）','Message (edit the suggested text)','Pesan (teks bawaan dapat diubah)')}
+         <textarea rows={2} maxLength={1024} disabled={busy||!!uncertain} value={learnerPreview.text}
+           onChange={event=>setLearnerPreview({...learnerPreview,text:event.currentTarget.value})}/>
+       </label><span>↗ {learnerPreview.label}</span></div>
+       <button type="button" className="learner-cancel" disabled={busy} onClick={()=>setLearnerPreview(undefined)}>{t('取消','Cancel','Batal')}</button>
+       <button type="button" className="admin-page-action" disabled={!canSend||busy||!!uncertain||!learnerPreview.text.trim()} onClick={async()=>{
+         const sent=await mutate('messages',{kind:'interactive',learnerPath:learnerPreview.path,text:learnerPreview.text.trim()});
          if(sent||uncertain)setLearnerPreview(current=>current===learnerPreview?undefined:current);
        }}>{t('确认发送','Confirm send','Konfirmasi kirim')}</button>
      </div>:

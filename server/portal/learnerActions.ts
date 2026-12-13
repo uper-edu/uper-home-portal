@@ -27,7 +27,7 @@ export function learnerButton(link:LearnerSalesLink & {payments:{id:string;balan
   if(typeof path!=='string'||!origin)invalid('reception_link_unavailable',409);
   const action=learnerAction(path,link.language);
   const payment=path.split('?')[0]==='/enrollment/payment';
-  if(!action||action.text!==text||(payment?!link.payments.some(order=>paymentPath(order)===path):path.includes('?')))
+  if(!action||(payment?!link.payments.some(order=>paymentPath(order)===path):path.includes('?')))
     invalid('reception_link_unavailable',409);
   const browse=createWhatsAppBrowseContext(conversation,messageId,{},link.language,origin,now);
   const url=new URL(learnerSalesUrl(origin,path,link));
