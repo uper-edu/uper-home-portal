@@ -109,6 +109,8 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
  const {list,setList,listError,loading,listUpdating,detail,detailRef,setDetail,detailLoading,read,load,live,forget,retry,stale,failed,lastSuccess}=useReceptionSync(actorId,query,selected,selectedRef,()=>setPresenceVersion(v=>v+1));
  const denied=useCallback(()=>forget(true),[forget]);
  const frozen=stale||!!listError;
+ const [handover,setHandover]=useState<{key:string;owner:string;revision:number}>();
+ useEffect(()=>setHandover(undefined),[selected,actorId]);
  const now=useReceptionDeadline(detail);
  const represented=list?.items?.find((group:any)=>group.threads.some((thread:any)=>thread.channel+'/'+thread.id===selected));
  const indexed=represented?.threads.find((thread:any)=>thread.channel+'/'+thread.id===selected);
@@ -144,13 +146,13 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
  const [templateThread,setTemplateThread]=useState<string>();
  const showTemplate=!note&&c?.channel==='whatsapp'&&(windowState!=='open'||templateThread===selected);
  const replyPanelId=useId();
- const switchable=!note&&mine&&c?.channel==='whatsapp'&&windowState==='open'&&!learnerPreview;
+ const switchable=!detail?.replyOnly&&!note&&mine&&c?.channel==='whatsapp'&&windowState==='open'&&!learnerPreview;
  useEffect(()=>{setTemplateThread(undefined);setEmoji(false);},[selected,actorId,mine]);
  const openIssues=receptionOpenIssues(h);
  const canTarget=!!detail?.canReply&&!recordFocus&&!['stopped','closed','unknown'].includes(work.state)&&(mine||work.canClaim);
  // Only the explicitly labelled single-question shortcut can target a question on takeover.
  const takeoverIssue=canTarget&&openIssues.length===1&&windowState==='open'?openIssues[0]:undefined;
- const replyMode=receptionModeControl({...c,canReply:detail?.canReply},actorId);
+ const replyMode=receptionModeControl({...c,canReply:detail?.canReply&&!detail?.replyOnly},actorId);
  function changeReplyMode(manual:boolean){if(frozen||busy||uncertain)return;const action=receptionModeAction({...c,canReply:detail?.canReply},actorId,manual,!!activeHelp,canReturn);if(action==='confirm'){stopFollowing();setReturnAuto(true);}else if(action)void mutate('actions',{action,mode:manual?'manual':'auto'});modePopup.panel.current?.hidePopover();}
  const shortTime=(value:unknown)=>{const date=value instanceof Date?value:typeof value==='string'?crmInstant(value):null;if(!date)return '—';const same=date.toDateString()===new Date(now).toDateString();return same?date.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false}):date.toLocaleDateString('en-CA',{month:'2-digit',day:'2-digit'})+' '+date.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false});};
  const channelName=(v:string)=>v==='web'?t('官网 Chat','Website Chat','Chat situs'):'WhatsApp';
@@ -411,6 +413,10 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
     {recordFocus?.kind==='message'&&recordEvidence?.error&&<p className="reception-record-notice" role="alert">{recordError}</p>}
     {transcript}
     {newer&&!recordFocus&&<button type="button" className="reception-jump" onClick={jumpToLatest}><ArrowDown size={14}/>{t('有新消息','New messages','Pesan baru')}</button>}
+    {!recordFocus&&work.state==='colleague'&&detail.canTakeOver&&<div className="reception-takeover reception-handover">
+     <span>{t('当前接待人：','Currently handled by ','Sedang ditangani oleh ')}{c.ownerId}</span>
+     <button type="button" className="admin-page-action" disabled={frozen||busy||!!uncertain} onClick={()=>{stopFollowing();setHandover({key:selected,owner:c.ownerId,revision:c.revision});}}>{t('接手会话','Take over','Ambil alih')}</button>
+    </div>}
     {!recordFocus&&c.mode==='auto'&&!mine&&work.canClaim&&<div className="reception-takeover"><span>{work.state==='waiting_human'?t('等待人工接手','Waiting for staff','Menunggu staf'):t('AI 正在接待','AI is replying','AI sedang menjawab')}</span>
      <button className="admin-page-action" type="button" disabled={frozen||busy||!!uncertain||replyMode.disabled} onClick={()=>takeoverIssue?void replyToIssue(takeoverIssue.id):changeReplyMode(true)}>{t('接手并回复','Take over and reply','Tangani dan balas')}{takeoverIssue&&<span className="reception-takeover-subject"> · {issueCopy(takeoverIssue,lang).title}</span>}</button>
     </div>}
@@ -489,6 +495,16 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
    onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{confirmation.resolve(true);setConfirmation(undefined);}}>
    <div className="reception-confirm-message"><strong>{t('消息预览','Message preview','Pratinjau pesan')}</strong><p>{confirmation.text}</p></div>
   </AdminConfirmation>}
+  {handover&&handover.key===selected&&c&&<AdminDiscardDialog isLight={isLight} lang={lang} announceDescription
+   title={t('接手与 '+displayName(c)+' 的会话？','Take over the chat with '+displayName(c)+'?','Ambil alih percakapan dengan '+displayName(c)+'?')}
+   description={t(handover.owner+' 正在接待。确认后由你回复，对方将变为只读。客户归属不变，系统不会自动发送消息。请先查看最新消息，避免重复回复。',handover.owner+' is handling this chat. Only you can reply after the handover. The customer owner stays the same. No message will be sent. Check the latest messages before replying.',handover.owner+' sedang menangani percakapan ini. Setelah diambil alih, hanya Anda yang dapat membalas. Pemilik pelanggan tidak berubah. Tidak ada pesan yang dikirim otomatis. Periksa pesan terakhir sebelum membalas.')}
+   keepLabel={t('取消','Cancel','Batal')} discardLabel={t('确认接手','Confirm takeover','Konfirmasi pengambilalihan')}
+   onKeep={()=>setHandover(undefined)} onDiscard={async()=>{
+    setHandover(undefined);
+    if(frozen||busy||uncertain||!detail.canTakeOver||handover.key!==selectedRef.current||handover.key!==c.channel+'/'+c.id||handover.owner!==c.ownerId||handover.revision!==c.revision){setError('reception_changed');return;}
+    setNote(false);
+    if(await mutate('actions',{action:'takeover',previousOwner:handover.owner,confirmed:true}))requestAnimationFrame(()=>{if(selectedRef.current===handover.key)compose.current?.focus();});
+   }}/>}
   {returnAuto&&<AdminDiscardDialog isLight={isLight} lang={lang} title={t('结束人工并恢复自动？','End manual service and resume automatic replies?','Akhiri layanan manual dan lanjutkan otomatis?')} description={t('仍有问题尚未确认送达。求助会保留；仅续接本版待回复的新消息，不重发已接受或结果未知的消息。','Some replies have no confirmed delivery. Keep the help request and continue only new pending messages; accepted or uncertain sends are never replayed.','Sebagian balasan belum dipastikan sampai. Simpan bantuan dan lanjutkan pesan baru yang tertunda; pengiriman diterima atau tidak pasti tidak diulang.')} keepLabel={t('继续人工接待','Keep manual service','Tetap layanan manual')} discardLabel={t('恢复自动，保留求助','Resume and keep help','Lanjutkan dan simpan bantuan')} onKeep={()=>setReturnAuto(false)} onDiscard={()=>{setReturnAuto(false);void mutate('actions',{action:'finish',acknowledgePending:true});}}/>}
   {draftReplacement&&<AdminDiscardDialog isLight={isLight} lang={lang} title={t('替换当前草稿？','Replace current draft?','Ganti draf saat ini?')} description={t('新内容会替换这条未发送的草稿，不会发送消息。','New text replaces this unsent draft. No message is sent.','Teks baru menggantikan draf yang belum dikirim ini. Tidak ada pesan dikirim.')} keepLabel={t('保留草稿','Keep draft','Simpan draf')} discardLabel={t('替换草稿','Replace draft','Ganti draf')} onKeep={()=>setDraftReplacement(null)} onDiscard={()=>{if(draftReplacement.key===selectedRef.current){updateDraft(draftReplacement.text);requestAnimationFrame(()=>compose.current?.focus());}setDraftReplacement(null);}}/>}
  </section>;

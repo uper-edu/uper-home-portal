@@ -119,7 +119,7 @@ export function ReceptionCustomerWorkspace({issueFocus,detail,lang,isLight,now,q
  </div>;
 }
 function activityLabel(kind:string,lang:CrmLanguage){
- const labels:Record<string,[string,string,string]>={'help.identified':['发现求助','Help identified','Bantuan ditemukan'],'help.claim':['接手','Took over','Mengambil alih'],'help.finish':['恢复自动','Resumed AI','Melanjutkan AI'],'help.resume':['恢复自动','Resumed AI','Melanjutkan AI'],'help.release':['交回队列','Returned to queue','Dikembalikan ke antrean'],'assistance.verified':['补充核实信息','Added verified information','Menambahkan informasi terverifikasi'],'message.submitted':['提交回复／备注','Reply / note submitted','Balasan / catatan diajukan'],'message.delivered':['回复已送达','Reply delivered','Balasan sampai'],'message.read':['回复已读','Reply read','Balasan dibaca']};
+ const labels:Record<string,[string,string,string]>={'help.identified':['发现求助','Help identified','Bantuan ditemukan'],'help.takeover':['交接会话','Conversation handover','Serah terima percakapan'],'help.claim':['接手','Took over','Mengambil alih'],'help.finish':['恢复自动','Resumed AI','Melanjutkan AI'],'help.resume':['恢复自动','Resumed AI','Melanjutkan AI'],'help.release':['交回队列','Returned to queue','Dikembalikan ke antrean'],'assistance.verified':['补充核实信息','Added verified information','Menambahkan informasi terverifikasi'],'message.submitted':['提交回复／备注','Reply / note submitted','Balasan / catatan diajukan'],'message.delivered':['回复已送达','Reply delivered','Balasan sampai'],'message.read':['回复已读','Reply read','Balasan dibaca']};
  return (labels[kind]??['其他接待活动','Other service activity','Aktivitas layanan lain'])[lang==='zh'?0:lang==='id'?2:1];
 }
 function sourceRows(source:any,lang:CrmLanguage){
