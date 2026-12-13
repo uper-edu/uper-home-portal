@@ -1,5 +1,17 @@
 [
   {
+    "id": "20261213161243",
+    "notice": {
+      "zh": ["新学员从中文课程广告首次通过 WhatsApp 咨询 时，即使只说「你好」，也能先了解在招课程。", "有可选班次时，学员可点击按钮查看课表和费用。", "仅打招呼不会被认定为有效课程咨询，销售请以学员实际回复为准。"],
+      "en": ["New students messaging us on WhatsApp from a Mandarin course ad can get a short course overview even if they only say hello.", "When classes are available, students can tap one button to see schedules and fees.", "A greeting alone does not qualify as a course enquiry. Base follow-up on what the student says."],
+      "id": ["Calon siswa yang pertama kali menghubungi kami di WhatsApp dari iklan kursus Mandarin bisa mendapat pengantar singkat meski hanya menyapa.", "Jika ada kelas yang tersedia, siswa dapat melihat jadwal dan biaya lewat satu tombol.", "Sapaan saja tidak dihitung sebagai pertanyaan tentang kursus. Sesuaikan tindak lanjut dengan jawaban siswa."]
+    },
+    "teams": ["sales", "marketing"],
+    "zh": ["WhatsApp 广告客户首次咨询体验优化", "学员可直接查看课表和费用，单纯问候不算有效课程咨询。"],
+    "en": ["First replies to WhatsApp ad enquiries", "Students can browse schedules and fees without a greeting counting as a course enquiry."],
+    "indonesian": ["Balasan awal untuk percakapan dari iklan WhatsApp", "Siswa dapat melihat jadwal dan biaya. Sapaan saja tidak dihitung sebagai pertanyaan tentang kursus."]
+  },
+  {
     "id": "20261213111408",
     "notice": {
       "zh": ["客户资料中的快捷链接可在同一行选择发送、复制或打开。", "WhatsApp 发送前可修改默认话术，按钮和链接保持不变。"],
