@@ -34,6 +34,10 @@ button:hover{background:#e5f5f1}
 .entry+.entry{border-top:1px solid #e6eeec}
 time{color:#54676c;font:14px/1.9 ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .entry time{width:100px}
+.entry ol{margin:12px 0 0;padding-inline-start:1.6em;color:#52656a}
+.entry li{padding-inline-start:4px}
+.entry li+li{margin-top:8px}
+.entry li::marker{color:#00766a;font-weight:700}
 .tags span,.tags b{font-size:13px;line-height:26px;padding:0 10px;border-radius:7px;background:#e7f3f0;color:#10695f}
 .tags b{background:#0b786a;color:white}
 i{font:22px/40px sans-serif;text-align:center;border-radius:50%;height:40px;background:#eaf1ef}

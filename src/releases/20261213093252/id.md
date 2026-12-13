@@ -8,34 +8,61 @@ Rekan-rekan sekalian,
 
 Situs web dan CRM UPER telah diperbarui untuk memudahkan konsultasi siswa, mempercepat tindak lanjut penjualan, mengendalikan biaya WhatsApp, menyederhanakan pendaftaran dan pembayaran, serta meningkatkan analisis operasional.
 
-Pelajari prosedur yang berlaku untuk tim Anda. Tim Penjualan perlu memperhatikan ketentuan biaya pada bagian 3 dan memeriksa WhatsApp serta Chat situs web setiap pergantian sif.
+Pelajari prosedur yang berlaku untuk tim Anda. Tim Penjualan perlu memperhatikan ketentuan biaya pada bagian 1 dan memeriksa WhatsApp serta Chat situs web setiap pergantian sif.
 
-## 1. Layanan siswa dan situs web
+## 1. WhatsApp: prosedur penting untuk tim penjualan
 
-### 1.1 Melanjutkan konsultasi daring
+### 1.1 Integrasi WhatsApp Cloud API
 
-- Asisten AI menggunakan riwayat percakapan yang tersedia untuk memahami pertanyaan lanjutan. Siswa dapat mengirim gambar dan bukti pembayaran untuk diperiksa staf.
-- Siswa dapat melanjutkan percakapan jika situs mengenali pengunjung yang kembali. Riwayat belum tentu tersedia saat berganti perangkat atau peramban.
-- Jika AI belum dapat menyelesaikan masalah, staf penjualan dapat mengambil alih. Baca percakapan sebelumnya dan periksa pertanyaan yang belum terjawab sebelum membalas.
-- Tampilan chat di ponsel telah diperbaiki agar pesan panjang dan balasan lebih mudah dibaca.
+- Pesan dari nomor yang terhubung ke Cloud API dapat diterima dan ditangani melalui CRM, baik oleh AI maupun staf.
+- Periksa riwayat pesan dan informasi pelanggan saat menindaklanjuti konsultasi, pendaftaran, pembayaran, dan pemberitahuan pesanan.
+- Penanganan pesan terlambat dan pesan ganda telah diperbaiki. Periksa apakah pesan yang terlambat sudah dijawab sebelum membalas.
+- Akses ke nomor lama di situs web dan nomor Cloud API dikelola secara terpisah. Integrasi API tidak otomatis mengganti semua nomor di situs web.
 
-**Dampak bagi siswa:** Saat beralih dari AI ke staf, siswa tidak perlu mengulang informasi kursus, jadwal, atau anggaran yang sudah tercatat dalam percakapan.
+### 1.2 Mengirim templat pesan
 
-### 1.2 Rekomendasi kursus dan layanan konsultasi
+Di percakapan pelanggan, pilih **Balasan** atau **Templat**. Templat juga dapat digunakan dalam 24 jam setelah pesan terakhir pelanggan.
 
-- Saat menjawab pertanyaan tentang kursus dan harga, sistem dapat mencocokkan kelas berdasarkan tingkat kemampuan dan waktu yang tersedia.
-- Siswa dapat membaca ringkasan konsultasi, membandingkan kelas, atau meminta pemberitahuan jika ada kelas yang sesuai.
-- Jika siswa mengubah tingkat atau jadwal, kartu lama yang belum dikonfirmasi tidak berlaku lagi. Gunakan kartu terbaru.
-- Saat beralih dari tes penempatan ke pemilihan kelas dan pendaftaran, periksa kembali kebutuhan terakhir yang dikonfirmasi siswa.
+- Baca keterangan penggunaan di samping nama templat. Pilih templat yang disetujui dan sesuai dengan kebutuhan pelanggan.
+- Periksa bahasa. Isi sapaan dari profil pelanggan, lalu lengkapi variabel wajib seperti kursus, harga, jadwal, dan tautan tombol.
+- Tinjau seluruh pesan. Periksa nama, nominal, waktu kelas, dan tautan sebelum mengirim.
+- Setelah jendela balasan biasa berakhir, gunakan templat yang disetujui dan memenuhi syarat. Pesan baru dari pelanggan dapat membuka kembali jendela layanan.
 
-### 1.3 Pendaftaran, pembayaran, dan bukti transfer
+**Tindak lanjut pemasaran manual:** Untuk komunikasi pribadi, CRM tidak lagi mewajibkan catatan langganan sebelumnya. Pastikan pelanggan setuju menerima pesan pemasaran ini. Pertanyaan baru bukan persetujuan berlangganan. Hentikan pemasaran jika pelanggan menolak.
 
-- Buka tautan khusus dari staf penjualan. Sebelum membayar, periksa kursus, kelas, pesanan, dan nominal.
-- Setiap pesanan baru memiliki berita transfer unik. Masukkan teks tersebut persis seperti yang ditampilkan ke kolom berita transfer di bank.
-- Setelah transfer, unggah bukti pembayaran yang jelas. **Nomor referensi bank boleh dikosongkan.**
-- Pemeriksaan bukti dan pemberitahuan status pesanan telah diperbarui. Unggahan yang berhasil hanya berarti bukti telah dikirim. Periksa status pesanan setelah verifikasi untuk memastikan dana sudah diterima.
+### 1.3 Menggunakan isi templat sebagai balasan biasa
 
-> **Untuk Layanan Pelanggan:** Hanya nomor referensi bank yang opsional. Berita transfer dan bukti pembayaran tetap wajib.
+Selama jendela balasan biasa aktif:
+
+1. Pilih templat yang sesuai dengan percakapan.
+2. Isi nama pelanggan dan variabel lainnya. Periksa teks dan tautan.
+1. Pilih **Isi balasan**. Jika ada draf yang belum dikirim, pilih untuk mempertahankan atau menggantinya.
+4. Sesuaikan teks, periksa penerima dan pemberitahuan biaya, lalu kirim.
+
+Langkah ini hanya membuat draf yang dapat disunting dan **tidak mengirim pesan secara otomatis**. Pilih Kirim templat bila perlu menggunakan format templat yang disetujui.
+
+### 1.4 Pemberitahuan biaya dan konfirmasi pengiriman
+
+**Jendela layanan 24 jam tidak berarti semua templat gratis.**
+
+| Jenis pesan | Ketentuan biaya |
+| --- | --- |
+| Balasan biasa dalam 24 jam | Periksa jendela layanan dan informasi biaya yang berlaku. |
+| Templat pemasaran dalam 24 jam | Biasanya berbayar, meskipun pelanggan baru saja mengirim pesan. |
+| Templat di luar 24 jam | Biasanya berbayar. Gunakan templat yang disetujui dan memenuhi syarat. |
+| Jendela gratis 72 jam dari iklan yang memenuhi syarat | Fasilitas gratis berlaku selama jendela aktif. Tidak semua konsultasi dari iklan memenuhi syarat. |
+| Biaya belum dapat dipastikan | Periksa peringatan kemungkinan biaya sebelum melanjutkan. |
+
+- Periksa perkiraan biaya sebelum mengirim. Nominal dapat ditampilkan jika tarif yang valid sudah diatur.
+- **Setiap pesan manual yang berbayar atau mungkin berbayar harus dikonfirmasi secara terpisah.** Periksa isi dan biaya pada dialog sebelum memilih Konfirmasi kirim.
+- Jika dibatalkan, draf tetap tersimpan. Bila status pengiriman belum jelas, periksa pesan asli dan jangan mengirim ulang berulang kali.
+- Periksa biaya aktual setelah pengiriman. Atur frekuensi tindak lanjut agar tidak mengirim pesan pemasaran yang tidak perlu atau membayar dua kali.
+
+> **Biaya akhir mengikuti bukti pengiriman dan tagihan Meta.** Nominal yang ditampilkan sebelum pengiriman adalah perkiraan.
+
+### 1.5 Tombol tindakan untuk siswa
+
+Pada percakapan yang mendukungnya, tinjau tombol dan halaman tujuan sebelum mengirim. Siswa dapat mengetuk tombol untuk mendaftar atau membayar tanpa menyalin URL. Parameter layanan dan pelacakan sumber tetap disertakan.
 
 ## 2. Ruang kerja penjualan dan percakapan pelanggan
 
@@ -68,59 +95,36 @@ Buka profil pelanggan dan pilih tautan pendaftaran, pembayaran, kursus, kelas, t
 
 > **Jangan mengubah parameter atau menggunakan tautan milik pelanggan lain.** Parameter membantu mengenali pelanggan, menghubungkan pesanan dengan staf penjualan, serta melacak kanal dan iklan. Menghapusnya dapat memengaruhi laporan kinerja.
 
-## 3. WhatsApp: prosedur penting untuk tim penjualan
+### 2.4 Notifikasi pesanan dan bukti pembayaran
 
-### 3.1 Integrasi WhatsApp Cloud API
+Saat pesanan dibuat atau bukti pembayaran diunggah, penanggung jawab pelanggan terkait menerima notifikasi di aplikasi. Akun Lark yang terhubung juga dapat menerima pesan pribadi sesuai pengaturan. Pelanggan tanpa penanggung jawab mengikuti aturan notifikasi pengelola. Notifikasi bukan konfirmasi dana masuk.
 
-- Pesan dari nomor yang terhubung ke Cloud API dapat diterima dan ditangani melalui CRM, baik oleh AI maupun staf.
-- Periksa riwayat pesan dan informasi pelanggan saat menindaklanjuti konsultasi, pendaftaran, pembayaran, dan pemberitahuan pesanan.
-- Penanganan pesan terlambat dan pesan ganda telah diperbaiki. Periksa apakah pesan yang terlambat sudah dijawab sebelum membalas.
-- Akses ke nomor lama di situs web dan nomor Cloud API dikelola secara terpisah. Integrasi API tidak otomatis mengganti semua nomor di situs web.
+## 3. Layanan siswa dan situs web
 
-### 3.2 Mengirim templat pesan
+### 3.1 Melanjutkan konsultasi daring
 
-Di percakapan pelanggan, pilih **Balasan** atau **Templat**. Templat juga dapat digunakan dalam 24 jam setelah pesan terakhir pelanggan.
+- Asisten AI menggunakan riwayat percakapan yang tersedia untuk memahami pertanyaan lanjutan. Siswa dapat mengirim gambar dan bukti pembayaran untuk diperiksa staf.
+- Siswa dapat melanjutkan percakapan jika situs mengenali pengunjung yang kembali. Riwayat belum tentu tersedia saat berganti perangkat atau peramban.
+- Jika AI belum dapat menyelesaikan masalah, staf penjualan dapat mengambil alih. Baca percakapan sebelumnya dan periksa pertanyaan yang belum terjawab sebelum membalas.
+- Tampilan chat di ponsel telah diperbaiki agar pesan panjang dan balasan lebih mudah dibaca.
 
-- Baca keterangan penggunaan di samping nama templat. Pilih templat yang disetujui dan sesuai dengan kebutuhan pelanggan.
-- Periksa bahasa. Isi sapaan dari profil pelanggan, lalu lengkapi variabel wajib seperti kursus, harga, jadwal, dan tautan tombol.
-- Tinjau seluruh pesan. Periksa nama, nominal, waktu kelas, dan tautan sebelum mengirim.
-- Setelah jendela balasan biasa berakhir, gunakan templat yang disetujui dan memenuhi syarat. Pesan baru dari pelanggan dapat membuka kembali jendela layanan.
+**Dampak bagi siswa:** Saat beralih dari AI ke staf, siswa tidak perlu mengulang informasi kursus, jadwal, atau anggaran yang sudah tercatat dalam percakapan.
 
-**Tindak lanjut pemasaran manual:** Untuk komunikasi pribadi, CRM tidak lagi mewajibkan catatan langganan sebelumnya. Pastikan pelanggan setuju menerima pesan pemasaran ini. Pertanyaan baru bukan persetujuan berlangganan. Hentikan pemasaran jika pelanggan menolak.
+### 3.2 Rekomendasi kursus dan layanan konsultasi
 
-### 3.3 Menggunakan isi templat sebagai balasan biasa
+- Saat menjawab pertanyaan tentang kursus dan harga, sistem dapat mencocokkan kelas berdasarkan tingkat kemampuan dan waktu yang tersedia.
+- Siswa dapat membaca ringkasan konsultasi, membandingkan kelas, atau meminta pemberitahuan jika ada kelas yang sesuai.
+- Jika siswa mengubah tingkat atau jadwal, kartu lama yang belum dikonfirmasi tidak berlaku lagi. Gunakan kartu terbaru.
+- Saat beralih dari tes penempatan ke pemilihan kelas dan pendaftaran, periksa kembali kebutuhan terakhir yang dikonfirmasi siswa.
 
-Selama jendela balasan biasa aktif:
+### 3.3 Pendaftaran, pembayaran, dan bukti transfer
 
-1. Pilih templat yang sesuai dengan percakapan.
-2. Isi nama pelanggan dan variabel lainnya. Periksa teks dan tautan.
-3. Pilih **Isi balasan**. Jika ada draf yang belum dikirim, pilih untuk mempertahankan atau menggantinya.
-4. Sesuaikan teks, periksa penerima dan pemberitahuan biaya, lalu kirim.
+- Buka tautan khusus dari staf penjualan. Sebelum membayar, periksa kursus, kelas, pesanan, dan nominal.
+- Setiap pesanan baru memiliki berita transfer unik. Masukkan teks tersebut persis seperti yang ditampilkan ke kolom berita transfer di bank.
+- Setelah transfer, unggah bukti pembayaran yang jelas. **Nomor referensi bank boleh dikosongkan.**
+- Pemeriksaan bukti dan pemberitahuan status pesanan telah diperbarui. Unggahan yang berhasil hanya berarti bukti telah dikirim. Periksa status pesanan setelah verifikasi untuk memastikan dana sudah diterima.
 
-Langkah ini hanya membuat draf yang dapat disunting dan **tidak mengirim pesan secara otomatis**. Pilih Kirim templat bila perlu menggunakan format templat yang disetujui.
-
-### 3.4 Pemberitahuan biaya dan konfirmasi pengiriman
-
-**Jendela layanan 24 jam tidak berarti semua templat gratis.**
-
-| Jenis pesan | Ketentuan biaya |
-| --- | --- |
-| Balasan biasa dalam 24 jam | Periksa jendela layanan dan informasi biaya yang berlaku. |
-| Templat pemasaran dalam 24 jam | Biasanya berbayar, meskipun pelanggan baru saja mengirim pesan. |
-| Templat di luar 24 jam | Biasanya berbayar. Gunakan templat yang disetujui dan memenuhi syarat. |
-| Jendela gratis 72 jam dari iklan yang memenuhi syarat | Fasilitas gratis berlaku selama jendela aktif. Tidak semua konsultasi dari iklan memenuhi syarat. |
-| Biaya belum dapat dipastikan | Periksa peringatan kemungkinan biaya sebelum melanjutkan. |
-
-- Periksa perkiraan biaya sebelum mengirim. Nominal dapat ditampilkan jika tarif yang valid sudah diatur.
-- **Setiap pesan manual yang berbayar atau mungkin berbayar harus dikonfirmasi secara terpisah.** Periksa isi dan biaya pada dialog sebelum memilih Konfirmasi kirim.
-- Jika dibatalkan, draf tetap tersimpan. Bila status pengiriman belum jelas, periksa pesan asli dan jangan mengirim ulang berulang kali.
-- Periksa biaya aktual setelah pengiriman. Atur frekuensi tindak lanjut agar tidak mengirim pesan pemasaran yang tidak perlu atau membayar dua kali.
-
-> **Biaya akhir mengikuti bukti pengiriman dan tagihan Meta.** Nominal yang ditampilkan sebelum pengiriman adalah perkiraan.
-
-### 3.5 Tombol tindakan untuk siswa
-
-Pada percakapan yang mendukungnya, tinjau tombol dan halaman tujuan sebelum mengirim. Siswa dapat mengetuk tombol untuk mendaftar atau membayar tanpa menyalin URL. Parameter layanan dan pelacakan sumber tetap disertakan.
+> **Untuk Layanan Pelanggan:** Hanya nomor referensi bank yang opsional. Berita transfer dan bukti pembayaran tetap wajib.
 
 ## 4. Analisis Operasional dan Pemasaran
 
@@ -145,6 +149,12 @@ Pilih rentang tanggal dan kanal di dasbor. Filter tetap berlaku saat Anda membuk
 1. Pilih riwayat konsultasi yang perlu dianalisis dan mulai peninjauan sesuai kebutuhan.
 2. Bandingkan setiap hasil dengan pesan asli pelanggan dan konfirmasikan satu per satu.
 3. Jika perlu menghubungi pelanggan, buka profil yang dapat Anda akses dari catatan tindak lanjut dan periksa informasinya terlebih dahulu.
+
+### 4.4 Laporan Meta dan konversi
+
+Pilih tanggal untuk melihat total iklan Meta tanpa memuat ulang halaman akuisisi. Saat pertama dibuka, sistem mencoba menyinkronkan data yang belum tersedia. Gunakan WIB. Periode yang sudah selesai tidak mencakup angka hari ini yang masih berubah, tetapi 7 hari terakhir mencakup hari ini.
+
+Percakapan WhatsApp dan pembelian dihitung terpisah. Jumlah chat bukan jumlah transaksi. Laporan kunjungan yang sama dari peramban dan server memakai ID peristiwa yang sama agar Meta dapat menghapus duplikat.
 
 ## 5. Keuangan dan administrasi sistem
 

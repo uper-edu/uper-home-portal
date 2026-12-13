@@ -8,34 +8,61 @@ Dear colleagues,
 
 The UPER website and CRM have been updated to help students get answers, help sales staff follow up efficiently, control WhatsApp costs, simplify enrollment and payment, and improve reporting.
 
-Please review the procedures for your team. Sales staff should read the charging rules in Section 3 and check both WhatsApp and website Chat at every shift change.
+Please review the procedures for your team. Sales staff should read the charging rules in Section 1 and check both WhatsApp and website Chat at every shift change.
 
-## 1. Students and the website
+## 1. WhatsApp: procedures for Sales
 
-### 1.1 Continuing a conversation
+### 1.1 WhatsApp Cloud API
 
-- The AI assistant uses available conversation history to understand follow-up questions. Students can send images and payment receipts for staff to review.
-- Students can resume a website chat when the site recognizes the returning visitor. Switching browsers or devices may prevent recovery.
-- If AI cannot resolve a question, a sales representative can take over. Read the previous exchange and identify what remains unanswered before replying.
-- The mobile chat layout makes longer messages and replies easier to read.
+- CRM handles incoming messages for connected numbers, with AI assistance and human takeover.
+- Review message history and customer information when following up on inquiries, enrollment, payment and order notifications.
+- Delayed and duplicate messages are handled more reliably. Check for an existing answer before replying to a late message.
+- The original website number and the Cloud API number have separate entry settings. Connecting the API does not switch every website link to the new number.
 
-**Impact on students:** When transferring from AI to a person, students should not have to repeat course preferences, availability or budgets already visible in the conversation.
+### 1.2 Sending approved templates
 
-### 1.2 Course recommendations and consultation services
+Switch between **Reply** and **Templates** in the conversation. Templates are available even during the 24 hours following the latest customer message.
 
-- Course and price inquiries can take the student’s level and availability into account when matching classes.
-- Students can review a consultation summary, compare classes or ask to be notified when a suitable class becomes available.
-- Changing a level or time invalidates unconfirmed service cards based on the previous criteria. Use the latest card instead.
-- When moving from assessment to course selection and enrollment, check the student’s most recent requirements.
+- Read the suggested use beside the template name and choose an approved template that fits the request.
+- Check the language. Fill in the name from the customer profile, then complete required fields such as course, price, schedule and button links.
+- Preview the entire message. Check the name, amount, class time and links before sending.
+- After the regular reply window closes, select an eligible approved template. A new customer message can reopen the service window.
 
-### 1.3 Enrollment, payment and receipts
+**Manual marketing:** A one-to-one follow-up no longer requires an existing subscription record in CRM. Confirm the customer has agreed to receive this message. A recent inquiry is not an ongoing subscription. Respect opt-outs.
 
-- Students can open the relevant page through a personalized link from Sales. Check the course, class, order and amount before paying.
-- Each new order has a unique transfer remark. Enter it exactly as shown in the bank’s transfer remark field.
-- Upload a clear payment receipt after the transfer. **The bank reference number is optional.**
-- Receipt checks and order notifications have been updated. An upload confirms submission, not receipt of funds. Check the verified order status.
+### 1.3 Reusing template text as a regular reply
 
-> **Customer Service:** Only the bank reference is optional. Students still need to enter the transfer remark and upload the receipt.
+While the regular reply window is open:
+
+1. Choose the appropriate template.
+2. Complete the variables and check the text and links.
+1. Select **Use as Reply**. If there is an unsent draft, choose whether to keep or replace it.
+4. Edit the reply, check the recipient and cost notice, then send.
+
+This creates an editable draft and **does not send it automatically**. Use Send template if you need the approved template format.
+
+### 1.4 Charges and individual confirmation
+
+**An open 24-hour window does not make every template free.**
+
+| Message scenario | Billing guidance |
+| --- | --- |
+| Regular reply within 24 hours | Check the service window and applicable cost notice. |
+| Marketing template within 24 hours | Usually billable, even just after a customer message. |
+| Template outside 24 hours | Usually billable. Use an eligible approved template. |
+| Eligible 72-hour ad entry window | Free messaging benefits apply while active. Not every ad inquiry qualifies. |
+| Cost cannot be determined | Review the possible charge before proceeding. |
+
+- Check the estimate before sending. A monetary estimate may appear when a valid rate is configured.
+- **Confirm each billable or potentially billable manual message separately.** Check the content and charge in the dialog before choosing Confirm send.
+- Cancelling keeps your draft. If the delivery result is unclear, check the original message rather than sending it again.
+- Review actual charges afterward. Limit unnecessary marketing messages and avoid duplicate sends.
+
+> **Meta delivery receipts and invoices determine the final charge.** The displayed amount is an estimate.
+
+### 1.5 Student action buttons
+
+In supported conversations, preview the button and its destination before sending. Students can tap it to open enrollment or payment without copying a URL. The button retains the relevant business and attribution parameters.
 
 ## 2. Sales workspace and shared conversations
 
@@ -68,59 +95,36 @@ Open the customer profile and choose the available enrollment, payment, course, 
 
 > **Never edit the parameters or reuse another customer’s link.** They help identify the customer, associate the order with Sales and preserve channel and ad attribution. Removing them can distort reporting.
 
-## 3. WhatsApp: procedures for Sales
+### 2.4 Order and receipt notifications
 
-### 3.1 WhatsApp Cloud API
+When an order is created or a receipt is uploaded, check the in-app inbox of the customer owner linked to that order. Owners with linked Lark accounts may also receive direct messages according to their settings. Unassigned customers follow the existing manager routing rules. A receipt alert does not confirm payment.
 
-- CRM handles incoming messages for connected numbers, with AI assistance and human takeover.
-- Review message history and customer information when following up on inquiries, enrollment, payment and order notifications.
-- Delayed and duplicate messages are handled more reliably. Check for an existing answer before replying to a late message.
-- The original website number and the Cloud API number have separate entry settings. Connecting the API does not switch every website link to the new number.
+## 3. Students and the website
 
-### 3.2 Sending approved templates
+### 3.1 Continuing a conversation
 
-Switch between **Reply** and **Templates** in the conversation. Templates are available even during the 24 hours following the latest customer message.
+- The AI assistant uses available conversation history to understand follow-up questions. Students can send images and payment receipts for staff to review.
+- Students can resume a website chat when the site recognizes the returning visitor. Switching browsers or devices may prevent recovery.
+- If AI cannot resolve a question, a sales representative can take over. Read the previous exchange and identify what remains unanswered before replying.
+- The mobile chat layout makes longer messages and replies easier to read.
 
-- Read the suggested use beside the template name and choose an approved template that fits the request.
-- Check the language. Fill in the name from the customer profile, then complete required fields such as course, price, schedule and button links.
-- Preview the entire message. Check the name, amount, class time and links before sending.
-- After the regular reply window closes, select an eligible approved template. A new customer message can reopen the service window.
+**Impact on students:** When transferring from AI to a person, students should not have to repeat course preferences, availability or budgets already visible in the conversation.
 
-**Manual marketing:** A one-to-one follow-up no longer requires an existing subscription record in CRM. Confirm the customer has agreed to receive this message. A recent inquiry is not an ongoing subscription. Respect opt-outs.
+### 3.2 Course recommendations and consultation services
 
-### 3.3 Reusing template text as a regular reply
+- Course and price inquiries can take the student’s level and availability into account when matching classes.
+- Students can review a consultation summary, compare classes or ask to be notified when a suitable class becomes available.
+- Changing a level or time invalidates unconfirmed service cards based on the previous criteria. Use the latest card instead.
+- When moving from assessment to course selection and enrollment, check the student’s most recent requirements.
 
-While the regular reply window is open:
+### 3.3 Enrollment, payment and receipts
 
-1. Choose the appropriate template.
-2. Complete the variables and check the text and links.
-3. Select **Use as Reply**. If there is an unsent draft, choose whether to keep or replace it.
-4. Edit the reply, check the recipient and cost notice, then send.
+- Students can open the relevant page through a personalized link from Sales. Check the course, class, order and amount before paying.
+- Each new order has a unique transfer remark. Enter it exactly as shown in the bank’s transfer remark field.
+- Upload a clear payment receipt after the transfer. **The bank reference number is optional.**
+- Receipt checks and order notifications have been updated. An upload confirms submission, not receipt of funds. Check the verified order status.
 
-This creates an editable draft and **does not send it automatically**. Use Send template if you need the approved template format.
-
-### 3.4 Charges and individual confirmation
-
-**An open 24-hour window does not make every template free.**
-
-| Message scenario | Billing guidance |
-| --- | --- |
-| Regular reply within 24 hours | Check the service window and applicable cost notice. |
-| Marketing template within 24 hours | Usually billable, even just after a customer message. |
-| Template outside 24 hours | Usually billable. Use an eligible approved template. |
-| Eligible 72-hour ad entry window | Free messaging benefits apply while active. Not every ad inquiry qualifies. |
-| Cost cannot be determined | Review the possible charge before proceeding. |
-
-- Check the estimate before sending. A monetary estimate may appear when a valid rate is configured.
-- **Confirm each billable or potentially billable manual message separately.** Check the content and charge in the dialog before choosing Confirm send.
-- Cancelling keeps your draft. If the delivery result is unclear, check the original message rather than sending it again.
-- Review actual charges afterward. Limit unnecessary marketing messages and avoid duplicate sends.
-
-> **Meta delivery receipts and invoices determine the final charge.** The displayed amount is an estimate.
-
-### 3.5 Student action buttons
-
-In supported conversations, preview the button and its destination before sending. Students can tap it to open enrollment or payment without copying a URL. The button retains the relevant business and attribution parameters.
+> **Customer Service:** Only the bank reference is optional. Students still need to enter the transfer remark and upload the receipt.
 
 ## 4. Operations and Marketing analytics
 
@@ -145,6 +149,12 @@ Select a date range and channel on the dashboard. These filters carry over when 
 1. Select the relevant conversation in monitoring and request a review as needed.
 2. Compare each finding with the customer’s original words and confirm it individually.
 3. If follow-up is needed, open the authorized customer profile from the follow-up record and verify the details first.
+
+### 4.4 Meta reporting and conversions
+
+Query Meta totals by date without reloading the acquisition page. On first opening, the system attempts to sync missing data. Check dates in Jakarta time. Completed periods exclude today’s changing figures; Last 7 days includes today.
+
+WhatsApp conversations and Purchase events are counted separately. Do not treat chats as sales. Browser and server copies of a page view share an event ID for Meta deduplication.
 
 ## 5. Finance and system administration
 
