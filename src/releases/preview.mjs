@@ -32,9 +32,10 @@ for(const language of ['zh','en','id']){
   const date=id=>id.replace(/^(....)(..)(..)(..)(..)(..)$/, '$1.$2.$3　$4:$5:$6');
   const heading=text('更新中心','Release notes','Catatan rilis');
   const archive=notes.map((note,index)=>{
-    const [title,summary]=localized(note).map(item=>typeof item==='string'?escape(item):item);
+    const title=escape(localized(note)[0]);
+    const items=note.notice[language].map(point=>`<li>${escape(point)}</li>`).join('');
     return `<a class="entry" href="${url(note.id)}" data-search="${escape(localized(note).flat().join(' '))}">
-      <time>${date(note.id)}</time><div>${index===0?`<div class="tags"><b>${text('最新','Latest','Terbaru')}</b></div>`:''}<h2>${title}</h2><p>${summary}</p></div><i>↗</i></a>`;
+      <time>${date(note.id)}</time><div>${index===0?`<div class="tags"><b>${text('最新','Latest','Terbaru')}</b></div>`:''}<h2>${title}</h2><ol>${items}</ol></div><i>↗</i></a>`;
   }).join('');
   const home=`<section class="cover"><small>UPER　/　RELEASE NOTES</small><h1>${text('系统更新记录','Product updates','Pembaruan produk')}</h1><p>${text('了解每次更新对你工作的影响。','See what changed and what to do next.','Lihat perubahan dan langkah yang perlu Anda lakukan.')}</p></section>
     <div class="tools"><input type="search" aria-label="${text('搜索更新','Search updates','Cari pembaruan')}" placeholder="${text('搜索更新内容…','Search updates…','Cari pembaruan…')}"></div>
@@ -42,11 +43,11 @@ for(const language of ['zh','en','id']){
   for(const note of [null,...notes]){
     const [title,summary,article]=note?localized(note):[heading,'UPER'];
     const notice=note&&Object.keys(languages).map(locale=>{
-      const [headline]=localized(note,locale);
       const points=note.notice[locale];
       if(!points.length||points.length!==note.notice.zh.length||points.some(point=>!point.trim()))throw Error(`Incomplete notice: ${note.id} ${locale}`);
       const brief=points.map((point,index)=>`${index+1}. ${point}`).join('\n');
-      return {locale,headline,brief,path:url(note.id,locale)};
+      const guide={zh:'各部门的操作步骤和注意事项，请点击下方链接查看：',en:'For team instructions and important reminders, open the full notice below:',id:'Untuk panduan tiap tim dan hal yang perlu diperhatikan, buka tautan berikut:'};
+      return {brief:brief+'\n\n'+guide[locale],path:url(note.id,locale)};
     });
     const body=!note?home:`<article><a class="back" href="${url()}">←　${text('全部更新','All updates','Semua pembaruan')}</a>
       <div class="actions"><button id="notice" data-notice="${escape(JSON.stringify(notice))}">${text('复制通告','Copy notice','Salin pengumuman')}</button><button id="link">${text('复制链接','Copy link','Salin tautan')}</button><output></output></div>
