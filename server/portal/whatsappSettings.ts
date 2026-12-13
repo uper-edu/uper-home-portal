@@ -1,14 +1,15 @@
+import {isDeepStrictEqual} from 'node:util';
 import {deferReceptionMessages,releaseReceptionReplyCoverage} from './receptionPending.ts';
 import {enrollmentWhatsAppSettings} from '../../src/utils/enrollmentWhatsAppNotifications.ts';
 import {credentialSlot,credentialState,credentialSource,credentialTarget,type CredentialClient} from './integrationCredentials.ts';
-import {emptyWhatsAppSettings,whatsAppSettings,type WhatsAppSettings} from '../../src/utils/whatsapp.ts';
+import {emptyWhatsAppSettings,whatsAppSettings,workerLimit,type WhatsAppSettings} from '../../src/utils/whatsapp.ts';
 import {metaEnvironment} from './metaConversionSettings.ts';
 export const waEnvironment=metaEnvironment;
 export const waSettingsKey=()=> 'whatsapp_v1:'+waEnvironment();
 export const waCredentialTarget=(s:WhatsAppSettings)=>credentialTarget([s.businessId,s.appId,s.wabaId,s.phoneNumberId]);
 export async function readWhatsAppSettings(db:CredentialClient,lock=false):Promise<WhatsAppSettings>{
   const value=(await db.query('SELECT value FROM portal_settings WHERE id=:p1'+(lock?' FOR UPDATE':''),[waSettingsKey()])).rows[0]?.value;
-  return {...emptyWhatsAppSettings(),...value,aiTemplateSendingEnabled:value?.aiTemplateSendingEnabled===true,enrollmentNotices:enrollmentWhatsAppSettings(value?.enrollmentNotices)};
+  return {...emptyWhatsAppSettings(),...value,workerConcurrency:workerLimit(value?.workerConcurrency),aiTemplateSendingEnabled:value?.aiTemplateSendingEnabled===true,enrollmentNotices:enrollmentWhatsAppSettings(value?.enrollmentNotices)};
 }
 export async function whatsAppCredential(db:CredentialClient,s:WhatsAppSettings){
   const slot=credentialSlot('whatsapp','default');
@@ -25,6 +26,11 @@ export async function whatsAppVerifySource(db:CredentialClient,saved?:Awaited<Re
 
 export async function saveWhatsAppSettings(db:CredentialClient,input:unknown,actor:string){
   const next=whatsAppSettings(input),old=await readWhatsAppSettings(db,true);
+  if(!Object.hasOwn(input as object,'workerConcurrency')){
+    next.workerConcurrency=old.workerConcurrency;
+    next.workerRevision=old.workerRevision;
+  }
+  if(next.workerRevision!==old.workerRevision)throw Object.assign(Error('whatsapp_revision_conflict'),{status:409});
   if(next.revision!==old.revision)throw Object.assign(Error('whatsapp_revision_conflict'),{status:409});
   if(waEnvironment()!=='prod'&&next.mode==='live')throw Object.assign(Error('whatsapp_live_requires_production'),{status:400});
   if(old.phoneNumberId&&['businessId','appId','wabaId','phoneNumberId'].some(k=>old[k as keyof WhatsAppSettings]!==next[k as keyof WhatsAppSettings])&&
@@ -32,7 +38,9 @@ export async function saveWhatsAppSettings(db:CredentialClient,input:unknown,act
     throw Object.assign(Error('whatsapp_phone_has_conversations'),{status:409});
   if(next.mode!=='simulation'&&!await whatsAppCredential(db,next))throw Object.assign(Error('whatsapp_credential_required'),{status:409});
   if(next.enrollmentNotices.enabled){const {readEnrollmentWhatsAppTemplateStatus}=await import('./whatsappTemplates.ts');if(!(await readEnrollmentWhatsAppTemplateStatus(db,next)).some(t=>t.compatible&&Object.values(next.enrollmentNotices.templates).some(v=>v.name===t.name&&v.language===t.language)))throw Object.assign(Error('whatsapp_enrollment_template_required'),{status:409});}
-  const saved={...next,revision:old.revision+1};
+  const resizing=next.workerConcurrency!==old.workerConcurrency;
+  const capacityOnly=resizing&&isDeepStrictEqual({...next,workerConcurrency:old.workerConcurrency},old);
+  const saved={...next,revision:capacityOnly?old.revision:old.revision+1,workerRevision:old.workerRevision+Number(resizing)};
   await db.query('INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE value=:p2',[waSettingsKey(),saved]);
   await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',[actor,'whatsapp.settings',{before:old,after:saved}]);
   if(old.mode!==saved.mode){

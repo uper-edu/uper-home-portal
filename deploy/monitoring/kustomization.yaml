@@ -22,6 +22,7 @@ configMapGenerator:
       - prometheus/rules/system.yml
       - prometheus/rules/business.yml
       - prometheus/rules/app.yml
+      - prometheus/rules/ai.yml
       - prometheus/rules/slo.yml
   - name: grafana-dashboards
     namespace: monitoring
@@ -29,4 +30,5 @@ configMapGenerator:
       - grafana/dashboards/cluster-overview.json
       - grafana/dashboards/ops-screen.json
       - grafana/dashboards/app-performance.json
+      - grafana/dashboards/ai-capacity.json
       - grafana/dashboards/business-analysis.json

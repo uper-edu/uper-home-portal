@@ -690,6 +690,7 @@ export function mountChat(app: Express) {
             consultationConstraints=normalized.constraints;
             recommendationDeferral=timing.waiting;
         }, {
+          channel:'web',
           blankStreamRetry: async ({provider,content}) => {
             log.warn("chat.provider_blank_stream_retry", {model:provider.model, conversationId:conv.id});
             await db.query(
@@ -710,7 +711,7 @@ export function mountChat(app: Express) {
           },
         });
         if(!introduction&&modelUsed){
-          const recognized=await recognizeConsultation({value:consultationValue,messages:[{id:userEvidenceId,text:content}],currentMessageIds:[userEvidenceId],history:rawHistory,context:consultationContext,providers,
+          const recognized=await recognizeConsultation({channel:'web',value:consultationValue,messages:[{id:userEvidenceId,text:content}],currentMessageIds:[userEvidenceId],history:rawHistory,context:consultationContext,providers,
             onCall:observeCall,
             onFailure:failure=>log.warn('chat.consultation_record_failed',{conversationId:conv.id,messageId:assistantId,...failure}),
           });

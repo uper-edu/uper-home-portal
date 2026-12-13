@@ -9,7 +9,7 @@ export type ConsultationRecognition={decision?:ConsultationDecision;issues:strin
  * Neither path regenerates replies, runs old actions or sends conversion events.
  * Persistence, current-source validation and acquisition remain with the caller.
  */
-export async function recognizeConsultation(input:{value:unknown;messages:{id:string;text:string}[];currentMessageIds:string[];history:{role:string;content:string}[];context?:unknown;providers:Providers;request?:typeof fetch;historical?:boolean;
+export async function recognizeConsultation(input:{channel?:'web'|'whatsapp';value:unknown;messages:{id:string;text:string}[];currentMessageIds:string[];history:{role:string;content:string}[];context?:unknown;providers:Providers;request?:typeof fetch;historical?:boolean;
  onCall?:Parameters<typeof runChatProviderAttempts>[2]['call'];
  onFailure?:(failure:{provider:string;model:string;role:string;code:string;issues?:string[]})=>void;
 }):Promise<ConsultationRecognition>{
@@ -23,7 +23,7 @@ export async function recognizeConsultation(input:{value:unknown;messages:{id:st
   const parsed=readConsultationDecision(parseConsultationJson(attempt.content)?.consultation,input.messages,input.currentMessageIds);
   if(!parsed.decision)throw Object.assign(Error('consultation_record_invalid'),{issues:parsed.issues});
   decision=parsed.decision;model=attempt.actualModel;
- },{blankStreamRetry:async()=>{},call:(...args)=>input.onCall?.(...args),failed:async(attempt,error)=>{
+ },{channel:input.channel,blankStreamRetry:async()=>{},call:(...args)=>input.onCall?.(...args),failed:async(attempt,error)=>{
   const detail={provider:attempt.provider.provider,model:attempt.actualModel,role:attempt.role,code:receptionFailureCode(error),...((error as any)?.issues?{issues:(error as any).issues as string[]}: {})};
   for(const issue of detail.issues??[])issues.add(issue);
   input.onFailure?.(detail);

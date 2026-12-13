@@ -4,6 +4,8 @@ import test from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import {operationalInstruments} from '../server/observability/businessMetrics.ts';
+import {beginAiCall,observeQueue,observeWait} from '../server/observability/aiCapacity.ts';
+import {startTelemetry,stopTelemetry} from '../server/observability/telemetry.ts';
 
 const monitoring='deploy/monitoring';
 const release='releases/v20261205162902';
@@ -14,7 +16,20 @@ const dashboards=files(`${monitoring}/grafana/dashboards`,'.json');
 const exported=new Set([...operationalInstruments.map(([name,kind])=>name.replaceAll('.','_')+(kind==='counter'?'_total':'')),
   'uper_build_info','uper_metrics_collect_errors_total']);
 
-test('every uper_* metric used by an alert rule or dashboard is one the portal exports', () => {
+test('every uper_* metric used by an alert rule or dashboard is one the portal exports', async context => {
+  const exporter=await startTelemetry({host:'127.0.0.1',version:'test',environment:'dev',serve:false});
+  context.after(()=>stopTelemetry());
+  beginAiCall('web')(500,'received');
+  observeQueue(0,0,3);
+  observeWait(1);
+  const scrape=await new Promise<string>(resolve=>{
+    let output='';
+    exporter.getMetricsRequestHandler({} as any,{
+      setHeader(){},write(chunk:string){output+=chunk;},end(chunk?:string){resolve(output+(chunk??''));},
+      on(){return this;},once(){return this;},emit(){return false;}
+    } as any);
+  });
+  for(const [name] of scrape.matchAll(/^uper_(?:ai|wa)_[a-z_]+/gm))exported.add(name);
   for(const file of [...rules,...dashboards]){
     for(const [name] of read(file).matchAll(/\buper_[a-z_]+/g))
       assert.ok(exported.has(name),`${file} uses ${name}, which the portal does not export`);

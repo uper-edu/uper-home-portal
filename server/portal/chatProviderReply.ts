@@ -1,3 +1,4 @@
+import {beginAiCall,type AiChannel} from '../observability/aiCapacity.ts';
 import {receptionFailureCode} from '../../src/utils/receptionService.ts';
 import {chatTokenUsage,type ChatTokenUsage} from './chatTokenUsage.ts';
 import {isClaudeModel,isGeminiModel} from '../../src/utils/aiModelSelection.ts';
@@ -107,8 +108,10 @@ export async function readChatProviderReply(
   onBlankStreamRetry: () => Promise<void>,
   onCall?: (call: ProviderCall)=>void,
   requestedModel?: string,
+  channel:AiChannel='other',
 ) {
   const readCall = async (stream: boolean, retry: boolean) => {
+    const finish=beginAiCall(channel);
     const start = Date.now();
     let model: string|undefined;
     let usage = chatTokenUsage(null);
@@ -123,7 +126,9 @@ export async function readChatProviderReply(
     } catch (error) {
       errorCode=receptionFailureCode(error);throw error;
     } finally {
-      onCall?.({stream,retry,status,model,usage,elapsedMs:Date.now()-start,...(errorCode?{errorCode}:{})});
+      const elapsedMs=Date.now()-start;
+      finish(elapsedMs,status,errorCode);
+      onCall?.({stream,retry,status,model,usage,elapsedMs,...(errorCode?{errorCode}:{})});
     }
   };
   let first: { streamed: boolean; content: string };
@@ -157,6 +162,7 @@ export async function runChatProviderAttempts(
   providers: readonly ChatProvider[],
   complete: (attempt: ChatAttempt) => Promise<void>,
   handlers: {
+    channel?:AiChannel;
     blankStreamRetry: (attempt: ChatAttempt) => Promise<void>;
     call: (attempt: ChatAttempt, purpose: ChatCallPurpose, call: ProviderCall) => void;
     failed: (attempt: ChatAttempt, error: unknown) => Promise<void>;
@@ -187,6 +193,7 @@ export async function runChatProviderAttempts(
           },
           call => handlers.call(attempt, purpose, call),
           provider.model,
+          handlers.channel,
         );
       },
     };

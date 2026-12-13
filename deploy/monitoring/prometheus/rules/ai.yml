@@ -1,0 +1,42 @@
+groups:
+  - name: ai-capacity
+    rules:
+      - alert: WhatsAppQueueDelayed
+        expr: max(uper_wa_queue_oldest_seconds{job="portal-app"} and on(pod) (uper_wa_snapshot_age_seconds{job="portal-app"} < 60)) > 30
+        for: 1m
+        labels: {severity: critical, category: business}
+        annotations:
+          summary: WhatsApp 最早待处理任务已等待超过 30 秒
+          action: 核对 Worker、模型限流及数据库连接池，避免盲目增大并发
+      - alert: WhatsAppCapacityMissing
+        expr: absent(uper_wa_snapshot_age_seconds{job="portal-app"}) or max(uper_wa_snapshot_age_seconds{job="portal-app"}) > 90
+        for: 3m
+        labels: {severity: warning, category: business}
+        annotations:
+          summary: WhatsApp 队列采集停止或过期
+          action: 检查 Worker 和 whatsapp.capacity_sample_failed 日志
+      - alert: AiProviderLimited
+        expr: sum by(channel) (increase(uper_ai_calls_total{job="portal-app",outcome="limited"}[5m])) >= 3
+        labels: {severity: warning, category: business}
+        annotations:
+          summary: '{{ $labels.channel }} 模型供应商反复返回 429'
+          action: 核查供应商配额，暂缓提高并发
+      - alert: AiCallsFailing
+        expr: |
+          (sum by(channel) (increase(uper_ai_calls_total{job="portal-app",outcome!="received"}[5m]))
+          / sum by(channel) (increase(uper_ai_calls_total{job="portal-app"}[5m])) > 0.05)
+          and sum by(channel) (increase(uper_ai_calls_total{job="portal-app"}[5m])) >= 20
+        for: 2m
+        labels: {severity: warning, category: business}
+        annotations:
+          summary: '{{ $labels.channel }} 模型调用失败或空响应超过 5%'
+          action: 核查限流、超时和重试，调用失败不等于客户最终未获回复
+      - alert: AiCallsSlow
+        expr: |
+          (histogram_quantile(0.95,sum by(channel,le)(rate(uper_ai_call_duration_seconds_bucket{job="portal-app"}[5m]))) > 15)
+          and sum by(channel)(increase(uper_ai_call_duration_seconds_count{job="portal-app"}[5m])) >= 20
+        for: 3m
+        labels: {severity: warning, category: business}
+        annotations:
+          summary: '{{ $labels.channel }} 模型调用 P95 超过 15 秒'
+          action: 核查供应商响应和排队时间

@@ -5,7 +5,30 @@ import {resolveMetadata,isPrivatePath,robotsFor} from '../src/utils/siteMetadata
 import {analyticsContext} from '../src/utils/analyticsPolicy.ts';
 import {siteChatBackground} from '../src/utils/siteChatLocation.ts';
 import {emptyWhatsAppSettings,whatsAppSettings,aiTemplateSendingAllowed} from '../src/utils/whatsapp.ts';
-import {readWhatsAppSettings} from '../server/portal/whatsappSettings.ts';
+import {readWhatsAppSettings,saveWhatsAppSettings} from '../server/portal/whatsappSettings.ts';
+test('worker resizing preserves delivery revisions and rejects stale administrators',async context=>{
+ const previous=process.env.PORTAL_ENV;
+ process.env.PORTAL_ENV='dev';
+ context.after(()=>{if(previous===undefined)delete process.env.PORTAL_ENV;else process.env.PORTAL_ENV=previous;});
+ let value=emptyWhatsAppSettings();
+ const database={query:async(sql:string,params:any[]=[])=>{
+   if(sql.startsWith('SELECT value'))return {rows:[{value}]};
+   if(sql.startsWith('INSERT INTO portal_settings'))value=params[1];
+   else assert.match(sql,/^INSERT INTO portal_audit/);
+   return {rows:[]};
+ }};
+ const original={...value};
+ assert.equal(original.workerConcurrency,3);
+ for(const invalid of [0,6,1.5,'5',null])assert.throws(()=>whatsAppSettings({...original,workerConcurrency:invalid}));
+ const resized=await saveWhatsAppSettings(database,{...original,workerConcurrency:5},'admin');
+ assert.equal(resized.revision,original.revision);
+ assert.equal(resized.workerRevision,1);
+ assert.equal(resized.workerConcurrency,5);
+ await assert.rejects(saveWhatsAppSettings(database,original,'admin'),/revision_conflict/);
+ const updated=await saveWhatsAppSettings(database,{...resized,workerConcurrency:2,aiTemplateSendingEnabled:true},'admin');
+ assert.equal(updated.revision,1);
+ assert.equal(updated.workerRevision,2);
+});
 import {sendWhatsApp} from '../server/portal/whatsappDelivery.ts';
 
 test('standalone navigation retains the current conversation and language, without CRM filters or identity parameters',()=>{

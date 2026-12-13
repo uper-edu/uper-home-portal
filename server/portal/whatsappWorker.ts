@@ -1,3 +1,4 @@
+import {observeWait,observeQueue} from '../observability/aiCapacity.ts';
 import {reportFailure} from '../failures.ts';
 import {recordMonitorCalls} from './consultationMonitorTelemetry.ts';
 import {contactServiceReplyAllowed} from '../../src/utils/contactPreferences.ts';
@@ -89,9 +90,10 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     const selection=latest&&jobs.some((j:any)=>j.message_id===latest.id)?await resolveWhatsAppClassSelection(db,row,latest):null;
     const monitorSettings=await readWhatsAppSettings(db);
     const selectionSubject=selection?.courseEnquiry?(await readConsultationRecord(db,'whatsapp',row.id))?.data?.subject??'contact':undefined;
-    return {conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:jobs.map((j:any)=>j.message_id),messages,selection,selectionSubject,verifiedContext:receptionVerifiedContext(reception),settingsRevision:monitorSettings.revision,monitorMode:monitorSettings.mode,contactPolicyReviewed:reception?.data.contactReviewVersion===1};
+    return {queuedAt:Math.min(...jobs.map((item:any)=>crmInstant(item.created_at)?.getTime()??Infinity)),conversation:row,jobs:jobs.map((j:any)=>j.id),pendingMessageIds:jobs.map((j:any)=>j.message_id),messages,selection,selectionSubject,verifiedContext:receptionVerifiedContext(reception),settingsRevision:monitorSettings.revision,monitorMode:monitorSettings.mode,contactPolicyReviewed:reception?.data.contactReviewVersion===1};
   });
   if(!job)return;
+  if(Number.isFinite(job.queuedAt))observeWait((clock.getTime()-job.queuedAt)/1000);
   if(job.late){publishReceptionChange('whatsapp',job.conversation.id);return {state:'late_inbound'};}
   if(job.contactReviewOnly){
     let decision:Awaited<ReturnType<typeof reviewContactInstructions>>|undefined;
@@ -250,12 +252,25 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
   publishReceptionChange('whatsapp',job.conversation.id);return outcome;
 }
 let lastPrivacyCheck=0;
+let limit=3,nextSample=0;
+async function refreshCapacity(transaction:Transaction){
+  if(Date.now()<nextSample)return;
+  nextSample=Date.now()+15000;
+  const sample=await transaction(async db=>{
+    const settings=await readWhatsAppSettings(db);
+    const queue=await db.query("SELECT COUNT(*) AS pending,COALESCE(TIMESTAMPDIFF(SECOND,MIN(created_at),UTC_TIMESTAMP(6)),0) AS oldest FROM whatsapp_jobs WHERE environment=:p1 AND state='pending'",[waEnvironment()]);
+    return {limit:settings.workerConcurrency,...queue.rows[0]};
+  });
+  limit=sample.limit;
+  observeQueue(Number(sample.pending),Math.max(0,Number(sample.oldest)),limit);
+}
 export async function tickWhatsApp(transaction:Transaction,onError:(error:unknown)=>void=()=>{}){
   // An older database can serve the previous release; this worker is inactive until manual SQL exists.
   const ready=await transaction(async db=>(await db.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='whatsapp_conversations'")).rows[0]?.n);
   if(!Number(ready))return;
   if(Date.now()-lastPrivacyCheck>3600000){await transaction(db=>maintainWhatsAppEvidence(db));lastPrivacyCheck=Date.now();}
   await maintainReceptionHelp(transaction);
+  await refreshCapacity(transaction).catch(error=>reportFailure('whatsapp.capacity_sample_failed',error));
   scheduleGeneration(transaction,onError);
   await dispatchWhatsApp({transaction});
   await dispatchWhatsAppConversions({transaction});
@@ -264,7 +279,7 @@ export async function tickWhatsApp(transaction:Transaction,onError:(error:unknow
 const generations=new Set<Promise<unknown>>();
 function scheduleGeneration(transaction:Transaction,onError:(error:unknown)=>void=()=>{}){
   // Resource concurrency, not a per-customer send or test quota. Database locks still own each job.
-  while(generations.size<3){
+  while(generations.size<limit){
     const work=processWhatsApp({transaction}).catch(onError).finally(()=>generations.delete(work));
     generations.add(work);
   }
