@@ -1,0 +1,24 @@
+[
+  {
+    "id": "20261213093252",
+    "teams": [
+      "student",
+      "sales",
+      "ops",
+      "marketing",
+      "finance"
+    ],
+    "zh": [
+      "12 月 13 日｜从客户咨询到报名缴费",
+      "销售可跨班次查看咨询，WhatsApp 收费消息须逐条确认。运营可追溯咨询来源，财务可按订单备注核对收款。"
+    ],
+    "en": [
+      "Dec 13 | From first inquiry to payment",
+      "Sales teams now share chats across shifts and confirm potentially billable WhatsApp messages individually. Operations can trace inquiries and Finance can match transfers by order remark."
+    ],
+    "indonesian": [
+      "13 Desember | Dari konsultasi hingga pembayaran",
+      "Tim penjualan berbagi percakapan antarsif dan mengonfirmasi setiap pesan WhatsApp yang mungkin berbayar. Tim operasional dapat menelusuri sumber konsultasi, dan tim keuangan dapat mencocokkan berita transfer dengan pesanan."
+    ]
+  }
+]
