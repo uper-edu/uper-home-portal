@@ -1,3 +1,4 @@
+import {defaultWorkerConcurrency} from '../../src/utils/whatsapp.ts';
 import {observeWait,observeQueue} from '../observability/aiCapacity.ts';
 import {reportFailure} from '../failures.ts';
 import {recordMonitorCalls} from './consultationMonitorTelemetry.ts';
@@ -252,7 +253,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
   publishReceptionChange('whatsapp',job.conversation.id);return outcome;
 }
 let lastPrivacyCheck=0;
-let limit=3,nextSample=0;
+let limit:number=defaultWorkerConcurrency,nextSample=0;
 async function refreshCapacity(transaction:Transaction){
   if(Date.now()<nextSample)return;
   nextSample=Date.now()+15000;

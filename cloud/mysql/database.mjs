@@ -40,7 +40,8 @@ export function validateTrialDatabase(env, _platform = process.platform) {
   return { url, name };
 }
 
-export const mysqlConnectionLimit = 8;
+export const mysqlConnectionLimit = 30;
+export const webChatConcurrency = Math.min(7, mysqlConnectionLimit - 1);
 
 export async function configureMysqlUtc(connection) {
   try {

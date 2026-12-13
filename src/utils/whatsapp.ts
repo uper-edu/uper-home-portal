@@ -4,8 +4,9 @@ export type WhatsAppMode = 'simulation'|'test'|'live';
 export type WhatsAppControl = 'ai'|'waiting'|'human'|'closed';
 export type WhatsAppDelivery = 'received'|'pending'|'sending'|'accepted'|'sent'|'delivered'|'read'|'failed'|'unknown'|'cancelled'|'simulated';
 export const workerLimits=[1,2,3,4,5] as const;
+export const defaultWorkerConcurrency=5;
 export function workerLimit(value:unknown){
-  return typeof value==='number'&&workerLimits.some(limit=>limit===value)?value:3;
+  return typeof value==='number'&&workerLimits.some(limit=>limit===value)?value:defaultWorkerConcurrency;
 }
 export type WhatsAppSettings = {
   workerConcurrency:number;
@@ -16,7 +17,7 @@ export type WhatsAppSettings = {
   enrollmentOrigin:string; websiteDestination:'legacy'|'cloud_api'; enrollmentNotices:EnrollmentWhatsAppSettings; aiTemplateSendingEnabled:boolean;
 };
 export const emptyWhatsAppSettings = ():WhatsAppSettings => ({
-  workerConcurrency:3,
+  workerConcurrency:defaultWorkerConcurrency,
   workerRevision:0,
   revision:0,mode:'simulation',businessId:'',appId:'',wabaId:'',pageId:'',phoneNumberId:'',displayNumber:'',
   apiVersion:'v27.0',testRecipients:[],messagingDatasetId:'',messagingTestCode:'',

@@ -18,12 +18,14 @@ test('worker resizing preserves delivery revisions and rejects stale administrat
    return {rows:[]};
  }};
  const original={...value};
- assert.equal(original.workerConcurrency,3);
+ assert.equal(original.workerConcurrency,5);
+ assert.equal((await readWhatsAppSettings({query:async()=>({rows:[{value:{revision:1}}]})})).workerConcurrency,5);
  for(const invalid of [0,6,1.5,'5',null])assert.throws(()=>whatsAppSettings({...original,workerConcurrency:invalid}));
- const resized=await saveWhatsAppSettings(database,{...original,workerConcurrency:5},'admin');
+ const resized=await saveWhatsAppSettings(database,{...original,workerConcurrency:3},'admin');
  assert.equal(resized.revision,original.revision);
  assert.equal(resized.workerRevision,1);
- assert.equal(resized.workerConcurrency,5);
+ assert.equal(resized.workerConcurrency,3);
+ assert.equal((await readWhatsAppSettings(database)).workerConcurrency,3);
  await assert.rejects(saveWhatsAppSettings(database,original,'admin'),/revision_conflict/);
  const updated=await saveWhatsAppSettings(database,{...resized,workerConcurrency:2,aiTemplateSendingEnabled:true},'admin');
  assert.equal(updated.revision,1);

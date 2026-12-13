@@ -11,7 +11,7 @@ import {receptionThread,raiseReceptionHelp,receptionInbound} from './reception.t
 import {receptionInstruction,receptionHelpProposal} from '../../src/utils/reception.ts';
 import {readEnrollmentRules} from './enrollmentRules.ts';
 import {closedEnrollmentChatInstruction,publicEnrollmentHistory} from './chatEnrollmentOfferings.ts';
-import {mysqlConnectionLimit} from '../../cloud/mysql/database.mjs';
+import {webChatConcurrency} from '../../cloud/mysql/database.mjs';
 import {chatAdmission} from './chatAdmission.ts';
 import {assessmentWorkspaceReply,chatWorkspaceEntry,type ChatWorkspaceEntry} from '../../src/utils/chatWorkspaceAction.ts';
 import {resolveChatLocalSchedule} from './chatLocalSchedule';
@@ -58,7 +58,7 @@ import {tx} from './store.ts';
 import {consultationSubscriptionCopy} from '../../src/utils/consultationSubscription.ts';
 import {recognizeConsultation} from './consultationRecognition.ts';
 
-const admitChat = chatAdmission(mysqlConnectionLimit-1);
+const admitChat = chatAdmission(webChatConcurrency);
 
 export function mountChat(app: Express) {
   app.get('/consultation/subscription/:action/:token',wrap(async(req,res)=>{
