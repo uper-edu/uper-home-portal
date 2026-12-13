@@ -164,3 +164,6 @@
  .reception-workspace .reception-title .reception-availability .reception-availability-tip {display:none}
  .reception-workspace .reception-title .reception-availability:has(input:focus-visible) .reception-availability-tip {display:block;position:fixed;inset:54px 12px auto;width:auto}
 }
+.reception-handover {flex-wrap:wrap;overflow-wrap:anywhere}
+.reception-handover>span {flex:1 1 150px;min-width:0}
+.reception-handover .admin-page-action {flex:none;white-space:nowrap;margin-inline-start:auto}

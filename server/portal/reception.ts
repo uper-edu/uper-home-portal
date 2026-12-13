@@ -81,13 +81,24 @@ export async function receptionAccess(db:any,e:Employee,channel:ReceptionChannel
   const profile=source.profile??{owner:null,team:'sales'};
   const canReply=canWhatsAppReply(e,profile)||canClaimRecord(e,profile);
   const transcriptOnly=shared&&!allowed(e,profile);
-  return {source,profile,transcriptOnly,canReply:!transcriptOnly&&canReply,row:await receptionThread(db,channel,id,false,lock)};
+  const row=await receptionThread(db,channel,id,false,lock);
+  const shiftSales=salesInboxReader(e)&&(e.grants?e.permissions.includes('crm.followup')&&!!e.grants['crm.followup']?.length:e.permissions.includes('crm.write')||e.permissions.includes('crm.followup'));
+  const shiftReply=shiftSales&&row?.owner_id===e.id&&row.mode==='manual';
+  const canTakeOver=!!(shiftSales&&row?.owner_id&&row.owner_id!==e.id&&row.mode!=='auto'&&source.control!=='closed'&&
+    !['contact_stopped','delivery_unknown'].includes(row.data.automation?.paused?.kind??'')&&
+    (channel!=='whatsapp'||source.control==='human'&&source.owner_id===row.owner_id));
+  return {source,profile,transcriptOnly,canTakeOver,shiftReply,canReply:!transcriptOnly&&canReply,row};
 }
 export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel,id:string,body:any){
-  const access=await receptionAccess(db,e,channel,id,true);
+  const takeover=body.action==='takeover';
+  const shared=takeover||body.action==='release';
+  const access=await receptionAccess(db,e,channel,id,true,shared);
+  if(takeover&&!access.canTakeOver&&access.row?.owner_id!==e.id)invalid('reception_changed',409);
   const row=access.row??(await receptionThread(db,channel,id,true,true))!;
-  return operation(db,e.id,body,{leadId:access.source.lead_id??'visitor:'+id,kind:'reception.action:'+channel+':'+id,authorize:async()=>{await receptionAccess(db,e,channel,id);}},async()=>{
-    if(!access.canReply)invalid('reception_forbidden',403);
+  return operation(db,e.id,body,{leadId:access.source.lead_id??'visitor:'+id,kind:'reception.action:'+channel+':'+id,authorize:async()=>{await receptionAccess(db,e,channel,id,false,shared);}},async()=>{
+    if(takeover){
+      if(!access.canTakeOver||body.previousOwner!==row.owner_id||body.confirmed!==true)invalid('reception_changed',409);
+    }else if(!access.canReply&&!(body.action==='release'&&access.shiftReply))invalid('reception_forbidden',403);
     if(body.revision!==row.revision)invalid('reception_changed',409);
     if(body.action==='contact_stop'||body.action==='contact_review'){
       if(!canWhatsAppReply(e,access.profile))invalid('reception_forbidden',403);
@@ -128,9 +139,10 @@ export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel
     const returning=body.action==='resume'||body.action==='finish'||body.action==='resolve'||body.action==='mode'&&body.mode==='auto';
     if(returning&&(row.data.automation?.paused?.kind==='contact_stopped'||!contactServiceReplyAllowed(await readThreadContact(db,channel,id,access.source.lead_id),row.data.contactServiceReturn?.messageIds??[],row.data.contactServiceReturn,channel)))invalid('reception_contact_stopped',409);
     if(body.action==='claim'&&row.owner_id===e.id&&row.mode===(body.mode==='manual'?'manual':'assist'))return {revision:row.revision};
-    if(body.action==='claim'){
-      if(row.owner_id&&row.owner_id!==e.id)invalid('reception_already_taken',409);
-      row.owner_id=e.id;row.mode=body.mode==='manual'?'manual':'assist';
+    if(body.action==='claim'||takeover){
+      if(!takeover&&row.owner_id&&row.owner_id!==e.id)invalid('reception_already_taken',409);
+      if(takeover){delete row.data.draft;delete row.data.draftFor;}
+      row.owner_id=e.id;row.mode=takeover||body.mode==='manual'?'manual':'assist';
       if(active){await receptionEscalate(db,row);help.owner=e.id;help.claimedAt??=new Date().toISOString();help.state=help.firstReplyAt?'replied':'claimed';}
     }else if(body.action==='mode'){
       if(row.owner_id!==e.id)invalid('reception_claim_required',409);
@@ -185,7 +197,7 @@ export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel
     if(channel==='whatsapp'&&['resume','finish','mode','resolve'].includes(body.action)&&row.mode==='auto'&&!row.owner_id&&!row.data.automation?.paused&&body.continuePending===true)await continueReceptionMessages(db,id);
     if(channel==='web'&&['resume','finish','mode','resolve'].includes(body.action)&&row.mode==='auto'&&!row.owner_id&&!row.data.automation?.paused&&body.continuePending===true)await continueWebReception(db,id);
     await saveReception(db,row);
-    await receptionActivity(db,row,e.id,'help.'+body.action,'op:'+e.id+':'+body.requestId,{helpId:help?.id,mode:row.mode,outcome:body.action==='finish'?'handled':body.outcome,conclusion:body.conclusion,...(body.action==='finish'&&help?.response?{messageId:help.response.messageId,responseState:help.response.state,simulation:help.response.state==='simulated'}:{})},access.source.lead_id);
+    await receptionActivity(db,row,e.id,'help.'+body.action,'op:'+e.id+':'+body.requestId,{helpId:help?.id,mode:row.mode,...(takeover?{previousOwner:body.previousOwner,newOwner:e.id}:{}),outcome:body.action==='finish'?'handled':body.outcome,conclusion:body.conclusion,...(body.action==='finish'&&help?.response?{messageId:help.response.messageId,responseState:help.response.state,simulation:help.response.state==='simulated'}:{})},access.source.lead_id);
     return {revision:row.revision};
   });
 }
@@ -239,10 +251,12 @@ export async function markReceptionDelivery(db:any,channel:ReceptionChannel,id:s
   if(next)await receptionInbound(db,channel,id,next.id,undefined,crmInstant(next.created_at)??now);
 }
 export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,id:string,body:any){
-  const a=await receptionAccess(db,e,channel,id,true),row=a.row??(await receptionThread(db,channel,id,true,true))!;
+  const plain=body.kind==='text'&&!body.template&&!body.learnerPath&&!body.consultationFollowupId;
+  const a=await receptionAccess(db,e,channel,id,true,plain);
+  if(!a.canReply&&!(plain&&a.shiftReply))invalid('reception_forbidden',403);
+  const row=a.row??(await receptionThread(db,channel,id,true,true))!;
   if(row.data.help)row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]));
-  if(channel==='whatsapp')return operation(db,e.id,body,{leadId:a.source.lead_id,kind:'reception.reply:'+channel+':'+id,authorize:async()=>{await receptionAccess(db,e,channel,id);}},async()=>{
-    if(!a.canReply)invalid('reception_forbidden',403);
+  if(channel==='whatsapp')return operation(db,e.id,body,{leadId:a.source.lead_id,kind:'reception.reply:'+channel+':'+id,authorize:async()=>{await receptionAccess(db,e,channel,id,false,plain);}},async()=>{
     if(body.consultationFollowupId!==undefined)invalid('consultation_followup_unavailable',409);
     if(body.revision!==row.revision)invalid('reception_changed',409);
     if(body.kind!=='note'&&(row.owner_id!==e.id||row.mode==='auto'))invalid('reception_claim_required',409);
@@ -256,8 +270,7 @@ export async function receptionReply(db:any,e:Employee,channel:ReceptionChannel,
     if(body.kind!=='note'){row.data.draft='';delete row.data.draftFor;if(row.data.help&&row.data.help.state!=='resolved')row.data.help.response={messageId:result.messageId,actor:e.id,state:'pending',at:new Date().toISOString()};await saveReception(db,row);}
     return result;
   });
-  return operation(db,e.id,body,{leadId:a.source.lead_id??'visitor:'+id,kind:'reception.reply:'+channel+':'+id,authorize:async()=>{await receptionAccess(db,e,channel,id);}},async()=>{
-    if(!a.canReply)invalid('reception_forbidden',403);
+  return operation(db,e.id,body,{leadId:a.source.lead_id??'visitor:'+id,kind:'reception.reply:'+channel+':'+id,authorize:async()=>{await receptionAccess(db,e,channel,id,false,plain);}},async()=>{
     if(body.revision!==row.revision)invalid('reception_changed',409);
     if(body.kind!=='note'&&(row.owner_id!==e.id||row.mode==='auto'))invalid('reception_claim_required',409);
     if(typeof body.text!=='string'||!body.text.trim()||body.text.length>4000)invalid('reception_text_required');

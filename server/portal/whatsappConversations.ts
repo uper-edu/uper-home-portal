@@ -77,9 +77,10 @@ export async function whatsappAction(db:any,employee:Employee,id:string,body:any
   });
 }
 export async function whatsappReply(db:any,employee:Employee,id:string,body:any,now=new Date(),reception?:Awaited<ReturnType<typeof import('./reception.ts').receptionAccess>>){
-  const row=await waConversationAccess(db,employee,id,true);
-  return operation(db,employee.id,body,{leadId:row.lead_id,kind:'whatsapp.reply:'+id,authorize:async()=>{await waConversationAccess(db,employee,id);}},async()=>{
-    if(!canWhatsAppReply(employee,row.profile)&&!canClaimRecord(employee,row.profile))invalid('whatsapp_reply_forbidden',403);
+  const shiftReply=!!reception?.shiftReply&&reception.row?.conversation_id===id&&reception.row.owner_id===employee.id&&body.kind==='text'&&!body.template&&body.learnerPath===undefined;
+  const row=await waConversationAccess(db,employee,id,true,shiftReply);
+  return operation(db,employee.id,body,{leadId:row.lead_id,kind:'whatsapp.reply:'+id,authorize:async()=>{await waConversationAccess(db,employee,id,false,shiftReply);}},async()=>{
+    if(!shiftReply&&!canWhatsAppReply(employee,row.profile)&&!canClaimRecord(employee,row.profile))invalid('whatsapp_reply_forbidden',403);
     if(body.revision!==row.revision)invalid('whatsapp_revision_conflict',409);
     if(body.kind!=='note'&&(row.control!=='human'||row.owner_id!==employee.id))invalid('whatsapp_claim_required',409);
     if(typeof body.text!=='string'||!body.text.trim()||body.text.length>4000)invalid('whatsapp_message_invalid');

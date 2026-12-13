@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {receptionModeAction} from '../src/utils/receptionMode.ts';
-import {receptionAction,type ReceptionThread} from '../server/portal/reception.ts';
+import {receptionAccess,receptionAction,receptionReply,type ReceptionThread} from '../server/portal/reception.ts';
 import {receptionServicePolicy,receptionServiceState} from '../src/utils/receptionService.ts';
 import type {Employee} from '../server/portal/identity.ts';
 test('AI switch finishes a delivered staff handoff even when every selected question is already answered',()=>{
@@ -25,6 +25,51 @@ function websiteReception(kind:'colleague_queue'|'contact_stopped'){
  }};
  return {thread,continued,db};
 }
+const incoming:Employee={...employee,id:'next',roles:['sales']};
+const takeover={action:'takeover',confirmed:true,previousOwner:employee.id,revision:1,requestId:'takeover-shift'};
+test('WhatsApp shift changes both handlers but not customer access or ownership',async context=>{
+ useDevEnvironment(context);
+ const {thread,db}=websiteReception('colleague_queue');
+ thread.channel='whatsapp';
+ const sales:Employee={...incoming,scope:'own',permissions:['crm.read','crm.followup'],grants:{'crm.read':['own'],'crm.followup':['own']}};
+ const source={id:'fixture',control:'human',owner_id:employee.id,lead_id:'customer',profile:{owner:employee.id}};
+ const query=db.query;
+ db.query=async(sql:string,params:any[]=[])=>{
+  if(sql.startsWith('SELECT c.*'))return {rows:[source]};
+  if(sql.startsWith('UPDATE whatsapp_conversations')){source.owner_id=params[3];return {rows:[]};}
+  if(sql.includes('whatsapp_messages'))return {rows:[]};
+  return query(sql,params);
+ };
+ await receptionAction(db,sales,'whatsapp','fixture',takeover);
+ assert.equal(source.owner_id,sales.id);
+ assert.equal(source.profile.owner,employee.id);
+ const access=await receptionAccess(db,sales,'whatsapp','fixture',false,true);
+ assert.equal(access.transcriptOnly,true);
+ assert.equal(access.shiftReply,true);
+ const message={requestId:'reply-after-shift',revision:thread.revision,kind:'text',text:'Hi'};
+ await assert.rejects(receptionReply(db,employee,'whatsapp','fixture',message),/reception_claim_required/);
+ await assert.rejects(receptionReply(db,sales,'whatsapp','fixture',{...message,kind:'note'}),/whatsapp_conversation_unavailable/);
+});
+test('handover requires explicit confirmation, current owner, sales rights and a fresh revision',async context=>{
+ useDevEnvironment(context);
+ const {thread,db}=websiteReception('colleague_queue');
+ for(const change of [{confirmed:false},{previousOwner:'different'},{revision:0},{action:'claim'}]){
+  await assert.rejects(receptionAction(db,incoming,'web','fixture',{...takeover,...change}),/reception_changed|reception_already_taken/);
+ }
+ await assert.rejects(receptionAction(db,{...incoming,permissions:['crm.read']},'web','fixture',takeover),/reception_changed|reception_forbidden/);
+ assert.equal(thread.owner_id,employee.id);
+ await receptionAction(db,incoming,'web','fixture',takeover);
+ assert.equal(thread.owner_id,incoming.id);
+ assert.equal(thread.mode,'manual');
+ await assert.rejects(receptionAction(db,{...incoming,id:'third'},'web','fixture',takeover),/reception_changed/);
+ assert.equal(thread.owner_id,incoming.id);
+});
+test('a stopped conversation cannot be taken over',async context=>{
+ useDevEnvironment(context);
+ const {thread,db}=websiteReception('contact_stopped');
+ await assert.rejects(receptionAction(db,incoming,'web','fixture',takeover),/reception_changed|reception_contact_stopped/);
+ assert.equal(thread.owner_id,employee.id);
+});
 test('website AI switch clears the transfer pause after staff reclaim and continues eligible messages',async context=>{
  useDevEnvironment(context);
  const {thread,continued,db}=websiteReception('colleague_queue');
