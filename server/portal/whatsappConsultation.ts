@@ -1,5 +1,5 @@
 import {consultationClassFacts} from '../../src/utils/consultationClassFacts.ts';
-import {adBrowseAvailable,adOpeningFacts,adOpeningInstruction,isFirstAdTurn,whatsAppAdOverview} from './whatsappAdOpening.ts';
+import {adBrowseAvailable,adCourseQuoteMatches,adOpeningFacts,adOpeningInstruction,isFirstAdTurn,whatsAppAdOverview} from './whatsappAdOpening.ts';
 import {whatsAppNoMatchPreference} from '../../src/utils/whatsappPreference.ts';
 import type {PublicEnrollmentClass} from '../../src/utils/enrollmentCatalog.ts';
 import {receptionHelpProposal} from '../../src/utils/reception.ts';
@@ -45,6 +45,7 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
   const inboundIds=messages.filter(m=>m.direction==='in').map(m=>m.id);
   const sourceIds=new Set(context?.currentMessageIds.filter(id=>inboundIds.includes(id))??inboundIds.slice(-1));
   const adOpening=isFirstAdTurn(messages,sourceIds,context?.consultationContext)?adOpeningFacts(classes):undefined;
+  let adGreeting:{body?:string}|undefined;
   let result:WhatsAppConsultation|undefined,reference:string|undefined;
   const failures:NonNullable<WhatsAppConsultation['failures']>=[];
   let purpose='consultation',stage:'request'|'validation'='request';
@@ -124,18 +125,26 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
     const shared=readConsultationDecision(parsed.consultation,messages.filter(m=>m.direction==='in').map(m=>({id:m.id,text:m.body})),[...sourceIds]);
     // An overview is an optional presentation of an explicit, validated catalogue
     // action. It cannot create a browse action, a qualification or a permission.
-    const overview=adOpening&&parsed.adOverview===true;
+    const greetingRequested=parsed.adOverview==='greeting';
+    adGreeting=adOpening&&greetingRequested?{}:undefined;
+    const browse=readWhatsAppEnrollmentBrowse(parsed.enrollmentBrowse);
+    const overview=adOpening&&(parsed.adOverview===true||adGreeting&&!parsed.classCriteria&&browse&&
+      Object.keys(browse).length===0&&adCourseQuoteMatches(context?.consultationContext,parsed.adCourseQuote));
     delete parsed.adOverview;
-    if(overview&&parsed.enrollmentBrowse&&parsed.courseDecision?.purpose==='browse'&&!parsed.humanRequested&&
+    delete parsed.adCourseQuote;
+    if(overview&&browse&&parsed.courseDecision?.purpose==='browse'&&!parsed.humanRequested&&
        !parsed.stopContact&&!help?.needed&&!parsed.courseContent&&!shared.decision?.offer?.requested&&
        (!shared.decision?.contactControl||shared.decision.contactControl.stop==='none')){
-      const intro=whatsAppAdOverview(classes,offers,readWhatsAppEnrollmentBrowse(parsed.enrollmentBrowse)!,language);
+      const intro=whatsAppAdOverview(classes,offers,browse,language,adGreeting?'greeting':'full');
       if(intro){
         const body=intro+'\n\n'+parsed.reply.trim();
         if([...body].length>1024)throw Object.assign(Error('whatsapp_ai_contract_invalid'),{issues:['interactive_reply_too_long']});
-        parsed.reply=body;
+        if(adGreeting)adGreeting.body=body;
+        else parsed.reply=body;
       }
     }
+    // Keep the greeting and its button together until the record check (including repair) completes.
+    if(greetingRequested&&!adGreeting?.body)delete parsed.enrollmentBrowse;
     // A missing/invalid business decision is visible for diagnosis but never guessed from
     // the legacy flag. The useful reply can still be delivered without creating a Lead.
     result={...parsed,...(workspace?{workspaceEntry:workspace}:{}),stopContact:shared.decision?.contactControl?(shared.decision.contactControl.stop!=='none'&&contactScopeAffects(shared.decision.contactControl.stop,'whatsapp')):parsed.stopContact,receptionHelp:help,reply:parsed.reply.trim(),language:whatsAppLanguage(parsed.language),courseDecision:readCourseDecision(parsed.courseDecision),
@@ -146,16 +155,27 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
     failures.push({provider:attempt.provider.provider,model:attempt.actualModel,role:attempt.role,purpose,stage,code:receptionFailureCode(error),...((error as any)?.issues?{issues:(error as any).issues}: {})});
   }},request);
   if(!result)throw Object.assign(Error('whatsapp_ai_unavailable'),{usage,failures});
+  const recognized=await recognizeConsultation({channel:'whatsapp',value:result.consultation,messages:messages.filter(m=>m.direction==='in').map(m=>({id:m.id,text:m.body})),currentMessageIds:[...sourceIds],history,context:context?.consultationContext??{channel:'whatsapp'},providers,request,
+   onCall:(attempt,purpose,call)=>usage.push({provider:attempt.provider.provider,model:call.model??attempt.actualModel,role:attempt.role,purpose,stream:call.stream,retry:call.retry,status:call.status,...(call.errorCode?{errorCode:call.errorCode}:{}),elapsedMs:call.elapsedMs,input:call.usage.input,output:call.usage.output}),
+   onFailure:failure=>failures.push({...failure,role:failure.role as 'primary'|'fallback',purpose:'consultation_record',stage:'validation'}),
+  });
+  if(adGreeting){
+    const decision=recognized.decision;
+    // Our introduction cannot qualify the customer, even if the catalogue is unavailable.
+    if(decision&&decision.qualification!=='withdrawn'){
+      recognized.decision={...decision,qualification:'uncertain',facts:[]};
+    }
+    if(adGreeting.body&&decision&&decision.qualification!=='withdrawn'&&decision.contactInvitation==='none'&&
+       !decision.offer&&!decision.contact&&(!decision.contactControl||decision.contactControl.stop==='none')){
+      result.reply=adGreeting.body;
+    }else delete result.enrollmentBrowse;
+  }
   // The model may request an existing browse action, but cannot opt into the ad treatment.
   delete result.adOpeningBrowse;
   if(adOpening&&result.enrollmentBrowse){
     if(result.stopContact||result.humanRequested||!adBrowseAvailable(classes,result.enrollmentBrowse))delete result.enrollmentBrowse;
     else if(result.courseDecision?.purpose==='browse')result.adOpeningBrowse=true;
   }
-  const recognized=await recognizeConsultation({channel:'whatsapp',value:result.consultation,messages:messages.filter(m=>m.direction==='in').map(m=>({id:m.id,text:m.body})),currentMessageIds:[...sourceIds],history,context:context?.consultationContext??{channel:'whatsapp'},providers,request,
-   onCall:(attempt,purpose,call)=>usage.push({provider:attempt.provider.provider,model:call.model??attempt.actualModel,role:attempt.role,purpose,stream:call.stream,retry:call.retry,status:call.status,...(call.errorCode?{errorCode:call.errorCode}:{}),elapsedMs:call.elapsedMs,input:call.usage.input,output:call.usage.output}),
-   onFailure:failure=>failures.push({...failure,role:failure.role as 'primary'|'fallback',purpose:'consultation_record',stage:'validation'}),
-  });
   result.consultation=recognized.decision;result.consultationIssues=recognized.issues;
   result.courseEnquiry=recognized.decision?.qualification==='qualified';
   result.contact={...(recognized.decision?.contact?.fullName?{name:recognized.decision.contact.fullName}:{}),...(recognized.decision?.contact?.email?{email:recognized.decision.contact.email}:{})};

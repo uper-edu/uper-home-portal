@@ -52,8 +52,8 @@ async function inbound({number='+62 811-1006-1317',phoneId='phone',referral=ad,e
   return {message,source};
 }
 const browse={enrollmentBrowse:{},courseDecision:{purpose:'browse',repeat:'none'}};
-type Options={classes?:Parameters<typeof adOpeningFacts>[0];offers?:{level:string;format:string}[];enabled?:boolean;automaticReply?:boolean;more?:{id:string;kind:string;direction:string;body:string}[]};
-async function simulate(input:Awaited<ReturnType<typeof inbound>>,output:Record<string,unknown>,{classes=[batch],offers=[],enabled=true,automaticReply=true,more=[]}:Options={}){
+type Options={classes?:Parameters<typeof adOpeningFacts>[0];offers?:{level:string;format:string}[];enabled?:boolean;automaticReply?:boolean;more?:{id:string;kind:string;direction:string;body:string}[];repair?:Record<string,unknown>};
+async function simulate(input:Awaited<ReturnType<typeof inbound>>,output:Record<string,unknown>,{classes=[batch],offers=[],enabled=true,automaticReply=true,more=[],repair}:Options={}){
   const {message,source}=input,messages=[message,...more],last=messages.at(-1);
   const db={classes,offers,enabled,query:async(sql:string)=>({rows:sql.includes('FROM whatsapp_conversations')?[{id:'thread',source}]:[]})};
   const context={currentMessageIds:messages.map(m=>m.id),consultationContext:automaticReply?await consultationModelContext(db,'whatsapp','thread'):undefined};
@@ -64,9 +64,10 @@ async function simulate(input:Awaited<ReturnType<typeof inbound>>,output:Record<
       language:'id',classIds:[],contact:{},evidenceMessageIds:[last.id],humanRequested:false,stopContact:false,courseEnquiry:false,
       consultation:{version:'consultation-v3',qualification:'uncertain',subject:'contact',subjectChanged:false,summary:'Permintaan informasi',
         evidence:[{messageId:last.id,quote:last.body}],facts:[],nextAction:'continue',contactInvitation:'none'},...output};
-    return Response.json({choices:[{message:{content:JSON.stringify(response)},finish_reason:'stop'}]});
+    const value=repair&&calls.length===2?{consultation:repair}:response;
+    return Response.json({choices:[{message:{content:JSON.stringify(value)},finish_reason:'stop'}]});
   },context);
-  assert.equal(calls.length,1);
+  assert.equal(calls.length,repair?2:1);
   const prepared=await prepareWhatsAppClassMessage(db,{id:'thread',source},result,replyId,clock,{history:messages});
   return {prompt:calls[0],result,prepared,button:(prepared.data.interactive as any)?.action.parameters};
 }
@@ -96,6 +97,96 @@ test('new direct ad on 1317 gets one source-preserving CTA and safe course facts
   assert.ok(url.searchParams.get('wa_context')?.startsWith('c.'+replyId+'.'));
   assert.ok(!url.href.includes(ad.ctwa_clid)&&!url.href.includes(ad.source_id));
   assert.deepEqual(prepared.data.enrollmentBrowseContext?.source,input.source);
+});
+
+const greeting={...browse,adOverview:'greeting',adCourseQuote:'Kursus Mandarin',reply:followUp};
+test('a greeting from a Mandarin course ad gets a brief live catalogue and one unfiltered button, never a Lead',async()=>{
+  const input=await inbound({body:'Halo!'});
+  const classes=[batch,small,{...small,level:'HSK 2'},{...batch,level:'HSK 3'},{...batch,level:'HSK 4'}] as const;
+  const {result,prompt,button,prepared}=await simulate(input,greeting,{classes,offers:[{level:'HSK 1',format:'one-on-one'}]});
+  assert.match(prompt,/adOverview:"greeting"/);
+  assert.match(prompt,/adCourseQuote/);
+  assert.equal('adCourseQuote' in result,false);
+  assert.equal(prepared.kind,'interactive');
+  assert.equal(prepared.data.interactive?.body.text,prepared.body);
+  assert.equal(prepared.body,[
+    'Halo, Kak! 👋 Selamat datang di *UPER Education & Tech*!',
+    'Kami menyediakan kelas Mandarin HSK 1–4 secara *live online*.',
+    '📚 Kelas reguler · Kelas kecil · Privat\n🕒 Hari kerja (malam) · Akhir pekan',
+    followUp,
+  ].join('\n\n'));
+  assert.equal(button.display_text,'Lihat jadwal & biaya');
+  const url=new URL(button.url);
+  assert.equal(url.pathname,'/enrollment');
+  assert.ok(url.searchParams.has('wa_context'));
+  assert.equal(url.searchParams.has('level'),false);
+  assert.deepEqual(prepared.data.enrollmentBrowseContext?.source,input.source);
+  assert.equal(result.courseEnquiry,false);
+  assert.equal(result.consultation?.qualification,'uncertain');
+  assert.deepEqual(result.consultation?.facts,[]);
+  assert.equal(result.consultation?.contactInvitation,'none');
+  assert.deepEqual(result.consultation?.evidence,[{messageId:input.message.id,quote:'Halo!'}]);
+});
+
+test('a greeting cannot borrow qualification or preferences from the ad, or promote full batches',async()=>{
+  const input=await inbound({body:'Hello'});
+  const evidence={messageId:input.message.id,quote:'Hello'};
+  const consultation={version:'consultation-v3',qualification:'qualified',subject:'contact',subjectChanged:false,
+    summary:'Hello',evidence:[evidence],facts:[{field:'level',value:['HSK 1'],operation:'set',certainty:'stated',evidence}],
+    nextAction:'continue',contactInvitation:'none'};
+  const {result,prepared}=await simulate(input,{...greeting,courseEnquiry:true,consultation},
+    {classes:[batch,{...small,level:'HSK 2',availability:'full'}]});
+  assert.match(prepared.body,/HSK 1 .*live online/);
+  assert.match(prepared.body,/📚 Kelas reguler\n🕒 Akhir pekan/);
+  assert.doesNotMatch(prepared.body,/Privat|HSK 2|Kelas kecil|malam|guru|Rp/);
+  assert.equal(result.courseEnquiry,false);
+  assert.equal(result.consultation?.qualification,'uncertain');
+  assert.deepEqual(result.consultation?.facts,[]);
+  const unavailable=await simulate(input,{...greeting,courseEnquiry:true,consultation},{classes:[]});
+  assert.equal(unavailable.prepared.kind,'text');
+  assert.equal(unavailable.result.courseEnquiry,false);
+  assert.equal(unavailable.result.consultation?.qualification,'uncertain');
+});
+
+test('a repaired greeting keeps the introduction and button together and respects a repaired refusal',async()=>{
+  const input=await inbound({body:'Hello'});
+  const repair={version:'consultation-v3',qualification:'not_qualified',subject:'contact',subjectChanged:false,
+    summary:'Hello',evidence:[{messageId:input.message.id,quote:'Hello'}],facts:[],nextAction:'continue',contactInvitation:'none'};
+  const output={...greeting,adCourseQuote:'HSK 1 online',consultation:undefined};
+  const {prepared,result,button}=await simulate(input,output,{repair});
+  assert.match(prepared.body,/UPER Education & Tech/);
+  assert.equal(button.display_text,'Lihat jadwal & biaya');
+  assert.equal(result.consultation?.qualification,'uncertain');
+  assert.equal(result.courseEnquiry,false);
+  const refusal=await simulate(input,output,{repair:{...repair,qualification:'withdrawn'}});
+  assert.equal(refusal.prepared.kind,'text');
+  assert.equal(refusal.prepared.body,followUp);
+  assert.equal(refusal.result.consultation?.qualification,'withdrawn');
+});
+
+test('a greeting marker cannot enable a pitch outside a direct first ad turn or override restrictions',async()=>{
+  const input=await inbound({body:'Halo!'});
+  const cases=[
+    await simulate(input,greeting,{automaticReply:false}),
+    await simulate(input,greeting,{classes:[{...batch,availability:'full'}]}),
+    await simulate(input,greeting,{classes:[]}),
+    await simulate(input,{...greeting,humanRequested:true}),
+    await simulate(input,{...greeting,stopContact:true}),
+    await simulate(input,{...greeting,adCourseQuote:undefined}),
+    await simulate(input,{...greeting,adCourseQuote:'   '}),
+    await simulate(input,{...greeting,adCourseQuote:'HSK 4'}),
+    await simulate(input,{...greeting,adCourseQuote:'Halo!'}),
+    await simulate(input,{...greeting,courseDecision:{purpose:'aftercare',repeat:'none'}}),
+    await simulate(input,{...greeting,enrollmentBrowse:undefined}),
+    await simulate(input,{...greeting,enrollmentBrowse:{level:'1'}}),
+    ...await Promise.all([{existing:true},{referral:null},{referral:{source_type:'post'}},{referral:{source_type:'ad',headline:' '}},
+      {number:'6281116612062'}].map(async entry=>simulate(await inbound({...entry,body:'Halo!'}),greeting))),
+  ];
+  for(const {prepared,result} of cases){
+    assert.equal(prepared.kind,'text');
+    assert.equal(prepared.body,followUp);
+    assert.equal(result.adOpeningBrowse,undefined);
+  }
 });
 
 test('old, organic, relayed, other-number and manual cases stay on the ordinary path even with identical words',async()=>{
