@@ -13,7 +13,7 @@ for(const button of document.querySelectorAll('.actions button'))button.onclick=
   const link=location.origin+location.pathname;
   const headings={en:'UPER Update',id:'Pembaruan UPER',zh:'UPER 系统更新'};
   const message=button.id==='link'?link:JSON.parse(button.dataset.notice).map(({locale,headline,brief,path})=>
-    [`📢 ${headings[locale]} · ${headline}`,brief,new URL(path,'https://uperedu.com/releases/').href].join('\n')
+    [`📢 ${headings[locale]} · ${headline}`,brief,new URL(path,'https://uperedu.com/releases/').href].join('\n\n')
   ).join('\n\n');
   const status=document.querySelector('output');
   try{

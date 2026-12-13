@@ -42,7 +42,10 @@ for(const language of ['zh','en','id']){
   for(const note of [null,...notes]){
     const [title,summary,article]=note?localized(note):[heading,'UPER'];
     const notice=note&&Object.keys(languages).map(locale=>{
-      const [headline,brief]=localized(note,locale);
+      const [headline]=localized(note,locale);
+      const points=note.notice[locale];
+      if(!points.length||points.length!==note.notice.zh.length||points.some(point=>!point.trim()))throw Error(`Incomplete notice: ${note.id} ${locale}`);
+      const brief=points.map((point,index)=>`${index+1}. ${point}`).join('\n');
       return {locale,headline,brief,path:url(note.id,locale)};
     });
     const body=!note?home:`<article><a class="back" href="${url()}">←　${text('全部更新','All updates','Semua pembaruan')}</a>
