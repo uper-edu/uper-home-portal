@@ -1,5 +1,6 @@
 import {failureTrace} from '../failures.ts';
-import {whatsAppBusinessPhoneLast4} from '../../src/utils/whatsapp.ts';
+import {whatsAppBusinessPhoneDigits} from '../../src/utils/whatsapp.ts';
+import {adConsultationNumber} from '../../src/utils/publicWhatsAppEntry.ts';
 import {log} from '../logger.ts';
 import {recordBillingReceipt} from './whatsappBilling.ts';
 import {receptionInbound} from './reception.ts';
@@ -99,7 +100,11 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
         if(!Number.isFinite(at)||at<=0||at>now.getTime()+300000)throw Object.assign(Error('whatsapp_message_time_invalid'),{status:400});
         let conversation=(await db.query('SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND identity_id=:p2 FOR UPDATE',[env,identity.id])).rows[0];
         if(message.type==='reaction'&&!conversation)continue;
-    if(!conversation){
+        // Record this at creation under the conversation lock. A later ad click or a
+        // truncated worker history must never turn a returning contact into a new enquiry.
+        const businessPhone=whatsAppBusinessPhoneDigits(value.metadata?.display_phone_number);
+        const firstAdEntry=!conversation&&businessPhone===adConsultationNumber&&message.referral?.source_type==='ad';
+        if(!conversation){
           conversation={id:randomUUID(),control:'ai'};
           await db.query("INSERT INTO whatsapp_conversations(environment,id,identity_id,lead_id,control,owner_id,revision,last_inbound_at,updated_at,source) VALUES(:p1,:p2,:p3,:p4,'ai',NULL,0,:p5,:p6,:p7)",[env,conversation.id,identity.id,identity.lead_id,new Date(at),now,{}]);
         }
@@ -116,7 +121,7 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
           String(message[message.type]?.caption??message.interactive?.button_reply?.title??message.interactive?.list_reply?.title??'').slice(0,16000);
         progress?.('store_message');
         const mid=randomUUID(),media=message[message.type];
-        await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",[env,mid,conversation.id,message.id,message.type,body,{businessPhoneLast4:whatsAppBusinessPhoneLast4(value.metadata?.display_phone_number),contactReview:{state:body.trim()?'pending':'not_needed'},handling:{version:receptionServicePolicy,state:'pending',receivedAt:now.toISOString()},media:media?.id?{id:media.id,mime:media.mime_type,filename:media.filename}:undefined,referral:message.referral??null,interactive:message.interactive??null,replyTo:typeof message.context?.id==='string'?message.context.id:undefined},new Date(at)]);
+        await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",[env,mid,conversation.id,message.id,message.type,body,{businessPhoneLast4:businessPhone?.slice(-4),...(firstAdEntry?{firstAdEntry:true}:{}),contactReview:{state:body.trim()?'pending':'not_needed'},handling:{version:receptionServicePolicy,state:'pending',receivedAt:now.toISOString()},media:media?.id?{id:media.id,mime:media.mime_type,filename:media.filename}:undefined,referral:message.referral??null,interactive:message.interactive??null,replyTo:typeof message.context?.id==='string'?message.context.id:undefined},new Date(at)]);
         const captured=message.referral?{...message.referral,status:'reported'}:await resolveWhatsAppEntry(db,body,sender.key,settings.phoneNumberId);
         const referral=captured?{...captured,observedAt:captured.kind==='first_party_entry'?captured.observedAt:new Date(at).toISOString(),receivedAt:now.toISOString()}:null;
         const source={first:conversation.source?.first??referral??{kind:'direct'},last:referral??conversation.source?.last??{kind:'direct'}};

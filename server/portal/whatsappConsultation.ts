@@ -1,4 +1,5 @@
 import {consultationClassFacts} from '../../src/utils/consultationClassFacts.ts';
+import {adBrowseAvailable,adCourseQuoteMatches,adOpeningFacts,adOpeningInstruction,isFirstAdTurn,whatsAppAdOverview} from './whatsappAdOpening.ts';
 import {whatsAppNoMatchPreference} from '../../src/utils/whatsappPreference.ts';
 import type {PublicEnrollmentClass} from '../../src/utils/enrollmentCatalog.ts';
 import {receptionHelpProposal} from '../../src/utils/reception.ts';
@@ -26,6 +27,7 @@ export type WhatsAppConsultation={
   contact?:{name?:string;email?:string};classIds:string[];evidenceMessageIds:string[];
   language?:WhatsAppLanguage;
   enrollmentBrowse?:WhatsAppEnrollmentBrowse;
+  adOpeningBrowse?:boolean;
   enrollmentPreference?:boolean;
   workspaceEntry?:ChatWorkspaceEntry;
   courseDecision?:CourseDecision;
@@ -38,10 +40,12 @@ export type WhatsAppConsultation={
 /** Same provider engine, knowledge and public catalogue as the website; no browser session emulation. */
 export async function whatsappConsultation(db:any,messages:{id:string;direction:string;body:string;kind:string;data?:Record<string,any>}[],request:typeof fetch=fetch,context?:{currentMessageIds:string[];verifiedContext?:string;consultationContext?:unknown}):Promise<WhatsAppConsultation>{
   const rules=await readEnrollmentRules(db);
-  const classes=rules.enrollmentEnabled?consultationClassFacts(await readPublicEnrollmentClasses(db,{summaryOnly:true})):[];
+  const classes=rules.enrollmentEnabled?consultationClassFacts<PublicEnrollmentClass>(await readPublicEnrollmentClasses(db,{summaryOnly:true})):[];
   const offers=await readEnrollmentCourseOffers(db);
   const inboundIds=messages.filter(m=>m.direction==='in').map(m=>m.id);
   const sourceIds=new Set(context?.currentMessageIds.filter(id=>inboundIds.includes(id))??inboundIds.slice(-1));
+  const adOpening=isFirstAdTurn(messages,sourceIds,context?.consultationContext)?adOpeningFacts(classes):undefined;
+  let adGreeting:{body?:string}|undefined;
   let result:WhatsAppConsultation|undefined,reference:string|undefined;
   const failures:NonNullable<WhatsAppConsultation['failures']>=[];
   let purpose='consultation',stage:'request'|'validation'='request';
@@ -65,7 +69,8 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
       (!rules.enrollmentEnabled?'Enrollment is CLOSED. Do not repeat old batch dates, weekly schedules, seats or enrollment links from history. General course offers and aftercare advice remain available.\n':'')+
       'stopContact=true is reserved for an explicit CURRENT request to stop all contact/automatic service on this channel. Declining to give email/phone or declining marketing updates is narrower: record consultation.contactInvitation as declined/stopped as appropriate, but keep stopContact=false and answer the current course question. A greeting, thanks or not booking today does not stop the channel.\n'+
       'Only the server-designated currentMessageIds are the current customer turn. Older transfer requests, negations, conditions and references remain history, not renewed instructions. After staff resumes automatic service, answer new questions normally unless the CURRENT turn requests staff again. Ground evidenceMessageIds in the current turn; do not re-raise an old human request merely because it appears in history.\n'+
-      JSON.stringify({currentMessageIds:[...sourceIds],consultationContext:context?.consultationContext??{availableServices:[],channel:'whatsapp',knownChannelRoute:true},enrollmentOpen:rules.enrollmentEnabled,publishedClasses:classes,courseOffers:offers});
+      (adOpening?adOpeningInstruction:'')+
+      JSON.stringify({adOpening,currentMessageIds:[...sourceIds],consultationContext:context?.consultationContext??{availableServices:[],channel:'whatsapp',knownChannelRoute:true},enrollmentOpen:rules.enrollmentEnabled,publishedClasses:classes,courseOffers:offers});
     await attempt.request('consultation',[{role:'system',content:instruction},...history],2200);
     let parsed=parseConsultationJson(attempt.content);
     if(parsed?.referenceTopic){
@@ -118,6 +123,28 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
     if(typeof contact!=='object'||Array.isArray(contact)||Object.keys(contact).some(k=>!['name','email'].includes(k))||Object.values(contact).some(v=>typeof v!=='string'||v.length>191))throw Object.assign(Error('whatsapp_ai_contact_invalid'),{issues:['contact_shape_invalid']});
     if(contact.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email))delete contact.email;
     const shared=readConsultationDecision(parsed.consultation,messages.filter(m=>m.direction==='in').map(m=>({id:m.id,text:m.body})),[...sourceIds]);
+    // An overview is an optional presentation of an explicit, validated catalogue
+    // action. It cannot create a browse action, a qualification or a permission.
+    const greetingRequested=parsed.adOverview==='greeting';
+    adGreeting=adOpening&&greetingRequested?{}:undefined;
+    const browse=readWhatsAppEnrollmentBrowse(parsed.enrollmentBrowse);
+    const overview=adOpening&&(parsed.adOverview===true||adGreeting&&!parsed.classCriteria&&browse&&
+      Object.keys(browse).length===0&&adCourseQuoteMatches(context?.consultationContext,parsed.adCourseQuote));
+    delete parsed.adOverview;
+    delete parsed.adCourseQuote;
+    if(overview&&browse&&parsed.courseDecision?.purpose==='browse'&&!parsed.humanRequested&&
+       !parsed.stopContact&&!help?.needed&&!parsed.courseContent&&!shared.decision?.offer?.requested&&
+       (!shared.decision?.contactControl||shared.decision.contactControl.stop==='none')){
+      const intro=whatsAppAdOverview(classes,offers,browse,language,adGreeting?'greeting':'full');
+      if(intro){
+        const body=intro+'\n\n'+parsed.reply.trim();
+        if([...body].length>1024)throw Object.assign(Error('whatsapp_ai_contract_invalid'),{issues:['interactive_reply_too_long']});
+        if(adGreeting)adGreeting.body=body;
+        else parsed.reply=body;
+      }
+    }
+    // Keep the greeting and its button together until the record check (including repair) completes.
+    if(greetingRequested&&!adGreeting?.body)delete parsed.enrollmentBrowse;
     // A missing/invalid business decision is visible for diagnosis but never guessed from
     // the legacy flag. The useful reply can still be delivered without creating a Lead.
     result={...parsed,...(workspace?{workspaceEntry:workspace}:{}),stopContact:shared.decision?.contactControl?(shared.decision.contactControl.stop!=='none'&&contactScopeAffects(shared.decision.contactControl.stop,'whatsapp')):parsed.stopContact,receptionHelp:help,reply:parsed.reply.trim(),language:whatsAppLanguage(parsed.language),courseDecision:readCourseDecision(parsed.courseDecision),
@@ -132,6 +159,23 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
    onCall:(attempt,purpose,call)=>usage.push({provider:attempt.provider.provider,model:call.model??attempt.actualModel,role:attempt.role,purpose,stream:call.stream,retry:call.retry,status:call.status,...(call.errorCode?{errorCode:call.errorCode}:{}),elapsedMs:call.elapsedMs,input:call.usage.input,output:call.usage.output}),
    onFailure:failure=>failures.push({...failure,role:failure.role as 'primary'|'fallback',purpose:'consultation_record',stage:'validation'}),
   });
+  if(adGreeting){
+    const decision=recognized.decision;
+    // Our introduction cannot qualify the customer, even if the catalogue is unavailable.
+    if(decision&&decision.qualification!=='withdrawn'){
+      recognized.decision={...decision,qualification:'uncertain',facts:[]};
+    }
+    if(adGreeting.body&&decision&&decision.qualification!=='withdrawn'&&decision.contactInvitation==='none'&&
+       !decision.offer&&!decision.contact&&(!decision.contactControl||decision.contactControl.stop==='none')){
+      result.reply=adGreeting.body;
+    }else delete result.enrollmentBrowse;
+  }
+  // The model may request an existing browse action, but cannot opt into the ad treatment.
+  delete result.adOpeningBrowse;
+  if(adOpening&&result.enrollmentBrowse){
+    if(result.stopContact||result.humanRequested||!adBrowseAvailable(classes,result.enrollmentBrowse))delete result.enrollmentBrowse;
+    else if(result.courseDecision?.purpose==='browse')result.adOpeningBrowse=true;
+  }
   result.consultation=recognized.decision;result.consultationIssues=recognized.issues;
   result.courseEnquiry=recognized.decision?.qualification==='qualified';
   result.contact={...(recognized.decision?.contact?.fullName?{name:recognized.decision.contact.fullName}:{}),...(recognized.decision?.contact?.email?{email:recognized.decision.contact.email}:{})};

@@ -59,7 +59,8 @@ export async function prepareWhatsAppClassMessage(db:any,conversation:any,result
     if(!courseOfferAllowed('browse',fingerprint,previous,result.courseDecision,currentText,explicitSelection))return plain();
     const settings=await readWhatsAppSettings(db);
     const {url,context}=createWhatsAppBrowseContext(conversation,messageId,browse,language,settings.enrollmentOrigin,clock);
-    const interactive=readWhatsAppInteractive({type:'cta_url',body:{text:result.reply},action:{name:'cta_url',parameters:{display_text:whatsAppBrowseLabel(browse,language),url}}});
+    const display_text=result.adOpeningBrowse?{id:'Lihat jadwal & biaya',en:'Schedule & fees',zh:'查看课表和费用'}[language]:whatsAppBrowseLabel(browse,language);
+    const interactive=readWhatsAppInteractive({type:'cta_url',body:{text:result.reply},action:{name:'cta_url',parameters:{display_text,url}}});
     if(!interactive)throw Error('whatsapp_browse_invalid');
     return {kind:'interactive',body:result.reply,data:{...base,interactive,enrollmentBrowseContext:context,enrollmentBrowseSelection:browse,courseActionFingerprint:fingerprint}};
   }

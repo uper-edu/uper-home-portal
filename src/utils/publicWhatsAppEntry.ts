@@ -1,7 +1,8 @@
 import {promotionEvidenceKeys,promotionParameters,enrollmentConsultationParameter,type EnrollmentConsultationSurface} from './promotionNavigation';
 export const legacyWhatsAppNumber='6281116612062';
+export const adConsultationNumber='6281110061317';
 // Historical official addresses in public content are aliases, not sender configuration.
-const officialConsultationNumbers=[legacyWhatsAppNumber,'6281110061317'];
+const officialConsultationNumbers=[legacyWhatsAppNumber,adConsultationNumber];
 /** A source-only return reference, never contact identity or access to an order.
  * Malformed/duplicate references remain an explicit invalid marker: never silently route to another number. */
 export function whatsAppReturnContext(search:string){
