@@ -162,6 +162,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
   const current=job.messages.filter((m:any)=>job.pendingMessageIds.includes(m.id));
   const attachments=current.filter(isReceptionAttachment),written=current.filter((m:any)=>!!m.body?.trim());
   const coveredIds=current.filter((m:any)=>!isReceptionAttachment(m)||!!m.body?.trim()).map((m:any)=>m.id);
+  const startedAt=new Date().toISOString();
   try{
     if(job.selection)result=job.selection;
     else if(attachments.length&&!written.length){
@@ -171,6 +172,8 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
       consultationContext:await consultationModelContext(db,'whatsapp',job.conversation.id)}));
     if(result&&attachments.length&&written.length)result.reply=attachmentUnsupportedNotice(result.language??'id',true)+'\n\n'+result.reply;
   }catch(error){reportFailure('whatsapp.ai_failed',error);failureUsage=(error as any).usage??[];failures=(error as any).failures??[{code:receptionFailureCode(error)}];/* Keep a visible human queue state; never guess intent. */}
+  const generation=!job.selection&&(!attachments.length||written.length)
+    ?{startedAt,generatedAt:new Date().toISOString()}:undefined;
   const combined=job.combinedReview?await reviewTurn({result}):undefined;
   if(result){failures=result.failures??[];if(job.contactPolicyReviewed)result.stopContact=false;}
   // A verified menu action is an explicit product choice, not free-text inference.
@@ -273,7 +276,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     const contactObservation=statedWhatsAppContact(result.contact,result.evidenceMessageIds,job.messages.filter((m:any)=>job.pendingMessageIds.includes(m.id)));
     const settings=await readWhatsAppSettings(db);
     await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,NULL,:p4,'out','ai',:p5,:p6,'pending',:p7,:p8)",
-      [env,messageId,row.id,'ai:'+job.jobs[0]+':'+row.revision,prepared.kind,prepared.body,{...prepared.data,...(combined?.source==='combined'&&result.permissionHint?{permissionHint:result.permissionHint}:{}),...(contactObservation?{contactObservation}:{}),revision:row.revision,mode:settings.mode,settingsRevision:settings.revision,receptionReplyTo:coveredIds,attachmentAcknowledges:attachments.map((m:any)=>m.id),evidenceMessageIds:result.evidenceMessageIds,usage:result.usage??[],failures},clock]);
+      [env,messageId,row.id,'ai:'+job.jobs[0]+':'+row.revision,prepared.kind,prepared.body,{...prepared.data,...(generation?{replyTiming:{...generation,queuedAt:new Date().toISOString()}}:{}),...(combined?.source==='combined'&&result.permissionHint?{permissionHint:result.permissionHint}:{}),...(contactObservation?{contactObservation}:{}),revision:row.revision,mode:settings.mode,settingsRevision:settings.revision,receptionReplyTo:coveredIds,attachmentAcknowledges:attachments.map((m:any)=>m.id),evidenceMessageIds:result.evidenceMessageIds,usage:result.usage??[],failures},clock]);
     await markReceptionMessageCoverage(db,row.id,messageId,coveredIds,'pending',true);
     const acknowledged=attachments.filter((m:any)=>!m.body?.trim()).map((m:any)=>m.id);
     if(acknowledged.length)await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.handling.state','acknowledged','$.handling.code','attachment_unsupported','$.handling.replyMessageId',:p4) WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",[env,row.id,JSON.stringify(acknowledged),messageId]);

@@ -2,6 +2,7 @@ import './helpers/mockPortalDatabase.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {EventEmitter} from 'node:events';
+import {observeWhatsAppPost} from '../server/observability/whatsappWebhook.ts';
 import {beginAiCall,observeQueue,observeWait} from '../server/observability/aiCapacity.ts';
 import {startTelemetry,stopTelemetry} from '../server/observability/telemetry.ts';
 import {httpRoute,mountHttpMetrics,requestAttributes} from '../server/observability/httpMetrics.ts';
@@ -58,6 +59,24 @@ test('AI capacity exporter separates channels and releases slots on timeouts and
     for(const name of ['uper_ai_call_duration_seconds_bucket','uper_wa_queue_wait_seconds_bucket','uper_wa_queue_oldest_seconds','uper_wa_worker_limit','uper_wa_snapshot_age_seconds','uper_wa_queue_pending'])assert.ok(text.includes(name),name);
   }finally{await stopTelemetry();}
 });
+test('WhatsApp timing exporter counts one POST, preserves duplicate classification and has bounded labels',async()=>{
+  fixtureCollectors();
+  try{
+    await scrape();
+    const res=Object.assign(new EventEmitter(),{statusCode:200,locals:{traceId:'synthetic-sensitive-identifier'} as any});
+    observeWhatsAppPost({} as any,res as any,()=>{});
+    const timing=res.locals.waPost;
+    timing.change('transaction');timing.change('receipt_lookup');timing.duplicate=true;
+    timing.change('commit');timing.change('publish');
+    res.emit('finish');res.emit('close');
+    const text=await scrape();
+    assert.match(text,/uper_wa_webhook_response_seconds_count\{[^}]*outcome="duplicate"[^}]*\} 1/);
+    assert.match(text,/uper_wa_webhook_transaction_seconds_count\{[^}]*outcome="duplicate"[^}]*\} 1/);
+    assert.match(text,/uper_wa_webhook_phase_seconds_count\{[^}]*stage="commit"[^}]*\} 1/);
+    assert.doesNotMatch(text,/synthetic-sensitive-identifier|outcome="aborted"/);
+  }finally{await stopTelemetry();}
+});
+
 test('only the matched route template becomes a label; unknown methods are folded', () => {
   assert.equal(httpRoute({baseUrl:'/api/crm',route:{path:'/leads/:id'}} as any),'/api/crm/leads/:id');
   assert.equal(httpRoute({baseUrl:'',route:undefined} as any),undefined,'static files and 404s carry no route');

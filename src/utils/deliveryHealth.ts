@@ -4,7 +4,7 @@ export const senderType=(actor:string):SenderType=>actor==='ai'||actor==='enroll
  actor==='system'||actor==='service'?'service':'staff';
 
 export const waitingReceipt=(state?:string)=>state==='accepted'||state==='sent';
-export const deliveryFocus=['delivery_unknown','delivery_failed','staff_unknown','receipt_wait','delivery_burst','ai_unattended','delivery_backlog'] as const;
+export const deliveryFocus=['delivery_unknown','delivery_failed','staff_unknown','receipt_wait','receipt_late','wa_inbound_late','wa_first','wa_ad_first','delivery_burst','ai_unattended','delivery_backlog'] as const;
 
 /** Overlapping 120s windows for the same sending account are one incident. Never group on a masked suffix. */
 export function deliveryBursts(points:DeliveryIncidentPoint[]){

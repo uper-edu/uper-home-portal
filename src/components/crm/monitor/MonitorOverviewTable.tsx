@@ -33,6 +33,7 @@ const overviewSections:OverviewSection[]=[
     {id:'web_displayed',unit:messageUnit,only:'web'},{id:'wa_sent',unit:messageUnit,only:'whatsapp'},
     {id:'wa_delivered',unit:messageUnit,only:'whatsapp'},{id:'delivery_failed',unit:messageUnit,only:'whatsapp'},
     {id:'delivery_unknown',unit:messageUnit,only:'whatsapp'},{id:'staff_unknown',unit:messageUnit,only:'whatsapp'},
+    {id:'wa_inbound_late',unit:messageUnit,only:'whatsapp'},{id:'receipt_late',unit:messageUnit,only:'whatsapp'},
     {id:'receipt_wait',unit:messageUnit,only:'whatsapp'},{id:'delivery_burst',unit:messageUnit,only:'whatsapp'},
   ]},
   {heading:['接待状态 · 当前','Reception · current queue','Penerimaan · antrean saat ini'],rows:[

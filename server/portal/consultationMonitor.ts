@@ -1,3 +1,4 @@
+import {replyTiming,summarizeTimings,inboundWarning,inboundCritical,receiptWarning,receiptCritical} from '../../src/utils/whatsappTiming.ts';
 import {deliveryBursts,senderType,waitingReceipt,type DeliveryIncidentPoint} from '../../src/utils/deliveryHealth.ts';
 import {consultationEntrySource} from './consultationEntrySource.ts';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
@@ -49,6 +50,7 @@ type Thread = {channel:MonitorChannel; id:string; leadId?:string; name:string; s
 const picked = "SELECT id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked";
 const pointTables = ['replies','models','quality','cost','orders','attribution'] as const;
 const riskMetrics:Partial<Record<MonitorMetricId,[MonitorGroup,'danger'|'warning']>> = {
+  wa_inbound_late:['replies','warning'],receipt_late:['replies','warning'],
   reply_pending:['replies','warning'],reply_late:['replies','danger'],delivery_failed:['replies','danger'],
   delivery_burst:['replies','danger'],delivery_backlog:['replies','warning'],ai_unattended:['staff','warning'],
   delivery_unknown:['replies','warning'], all_failed:['models','danger'],staff_near_due:['staff','warning'],
@@ -168,9 +170,25 @@ export async function readConsultationMonitor(db:Db, actor:Employee, selection:S
         }
       }
       if(want('replies','quality')){
+        // Skip receipt lookups entirely for unrelated drilldowns and quality checks.
+        const withTiming=wa&&live&&(metrics.has('wa_first')||metrics.has('wa_ad_first')||metrics.has('wa_inbound_late'));
+        const timingColumns=withTiming?`
+          m.data->>'$.referral.source_type' AS referral_type,
+          CASE WHEN m.direction='in' THEN m.id=(SELECT f.id FROM whatsapp_messages f
+            WHERE f.environment=m.environment AND f.conversation_id=m.conversation_id AND f.direction='in' AND f.kind<>'reaction'
+            ORDER BY f.created_at,f.id LIMIT 1) END AS first_inbound,
+          reply.data->'$.replyTiming' AS generation,reply.data->'$.dispatchHistory[last]' AS attempt,
+          CASE WHEN m.direction='in' AND reply.actor='ai' AND reply.state IN ('delivered','read') THEN
+            (SELECT MIN(r.data->>'$.at') FROM whatsapp_billing_messages b JOIN whatsapp_billing_receipts r ON r.billing_id=b.id
+             WHERE b.environment=m.environment AND b.message_id=reply.id AND b.conversation_id=m.conversation_id
+             AND r.data->>'$.status'='delivered') END AS delivered_event,
+        `:'';
         const messages=await query(wa?`SELECT m.id,m.conversation_id,m.created_at,m.direction,m.actor,m.state,m.kind,
           m.data->>'$.mode' AS mode,m.data->'$.handling' AS handling,m.data->>'$.reason' AS reason,
-          m.claimed_at,m.data->>'$.retryAt' AS retry_at,
+          m.claimed_at,m.data->>'$.retryAt' AS retry_at,m.data->>'$.replyTiming.queuedAt' AS queued_at,
+          m.data->>'$.dispatchHistory[last].finishedAt' AS submitted_at,
+          m.data->>'$.webhookAt' AS webhook_at,
+          ${timingColumns}
           m.data->>'$.dispatchHistory[last].requestMs' AS request_ms,
           m.data->>'$.dispatchHistory[last].queueMs' AS queue_ms,
           m.data->>'$.dispatchHistory[last].httpStatus' AS http_status,
@@ -197,6 +215,17 @@ export async function readConsultationMonitor(db:Db, actor:Employee, selection:S
           if(incoming){
             if(live&&current(at))add('inbound',t,at,extra);
             const h=m.handling;
+            if(withTiming&&!simulated&&current(at)){
+              const timing=replyTiming({event:at,webhook:m.webhook_at,actor:m.reply_actor,state:m.reply_state,
+                ad:m.referral_type==='ad',generation:m.generation,attempt:m.attempt,delivered:m.delivered_event});
+              const point={...extra,evidence:{name:t.name,timing}};
+              if(Number(m.first_inbound)===1){
+                add('wa_first',t,at,point);
+                if(timing.ad)add('wa_ad_first',t,at,point);
+              }
+              const lag=timing.seconds.arrival;
+              if(lag!=null&&lag>=inboundWarning)add('wa_inbound_late',t,at,{...point,value:lag});
+            }
             const canTrack=h?.version===receptionServicePolicy&&
               (wa ? m.reply_actor==='ai'||!m.reply_actor&&t.service.canGenerate&&h.state==='pending'
                 : !!m.reply_complete||m.reply_status==='generating'&&t.service.canGenerate&&h.state==='pending');
@@ -204,10 +233,13 @@ export async function readConsultationMonitor(db:Db, actor:Employee, selection:S
             if(canTrack&&current(at)&&simulated!==live){
               replyScope.eligible.add(m.id);
               if(answered)replyScope.covered.add(m.id);
-              add('reply_coverage',t,at,{...extra,label:answered?'reply_covered':'reply_open'});
+              const label=answered?'reply_covered':m.reply_state==='sent'?'wa_sent_pending':
+                m.reply_state==='accepted'?'wa_accepted_pending':m.reply_state==='unknown'?'provider_result_unknown':
+                m.reply_state==='failed'?'delivery_failed':'reply_open';
+              add('reply_coverage',t,at,{...extra,label});
             }
-            if(live&&!simulated&&canTrack&&!answered&&!(wa&&waitingReceipt(m.reply_state))&&['pending','queued','resume_requested'].includes(h.state)){
-              const seconds=age(now,at);
+            if(live&&!simulated&&canTrack&&!answered&&!(wa&&(waitingReceipt(m.reply_state)||['failed','cancelled','unknown'].includes(m.reply_state)))&&['pending','queued','resume_requested'].includes(h.state)){
+              const seconds=age(now,wa?m.webhook_at??h.receivedAt??at:at);
               const pending={...extra,label:h.state==='queued'?'reply_queued':'reply_open',value:Math.floor(seconds),
                 ...(only&&{evidence:{name:t.name,ownerId:t.ownerId,waitTarget:only==='reply_pending'?config.rules.slowSeconds:config.rules.overdueSeconds}})};
               if(seconds>=config.rules.overdueSeconds)add('reply_late',t,at,pending);
@@ -222,14 +254,19 @@ export async function readConsultationMonitor(db:Db, actor:Employee, selection:S
             const evidence={name:t.name,sender,attempts:numeric(m.attempts),queueMs:numeric(m.queue_ms),requestMs:numeric(m.request_ms),
               ...(scope.configure&&{httpStatus:numeric(m.http_status),providerCode:numeric(m.provider_code)})};
             if(live&&['pending','sending'].includes(m.state)){
-              const since=m.state==='sending'?m.claimed_at:m.retry_at&&m.retry_at!=='null'?m.retry_at:at;
+              const since=m.state==='sending'?m.claimed_at:m.retry_at&&m.retry_at!=='null'?m.retry_at:m.queued_at??at;
               if(age(now,since)>=10)add('delivery_backlog',t,since,{...extra,label:m.state==='sending'?'dispatch_busy':'dispatch_queued',value:Math.floor(age(now,since)),evidence});
             }
             if(!current(at))continue;
             const point={...extra,label:m.reason&&m.reason!=='null'?m.reason:m.state==='failed'?'delivery_failed':'provider_result_unknown',evidence};
             if(['accepted','sent','delivered','read','simulated'].includes(m.state))add('wa_sent',t,at,{...extra,label:sender});
             if(['delivered','read'].includes(m.state))add('wa_delivered',t,at,{...extra,label:sender});
-            if(waitingReceipt(m.state))add('receipt_wait',t,at,{...extra,label:m.state==='sent'?'wa_sent_pending':'wa_accepted_pending',evidence,value:Math.floor(age(now,m.claimed_at??at))});
+            if(waitingReceipt(m.state)){
+              const wait={...extra,label:m.state==='sent'?'wa_sent_pending':'wa_accepted_pending',evidence,
+                value:Math.floor(age(now,m.submitted_at??m.claimed_at??at))};
+              add('receipt_wait',t,at,wait);
+              if(live&&wait.value>=receiptWarning)add('receipt_late',t,at,wait);
+            }
             if(m.state==='failed')add('delivery_failed',t,at,point);
             if(m.state==='unknown'){
               add('delivery_unknown',t,at,point);
@@ -409,11 +446,13 @@ export async function readConsultationMonitor(db:Db, actor:Employee, selection:S
     const unavailable=(notYetVerified as readonly string[]).includes(id)||
       (freshOnly&&(!config.coverageSince||id!=='failure_rate'&&parseTime(config.coverageSince)>=selection.to));
     const value=unavailable?null:ratio?ratio[2]:quantile?sorted[Math.ceil(sorted.length*(id==='p50'?.5:.95))-1]??null:sum?sorted.reduce((a,b)=>a+b,0):list.length;
-    counts.push({id,value,unit:ratioMetrics.has(id)?'percent':quantile?'seconds':id==='tokens'?'tokens':'count',
+    counts.push({id,...((id==='wa_first'||id==='wa_ad_first')&&{timings:summarizeTimings(list.map(p=>p.evidence!.timing!))}),value,unit:ratioMetrics.has(id)?'percent':quantile?'seconds':id==='tokens'?'tokens':'count',
       ...(ratio?{numerator:ratio[0],denominator:ratio[1]}:{}),
       series:ratio||quantile?[]:[...series.values()].sort((a,b)=>a.date.localeCompare(b.date)),breakdown:[...breakdown].map(([label,count])=>({label,count})).sort((a,b)=>b.count-a.count).slice(0,12)});
     const risk=riskMetrics[id];
-    const critical=id==='delivery_backlog'&&list.some(p=>(p.value??0)>=30)||
+    const critical=id==='wa_inbound_late'&&list.some(p=>(p.value??0)>=inboundCritical)||
+      id==='receipt_late'&&list.some(p=>(p.value??0)>=receiptCritical)||
+      id==='delivery_backlog'&&list.some(p=>(p.value??0)>=30)||
       id==='ai_unattended'&&list.some(p=>(p.value??0)>=60);
     if(risk&&list.length)issues.push({code:id,group:risk[0],severity:critical?'danger':risk[1],
       ...(id==='delivery_burst'?{incidents:bursts.length}:{}),oldest:list.reduce((a,b)=>a<b.at?a:b.at,list[0].at),count:list.length,metric:id});
@@ -427,5 +466,7 @@ export async function readConsultationMonitor(db:Db, actor:Employee, selection:S
     scope:scope.company?'company' as const:'visible' as const,metrics:counts,
     issues:issues.sort((a,b)=>Number(b.severity==='danger')-Number(a.severity==='danger')||b.count-a.count||a.oldest.localeCompare(b.oldest)),
     canReview:scope.review,canConfigure:scope.configure,rules:config.rules,revision:config.revision,
-    details:only?[...(metrics.get(only)?.values()??[])].sort((a,b)=>b.at.localeCompare(a.at)||a.id.localeCompare(b.id)):undefined};
+    details:only?[...(metrics.get(only)?.values()??[])].sort((a,b)=>
+      (only==='wa_inbound_late'||only==='receipt_late'?(b.value??0)-(a.value??0):0)||
+      b.at.localeCompare(a.at)||a.id.localeCompare(b.id)):undefined};
 }

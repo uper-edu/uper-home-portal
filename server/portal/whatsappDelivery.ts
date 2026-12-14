@@ -151,7 +151,7 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
       else{
         const wire:WireEvidence={};
         const outcome=await sendWhatsApp(settings,credential,identity,message,request,wire);
-        const created=crmInstant(message.created_at)?.getTime();
+        const created=crmInstant(message.data?.replyTiming?.queuedAt??message.created_at)?.getTime();
         const queueMs=created===undefined?undefined:Math.max(0,clock.getTime()-created);
         const attempt={...wire,instance,number:Number(message.data?.attempts),claimedAt:clock.toISOString(),
           queueMs,finishedAt:new Date().toISOString(),result:outcome.state,reason:outcome.reason};

@@ -1,3 +1,5 @@
+import {WhatsAppTiming,TimingEvidence,replyStatus} from '../components/crm/monitor/WhatsAppTiming';
+import {receiptCritical} from '../utils/whatsappTiming';
 import {deliveryFocus} from '../utils/deliveryHealth';
 import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
@@ -407,7 +409,9 @@ function MonitorWorkspace({employee,lang,setLang}:{employee:CrmEmployee;lang:Crm
               <small>{word(lang,text.purpose)}</small>{count>0&&<span className="admin-status monitor-group-risk" data-tone={tone}><AlertCircle size={14}/> {count} {t('类问题','issue types','jenis masalah')}</span>}</span>}>
               <div className="monitor-group-body"><p><b>{t('能发现','What to look for','Yang dicari')}</b> {word(lang,text.find)}</p>
                 <p><b>{t('先做什么','First step','Langkah awal')}</b> {word(lang,text.action)}</p>
-                {items.length?<><div className="monitor-metrics">{items.map(m=>card(m,group))}</div>{(comparisons[group]||chart)&&<div className="monitor-visuals">{comparison(group,items)}{chart&&graph(chart,group)}</div>}</>:
+                {items.length?<>{group==='replies'&&displayedChannel!=='web'&&(demo||displayedMode==='runtime')&&
+                  <WhatsAppTiming items={items} lang={lang} light={isLight} name={metricName} open={setDetail}/>}
+                  <div className="monitor-metrics">{items.filter(m=>!['wa_first','wa_ad_first'].includes(m.id)).map(m=>card(m,group))}</div>{(comparisons[group]||chart)&&<div className="monitor-visuals">{comparison(group,items)}{chart&&graph(chart,group)}</div>}</>:
                   <p>{t('当前账号没有此分组的查看权限。','Your account cannot view this group.','Akun Anda tidak dapat melihat grup ini.')}</p>}
                 {!demo&&items.length>0&&summaryLinks[group]&&<Link to={summaryLinks[group]!}>{group==='orders'?t('打开报名管理','Open enrollment management','Buka pengelolaan pendaftaran'):t('打开客户会话','Open conversations','Buka percakapan')} <ArrowUpRight size={14}/></Link>}
               </div>
@@ -461,15 +465,18 @@ function MonitorDetails({metric,tone,demoPoint,filter,lang,light,canReview,resto
   const openLabel=metric==='meta_failed'?t('查看这条回传记录','Open this conversion event','Buka catatan pengiriman ini'):
     replyWait?t('定位待回复来信','Locate unanswered message','Temukan pesan yang belum dibalas'):
     metric==='delivery_failed'?t('定位失败消息','Locate failed message','Temukan pesan gagal'):t('打开会话','Open conversation','Buka percakapan');
-  const next=metric==='meta_failed'?t('核对回传目标和平台回执','Check the destination and Meta receipt','Periksa tujuan dan tanda terima Meta'):
+  const next=metric==='wa_inbound_late'?t('先核对消息抵达时间，再排查系统内的处理耗时。','Check arrival time before investigating processing.','Periksa waktu tiba sebelum menyelidiki pemrosesan.'):
+    metric==='wa_first'||metric==='wa_ad_first'?t('仅列出有时间依据的阶段。打开会话可定位到首条来信。','Only measured stages appear. Open the conversation to locate the first message.','Hanya tahap terukur ditampilkan. Buka percakapan untuk melihat pesan pertama.'):
+    metric==='meta_failed'?t('核对回传目标和平台回执','Check the destination and Meta receipt','Periksa tujuan dan tanda terima Meta'):
     replyWait?t('核对原来信和等待阶段','Inspect the original message and waiting stage','Periksa pesan asli dan tahap tunggu'):
     metric==='ai_unattended'?t('核实原消息，接手或恢复后续接待','Check the message before takeover or recovery','Periksa pesan sebelum mengambil alih atau memulihkan'):
     metric==='delivery_backlog'?t('核对队列等待和平台请求耗时','Check queue and request times','Periksa waktu antre dan permintaan'):
     metric!=='delivery_failed'?t('请核对原消息和最新回执，避免重复发送','Check the original and latest receipt. Avoid resending.','Cek pesan asli dan tanda terima terbaru. Hindari pengiriman ulang.'):
     t('核对失败回执和后续有无送达','Check the failure and any later delivery','Periksa kegagalan dan pengiriman berikutnya');
   const reason=(p:MonitorPoint)=>{
+    if(p.evidence?.timing)return replyStatus(lang,p.evidence.timing);
     const label=statusText(lang,p.detail||p.label);
-    if(!replyWait)return label+(p.value!=null&&['delivery_backlog','receipt_wait','ai_unattended'].includes(metric)?' · '+p.value+' s':'');
+    if(!replyWait)return label+(p.value!=null&&['delivery_backlog','receipt_wait','receipt_late','ai_unattended'].includes(metric)?' · '+p.value+' s':'');
     return label+' · '+t(`已等 ${p.value} 秒，目标 ${p.evidence?.waitTarget} 秒`,`Waiting ${p.value} s, target ${p.evidence?.waitTarget} s`,`Menunggu ${p.value} dtk, target ${p.evidence?.waitTarget} dtk`);
   };
   const open=(p:MonitorPoint)=>demoPoint?<span className="monitor-muted">{t('演示样例','Demo example','Contoh demo')}</span>:<Link to={navigateTo(p)} state={anomaly?{fromMonitor:true}:undefined} onClick={()=>{
@@ -506,7 +513,10 @@ function MonitorDetails({metric,tone,demoPoint,filter,lang,light,canReview,resto
           {p.evidence.requestMs!=null&&' · '+t('请求 ','Request ','Permintaan ')+p.evidence.requestMs+' ms'}
           {p.evidence.httpStatus&&' · HTTP '+p.evidence.httpStatus}{p.evidence.providerCode&&' · Meta '+p.evidence.providerCode}</p>}
         {p.evidence?.eventName&&<p>{p.evidence.eventName} · {t(`尝试 ${p.evidence.attempts} 次`,`${p.evidence.attempts} attempts`,`${p.evidence.attempts} percobaan`)}</p>}
-        <div className="monitor-drill-row-evidence"><AdminStatus tone={tone} showDot={false}>{reason(p)}</AdminStatus>
+        {p.evidence?.timing&&<TimingEvidence timing={p.evidence.timing} lang={lang}/>}
+        <div className="monitor-drill-row-evidence"><AdminStatus tone={p.evidence?.timing?
+          (p.evidence.timing.status==='delivered'?'success':p.evidence.timing.status==='failed'?'danger':'warning'):
+          metric==='receipt_late'?((p.value??0)>=receiptCritical?'danger':'warning'):tone} showDot={false}>{reason(p)}</AdminStatus>
           {p.evidence?.recovered&&<AdminStatus tone="success" showDot={false}>{t('同一来信后续已获送达回复','A later reply to the same message was delivered','Balasan berikutnya untuk pesan yang sama telah sampai')}</AdminStatus>}
           {replyWait&&<span>{p.evidence?.ownerId?t('接手人 ','Handler ','Petugas ')+p.evidence.ownerId:t('当前无人接手','No staff handler yet','Belum ada petugas')}</span>}
         </div>
