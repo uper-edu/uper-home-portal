@@ -1,5 +1,6 @@
 import {enrollmentDateFormatter, enrollmentTimeZone, enrollmentTimeZoneLabel, enrollmentWallClockInstant, isEnrollmentClassTimeZone, type EnrollmentClassTimeZone} from './enrollmentDateFormat';
 import type {EnrollmentCourseIntroduction} from './enrollmentCourseIntroduction';
+import {indonesianClassFormats} from './indonesianClassFormats';
 import {enrollmentMetaCourse,type MetaCourseContext} from './metaCourseContext';
 
 export const enrollmentLevels = ['HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 4A', 'HSK 4B'] as const;
@@ -272,7 +273,7 @@ export function enrollmentClassStart(row:EnrollmentClassIdentity):Date|null {
 export function enrollmentCourseTitle(row:Pick<EnrollmentClassIdentity,'level'|'format'>,language:'zh'|'en'|'id') {
   const formats:Record<string,string>={
     zh:{standard:'标准班',small:'小班'},en:{standard:'Standard',small:'Small Group'},
-    id:{standard:'Standar',small:'Kelas Kecil'},
+    id:indonesianClassFormats,
   }[language];
   return [row.level?.replace(/^HSK\s+(?=\d)/,'HSK'),row.format&&formats[row.format]].filter(Boolean).join(' · ');
 }
@@ -297,7 +298,7 @@ export function enrollmentPrivateLessonTitle(level:string,language:'zh'|'en'|'id
   return enrollmentCopy(language,[
     `${level.replace(/^HSK (?=\d)/,'HSK')} · 一对一 · 定制时间`,
     `${level} · One-to-one · Custom schedule`,
-    `${level} · Kelas privat · Jadwal fleksibel`,
+    `${level} · ${indonesianClassFormats['one-on-one']} · Jadwal fleksibel`,
   ]);
 }
 

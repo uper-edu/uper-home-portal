@@ -25,7 +25,7 @@
 ```text
 releases/                                      # 【统一版本交付目录】
 └── vYYYYMMDDHHMMSS/                           # 与分支 feat|fix|hotfix/YYYYMMDDHHMMSS-* 一一对应（例：v20261201103000）
-    ├── README.md                              # 本版本发布单（变更摘要、目标 SHA、回退镜像、4 维核对）
+    ├── README.md                              # 本版本发布单（变更摘要、目标 SHA、回退镜像、5 维核对）
     ├── dev/                                   # Dev 本地 3000 交付物
     │   ├── config.md                          # Dev 本版本增量配置（仅记本版新增/变更/废弃项，严禁明文密钥）
     │   └── sql/
@@ -74,7 +74,7 @@ releases/                                      # 【统一版本交付目录】
 1. 从 `origin/main` 切 `feat/YYYYMMDDHHMMSS-<desc>`（或可选 `fix/YYYYMMDDHHMMSS-<desc>`，未封版的本版本 Bug 也可直接在对应 `feat/*` 分支修）；有 SQL 或配置变更时建对应 `releases/vYYYYMMDDHHMMSS/`。
 2. 涉及 DDL / DML 或配置时：同步更新 `{dev,test,prod}/sql/{increments,full.sql}` 与 `{dev,test,prod}/config.md`（新增环境变量先单独报批并更新 `.env.*.example`；需纳入启动强校验的新表/列同步更新 `cloud/mysql/startup-schema.json`）。
 3. 手动（通过数据库客户端或 MySQL MCP）对本地库执行 `dev/sql/increments/` 新增 SQL（同事首次追齐跑 `dev/sql/full.sql`，重跑确认幂等）→ 按 `dev/config.md` 核对本地配置 → 本地 3000 定向验收。
-4. 运行 `npm test`、`npm run lint`、`npm run build`、`git diff --check`，更新 `releases/<版本>/README.md` 4 维核对并核对三端 SQL 清单一致 → 申请合入 `main`。
+4. 运行 `npm test`、`npm run lint`、`npm run build`、`git diff --check`，更新 `releases/<版本>/README.md` 5 维核对并核对三端 SQL 清单一致 → 申请合入 `main`。
 
 ### ② 测试环境（Test）
 1. 将验收通过的分支合入 `main`（保留原分支不删除），推送 `origin/main`。
@@ -104,9 +104,10 @@ releases/                                      # 【统一版本交付目录】
 
 ---
 
-## 5. 每次开发 4 维防漏核对（写入 `releases/<版本>/README.md`，无改动写“无”）
+## 5. 每次开发 5 维防漏核对（写入 `releases/<版本>/README.md`，无改动写“无”）
 
 1. **DDL（结构）**：新表、列、索引是否三端一致落入 `releases/<版本>/{dev,test,prod}/sql/`（同步 `full.sql` 与 `sql/README.md`），且未动 `trial_schema_versions`？
 2. **DML（数据/预设）**：通知策略、角色权限、常驻推广、CMS 集合、数据订正是否已按三端配置差异落 SQL？
 3. **环境变量 / 容器**：新增或变更变量是否已单独获批，并同步 `.env.{dev,test,prod}.example` 与对应 `config.md`？
 4. **后台与外部配置**：后台开关、收款账户、SMTP、Lark 回调/群、COS、GA4、密钥环是否已记入对应 `config.md`？
+5. **页面展示的数据依赖**。即使无需 SQL，也要在对应环境的 `config.md` 登记新增或变更的页面、表和字段、关联条件、配置入口与负责人、缺失时的表现、验证和回退方法。生产发布前核对实际数据并记录状态，发布后分别验收满足条件和缺失数据的页面。[HSK 示例](../../releases/v20261214190436/prod/config.md)

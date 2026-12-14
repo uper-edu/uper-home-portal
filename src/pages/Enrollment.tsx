@@ -4,6 +4,7 @@ import {enrollmentQuoteVersion} from '../utils/enrollmentQuote';
 import {announceMetaClassView} from '../services/metaMarketing';
 import {EnrollmentAppointmentPreview} from '../components/EnrollmentAppointmentPreview';
 import {usePublicDiscovery} from '../utils/publicDiscoveryData';
+import {indonesianClassFormats} from '../utils/indonesianClassFormats';
 import {PublicCourseLinks} from '../components/PublicCourseContent';
 import {EnrollmentClassName} from '../components/EnrollmentClassName';
 import {EnrollmentWhatsAppLink} from '../components/EnrollmentWhatsAppLink';
@@ -84,9 +85,9 @@ const copy = {
   weekend: ['Weekend', 'Akhir pekan', '周末'],
   mixed: ['Weekdays & weekends', 'Hari kerja & akhir pekan', '工作日与周末'],
   'weekday-evening': ['Weekday evenings', 'Malam hari kerja', '工作日晚间'],
-  standard: ['Standard class', 'Kelas standar', '标准班'],
-  small: ['Small group', 'Kelas kecil', '小班'],
-  'one-on-one': ['One-to-one', 'Kelas privat', '一对一'],
+  standard: ['Standard class', indonesianClassFormats.standard, '标准班'],
+  small: ['Small group', indonesianClassFormats.small, '小班'],
+  'one-on-one': ['One-to-one', indonesianClassFormats['one-on-one'], '一对一'],
   appointment: ['Schedule with an advisor', 'Atur jadwal dengan konsultan', '时间与顾问确认'],
   appointmentAction: ['View course', 'Lihat kursus', '查看课程'],
   opened: ['Class confirmed', 'Kelas dikonfirmasi', '已成班'],
