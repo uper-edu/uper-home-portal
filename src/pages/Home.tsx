@@ -1,3 +1,4 @@
+import {hskGuide,hskLanguage} from '../data/hskGuide';
 import {publicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import {PublicHomeContentProvider,usePublicHomeContent} from '../components/PublicHomeContent';
 import {EnrollmentClassPreview} from '../components/EnrollmentClassPreview';
@@ -1480,7 +1481,8 @@ const MainServices = () => {
                         {srv.icon}
                       </div>
                       <h3 className={`text-3xl md:text-4xl font-bold mb-4 text-slate-900 transition-colors ${titleHoverClass}`}>{srv.title}</h3>
-                      <p className="text-lg text-slate-600 leading-relaxed mb-8">{srv.desc}</p>
+                      <p className="text-lg text-slate-600 leading-relaxed mb-4">{srv.desc}</p>
+                      {srv.id==='hsk'&&<p className="mb-6 text-sm leading-6 font-semibold text-primary-700">{hskGuide[hskLanguage(language)].trust}</p>}
                       <div className={`inline-flex items-center gap-2 ${programLinkTypography} transition-colors ${linkTextClass}`}>
                         {t(`home.servicesData.${srv.id}.cta`)} <ArrowRight className="w-5 h-5 transform group-hover:translate-x-2 transition-transform duration-300" />
                       </div>

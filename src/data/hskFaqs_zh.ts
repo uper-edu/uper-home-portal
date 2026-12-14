@@ -5,13 +5,13 @@ export const hskZh: FAQItem[] = [
     id: "hsk_q1",
     category: "academic",
     question: "什么是HSK？它的全称是什么？",
-    answer: "HSK是汉语水平考试（Hànyǔ Shuǐpíng Kǎoshì）的缩写。它是面向非母语汉语学习者的标准化汉语考试。"
+    answer: "HSK是“汉语水平考试”（Hànyǔ Shuǐpíng Kǎoshì）的缩写，是面向母语非汉语者的标准化汉语水平考试。高校和用人单位以HSK等级作为共同的衡量标准。HSK的研发工作于1984年在北京语言学院（现北京语言大学）启动。"
   },
   {
     id: "hsk_q2",
     category: "academic",
     question: "HSK有什么用途？",
-    answer: "它适用于中国大学入学、奖学金申请、就业证明和语言能力证明。"
+    answer: "HSK用于证明汉语能力：申请中国高校和奖学金时，以及向用人单位展示中文沟通能力时。所需等级因项目或岗位而异。"
   },
   {
     id: "hsk_q3",
@@ -35,7 +35,7 @@ export const hskZh: FAQItem[] = [
     id: "hsk_q6",
     category: "academic",
     question: "HSK有多少个级别？",
-    answer: "旧版HSK设1–6级；新版HSK采用“三等九级”体系。具体报名哪个版本，应以所选考点和场次为准，不能把UPER课程级别或摸底结果当作官方考试认证。\n\n[查看官方考试信息](https://www.chinesetest.cn/)。"
+    answer: "HSK分为多个等级，从最基础的1级到高级。UPER目前开设HSK 1至HSK 4的课程：HSK 1–2适合入门学习者，HSK 3–4为中级。"
   },
   {
     id: "hsk_q7",

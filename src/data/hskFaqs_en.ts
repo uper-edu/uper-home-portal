@@ -5,13 +5,13 @@ export const hskEn: FAQItem[] = [
     id: "hsk_q1",
     category: "academic",
     question: "What's HSK ? What does it stand for ?",
-    answer: "HSK is the abbreviation of Hànyǔ Shuǐpíng Kǎoshì (Chinese Proficiency Test). It is a standardized Chinese test for non-native Chinese learners."
+    answer: "HSK stands for Hànyǔ Shuǐpíng Kǎoshì (汉语水平考试), a standardized Chinese proficiency test for non-native speakers. Universities and employers use its levels as a common benchmark. Development began in 1984 at Beijing Language Institute, now BLCU."
   },
   {
     id: "hsk_q2",
     category: "academic",
     question: "What's HSK used for ?",
-    answer: "It applies to Chinese university admission, scholarship application, employment certification and language qualification proof."
+    answer: "HSK demonstrates Mandarin proficiency for university and scholarship applications in China and for employers. The level required depends on the program or role."
   },
   {
     id: "hsk_q3",
@@ -35,7 +35,7 @@ export const hskEn: FAQItem[] = [
     id: "hsk_q6",
     category: "academic",
     question: "How many HSK levels are there?",
-    answer: "The earlier HSK system has Levels 1–6. The revised system uses three stages and nine levels. Check the version offered by your chosen test centre and session. A UPER course level or placement result is not an official HSK qualification.\n\n[Official test information](https://www.chinesetest.cn/)."
+    answer: "HSK ranges from level 1 to advanced levels. UPER currently offers HSK 1–4: HSK 1–2 for beginners and HSK 3–4 for intermediate learners."
   },
   {
     id: "hsk_q7",

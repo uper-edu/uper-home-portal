@@ -73,6 +73,8 @@ export function isEnrollmentInsertionWindow(cohort: Pick<EnrollmentClassConfig, 
 export type PublicEnrollmentClass = Omit<EnrollmentClassAdmin,
   'courseId' | 'templateId' | 'templateRevision' | 'revision' | 'state' | 'minimumPaid' | 'capacity' | 'enrollmentCloses' | 'decisionAt' | 'canDelete' | 'hasOrders' | 'holidayDates' | 'scheduleReview'> & {
     introduction?: EnrollmentCourseIntroduction;
+    formerBlcu?:true;
+    teacherIntro?:Partial<Record<'zh'|'en'|'id',string>>;
     metaCourse?: MetaCourseContext;
     opened?: boolean; availability?: 'full' | 'limited' | 'available';
     classSize?: {maximum:number; usualMinimum?:number};

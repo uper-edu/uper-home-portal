@@ -8,8 +8,15 @@ export function supportedSiteLanguage(value:unknown):SiteLanguage|undefined {
 export function requestedSiteLanguage(search:string) {
   return supportedSiteLanguage(new URLSearchParams(search).get('lang'));
 }
-export function resolveSiteLanguage(search='',preferred?:string,promotion?:SiteLanguage):SiteLanguage {
-  return requestedSiteLanguage(search)??promotion??supportedSiteLanguage(preferred)??defaultSiteLanguage;
+export function courseLanding(pathname:string,search:string){
+  if(/^\/(?:hsk(?:\/[1-4])?\/?)?$/.test(pathname))return true;
+  if(!/^\/enrollment(?:\/[a-zA-Z0-9-]{1,64})?\/?$/.test(pathname)||
+    /^\/enrollment\/(?:payment|mine|assist|help|recover|interest)\/?$/i.test(pathname))return false;
+  const params=new URLSearchParams(search);
+  return !params.has('order')&&!params.has('learnerPreview')&&!params.has('appointmentId')&&params.get('apply')!=='1'&&params.get('view')!=='rules';
+}
+export function resolveSiteLanguage(search='',preferred?:string,promotion?:SiteLanguage,pathname=''):SiteLanguage {
+  return requestedSiteLanguage(search)??promotion??supportedSiteLanguage(preferred)??(courseLanding(pathname,search)?'id':defaultSiteLanguage);
 }
 export function readSiteLanguagePreference() {
   try { return supportedSiteLanguage(window.localStorage.getItem(siteLanguagePreferenceKey)); }
