@@ -11,7 +11,7 @@ export async function currentContact(db:any,leadId:string){
  const row=(await db.query('SELECT id,profile FROM portal_leads WHERE id=:p1 FOR UPDATE',[root.id])).rows[0];return row;
 }
 /** Only this transaction's canonical customer changes; no contact lookup or identity merge. */
-export async function applyContactDecision(db:any,input:{channel:'web'|'whatsapp';id:string;leadId?:string|null;decision:ContactDecision;actor:string;at:Date;source?:string;manualQuote?:string}){
+export async function applyContactDecision(db:any,input:{channel:'web'|'whatsapp';id:string;leadId?:string|null;decision:ContactDecision;actor:string;at:Date;source?:string;manualQuote?:string;reviewer?:string}){
  if(!['none',...contactScopes].includes(input.decision.stop))invalid('contact_scope_invalid');
  const {channel,id,decision,actor,at}=input,thread=await receptionThread(db,channel,id,true,true);
  if(!thread)return;
@@ -25,14 +25,18 @@ export async function applyContactDecision(db:any,input:{channel:'web'|'whatsapp
   const times=rows.map((row:any)=>new Date(row.data?.handling?.receivedAt??row.created_at).getTime()).filter((v:number)=>Number.isFinite(v)&&v<=at.getTime()+60000);
   if(times.length)instructionAt=new Date(Math.max(...times));else if(decision.service)return {profile,thread};
  }
- const e=decision.evidence.at(-1),evidence:ContactEvidence={channel:input.source??channel,conversationId:id,...(e?{messageId:e.messageId}:{}),quote:input.manualQuote??e?.quote??'',actor,at:instructionAt.toISOString()};
+ const e=decision.evidence.at(-1),evidence:ContactEvidence={channel:input.source??channel,conversationId:id,...(e&&!input.manualQuote?{messageId:e.messageId}:{}),quote:input.manualQuote??e?.quote??'',actor,at:instructionAt.toISOString()};
+ // Staff can confirm resuming service. This action cannot grant a subscription.
+ if(customer&&input.reviewer&&decision.service&&decision.followup==='none'&&decision.stop==='none'){
+  await fact(db,customer.id,'contact.service_confirmed',actor,{channel,conversationId:id,reviewer:input.reviewer,evidence});
+ }
  if(decision.stop==='none'&&decision.followup==='none'&&(!decision.service||!contactStop({...profile,contactPreferences:policy},channel)))return {profile,thread};
  if(decision.stop!=='none'&&policy.stops[decision.stop]&&Date.parse(policy.stops[decision.stop]!.at)>instructionAt.getTime())return {profile,thread};
  if(decision.stop!=='none'){
   if(!policy.stops[decision.stop]||Date.parse(policy.stops[decision.stop]!.at)<=instructionAt.getTime())policy.stops[decision.stop]=evidence;
   for(const purpose of Object.keys(policy.requests) as ContactPurpose[]){
    const request=policy.requests[purpose];
-   if(request&&contactScopeAffects(decision.stop,request.channel,purpose!=='answer'))delete policy.requests[purpose];
+   if(request&&!(Date.parse(request.at)>instructionAt.getTime())&&contactScopeAffects(decision.stop,request.channel,purpose!=='answer'))delete policy.requests[purpose];
   }
   if(contactScopeAffects(decision.stop,channel)){
    thread.data.automation={version:receptionServicePolicy,paused:{kind:'contact_stopped',code:'contact_stopped',at:instructionAt.toISOString(),recoverOnInbound:false}};
@@ -45,7 +49,10 @@ export async function applyContactDecision(db:any,input:{channel:'web'|'whatsapp
  }
  if((decision.stop==='none'||!contactScopeAffects(decision.stop,channel,decision.followup!=='answer'))&&decision.followup!=='none'&&e){
   const purpose=decision.followup,requestId=createHash('sha256').update(JSON.stringify([channel,id,e.messageId,purpose])).digest('hex');
-  if(policy.requests[purpose]?.id!==requestId)policy.requests[purpose]={...evidence,id:requestId,purpose};
+  const prior=policy.requests[purpose];
+  // Replay and late decisions must not replace a newer request or a consumed one.
+  if(prior?.id!==requestId&&(!prior||!(Date.parse(prior.at)>instructionAt.getTime())))policy.requests[purpose]={...evidence,id:requestId,purpose,
+   ...(channel==='whatsapp'&&purpose==='marketing'&&decision.advice?{advice:decision.advice}:{})};
  }
  const stop=contactStop({...profile,contactPreferences:policy},channel);
  if((decision.service||decision.followup!=='none')&&stop&&instructionAt.getTime()>Date.parse(stop.at)){
@@ -59,7 +66,7 @@ export async function applyContactDecision(db:any,input:{channel:'web'|'whatsapp
  if(customer){
   const legacyStop=decision.stop==='whatsapp'||decision.stop==='all';
   await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[customer.id,{...customer.profile,contactPreferences:policy,...(legacyStop?{whatsappFollowupAllowed:false,whatsappContactStoppedAt:instructionAt.toISOString()}: {})}]);
-  if(decision.stop!=='none'||decision.followup!=='none')await fact(db,customer.id,'contact.preference',actor,{channel,conversationId:id,stop:decision.stop,followup:decision.followup,evidence});
+  if(decision.stop!=='none'||decision.followup!=='none')await fact(db,customer.id,'contact.preference',actor,{channel,conversationId:id,reviewer:input.reviewer,stop:decision.stop,followup:decision.followup,evidence:{...evidence,...(decision.followup==='marketing'&&decision.advice?{advice:decision.advice}:{})}});
  }
  await receptionActivity(db,thread,actor,'contact.reviewed','contact:'+actor+':'+(e?.messageId??at.toISOString()),{stop:decision.stop,followup:decision.followup,evidenceIds:decision.evidence.map(e=>e.messageId)},linkedId);
  return {profile:{...profile,contactPreferences:policy},thread};

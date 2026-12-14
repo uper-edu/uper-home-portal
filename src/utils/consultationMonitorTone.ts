@@ -1,8 +1,8 @@
 import type {MonitorIssue,MonitorMetric,MonitorMetricId} from './consultationMonitor';
 
 export type MonitorTone='danger'|'warning'|'success'|'info';
-const danger=new Set<MonitorMetricId>(['reply_late','delivery_failed','staff_overdue','call_failed','all_failed','meta_failed']);
-const warning=new Set<MonitorMetricId>(['unknown_source','reply_pending','delivery_unknown','waiting_human','ai_support',
+const danger=new Set<MonitorMetricId>(['delivery_burst','reply_late','delivery_failed','staff_overdue','call_failed','all_failed','meta_failed']);
+const warning=new Set<MonitorMetricId>(['staff_unknown','ai_unattended','delivery_backlog','unknown_source','reply_pending','delivery_unknown','waiting_human','ai_support',
   'staff_near_due','closing_window','review_issue','review_uncertain','identity_pending','awaiting','meta_pending','meta_unknown','billing_missing']);
 const success=new Set<MonitorMetricId>(['web_displayed','wa_delivered','review_pass','paid','meta_accepted']);
 const info=new Set<MonitorMetricId>(['staff_active','meta_blocked']);

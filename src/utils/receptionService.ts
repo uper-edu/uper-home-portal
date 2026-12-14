@@ -2,7 +2,7 @@ import type {ReceptionHelp,ReceptionMode} from './reception';
 export const receptionServicePolicy='reception-sop-20261208030959';
 export type ReceptionHelpCategory='knowledge_gap'|'human_requested'|'business_action'|'ai_failure'|'delivery_failure';
 export type ReceptionPauseKind='human_requested'|'contact_stopped'|'ai_failure'|'delivery_failure'|'delivery_unknown'|'colleague_queue';
-export type ReceptionAutomation={version:typeof receptionServicePolicy;paused?:{kind:ReceptionPauseKind;code:string;at:string;recoverOnInbound:boolean};resumedAt?:string;resumedBy?:string};
+export type ReceptionAutomation={version:typeof receptionServicePolicy;paused?:{kind:ReceptionPauseKind;code:string;at:string;recoverOnInbound:boolean;messageId?:string};resumedAt?:string;resumedBy?:string};
 export type ReceptionServiceInput={channel:string;mode?:ReceptionMode;ownerId?:string|null;control?:string;help?:ReceptionHelp;automation?:ReceptionAutomation};
 export type ReceptionServiceState={state:'automatic'|'automatic_help'|'manual'|'waiting_human'|'paused';code?:string;canGenerate:boolean;canResume:boolean};
 /** Project real transport and ownership facts. A display preference never overrides a pause. */

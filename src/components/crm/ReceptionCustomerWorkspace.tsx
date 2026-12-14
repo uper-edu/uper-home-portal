@@ -1,3 +1,8 @@
+import {currentInquiryHint} from '../../utils/contactInquiry';
+import {permissionText} from '../../utils/receptionContactPermission';
+import {PermissionOverview,PermissionRecords,PermissionStatus,TemplateAdviceList,type TemplatePicker} from './ReceptionContactPermission';
+import {contactSummary,contactTemplateAdvice} from '../../utils/receptionContactPermission';
+import {supportedTemplate} from '../../utils/receptionTemplateComposer';
 import {whatsappReplyText} from '../../utils/whatsappNotices';
 import {useReceptionRecords} from '../../hooks/useReceptionRecords';
 import {useReceptionTick} from '../../hooks/useReceptionViewport';
@@ -23,12 +28,12 @@ import {listLearningNeeds} from '../../utils/crmLeadPresentation';
 import './reception-customer-workspace.css';
 
 type Tab='overview'|'enrollment'|'followup'|'history';
-type Props={issueFocus?:IssueFocus;detail:any;lang:CrmLanguage;isLight:boolean;now:number;queueControl?:ReactNode;issues:ReactNode;contactControls:ReactNode;emailControl:ReactNode;onDenied:()=>void;onDiagnostics:(records:any)=>void;onInteract:()=>void;onLocate:(id:string)=>void;onFollowupReply?:(id:string)=>void};
+type Props={permissionFocus?:{thread:string};onContactLocate?:(id:string)=>void;selectedTemplate?:string;onTemplatePick?:TemplatePicker;issueFocus?:IssueFocus;detail:any;lang:CrmLanguage;isLight:boolean;now:number;queueControl?:ReactNode;issues:ReactNode;contactControls:ReactNode;emailControl:ReactNode;onDenied:()=>void;onDiagnostics:(records:any)=>void;onInteract:()=>void;onLocate:(id:string)=>void;onFollowupReply?:(id:string)=>void};
 function Remaining({duration,now}:{duration:number;now:number}){
  const tick=useReceptionTick(now,duration>0);
  return <>{receptionCountdown(Math.max(0,duration-(tick-now)))}</>;
 }
-export function ReceptionCustomerWorkspace({issueFocus,detail,lang,isLight,now,queueControl,issues,contactControls,emailControl,onDenied,onDiagnostics,onInteract,onLocate,onFollowupReply}:Props){
+export function ReceptionCustomerWorkspace({permissionFocus,onContactLocate,selectedTemplate,onTemplatePick,issueFocus,detail,lang,isLight,now,queueControl,issues,contactControls,emailControl,onDenied,onDiagnostics,onInteract,onLocate,onFollowupReply}:Props){
  const t=(zh:string,en:string,id:string)=>lang==='zh'?zh:lang==='id'?id:en;
  const thread=detail.thread,value=detail.consultation,profile=thread.profile??{},key=thread.channel+'/'+thread.id;
  const [tabs,setTabs]=useState<Record<string,Tab>>({}),[open,setOpen]=useState<Record<string,boolean>>({}),[limits,setLimits]=useState<Record<string,number>>({});
@@ -62,6 +67,27 @@ export function ReceptionCustomerWorkspace({issueFocus,detail,lang,isLight,now,q
  const customerData=customer?.key===key?customer.data:undefined;
  const customerUrl=customerData?receptionRecordDestination('customer',customerId):undefined;
  const choose=(tab:Tab)=>{onInteract();setTabs(v=>({...v,[key]:tab}));};
+ const permission=contactSummary(thread);
+ const hint=detail.canReply?currentInquiryHint(thread,detail.messages??[],now):undefined;
+ const permissionTitle=t('联系许可与偏好','Contact permission & preferences','Izin dan preferensi kontak');
+ const templates=(detail.canRecordContact===undefined?[]:detail.templates??[]).filter((item:any)=>supportedTemplate(item)&&!!contactTemplateAdvice(permission,item,lang));
+ const matches=templates.filter((item:any)=>contactTemplateAdvice(permission,item,lang)?.kind==='match').length;
+ const evidenceRef=useRef<HTMLDivElement>(null);
+ const [reveal,setReveal]=useState(0);
+ const showPermission=()=>{
+  choose('history');
+  setOpen(old=>({...old,[key+':preferences']:true}));
+  setReveal(old=>old+1);
+ };
+ useEffect(()=>{if(permissionFocus?.thread===key)showPermission();},[permissionFocus]);
+ useEffect(()=>{
+  if(!reveal)return;
+  const frame=requestAnimationFrame(()=>{
+   const node=evidenceRef.current;
+   if(node&&node.offsetHeight){node.scrollIntoView({block:'nearest'});node.querySelector('summary')?.focus({preventScroll:true});}
+  });
+  return ()=>cancelAnimationFrame(frame);
+ },[reveal]);
  const expand=(kind:'opportunity'|'order',record?:any)=>{onInteract();setLayer({key,kind,record});};
  const group=(id:string,title:string,summary:ReactNode,body:ReactNode,defaultOpen=false)=>{
   const groupKey=key+':'+id;
@@ -90,6 +116,15 @@ export function ReceptionCustomerWorkspace({issueFocus,detail,lang,isLight,now,q
    {!!attentionTabs.length&&<div className="reception-customer-attention" aria-label={t('其他待处理事项','Other items needing attention','Hal lain yang perlu ditangani')}>{attentionTabs.map(c=><button key={c.id} type="button" onClick={()=>choose(c.id)}><Info size={13}/>{c.id==='history'&&attention.preference?t('联系限制','Contact restriction','Pembatasan kontak'):c.id==='history'&&attention.conversions?t('回传异常','Delivery issue','Masalah pengiriman'):c.id==='enrollment'?t('报名待处理','Registration needs action','Pendaftaran perlu ditangani'):c.label} · {countFor(c.id)}<ArrowRight size={12}/></button>)}</div>}
    <div hidden={active!=='overview'}>
     {(attention.overview>0||next||thread.help?.issues?.length>0)&&group('attention',t('当前待处理','Current actions','Tindakan saat ini'),attention.overview?<span className="reception-ticket-count">{attention.overview}</span>:null,<>{issues}{next&&<p className="reception-customer-next"><ArrowRight size={14}/>{next}</p>}{attention.identity&&<p className="admin-status" data-tone="warning"><ShieldQuestion size={14}/>{t('身份待核对，不自动合并客户或开放历史订单。','Review identity; no automatic merge or access to past orders.','Periksa identitas; pelanggan tidak digabung dan pesanan lama tidak dibuka otomatis.')}</p>}{attention.recognition>0&&<p role="status">{t('需求整理未完成，请核对原消息。','Needs extraction is incomplete. Review the original message.','Perincian kebutuhan belum selesai. Periksa pesan asli.')}</p>}{attention.services>0&&<p role="status">{t('资料请求未完成，请核对具体请求。','The information request is incomplete. Review the request.','Permintaan informasi belum selesai. Periksa permintaan.')}</p>}</>,attention.overview>0||!!next)}
+    {detail.templates&&detail.canRecordContact!==undefined&&group('permission-summary',permissionTitle,<PermissionStatus summary={permission} lang={lang}/>,<><PermissionOverview summary={permission} lang={lang} onOpen={showPermission}/>
+     {hint&&<div className="reception-ask-hint">
+      <strong>{t('AI 建议询问 · ','AI suggestion · ','Saran AI · ')}{permissionText(lang).topics[hint.topic]}</strong>
+      <p>{t('仅供销售参考。人工接待时可在回复框选择「询问意愿」。','For staff only. Choose Ask permission when handling the conversation.','Hanya untuk staf. Pilih Tanya izin saat menangani percakapan.')}</p>
+      <button type="button" className="reception-customer-action" onClick={()=>onLocate(hint.messageId)}>{t('查看相关来信','View message','Lihat pesan')}</button>
+     </div>}
+    </>,true)}
+    {templates.length>0&&group('template-advice',t('模板发送建议','Template guidance','Saran templat'),t('匹配 ','Matches ','Cocok ')+matches+'/'+templates.length,
+     <TemplateAdviceList key={key} summary={permission} lang={lang} templates={templates} selected={selectedTemplate??''} isLight={isLight} onPick={onTemplatePick}/>,!!selectedTemplate||windows?.service.state==='closed')}
     {(needs.length>0||fallback.length>0||profile.targetHskLevel||value?.summary)&&group('needs',t('课程需求','Learning needs','Kebutuhan belajar'),facts.level?consultationFactText('level',facts.level.fact.value,lang):profile.targetHskLevel??'',<>{value?.summary&&<p className="reception-customer-note">{value.summary}</p>}<dl>{needs.map(([field,label])=>row(label,consultationFactText(field,facts[field].fact.value,lang)))}{!needs.length&&<>{row(t('目标级别','Target level','Target level'),profile.targetHskLevel)}{fallback.map(r=>row(r.label,r.value))}</>}</dl>{needs.length>0&&<AdminDisclosure density="compact" heading={t('需求依据','Needs evidence','Bukti kebutuhan')}>{needs.map(([field,label])=><div key={field}><strong>{label}</strong><blockquote>{facts[field].fact.evidence?.quote}</blockquote>{facts[field].fact.evidence?.messageId&&link(t('查看原消息','View original message','Lihat pesan asli'),()=>onLocate(facts[field].fact.evidence.messageId))}</div>)}</AdminDisclosure>}</>,true)}
     {group('customer',t('客户与联系','Customer & contact','Pelanggan & kontak'),customerId?t('已关联客户','Customer linked','Pelanggan tertaut'):t('尚未关联','Not linked','Belum tertaut'),<><dl>{row(t('课程咨询','Course enquiry','Konsultasi kursus'),status(qualification.label,qualification.tone))}{contacts.map(r=>row(r.label,r.value))}{row(t('客户负责人','Customer owner','Pemilik pelanggan'),profile.ownerName??profile.owner)}</dl>{!contacts.length&&<p className="reception-customer-note">{t('尚无站外联系方式；先解决当前问题，在有具体帮助时邀请留资。','No offsite contact yet. Answer the question and invite contact details when useful.','Belum ada kontak di luar situs. Jawab pertanyaan dan minta kontak saat ada manfaat jelas.')}</p>}{value?.contact&&<p className="reception-customer-note">{t('本次提供的联系方式用于预填，不代表身份已验证。','Contact supplied here can prefill forms; it does not verify identity.','Kontak yang diberikan dapat mengisi formulir; bukan verifikasi identitas.')}</p>}</>,true)}
     {group('business',t('报名概况','Registration summary','Ringkasan pendaftaran'),String(records.length),<><dl>{row(t('商机','Opportunities','Peluang'),opportunities.length)}{row(t('当前报名','Current registrations','Pendaftaran saat ini'),registrations.current.length)}{row(t('历史与已确认','History & confirmed','Riwayat & terkonfirmasi'),registrations.history.length)}</dl>{records.length||opportunities.length?link(t('查看商机和报名','View opportunities & registrations','Lihat peluang & pendaftaran'),()=>choose('enrollment')):<p className="reception-customer-note">{t('尚未报名，按当前需求提供帮助。','No registration yet. Help with the current needs.','Belum mendaftar. Bantu kebutuhan saat ini.')}</p>}</>,attention.enrollment>0)}
@@ -107,7 +142,10 @@ export function ReceptionCustomerWorkspace({issueFocus,detail,lang,isLight,now,q
    <div hidden={active!=='history'}>
     {detail.billing&&group('billing',t('消息费用','Message costs','Biaya pesan'),t('按Meta回执','From Meta receipts','Dari bukti Meta'),<><dl>{row(t('已记录免费用量','Recorded free usage','Kuota gratis tercatat'),detail.billing.quota.knownFreeUsed+' / 1000')}{row(t('账期时区','Billing timezone','Zona waktu tagihan'),detail.billing.quota.timeZone)}{row(t('转入路径','Entry path','Jalur masuk'),entryPath==='chat'?t('官网Chat → WhatsApp','Website Chat → WhatsApp','Chat situs → WhatsApp'):entryPath==='enrollment'?t('报名页 → WhatsApp','Enrollment → WhatsApp','Pendaftaran → WhatsApp'):entryPath==='ctwa'?t('广告直达WhatsApp','Ad directly to WhatsApp','Iklan langsung ke WhatsApp'):t('其他入口','Other entry','Pintu masuk lain'))}</dl><p className="reception-customer-note">{t('广告来源与免费资格分开。消息已有回执时直接展示计费结果；新台账不回填历史，没有记录不代表免费。AI费用另计。','Ad attribution and free eligibility are separate. Existing receipts show their pricing result. The new ledger does not backfill history; missing records never mean free. AI costs are separate.','Atribusi iklan dan kelayakan gratis terpisah. Bukti yang ada menampilkan hasil biaya. Buku baru tidak mengisi riwayat; catatan kosong bukan berarti gratis. Biaya AI terpisah.')}</p></>,detail.billing.messages.some((m:any)=>m.state==='unknown'))}
 
-    {group('preferences',t('联系偏好','Contact preferences','Preferensi kontak'),attention.preference?status(t('有限制需关注','Restriction','Pembatasan'),'warning'):null,contactControls,attention.preference)}
+    {detail.canRecordContact!==undefined&&<div ref={evidenceRef}>{group('preferences',permissionTitle,<PermissionStatus summary={permission} lang={lang}/>,<>
+     <PermissionRecords key={key} events={audit.data?.contactEvents??detail.contactEvents} pending={!!pendingAudit} summary={permission} lang={lang} onLocate={onContactLocate??onLocate} onBack={()=>choose('overview')}/>
+     {contactControls}
+    </>,attention.preference)}</div>}
     {source&&group('source',t('来源记录','Source records','Catatan sumber'),thread.channel==='whatsapp'?'WhatsApp':t('官网Chat','Website Chat','Chat situs'),<><dl>{sourceRows(source,lang).map(r=>row(r.label,r.value))}</dl><AdminDisclosure density="compact" heading={t('查看来源依据','View source evidence','Lihat bukti sumber')}><pre>{JSON.stringify(thread.source,null,2)}</pre></AdminDisclosure></>,false)}
     {pendingAudit??group('conversions',t('回传记录','Conversion delivery','Pengiriman konversi'),attention.conversions?status(String(attention.conversions),'warning'):null,<><ReceptionConversionSummary conversions={conversions} thread={thread} lang={lang}/>{link(t('发送状态与回传记录','Sending status & conversion records','Status pengiriman & catatan konversi'),()=>onDiagnostics(audit.data??detail))}</>,attention.conversions>0)}
     {(value?.requests?.length>0||value?.subscription)&&group('requests',t('资料与订阅','Information & subscription','Informasi & langganan'),String(value.requests?.length??0),<>{(value.requests??[]).map((r:any)=><article className="reception-customer-registration" key={r.id}><strong>{consultationOfferLabel(r.kind,lang)}</strong><dl>{row(t('状态','Status','Status'),receptionDeliveryLabel(r.state,lang))}{row(t('收件人','Recipient','Penerima'),r.recipient)}{row(t('时间','Time','Waktu'),r.requested_at&&formatCrmEventTime(r.requested_at))}{row(t('投递结果','Delivery outcome','Hasil pengiriman'),r.data?.deliveryReason&&t('请核对原结果，不重复发送。','Check the original result; do not resend.','Periksa hasil asli; jangan kirim ulang.'))}</dl>{r.data?.replyMessageId&&link(t('定位站内回复','Find the chat reply','Lihat balasan chat'),()=>onLocate(r.data.replyMessageId))}{onFollowupReply&&r.state==='requested'&&r.delivery_channel==='current'&&['answer','class_watch'].includes(r.kind)&&<><p>{r.data?.proposal?.reason}</p>{link(t('回复此请求','Reply to this request','Balas permintaan ini'),()=>onFollowupReply(r.id))}</>}</article>)}{emailControl}</>,attention.services>0)}

@@ -1,3 +1,4 @@
+import {receiptWarning} from '../../src/utils/whatsappTiming.ts';
 import {createHash} from 'node:crypto';
 import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
 import {consultationEntrySource} from './consultationEntrySource.ts';
@@ -26,7 +27,13 @@ function inboundQuery(channel:MonitorChannel,cohort:boolean){
   const table=wa?'whatsapp_messages':'messages';
   const predicate=wa?"m.direction='in' AND m.kind<>'reaction' AND m.environment=:p1":"m.role='user' AND :p1 IS NOT NULL";
   const number=wa?", (SELECT n.data->>'$.businessPhoneLast4' FROM whatsapp_messages n WHERE n.environment=:p1 AND n.conversation_id=c.id AND n.data->>'$.businessPhoneLast4' REGEXP '^[0-9]{4}$' ORDER BY n.created_at,n.id LIMIT 1) AS phone_last4":", NULL AS phone_last4";
-  return `SELECT c.id,${wa?'c.source':'c.attribution AS source'}, incoming.first_at,incoming.last_at,incoming.recent${number}
+  const awaiting=wa&&cohort?`, EXISTS(SELECT 1 FROM whatsapp_messages d
+    WHERE d.environment=c.environment AND d.conversation_id=c.id AND d.direction='out'
+    AND COALESCE(d.data->>'$.mode','')<>'simulation' AND (d.state='unknown'
+      OR d.state IN ('accepted','sent') AND
+      COALESCE(CAST(REPLACE(REPLACE(d.data->>'$.dispatchHistory[last].finishedAt','T',' '),'Z','') AS DATETIME(6)),d.claimed_at,d.created_at)
+      <= DATE_SUB(:p4,INTERVAL ${receiptWarning} SECOND))) AS needs_receipt`:'';
+  return `SELECT c.id,${wa?'c.source':'c.attribution AS source'}, incoming.first_at,incoming.last_at,incoming.recent${number}${awaiting}
     FROM (SELECT m.conversation_id, MIN(m.created_at) AS first_at,MAX(m.created_at) AS last_at,
       SUM(m.created_at>=:p5) AS recent FROM ${table} m
       WHERE ${predicate} AND m.created_at<=:p4 AND m.conversation_id IN (${idsTable})
@@ -132,7 +139,7 @@ export async function readConversionOverview(db:DB,e:Employee,selection:ReturnTy
         const openDeliveryFailure=row.help?.issues?.some(issue=>issue.status==='open'&&issue.category==='delivery_failure')
           ||row.help?.category==='delivery_failure'&&row.help.state!=='resolved'&&row.help.response?.state==='failed';
         const risk=pausedFailure||openDeliveryFailure||attention&&receptionTiming(row.help,now).expired?'urgent':
-          attention||row.service.state==='waiting_human'||row.service.state==='automatic_help'?'support':
+          Number(input?.needs_receipt)===1||attention||row.service.state==='waiting_human'||row.service.state==='automatic_help'?'support':
           row.ownerId&&row.service.state==='manual'?'staff':'normal';
         const orderAmounts=finance&&linked.length?{
           current:conversionDisplayOrder(linked,first,now,'current',finance).amounts,

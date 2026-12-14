@@ -1,9 +1,11 @@
+import {selectedInquiry} from '../../src/utils/contactInquiry.ts';
+import {withTemplateAdviceVersion} from './whatsappTemplateAdvice.ts';
+import {withThreadContactStops,contactStop,contactServiceReplyAllowed,templateContactBasis,contactPurposes} from '../../src/utils/contactPreferences.ts';
 import {billingQuota} from './whatsappBilling.ts';
 import {billingPreview,sendCharge} from '../../src/utils/whatsappBilling.ts';
 import {learnerButton,prepareLearnerLinks} from './learnerActions.ts';
-import {contactServiceReplyAllowed,templateContactBasis,contactPurposes} from '../../src/utils/contactPreferences.ts';
 import {renderWhatsAppTemplate} from '../../src/utils/whatsappTemplate.ts';
-import {assertContactReply,currentContact,claimContactRequest,applyContactDecision} from './contactPreferences.ts';
+import {assertContactReply,currentContact,claimContactRequest,applyContactDecision,contactReviewPending} from './contactPreferences.ts';
 import {receptionServicePolicy} from '../../src/utils/receptionService.ts';
 import {releaseReceptionReplyCoverage} from './receptionPending.ts';
 import {randomUUID} from 'node:crypto';
@@ -90,18 +92,28 @@ export async function whatsappReply(db:any,employee:Employee,id:string,body:any,
     const replyIds=incoming.map((m:any)=>m.id);
     const contact=body.kind==='note'?undefined:(template?{customer:await currentContact(db,row.lead_id)}:await assertContactReply(db,id,row.lead_id,replyIds));
     if(body.kind!=='note'&&!template&&!customerWindow(row.last_inbound_at,now.getTime()))invalid('whatsapp_template_required',409);
+    const permissionPrompt=!template&&body.kind==='text'?selectedInquiry(body.permissionPrompt,body.text):undefined;
+    if(permissionPrompt&&contactStop(contact?.customer?.profile,'whatsapp',true))invalid('reception_contact_stopped',409);
     let approved;
     if(template){
       approved=(await db.query("SELECT * FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED'",[waEnvironment(),template.name,template.language])).rows[0];
       if(!approved||template.name==='hello_world'||!['UTILITY','MARKETING'].includes(approved.category)||!contactPurposes.includes(template.purpose)||!Array.isArray(template.parameters)||template.parameters.some((p:any)=>typeof p!=='string'||!p.trim()||p.length>500))invalid('whatsapp_template_unavailable');
       const rendered=renderWhatsAppTemplate(approved.data,template);
       if(rendered===null)invalid('whatsapp_template_parameters_invalid');
-      const basis=templateContactBasis(contact?.customer?.profile,approved.category,template.purpose,undefined,
+      if(approved.category==='MARKETING'&&await contactReviewPending(db,id))invalid('contact_review_required',409);
+      const {receptionThread}=await import('./reception.ts');
+      const thread=await receptionThread(db,'whatsapp',id,false,true);
+      const profile=withThreadContactStops(contact?.customer?.profile??{},thread?.data.contactPreferences);
+      const basis=templateContactBasis(profile,approved.category,template.purpose,undefined,
         !!contact?.customer&&replyIds.length>0&&customerWindow(row.last_inbound_at,now.getTime()),
-        !!reception&&!!contact?.customer&&body.manualMarketing===true);
+        !!reception&&!!contact?.customer&&body.manualMarketing===true,id,withTemplateAdviceVersion(approved));
       if(basis.basisId==='current-service-window')await assertContactReply(db,id,row.lead_id,replyIds);
       if(!basis.allowed)invalid(basis.reason??'customer_request_required',409);
       template.basisId=basis.basisId;
+      // An operator acknowledgement is audit metadata, never customer consent.
+      const acknowledged=approved.category==='MARKETING'&&template.adviceAcknowledged===true;
+      delete template.adviceAcknowledged;
+      if(acknowledged)template.adviceAcknowledged={by:employee.id,at:now.toISOString()};
       await claimContactRequest(db,contact!.customer,template.purpose,basis.basisId!,mid);
       if(body.text!==rendered.text)invalid('whatsapp_template_changed',409);
       if(rendered.text.length>4000)invalid('whatsapp_message_invalid');
@@ -121,7 +133,7 @@ export async function whatsappReply(db:any,employee:Employee,id:string,body:any,
       button=learnerButton(links,body.learnerPath,body.text,row,mid,settings.enrollmentOrigin,now);
     }else if(body.kind==='interactive')invalid('whatsapp_message_invalid');
     await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p11)",
-      [waEnvironment(),mid,id,body.requestId,body.kind==='note'?'note':'out',employee.id,button?'interactive':template?'template':'text',body.text.trim(),body.kind==='note'?'received':'pending',{...button,revision:row.revision,mode:settings.mode,settingsRevision:settings.revision,...(template?{template}:{}),...(reception&&body.kind!=='note'?{chargeConfirmed:body.chargeConfirmed===true,freeEntryUntil:body.chargeConfirmed===true||settings.mode==='simulation'?null:body.freeEntryUntil}:{}),contactReplyTo:replyIds,employeeName:employee.displayName??employee.id},now]);
+      [waEnvironment(),mid,id,body.requestId,body.kind==='note'?'note':'out',employee.id,button?'interactive':template?'template':'text',body.text.trim(),body.kind==='note'?'received':'pending',{...button,revision:row.revision,mode:settings.mode,settingsRevision:settings.revision,...(permissionPrompt?{permissionPrompt}:{}),...(template?{template}:{}),...(reception&&body.kind!=='note'?{chargeConfirmed:body.chargeConfirmed===true,freeEntryUntil:body.chargeConfirmed===true||settings.mode==='simulation'?null:body.freeEntryUntil}:{}),contactReplyTo:replyIds,employeeName:employee.displayName??employee.id},now]);
     await db.query('UPDATE whatsapp_conversations SET updated_at=:p3 WHERE environment=:p1 AND id=:p2',[waEnvironment(),id,now]);
     await fact(db,row.lead_id,body.kind==='note'?'whatsapp.note':'whatsapp.reply.queued',employee.id,{messageId:mid,conversationId:id});
     return {messageId:mid,conversationId:id};
