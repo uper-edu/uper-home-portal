@@ -44,6 +44,7 @@ export type FacultyDirectoryEntry=FacultyChoice&{
   billingMethod?:{kind:FacultyTerm['kind'];status:'effective'|'undated'|'scheduled'}|null;
 };
 export type FacultyProfile=Omit<FacultyChoice,'names'>&{
+  website?:{status:'unknown'|'none'|'verified'|'badge'|'bio';years?:number;intro:Partial<Record<CrmLanguage,string>>};
   revision:number;content:Partial<Record<CrmLanguage,FacultyBio>>;files:Partial<Record<FacultyFileKind,FacultyFile>>;
   employmentType?:FacultyEmploymentType;
 };
@@ -64,6 +65,23 @@ const facultyNameLanguage=(names:FacultyChoice['names'],lang:CrmLanguage)=>[lang
 export function facultyName(names:FacultyChoice['names'],lang:CrmLanguage){
   const source=facultyNameLanguage(names,lang);
   return source?names[source]?.trim()??'':'';
+}
+export function publicFacultyName(names:FacultyChoice['names']){
+  const latin=[names.en,names.id].map(name=>name?.trim()).find(name=>name&&/\p{Script=Latin}/u.test(name));
+  const chinese=names.zh?.trim();
+  if(!latin||!chinese||!/\p{Script=Han}/u.test(chinese)||latin.includes(chinese))return facultyName(names,'en');
+  return `${latin} (${chinese})`;
+}
+export function publicFacultyIntro(names:FacultyChoice['names'],years:number|undefined):Partial<Record<CrmLanguage,string>>{
+  if(years===undefined||!Number.isSafeInteger(years)||years<1||years>100)return {};
+  const displayName=publicFacultyName(names);
+  const chineseName=facultyName(names,'zh')||displayName;
+  const teacherName=/(?:老师|教师|教授)$/u.test(chineseName)?chineseName:chineseName+'老师';
+  return {
+    zh:`${teacherName}是北京语言大学（BLCU）前教师，有${years}年汉语教学经验。`,
+    en:`${displayName} is a former instructor at Beijing Language and Culture University (BLCU) with ${years} ${years===1?'year':'years'} of experience teaching Mandarin.`,
+    id:`${displayName} adalah mantan pengajar Beijing Language and Culture University (BLCU) dengan pengalaman ${years} tahun mengajar bahasa Mandarin.`,
+  };
 }
 export const facultyTitlePresets={
   professor:['教授','Professor','Profesor'],

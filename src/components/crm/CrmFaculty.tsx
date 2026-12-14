@@ -26,6 +26,16 @@ import {facultyAmount,facultyDateValid,facultyEffectiveDate,facultyEmploymentTyp
   type FacultyProfile,type FacultyRates,type FacultyTerm} from '../../utils/crmFaculty';
 
 const words={
+  website:['北语经历与官网展示','BLCU background and website visibility','Riwayat BLCU dan tampilan situs'],
+  websiteHelp:['仅在核实任教经历并取得对应授权后公开。授权适用于所有语言，停用教师后隐藏。请勿填写联系方式或内部资料。','Publish only with verified teaching history and consent. Visibility applies to all languages and stops when inactive. Omit contact and private details.','Publikasikan hanya setelah verifikasi dan izin. Berlaku untuk semua bahasa dan disembunyikan saat tidak aktif. Jangan masukkan kontak atau data pribadi.'],
+  unknown:['尚未核实','Not verified','Belum diverifikasi'],
+  none:['无北语任教经历','No BLCU teaching history','Tidak pernah mengajar di BLCU'],
+  verified:['已核实，不公开','Verified · private','Terverifikasi · privat'],
+  badge:['已核实并授权公开任教经历','Verified · background authorized','Terverifikasi · riwayat diizinkan'],
+  bio:['已核实并授权公开任教经历及简介','Verified · background and bio authorized','Terverifikasi · riwayat dan profil diizinkan'],
+  publicYears:['汉语教学年限','Years teaching Chinese','Lama mengajar bahasa Mandarin'],
+  publicYearsHelp:['填写 1–100 的整数年限。官网将按统一模板生成三语教师简介。','Enter a whole number from 1 to 100. The website generates the teacher bio in three languages from one template.','Masukkan angka bulat 1–100. Situs akan membuat profil pengajar tiga bahasa dari satu templat.'],
+  yearsUnit:['年','years','tahun'],
   title:['教师档案','Faculty directory','Direktori pengajar'],
   add:['新增教师','Add teacher','Tambah pengajar'],
   listHint:['查看与维护教师资料，查看排课状态。','Review and maintain faculty profiles and scheduling status.','Lihat dan kelola profil serta status penjadwalan pengajar.'],
@@ -385,7 +395,8 @@ function FacultyEditor({id,lang,isLight,canEdit,canRates,onClose,onDraftChange,o
       if(!facultyLanguages.some(lang=>draft.content[lang]?.name?.trim())){
         setFeedback('nameMissing');nameInput.current?.focus();return;
       }
-      body={revision:draft.revision,category:draft.category,active:draft.active,employmentType:draft.employmentType??null,content:draft.content,files};
+      body={revision:draft.revision,category:draft.category,active:draft.active,employmentType:draft.employmentType??null,content:draft.content,
+        website:draft.website?{status:draft.website.status,years:draft.website.years}:undefined,files};
     }else{
       const normalized:FacultyTerm[]=[];
       for(const [index,{contractStart,monthsAfterStart,amount,kind,currency,note}] of terms.entries()){
@@ -490,6 +501,11 @@ function FacultyEditor({id,lang,isLight,canEdit,canRates,onClose,onDraftChange,o
                   {shownTitle&&fact(facultyText(lang,facultyFields.professionalTitle),shownTitle)}
                   {employmentType&&fact(t('employmentType'),facultyText(lang,facultyEmploymentTypes[employmentType]))}
                 </dl>}
+                <dl className="crm-customer-facts">
+                  {fact(t('website'),t(details.profile.website?.status??'unknown'),true)}
+                  {details.profile.website?.years!==undefined&&fact(t('publicYears'),
+                    details.profile.website.years+' '+t('yearsUnit'),true)}
+                </dl>
                 {!hasProfileText(shown)&&<>
                   <AdminListState compact lang={lang} state="empty" message={t('noneInLanguage')}/>
                   {availableLanguage&&<div><AdminRowAction onClick={()=>setDetailLanguage(availableLanguage)}>
@@ -536,6 +552,7 @@ function FacultyEditor({id,lang,isLight,canEdit,canRates,onClose,onDraftChange,o
   if(!editing||!draft)return <>{detailView}</>;
 
   const editorBio=draft.content[editorLanguage];
+  const website:NonNullable<FacultyProfile['website']>=draft.website??{status:'unknown',intro:{}};
   const titleSuggestion=mode==='profile'?facultyTitleSuggestion(editorBio):undefined;
   const titleLabel=facultyText(lang,facultyFields.professionalTitle);
   const savedTitles=facultyTitles(details?.profile.content);
@@ -602,6 +619,18 @@ function FacultyEditor({id,lang,isLight,canEdit,canRates,onClose,onDraftChange,o
                 })))}/>
             </AdminField>
           </AdminFormGrid>
+        </AdminFormSection>
+        <AdminFormSection title={t('website')} description={t('websiteHelp')} variant="subgroup">
+          <AdminSingleSelect label={t('website')} lang={lang} isLight={isLight} disabled={blocked} value={website.status}
+            options={(['unknown','none','verified','badge','bio'] as const).map(value=>({value,label:t(value)}))}
+            onChange={value=>change(()=>setDraft({...draft,website:{...website,status:value as typeof website.status}}))}/>
+          <AdminField>{t('publicYears')}
+            <input className="admin-text-input" type="number" min={1} max={100} step={1} disabled={blocked}
+              value={website.years??''} aria-describedby={contentId+'-public-years-help'}
+              onChange={event=>{const value=event.target.value;change(()=>setDraft({...draft,
+                website:{...website,years:value===''?undefined:Number(value)}}));}}/>
+            <span id={contentId+'-public-years-help'} className="text-sm text-[var(--admin-muted)]">{t('publicYearsHelp')}</span>
+          </AdminField>
         </AdminFormSection>
         <AdminFormSection title={t('profile')} description={t('nameHelp')} variant="subgroup">
           <AdminDetailTabs id={editorLanguageTabsId} contentId={editorLanguageId} value={editorLanguage} label={t('version')}

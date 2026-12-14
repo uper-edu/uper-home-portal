@@ -1,9 +1,11 @@
+import {hskGuide,hskLanguage} from '../data/hskGuide';
+import {coursePath,publicCourseLevels} from '../utils/publicDiscovery';
 import {publicWhatsAppEntryUrl} from '../utils/publicWhatsAppEntry';
 import {PublicCourseLinks} from '../components/PublicCourseContent';
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { BookOpen, Award, BarChart, CheckCircle2, Bot, Sparkles, BrainCircuit, LineChart, HelpCircle, ArrowRight, ChevronDown } from 'lucide-react';
+import { BookOpen, Award, CheckCircle2, Bot, Sparkles, BrainCircuit, LineChart, HelpCircle, ArrowRight, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -17,29 +19,29 @@ import translations from '../i18n/locales/routes/hsk.json';
 
 addRouteTranslations('hsk', translations);
 
+function featuredFaqs(language:string){
+  const entries=hskFaqsByLang[hskLanguage(language)];
+  return ['hsk_q1','hsk_q2','hsk_q3','hsk_q6','hsk_q53'].flatMap(id=>entries.filter(item=>item.id===id));
+}
+
 export default function HSK() {
   const { t, i18n } = useTranslation();
   const [params] = useSearchParams();
   const { isApple } = useDesignStyle();
 
-  const levelsTranslation = t("hsk.levels", { returnObjects: true });
-  const levels = Array.isArray(levelsTranslation) ? levelsTranslation : [
-    { level: "HSK 1-2", title: "Beginner", desc: "Fundamental Chinese expressions and basic communication skills for beginners." },
-    { level: "HSK 3-4", title: "Intermediate", desc: "Intermediate language skills for everyday situations and academic contexts." },
-    { level: "HSK 5-6", title: "Advanced", desc: "Advanced proficiency for highly complex topics and professional environments." }
-  ];
-
-  const currentFaqs = hskFaqsByLang[i18n.language] || hskFaqsByLang['id'] || [];
-  const topFaqs = currentFaqs.slice(0, 6).map(f => ({
+  const lang=hskLanguage(i18n.language);
+  const guide=hskGuide[lang];
+  const enrollmentUrl=promotionJourneyUrl('/enrollment?lang='+lang,params,'website');
+  const topFaqs = featuredFaqs(lang).map(f => ({
     question: f.question,
-    answer: f.answer.replace(/[#*`]/g, '').slice(0, 300)
+    answer: f.answer.replace(/[#*`]/g, '')
   }));
 
   return (
     <div className="pt-32 pb-20">
       <SEO 
-        title={t('meta.hsk.title', 'AI-Assisted HSK Training')} 
-        description={t('meta.hsk.description', 'Master Chinese with our AI-assisted HSK training programs.')} 
+        title={guide.seoTitle}
+        description={guide.seoDescription}
         canonicalUrl="https://uperedu.com/hsk"
         breadcrumbs={[
           { name: 'Home', url: 'https://uperedu.com' },
@@ -47,8 +49,8 @@ export default function HSK() {
         ]}
         faqs={topFaqs}
         courseData={{
-          name: 'UPER HSK 3.0 & HSKK Mandarin Training',
-          description: 'Structured Mandarin language coaching for HSK 1 through HSK 6 and HSKK oral certifications co-developed with BLCU standards.',
+          name: 'UPER HSK 1–4',
+          description: guide.banner,
           provider: 'PT UPER EDUCATION TECHNOLOGY'
         }}
       />
@@ -84,38 +86,41 @@ export default function HSK() {
           >
             {t("hsk.header.desc")}
           </motion.p>
-          <Link className="mt-6 inline-flex items-center gap-2 font-semibold text-primary-700 hover:underline" to={promotionJourneyUrl('/enrollment?lang='+i18n.language.slice(0,2),params,'website')}>
+          <Link className="mt-6 inline-flex items-center gap-2 font-semibold text-primary-700 hover:underline" to={enrollmentUrl}>
             {t('nav.enrollmentDetails')}<ArrowRight size={18} aria-hidden="true"/>
           </Link>
         </div>
 
-        <PublicCourseLinks lang={i18n.language.startsWith('zh')?'zh':i18n.language.startsWith('id')?'id':'en'} search={params.toString()}/>
-        {/* Levels Grid */}
-        <div className="grid md:grid-cols-3 gap-8 mb-24">
-          {levels.map((lvl, idx) => (
-            <motion.div 
-              key={idx}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: idx * 0.1 }}
-              className={`bg-white p-8 rounded-3xl relative overflow-hidden transition-all duration-300 ${
-                isApple ? 'border border-slate-200/50 shadow-none' : 'border border-slate-100 shadow-xl shadow-slate-200/40'
-              }`}
-            >
-              <div className={`absolute top-0 right-0 w-24 h-24 rounded-bl-full -z-0 ${
-                isApple ? 'bg-slate-100/60' : 'bg-gradient-to-br from-primary-50 to-tech-50'
-              }`}></div>
-              <div className="relative z-10">
-                <div className="inline-block px-4 py-1.5 rounded-full bg-slate-900 text-white font-bold text-sm mb-6">
-                  {lvl.level}
-                </div>
-                <h3 className="text-2xl font-bold mb-3 text-slate-900">{lvl.title}</h3>
-                <p className="text-slate-600 leading-relaxed">{lvl.desc}</p>
-              </div>
-            </motion.div>
-          ))}
+        <section className="mb-10 space-y-4 text-slate-600 leading-7">
+          <h2 className="text-3xl font-bold text-slate-900">{guide.title}</h2>
+          {guide.intro.map(paragraph=><p key={paragraph}>{paragraph}</p>)}
+        </section>
+        <div className="hsk-guide-nav"><PublicCourseLinks lang={lang} search={params.toString()}/></div>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-16">
+          {publicCourseLevels.map((level,index)=><Link key={level}
+            to={promotionJourneyUrl(coursePath(level)+'?lang='+lang,params)}
+            className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-xl font-bold text-slate-900">HSK {level}</h3>
+              <ArrowRight aria-hidden="true" className="text-primary-700 group-hover:translate-x-1 transition-transform"/>
+            </div>
+            <p className="mt-1 text-sm font-semibold text-primary-700">{guide.stages[index<2?0:1]}</p>
+            <p className="mt-4 leading-7 text-slate-600">{guide.levels[level]}</p>
+          </Link>)}
         </div>
+        <section className="mb-20 rounded-3xl bg-slate-50 p-6 md:p-10">
+          <h2 className="text-3xl font-bold text-slate-900">{guide.value}</h2>
+          <p className="mt-3 text-slate-600">{guide.proof}</p>
+          <div className="grid md:grid-cols-3 gap-6 my-7">
+            {guide.uses.map(([title,description])=><div key={title}>
+              <h3 className="font-bold text-slate-900">{title}</h3>
+              <p className="mt-2 leading-7 text-slate-600">{description}</p>
+            </div>)}
+          </div>
+          <Link className="inline-flex items-center gap-2 font-semibold text-primary-700 hover:underline" to={enrollmentUrl}>
+            {t('nav.enrollmentDetails')}<ArrowRight size={18} aria-hidden="true"/>
+          </Link>
+        </section>
 
         {/* Methodology & Resources */}
         <div className="grid md:grid-cols-2 gap-12 items-center mb-24">
@@ -176,38 +181,7 @@ export default function HSK() {
                 {t("hsk.blcu.desc", "依托“对外汉语”摇篮——北京语言大学（BLCU）正统深厚、权威卓越的教研底蕴，结合现代先进科技，专门量身定制更精准、全方位的精英中文课程体系。")}
               </p>
               
-              <div className="grid sm:grid-cols-2 gap-5">
-                <div className="flex gap-3">
-                  <CheckCircle2 className={`w-5 h-5 shrink-0 mt-0.5 ${isApple ? 'text-slate-700' : 'text-primary-500'}`} />
-                  <div>
-                    <h4 className="font-bold text-slate-800 text-sm">{t("hsk.blcu.point1.title", "北京语言大学教研体系支持")}</h4>
-                    <p className="text-slate-500 text-xs mt-0.5">{t("hsk.blcu.point1.desc", "对接北语高标准对外汉语教学大纲与学术考量指标")}</p>
-                  </div>
-                </div>
-                <div className="flex gap-3">
-                  <CheckCircle2 className={`w-5 h-5 shrink-0 mt-0.5 ${isApple ? 'text-slate-700' : 'text-primary-500'}`} />
-                  <div>
-                    <h4 className="font-bold text-slate-800 text-sm">{t("hsk.blcu.point2.title", "北语名师团队指导")}</h4>
-                    <p className="text-slate-500 text-xs mt-0.5">{t("hsk.blcu.point2.desc", "由北京语言大学一线资深对外汉语名师全程监督及设计指导")}</p>
-                  </div>
-                </div>
-                <div className="flex gap-3">
-                  <CheckCircle2 className={`w-5 h-5 shrink-0 mt-0.5 ${isApple ? 'text-slate-700' : 'text-primary-500'}`} />
-                  <div>
-                    <h4 className="font-bold text-slate-800 text-sm">{t("hsk.blcu.point3.title", "中文国际教育专业背景")}</h4>
-                    <p className="text-slate-500 text-xs mt-0.5">{t("hsk.blcu.point3.desc", "汇聚中印两地一流对外汉语硕博教研背景人才支持")}</p>
-                  </div>
-                </div>
-                <div className="flex gap-3">
-                  <CheckCircle2 className={`w-5 h-5 shrink-0 mt-0.5 ${isApple ? 'text-slate-700' : 'text-primary-500'}`} />
-                  <div>
-                    <h4 className="font-bold text-slate-800 text-sm">{t("hsk.blcu.point4.title", "HSK教学研究优势")}</h4>
-                    <p className="text-slate-500 text-xs mt-0.5">{t("hsk.blcu.point4.desc", "极极优势的HSK新课纲演进研究，对考点难点多维度精准穿透")}</p>
-                  </div>
-                </div>
-              </div>
             </div>
-            
             <div className="md:col-span-5 relative group">
               <div className="aspect-[4/3] rounded-2xl overflow-hidden shadow-xl border border-white/60 relative z-10 bg-slate-100">
                 <img 
@@ -240,6 +214,22 @@ export default function HSK() {
               }`} />
             </div>
           </div>
+          <div className="mt-8 grid gap-5 lg:grid-cols-3 lg:items-start">
+            {guide.strengths.map(([title,description],index)=><article className="rounded-2xl border border-slate-200 bg-white p-5" key={title}>
+              <CheckCircle2 className="text-primary-700 mb-3" aria-hidden="true"/>
+              <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+              <p className="mt-3 whitespace-pre-line text-slate-600 leading-7">{description}</p>
+              {index===0&&<>
+                <h4 className="mt-7 border-t border-slate-200 pt-5 text-base font-bold text-slate-900">{guide.team}</h4>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {guide.people.map(([name,teacherDescription])=><article key={name} className="border-t-2 border-primary-300 pt-3">
+                    <h5 className="font-bold text-slate-900">{name}</h5>
+                    <p className="mt-1.5 text-sm leading-6 text-slate-600">{teacherDescription}</p>
+                  </article>)}
+                </div>
+              </>}
+            </article>)}
+          </div>
         </div>
 
         {/* Future AI Vision */}
@@ -267,7 +257,7 @@ export default function HSK() {
             <Award className={`w-16 h-16 mx-auto mb-6 ${isApple ? 'text-slate-300' : 'text-primary-400'}`} />
             <h2 className="text-3xl md:text-4xl font-bold mb-6 text-white tracking-tight">{t("hsk.benefits.title")}</h2>
             <p className="text-xl text-slate-300 leading-relaxed mb-10">
-              {t("hsk.benefits.desc")}
+              {guide.banner}
             </p>
             <a href={publicWhatsAppEntryUrl('',params.toString(),'/hsk',i18n.language)} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center justify-center text-white px-8 py-4 rounded-full font-medium transition-all text-lg ${
               isApple 
@@ -390,13 +380,7 @@ const HSKFAQsAccordion = () => {
   const { isApple } = useDesignStyle();
   const [openId, setOpenId] = React.useState<string | null>('hsk_q1'); // Open first item by default
 
-  const lang = (i18n.language || 'en').split('-')[0];
-  const currentLang = ['en', 'zh', 'id'].includes(lang) ? lang : 'en';
-  
-  // Specific list of top 5 HSK FAQs that are most relevant
-  const selectedIds = ['hsk_q1', 'hsk_q2', 'hsk_q3', 'hsk_q6', 'hsk_q53'];
-  const allFaqs = hskFaqsByLang[currentLang] || hskFaqsByLang['en'] || [];
-  const faqs = selectedIds.flatMap(id => allFaqs.filter(faq => faq.id === id));
+  const faqs = featuredFaqs(i18n.language);
 
   return (
     <div className="mt-32 mb-20">

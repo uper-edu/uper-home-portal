@@ -5,13 +5,13 @@ export const hskId: FAQItem[] = [
     id: "hsk_q1",
     category: "academic",
     question: "Apa itu HSK? Apa kepanjangannya?",
-    answer: "HSK merupakan singkatan dari Hànyǔ Shuǐpíng Kǎoshì (汉语水平考试) atau Tes Kemampuan Bahasa Mandarin. HSK adalah ujian standar kemampuan bahasa Mandarin bagi penutur asing."
+    answer: "HSK adalah singkatan dari Hànyǔ Shuǐpíng Kǎoshì (汉语水平考试), atau Tes Kemampuan Bahasa Mandarin. HSK adalah tes standar kemampuan bahasa Mandarin bagi penutur non-native, dan levelnya dipakai universitas serta perusahaan sebagai tolok ukur bersama. Pengembangannya dimulai pada 1984 di Beijing Language Institute, kini BLCU."
   },
   {
     id: "hsk_q2",
     category: "academic",
     question: "HSK digunakan untuk apa?",
-    answer: "HSK digunakan untuk penerimaan masuk universitas di Tiongkok, pengajuan beasiswa, sertifikasi pekerjaan, dan sebagai bukti kemampuan bahasa."
+    answer: "HSK digunakan untuk membuktikan kemampuan Mandarin saat mendaftar ke universitas dan beasiswa di Tiongkok, serta untuk menunjukkan kemampuan komunikasi Mandarin kepada pemberi kerja. Level yang dibutuhkan berbeda-beda sesuai program atau posisi."
   },
   {
     id: "hsk_q3",
@@ -35,7 +35,7 @@ export const hskId: FAQItem[] = [
     id: "hsk_q6",
     category: "academic",
     question: "Ada berapa level HSK?",
-    answer: "Sistem HSK sebelumnya memiliki Level 1–6. Sistem terbaru menggunakan tiga jenjang dan sembilan level. Periksa versi yang tersedia di pusat dan sesi ujian pilihan Anda. Level kursus UPER atau hasil tes penempatan bukan sertifikasi HSK resmi.\n\n[Informasi ujian resmi](https://www.chinesetest.cn/)."
+    answer: "HSK terdiri atas beberapa level, mulai dari level 1 yang paling dasar hingga level lanjutan. UPER saat ini membuka kelas HSK 1 sampai HSK 4: HSK 1–2 untuk pemula dan HSK 3–4 untuk level menengah."
   },
   {
     id: "hsk_q7",

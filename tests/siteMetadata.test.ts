@@ -219,7 +219,7 @@ test("Initial HTTP responses enforce private indexing policy, language, dynamic 
 
     for(const route of ['/','/enrollment','/chat']){
       const fresh=await fetch(base+route,{headers:{'Accept-Language':'id-ID,zh;q=0.9'}});
-      assert.match(await fresh.text(),/<html lang="en">/);
+      assert.match(await fresh.text(),route==='/chat'?/<html lang="en">/:/<html lang="id">/);
       const saved=await fetch(base+route,{headers:{Cookie:'uper_public_ui_lang=id'}});
       assert.match(await saved.text(),/<html lang="id">/);
       const explicit=await fetch(base+route+'?lang=zh',{headers:{Cookie:'uper_public_ui_lang=id'}});

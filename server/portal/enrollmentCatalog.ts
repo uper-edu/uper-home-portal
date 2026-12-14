@@ -18,7 +18,7 @@ import { enrollmentMailDelivery } from './enrollmentMail.ts';
 import { enrollmentServicePolicy } from './enrollmentRuntime.ts';
 import { matchPublishedEnrollmentClass } from './enrollmentInterests.ts';
 import type { EnrollmentClassAdmin, EnrollmentClassConfig } from '../../src/utils/enrollmentCatalog.ts';
-import {classFaculty,listFacultyChoices} from './faculty.ts';
+import {classFaculty,listFacultyChoices,publicFacultyById} from './faculty.ts';
 
 const path = '/api/crm/enrollment/classes';
 const kind = 'enrollment.class.save';
@@ -55,7 +55,7 @@ function record(row: { id: string; revision: number; state: EnrollmentClassAdmin
 export async function readPublicEnrollmentClasses(c: Parameters<Parameters<typeof tx>[0]>[0], {
   classIds=[],includeAvailability=true,summaryOnly=false,
 }: {classIds?:readonly string[];includeAvailability?:boolean;summaryOnly?:boolean} = {}) {
-  return (await c.query(`
+  const rows:(Parameters<typeof record>[0] & {opened:number;seats:number|null;teaching?:EnrollmentTeaching|null})[]=(await c.query(`
       SELECT e.id,e.revision,e.state,
         CAST(CASE WHEN :p4=1 THEN JSON_REMOVE(e.data,'$.learningOutcomes','$.material','$.resources','$.teacher')
           ELSE e.data END AS JSON) AS data,
@@ -71,7 +71,9 @@ export async function readPublicEnrollmentClasses(c: Parameters<Parameters<typeo
         AND JSON_EXTRACT(c.value,'$.active')=true
         AND (:p1 IS NULL OR e.id IN (:p2))
       ORDER BY e.first_lesson_at,e.id
-    `, [classIds.length ? 1 : null, classIds, Number(includeAvailability), Number(summaryOnly)])).rows.map((row: Parameters<typeof record>[0] & { opened: number; seats: number | null; teaching?:EnrollmentTeaching|null }) => {
+    `, [classIds.length ? 1 : null, classIds, Number(includeAvailability), Number(summaryOnly)])).rows;
+  const faculty=await publicFacultyById(c,rows.flatMap(row=>row.data.teacherId?[row.data.teacherId]:[]),summaryOnly);
+  return rows.map((row):ReturnType<typeof publicEnrollmentClass>=>{
       const publicClass=publicEnrollmentClass(record(row));
       const teaching=summaryOnly||row.teaching?.level!==publicClass.level?undefined:row.teaching;
       if(teaching){
@@ -82,7 +84,7 @@ export async function readPublicEnrollmentClasses(c: Parameters<Parameters<typeo
       }
       const available=row.seats!==null&&publicClass.classSize?publicClass.classSize.maximum-Number(row.seats):NaN;
       const availability=Number.isFinite(available)?available<=0?'full':available<=3?'limited':'available':undefined;
-      return { ...publicClass, opened: Number(row.opened) === 1, availability };
+      return { ...publicClass,...faculty.get(row.data.teacherId??''), opened: Number(row.opened) === 1, availability };
     });
 }
 

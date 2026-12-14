@@ -12,6 +12,7 @@ import {enrollmentConsultationMessage} from '../utils/enrollmentConsultationCopy
 import {enrollmentReadinessMessage} from '../utils/enrollmentReadinessCopy';
 import { enrollmentCopy,enrollmentClassTitle,enrollmentFixedLessonDuration,enrollmentPrivateLessonTitle,enrollmentScheduleLabel } from '../utils/enrollmentCatalog';
 import {EnrollmentCourseOverview} from '../components/EnrollmentCourseOverview';
+import {hskGuide} from '../data/hskGuide';
 import {EnrollmentClassPreview} from '../components/EnrollmentClassPreview';
 import {EnrollmentTeacherLabel} from '../components/EnrollmentTeacherLabel';
 import {EnrollmentPriceActions,EnrollmentPriceSaving} from '../components/EnrollmentRecordLayout';
@@ -491,6 +492,7 @@ export default function Enrollment() {
     }
   }
   const classCard=(row:PublicEnrollmentClass,inCatalog:boolean,priceInActions=false)=><EnrollmentClassPreview key={row.id} row={row} language={language} detail={!inCatalog} priceInActions={priceInActions}
+    showFacultyBackground
     intakeStatus={previewToken||canApplyToClass===true?undefined:canApplyToClass===false&&!readinessFailed?'paused':failed||readinessFailed?'unverified':'checking'}
     navigationState={inCatalog?{...chatReturnState,enrollmentClassPreview:{
       id:row.id,level:row.level,format:row.format,period:row.period,batchNumber:row.batchNumber,
@@ -713,6 +715,11 @@ export default function Enrollment() {
               <p>{description}</p>
             </details>;
           })}
+          {selected.formerBlcu&&selected.teacherIntro?.[language]&&<details data-enrollment-section="teacher">
+            <summary><span>{enrollmentCopy(language,['关于老师','About the teacher','Tentang pengajar'])}</span>
+              <Plus size={16} aria-hidden="true"/><Minus size={16} aria-hidden="true"/></summary>
+            <p className="whitespace-pre-line break-words">{selected.teacherIntro[language]}</p>
+          </details>}
           <Link className="enrollment-course-policy" to={detailsPath(selected.id)+'&view=rules'} state={chatReturnState}>
             {t('rules')}<ChevronRight size={16} aria-hidden="true"/>
           </Link>
@@ -730,6 +737,9 @@ export default function Enrollment() {
       <p className="enrollment-subtitle">{t('online')}</p>
       {consultCatalog}
     </header>
+    <p className="rounded-xl bg-primary-50 px-4 py-3 text-sm leading-6 text-primary-900">
+      {hskGuide[language].strip}
+    </p>
     {servicing&&<EnrollmentGuestOrders language={language}/>}
     {intakeNotice}
     <div className="enrollment-catalog-controls">

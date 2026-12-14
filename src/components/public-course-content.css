@@ -1,3 +1,8 @@
+.hsk-guide-nav > .public-course-links {
+  max-width: none;
+  padding: 0;
+  margin: 0 0 1.5rem;
+}
 .public-course-content,
 .public-course-links,
 .public-course-questions {

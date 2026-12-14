@@ -1,6 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {facultyBillingMethod,facultyDateValid,facultyEffectiveDate,facultyFields,facultyFileLimits,facultyIdPattern,facultyLanguages,facultyName,
-  facultyProfessionalTitleLimit,facultyTitles,
+  facultyProfessionalTitleLimit,facultyTitles,publicFacultyIntro,publicFacultyName,
   type FacultyBio,type FacultyChoice,type FacultyDirectoryEntry,type FacultyFileKind,type FacultyProfile,type FacultyRateChange,type FacultyRates,type FacultyTerm} from '../../src/utils/crmFaculty.ts';
 import {matchesEnrollmentProofSignature} from '../../src/utils/enrollmentProofFile.ts';
 import {invalid} from './trustWorkflow.ts';
@@ -38,6 +38,40 @@ async function listFacultyProfiles(db:Client):Promise<FacultyProfile[]>{
   const rows=(await db.query('SELECT value FROM portal_settings WHERE id LIKE :p1 ORDER BY id',['faculty:profile:%'])).rows;
   return rows.map(({value})=>value).filter(profile=>profile.revision);
 }
+function websiteProfile(input:unknown):NonNullable<FacultyProfile['website']>{
+  const {status,intro,years}=record(input);
+  if(status!=='unknown'&&status!=='none'&&status!=='verified'&&status!=='badge'&&status!=='bio')return facultyError();
+  if(intro!==undefined&&(!intro||typeof intro!=='object'||Array.isArray(intro)))return facultyError();
+  const result:NonNullable<FacultyProfile['website']>={status,intro:{}};
+  for(const language of facultyLanguages){
+    const value=intro===undefined?undefined:record(intro)[language];
+    if(value!==undefined)result.intro[language]=string(value,600);
+  }
+  if(years!==undefined)result.years=integer(years,1,100);
+  return result;
+}
+
+export async function publicFacultyById(db:Client,ids:string[],summaryOnly:boolean){
+  const result=new Map<string,{formerBlcu?:true;teacherIntro?:Partial<Record<'zh'|'en'|'id',string>>;teacher:string}>();
+  if(!ids.length)return result;
+  const {rows}=await db.query('SELECT id,value FROM portal_settings WHERE id IN (:p1)',[Array.from(new Set(ids),id=>key('profile',id))]);
+  for(const row of rows){
+    const profile:FacultyProfile=row.value;
+    if(profile?.active!==true||!profile.revision||row.id!==key('profile',profile.id))continue;
+    const website=profile.website;
+    const formerBlcu=website?.status==='badge'||website?.status==='bio';
+    const teacher=publicFacultyName(choice(profile).names);
+    if(summaryOnly){
+      result.set(profile.id,{teacher,...(formerBlcu&&{formerBlcu:true as const})});
+      continue;
+    }
+    const teacherIntro=website?.status==='bio'?publicFacultyIntro(choice(profile).names,website.years):{};
+    result.set(profile.id,{teacher,...(formerBlcu&&{formerBlcu:true as const}),
+      ...(Object.keys(teacherIntro).length&&{teacherIntro})});
+  }
+  return result;
+}
+
 export async function listFacultyChoices(db:Client){
   return (await listFacultyProfiles(db)).filter(profile=>profile.active).map(choice);
 }
@@ -142,7 +176,9 @@ export async function saveFacultyProfile(db:Client,id:string,input:unknown,actor
     }
   }
   const savedEmploymentType=requestedEmploymentType===undefined?prior?.employmentType:employmentType;
+  const website=body.website===undefined?prior?.website:websiteProfile(body.website);
   const next:FacultyProfile={id,category:body.category,active:body.active,content,files,revision:revision+1,
+    ...(website&&{website}),
     ...(savedEmploymentType&&{employmentType:savedEmploymentType})};
   if(prior&&!writes.length&&isDeepStrictEqual(prior,{...next,revision:prior.revision}))return prior;
   if((prior?.revision??0)!==revision)return facultyError('conflict',409);

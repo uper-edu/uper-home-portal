@@ -15,7 +15,7 @@ const detector = new LanguageDetector().addDetector({
     const search=typeof window==='undefined'?'':window.location.search;
     const saved=readSiteLanguagePreference();
     detectedFallback=!requestedSiteLanguage(search)&&!saved;
-    return resolveSiteLanguage(search,saved);
+    return resolveSiteLanguage(search,saved,undefined,typeof window==='undefined'?'':window.location.pathname);
   },
   cacheUserLanguage(language) {
     const fallback=detectedFallback;

@@ -19,7 +19,7 @@ import {
   type Metadata,
 } from "../utils/siteMetadata";
 import { readAdminLanguage } from "../utils/adminLanguagePreference";
-import {requestedSiteLanguage} from '../utils/siteLanguagePreference';
+import {courseLanding,readSiteLanguagePreference,requestedSiteLanguage,resolveSiteLanguage} from '../utils/siteLanguagePreference';
 import {watchPromotionLanguage} from '../utils/promotionLookup';
 import { promotionIdentity } from "../utils/promotionNavigation";
 type Entry = { path: string; priority: number; meta: Metadata };
@@ -174,7 +174,8 @@ export function RouteMetadata() {
     navigate = useNavigate(),
     { i18n } = useTranslation();
   useEffect(() => {
-    if (isPrivatePath(location.pathname)) return;
+    const landing=courseLanding(location.pathname,location.search);
+    if (isPrivatePath(location.pathname)&&!landing) return;
     const search = new URLSearchParams(location.search),
       explicit = requestedSiteLanguage(location.search);
     if (explicit) {
@@ -189,9 +190,8 @@ export function RouteMetadata() {
       if (p && !invalid) return watchPromotionLanguage(search,language=>{
         if (!requestedSiteLanguage(window.location.search)) void i18n.changeLanguage(language);
       });
-      const lang = normalizeSiteLanguage(
-        i18n.resolvedLanguage || i18n.language,
-      );
+      const lang = landing?resolveSiteLanguage(location.search,readSiteLanguagePreference(),undefined,location.pathname)
+        :normalizeSiteLanguage(i18n.resolvedLanguage || i18n.language);
       if (search.get("lang") !== lang) {
         search.set("lang", lang);
         navigate(

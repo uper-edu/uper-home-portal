@@ -79,11 +79,15 @@ export const publicPages: Record<string, { title: Words; description: Words }> =
       ],
     },
     "/hsk": {
-      title: ["HSK Chinese Courses", "Kursus Mandarin HSK", "HSK中文课程"],
+      title: [
+        "HSK 1–4 Chinese Courses | BLCU-Developed Curriculum",
+        "Kursus Mandarin HSK 1–4 | Kurikulum dari BLCU",
+        "HSK 1–4 中文课程 | 北京语言大学研发课程体系",
+      ],
       description: [
-        "Explore UPER Chinese language courses, HSK preparation and learning support.",
-        "Jelajahi kursus Mandarin UPER, persiapan HSK, dan dukungan belajar.",
-        "了解UPER中文课程、HSK备考与学习支持。",
+        "Understand HSK 1–4 learning goals, certificate uses and UPER courses. The curriculum is developed by Beijing Language and Culture University (BLCU).",
+        "Pelajari tujuan kemampuan HSK 1–4, manfaat sertifikat, dan kursus UPER. Kurikulum dikembangkan oleh Beijing Language and Culture University (BLCU).",
+        "了解 HSK 1 至 HSK 4 的能力目标、证书用途与 UPER 课程。课程体系由北京语言大学（BLCU）研发。",
       ],
     },
     "/enrollment": {

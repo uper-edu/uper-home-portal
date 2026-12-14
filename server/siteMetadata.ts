@@ -106,7 +106,7 @@ export function mountMetadataHtml(app: Express, directory: string, db: any, read
       let promotionLanguage:'id'|'en'|'zh'|undefined;
       if(readers?.promotion&&params.get('p')&&!params.has('lang')){try{promotionLanguage=await readers.promotion(params.get('p')!);}catch(error){reportHttpFailure(error,'siteMetadata',503);r.status(503).send('Public information temporarily unavailable');return;}}
       const lang = resolveSiteLanguage(
-        new URLSearchParams(typeof q.query.lang==='string'?{lang:q.query.lang}:{}).toString(),preference,promotionLanguage,
+        params.toString(),preference,promotionLanguage,route,
       );
       let options: Parameters<typeof resolveMetadata>[2] =
         route.toLowerCase() === "/crm" &&
