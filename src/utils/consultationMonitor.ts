@@ -59,6 +59,14 @@ export type MonitorPoint = {
     preview?: string;
     ownerId?: string;
     eventName?: string;
+    sender?: import('./deliveryHealth').SenderType;
+    incidentSize?:number;
+    incidentSeconds?:number;
+    incident?:string;
+    httpStatus?:number;
+    providerCode?:number;
+    requestMs?:number;
+    queueMs?:number;
     attempts?: number;
     recovered?: boolean;
     waitTarget?: number;
@@ -81,6 +89,7 @@ export type MonitorIssue = {
   oldest: string;
   count: number;
   metric: string;
+  incidents?:number;
 };
 export type MonitorSnapshot = {
   environment: string;
@@ -98,8 +107,8 @@ export type MonitorSnapshot = {
 };
 export const monitorMetricGroups = {
   entry: ['new_threads', 'known_source', 'meta_direct', 'organic_web', 'via_website', 'unknown_source'],
-  replies: ['inbound', 'web_completed', 'web_displayed', 'wa_sent', 'wa_delivered', 'reply_pending', 'reply_late', 'delivery_failed', 'delivery_unknown', 'reply_coverage'],
-  staff: ['waiting_human', 'ai_support', 'staff_active', 'staff_near_due', 'staff_overdue', 'closing_window'],
+  replies: ['inbound', 'web_completed', 'web_displayed', 'wa_sent', 'wa_delivered', 'reply_pending', 'reply_late', 'delivery_failed', 'delivery_unknown', 'staff_unknown', 'delivery_burst', 'receipt_wait', 'delivery_backlog', 'reply_coverage'],
+  staff: ['ai_unattended', 'waiting_human', 'ai_support', 'staff_active', 'staff_near_due', 'staff_overdue', 'closing_window'],
   models: ['calls', 'fallback', 'call_failed', 'all_failed', 'p50', 'p95', 'failure_rate'],
   quality: ['review_samples', 'priority_samples', 'review_pass', 'review_issue', 'review_uncertain'],
   leads: ['qualified', 'anonymous', 'linked', 'reachable', 'followup', 'declined', 'identity_pending'],

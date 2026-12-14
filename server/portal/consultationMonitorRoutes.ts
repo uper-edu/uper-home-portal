@@ -105,7 +105,7 @@ export function mountConsultationMonitorRoutes(app:Express){
     const report=await readConsultationMonitor(pool,e,selection,group,now,metric);
     const rows=report.details??[],limit=25;
     const items=rows.slice((page-1)*limit,page*limit);
-    if(items.length&&['delivery_failed','reply_late','reply_pending'].includes(metric)){
+    if(items.length&&['delivery_failed','delivery_unknown','delivery_burst','receipt_wait','staff_unknown','delivery_backlog','ai_unattended','reply_late','reply_pending'].includes(metric)){
       for(const ch of ['whatsapp','web'] as const){
         const selected=items.filter(item=>item.channel===ch&&item.message);
         if(!selected.length)continue;

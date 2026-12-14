@@ -49,10 +49,12 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
         if(row){
           await recordWhatsAppWindow(db,row.conversation_id,status,now);
           const next=advanceDelivery(row.state,status.status as WhatsAppDelivery);
+          // Preserve billing evidence above, but never replay side effects for stale/duplicate status events.
+          if(next===row.state&&row.provider_id)continue;
           await markReceptionDelivery(db,'whatsapp',row.conversation_id,row.id,row.actor,next,now);changes.add(row.conversation_id);
           await db.query('UPDATE whatsapp_messages SET state=:p3,provider_id=:p5,data=JSON_SET(data,\'$.receipt\',CAST(:p4 AS JSON)) WHERE environment=:p1 AND id=:p2',[env,row.id,next,JSON.stringify({at:status.timestamp,errors:status.errors?.map((e:any)=>({code:e.code})),pricing:status.pricing??row.data?.receipt?.pricing,conversation:status.conversation??row.data?.receipt?.conversation}),status.id]);
           if(row.actor==='ai')await markReceptionMessageCoverage(db,row.conversation_id,row.id,row.data?.receptionReplyTo??[],next);
-          if(next==='failed'){
+          if(next==='failed'&&row.state!=='failed'){
             await raiseReceptionHelp(db,'whatsapp',row.conversation_id,'Message delivery needs verification',row.id,undefined,now,{category:'delivery_failure',...(row.actor==='ai'?{pause:'delivery_failure' as const,code:'provider_delivery_failed',recoverOnInbound:true}:{})});
             await db.query("UPDATE whatsapp_conversations SET control='waiting',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND control='ai' AND owner_id IS NULL",[env,row.conversation_id]);
           }

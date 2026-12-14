@@ -95,3 +95,12 @@
 }
 .reception-takeover .admin-page-action {min-width:0;max-width:70%}
 .reception-takeover-subject {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+.reception-workspace .reception-delivery-evidence,.reception-workspace .reception-paused {
+ background:var(--admin-warning-bg);color:var(--admin-warning);border-inline-start:3px solid currentColor;
+}
+.reception-workspace .reception-delivery-evidence[data-tone=danger] {background:var(--admin-danger-bg);color:var(--admin-danger)}
+.reception-delivery-evidence {display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:12px;padding:6px 10px;border-radius:7px;margin-top:5px;text-align:start}
+.reception-delivery-evidence strong {display:inline-flex;align-items:center;gap:5px}
+.reception-delivery-evidence button {margin-inline-start:auto}
+.reception-workspace .reception-paused {flex-wrap:wrap}

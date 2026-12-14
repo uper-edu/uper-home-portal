@@ -2370,6 +2370,7 @@
   "SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE": {
     "sql": "SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE",
     "sources": [
+      "server/portal/reception.ts",
       "server/portal/whatsappDelivery.ts",
       "server/portal/whatsappWorker.ts"
     ]
@@ -4112,6 +4113,12 @@
     "sources": [
       "server/portal/courseUpdateMail.ts",
       "server/portal/whatsappConversations.ts"
+    ]
+  },
+  "SELECT id FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND actor NOT IN ('enrollment','service') AND state IN ('sending','accepted','sent','delivered','read','simulated') AND created_at>=:p3 LIMIT 1": {
+    "sql": "SELECT id FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND actor NOT IN ('enrollment','service') AND state IN ('sending','accepted','sent','delivered','read','simulated') AND created_at>=:p3 LIMIT 1",
+    "sources": [
+      "server/portal/whatsappWorker.ts"
     ]
   },
   "SELECT id FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='in'": {
@@ -8106,6 +8113,12 @@
       "server/portal/whatsappWorker.ts"
     ]
   },
+  "UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND control='waiting' AND owner_id IS NULL": {
+    "sql": "UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND control='waiting' AND owner_id IS NULL",
+    "sources": [
+      "server/portal/reception.ts"
+    ]
+  },
   "UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND owner_id IS NULL": {
     "sql": "UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND owner_id IS NULL",
     "sources": [
@@ -8333,8 +8346,8 @@
       "server/portal/reception.ts"
     ]
   },
-  "UPDATE whatsapp_messages SET state=:p3,provider_id=:p4,data=JSON_SET(data,'$.reason',:p5,'$.retryAt',:p6) WHERE environment=:p1 AND id=:p2": {
-    "sql": "UPDATE whatsapp_messages SET state=:p3,provider_id=:p4,data=JSON_SET(data,'$.reason',:p5,'$.retryAt',:p6) WHERE environment=:p1 AND id=:p2",
+  "UPDATE whatsapp_messages SET state=:p3,provider_id=:p4,data=JSON_SET(JSON_MERGE_PATCH(data,CAST(:p7 AS JSON)),'$.reason',:p5,'$.retryAt',:p6) WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE whatsapp_messages SET state=:p3,provider_id=:p4,data=JSON_SET(JSON_MERGE_PATCH(data,CAST(:p7 AS JSON)),'$.reason',:p5,'$.retryAt',:p6) WHERE environment=:p1 AND id=:p2",
     "sources": [
       "server/portal/whatsappDelivery.ts"
     ]

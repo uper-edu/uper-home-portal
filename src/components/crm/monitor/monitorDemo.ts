@@ -76,7 +76,7 @@ export function makeMonitorDemoConversion(snapshot:MonitorSnapshot,lang:CrmLangu
 const counts:Record<MonitorMetricId,number|null>={
   new_threads:0,known_source:0,meta_direct:0,organic_web:0,via_website:0,unknown_source:0,inbound:0,
   web_completed:54,web_displayed:49,wa_sent:62,wa_delivered:56,reply_pending:4,reply_late:3,delivery_failed:2,
-  delivery_unknown:4,reply_coverage:84,waiting_human:5,ai_support:7,staff_active:9,staff_near_due:3,
+  staff_unknown:3,delivery_burst:3,receipt_wait:6,delivery_backlog:0,ai_unattended:1,delivery_unknown:4,reply_coverage:84,waiting_human:5,ai_support:7,staff_active:9,staff_near_due:3,
   staff_overdue:2,closing_window:3,calls:112,fallback:12,call_failed:11,all_failed:4,p50:5.6,p95:24.2,
   failure_rate:18,review_samples:16,priority_samples:8,review_pass:11,review_issue:3,review_uncertain:2,
   qualified:0,anonymous:0,linked:0,reachable:24,followup:12,declined:5,identity_pending:6,
@@ -85,16 +85,16 @@ const counts:Record<MonitorMetricId,number|null>={
   tokens:32800,billable:18,free:35,billing_missing:3,
 };
 const risk:Partial<Record<MonitorMetricId,'warning'|'danger'>>={
-  reply_pending:'warning',reply_late:'danger',delivery_failed:'danger',delivery_unknown:'warning',
+  reply_pending:'warning',reply_late:'danger',delivery_failed:'danger',delivery_burst:'danger',ai_unattended:'danger',delivery_unknown:'warning',
   staff_near_due:'warning',staff_overdue:'danger',closing_window:'warning',all_failed:'danger',
   failure_rate:'danger',review_issue:'warning',conversion_drop:'warning',meta_failed:'danger',
   meta_pending:'warning',meta_unknown:'warning',billing_missing:'warning',
 };
 const webOnly=new Set<MonitorMetricId>(['organic_web','web_completed','web_displayed']);
-const waOnly=new Set<MonitorMetricId>(['meta_direct','via_website','wa_sent','wa_delivered','delivery_failed','delivery_unknown',
+const waOnly=new Set<MonitorMetricId>(['ai_unattended','delivery_burst','delivery_backlog','staff_unknown','receipt_wait','meta_direct','via_website','wa_sent','wa_delivered','delivery_failed','delivery_unknown',
   'closing_window','billable','free','billing_missing']);
 const categories:Partial<Record<MonitorMetricId,string>>={
-  delivery_failed:'provider_rejected',delivery_unknown:'transport_result_unknown',reply_late:'reply_queued',
+  delivery_failed:'provider_rejected',delivery_unknown:'provider_result_unknown',delivery_burst:'provider_result_unknown',staff_unknown:'provider_result_unknown',receipt_wait:'wa_sent_pending',ai_unattended:'provider_result_unknown',reply_late:'reply_queued',
   reply_pending:'reply_queued',call_failed:'provider_timeout',all_failed:'ai_failure',review_issue:'facts',
   meta_failed:'whatsapp_dataset_missing',meta_blocked:'matching_information_missing',billing_missing:'pricing_receipt_missing',
   awaiting:'partial',unknown_source:'unknown_source',meta_pending:'awaiting_reply',identity_pending:'unverified_contact_matches_existing',
@@ -151,7 +151,7 @@ export function makeMonitorDemo(snapshot:MonitorSnapshot,topic:MonitorTopic,chan
     });
     const category=categories[id],severity=risk[id];
     if(severity&&value&&value>0)issues.push({code:id,group:groupFor(id),metric:id==='conversion_drop'?'orders':id,
-      severity,oldest:iso(now-27*60000),count:unit==='percent'?numerator??0:value});
+      severity,...(id==='delivery_burst'?{incidents:1}:{}),oldest:iso(now-27*60000),count:unit==='percent'?numerator??0:value});
     return {id,value,unit,numerator,denominator,series,breakdown:category&&value?[{label:category,count:value}]:[]};
   });
   issues.sort((a,b)=>Number(b.severity==='danger')-Number(a.severity==='danger')||b.count-a.count);
@@ -167,6 +167,14 @@ export function demoMonitorPoint(metric:MonitorMetricId,lang:CrmLanguage,at:stri
     label:categories[metric],detail:word(lang,preview),simulated:true,
     evidence:{name,preview:word(lang,preview),waitTarget:180,eventName:metric==='meta_failed'?'LeadSubmitted':undefined,attempts:2,businessPhoneLast4:'4821'}};
   if(['reply_late','reply_pending'].includes(metric)){point.value=metric==='reply_late'?248:98;point.detail=undefined;}
+  if(['delivery_unknown','delivery_burst','staff_unknown','receipt_wait','ai_unattended'].includes(metric)){
+    const items:MonitorPoint[]=Array.from({length:value},(_,i)=>({...point,id:'sample-'+i,thread:'sample-thread-'+i,
+      at:iso(Date.parse(at)-[0,34,68,600,610,620][i]*1000),value:metric==='ai_unattended'?600:undefined,
+      evidence:{name:name+' '+(i+1),preview:word(lang,['我帮您核对周末班的具体时间。','Let me check the weekend schedule.','Saya cek jadwal akhir pekan.']),
+        sender:metric==='ai_unattended'||i>=3?'ai':'staff',businessPhoneLast4:'0001',queueMs:20+i,requestMs:410+i*50,
+        ...(metric==='delivery_burst'?{incidentSize:3,incidentSeconds:68}:{})}}));
+    return {items,threads:value,total:value,page:1,limit:25,breakdown:[]};
+  }
   return {items:[point],threads:1,total:Math.min(1,value),page:1,limit:25,breakdown:[]};
 }
 

@@ -1,3 +1,4 @@
+import {deliveryFocus} from '../utils/deliveryHealth';
 import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {AlertCircle,ArrowUpRight,CircleAlert,Clock3,ListFilter,Settings2} from 'lucide-react';
@@ -48,6 +49,17 @@ const detailLabel:Words=['看明细','View records','Lihat catatan'];
 const closeLabel:Words=['关闭','Close','Tutup'];
 
 const reasonLabels:Record<string,Words>={
+  provider_result_unknown:["平台响应未能确认是否接收", "Platform response did not confirm acceptance", "Respons platform belum memastikan penerimaan"],
+  response_unreadable:["平台响应无法解析", "Unreadable response", "Respons tidak terbaca"],
+  interrupted_delivery:["发送中断，结果未知", "Send interrupted, result unknown", "Pengiriman terputus, hasil belum pasti"],
+  dispatch_busy:["请求正在处理", "Request in progress", "Permintaan diproses"],
+  dispatch_queued:["等待提交平台", "Waiting for submission", "Menunggu pengajuan"],
+  wa_sent_pending:["已发出，等待送达", "Sent, awaiting delivery", "Dikirim, menunggu tanda sampai"],
+  wa_accepted_pending:["平台已接收，等待送达", "Accepted, awaiting delivery", "Diterima, menunggu tanda sampai"],
+  staff:["人工", "Staff", "Staf"],
+  ai:["AI", "AI", "AI"],
+  service:["系统", "System", "Sistem"],
+  enrollment:["报名通知", "Enrollment", "Pendaftaran"],
   delivery_failed:['发送已失败，暂无更具体的回执原因','Delivery failed; the receipt has no further reason','Pengiriman gagal; tanda terima tidak memuat alasannya'],
   reply_queued:['来信仍在回复队列','Incoming message is still queued for a reply','Pesan masuk masih mengantre untuk dibalas'],
   meta_unreported:['回传已失败，CRM未收到更具体的原因','Delivery failed; no further reason was recorded','Pengiriman gagal; tidak ada alasan lebih lanjut'],
@@ -73,7 +85,7 @@ const reasonLabels:Record<string,Words>={
   proof_review:['待核款','Payment under review','Pembayaran ditinjau'],
 };
 const statusText=(lang:CrmLanguage,value?:string)=>value?reasonLabels[value]?word(lang,reasonLabels[value]):receptionReasonLabel(value,lang):'—';
-const focusedMetrics=new Set<MonitorMetricId>(['delivery_failed','reply_late','reply_pending','meta_failed']);
+const focusedMetrics=new Set<MonitorMetricId>([...deliveryFocus,'reply_late','reply_pending','meta_failed']);
 const detailLabelFor=(id:MonitorMetricId,lang:CrmLanguage)=>word(lang,focusedMetrics.has(id)
   ? ['查看异常','Inspect issues','Periksa masalah']:detailLabel);
 type DetailPosition={page:number;scroll:number};
@@ -362,7 +374,8 @@ function MonitorWorkspace({employee,lang,setLang}:{employee:CrmEmployee;lang:Crm
                   <div className="monitor-issue-heading">{metricName(m,'issue')}<span>{word(lang,issueScope(id))}</span></div>
                   <strong className="monitor-issue-count"><AlertCircle size={18} aria-hidden="true"/>{rate?valueText(m):new Intl.NumberFormat(lang).format(issue.count)}
                     {!rate&&<small>{word(lang,issueUnit(id))}</small>}</strong>
-                  <p>{id==='failure_rate'?t(`${m.numerator} / ${m.denominator} 次处理失败`,`${m.numerator} of ${m.denominator} processes failed`,`${m.numerator} dari ${m.denominator} proses gagal`):
+                  <p>{issue.incidents?t(`涉及 ${issue.incidents} 次集中异常`,`${issue.incidents} incidents`,`${issue.incidents} insiden`):
+                    id==='failure_rate'?t(`${m.numerator} / ${m.denominator} 次处理失败`,`${m.numerator} of ${m.denominator} processes failed`,`${m.numerator} dari ${m.denominator} proses gagal`):
                     id==='conversion_drop'?t(`本期 ${m.numerator} 笔，上期 ${m.denominator} 笔成熟订单`,`Mature orders: ${m.numerator} this period, ${m.denominator} previous`,`Pesanan matang: ${m.numerator} periode ini, ${m.denominator} sebelumnya`):
                     t('最早记录 ','Earliest record ','Catatan paling awal ')+formatCrmEventTime(issue.oldest)}</p>
                   <div className="monitor-card-action"><button className="monitor-inline" type="button" onClick={()=>showIssue(issue)}>{detailLabelFor(issue.metric as MonitorMetricId,lang)}<ArrowUpRight size={14}/></button></div>
@@ -450,10 +463,13 @@ function MonitorDetails({metric,tone,demoPoint,filter,lang,light,canReview,resto
     metric==='delivery_failed'?t('定位失败消息','Locate failed message','Temukan pesan gagal'):t('打开会话','Open conversation','Buka percakapan');
   const next=metric==='meta_failed'?t('核对回传目标和平台回执','Check the destination and Meta receipt','Periksa tujuan dan tanda terima Meta'):
     replyWait?t('核对原来信和等待阶段','Inspect the original message and waiting stage','Periksa pesan asli dan tahap tunggu'):
+    metric==='ai_unattended'?t('核实原消息，接手或恢复后续接待','Check the message before takeover or recovery','Periksa pesan sebelum mengambil alih atau memulihkan'):
+    metric==='delivery_backlog'?t('核对队列等待和平台请求耗时','Check queue and request times','Periksa waktu antre dan permintaan'):
+    metric!=='delivery_failed'?t('请核对原消息和最新回执，避免重复发送','Check the original and latest receipt. Avoid resending.','Cek pesan asli dan tanda terima terbaru. Hindari pengiriman ulang.'):
     t('核对失败回执和后续有无送达','Check the failure and any later delivery','Periksa kegagalan dan pengiriman berikutnya');
   const reason=(p:MonitorPoint)=>{
     const label=statusText(lang,p.detail||p.label);
-    if(!replyWait)return label;
+    if(!replyWait)return label+(p.value!=null&&['delivery_backlog','receipt_wait','ai_unattended'].includes(metric)?' · '+p.value+' s':'');
     return label+' · '+t(`已等 ${p.value} 秒，目标 ${p.evidence?.waitTarget} 秒`,`Waiting ${p.value} s, target ${p.evidence?.waitTarget} s`,`Menunggu ${p.value} dtk, target ${p.evidence?.waitTarget} dtk`);
   };
   const open=(p:MonitorPoint)=>demoPoint?<span className="monitor-muted">{t('演示样例','Demo example','Contoh demo')}</span>:<Link to={navigateTo(p)} state={anomaly?{fromMonitor:true}:undefined} onClick={()=>{
@@ -484,6 +500,11 @@ function MonitorDetails({metric,tone,demoPoint,filter,lang,light,canReview,resto
       <ol className="monitor-drill-list">{list.items.map(p=><li key={p.id}>
         <div className="monitor-drill-row-top"><strong>{p.evidence?.name||word(lang,channels[p.channel])}</strong><span>{word(lang,channels[p.channel])}{p.channel==='whatsapp'?' · '+(p.evidence?.businessPhoneLast4?'•••• '+p.evidence.businessPhoneLast4:t('业务号未记录','Business number not recorded','Nomor bisnis tidak tercatat')):''} · {formatCrmEventTime(p.at)}</span></div>
         {p.evidence?.preview&&<blockquote>{p.evidence.preview}</blockquote>}
+        {p.evidence?.sender&&<p>{statusText(lang,p.evidence.sender)}
+          {p.evidence.incidentSize&&' · '+p.evidence.incidentSeconds+' s / '+p.evidence.incidentSize+' '+word(lang,issueUnit(metric))}
+          {p.evidence.queueMs!=null&&' · '+t('排队 ','Queued ','Antre ')+p.evidence.queueMs+' ms'}
+          {p.evidence.requestMs!=null&&' · '+t('请求 ','Request ','Permintaan ')+p.evidence.requestMs+' ms'}
+          {p.evidence.httpStatus&&' · HTTP '+p.evidence.httpStatus}{p.evidence.providerCode&&' · Meta '+p.evidence.providerCode}</p>}
         {p.evidence?.eventName&&<p>{p.evidence.eventName} · {t(`尝试 ${p.evidence.attempts} 次`,`${p.evidence.attempts} attempts`,`${p.evidence.attempts} percobaan`)}</p>}
         <div className="monitor-drill-row-evidence"><AdminStatus tone={tone} showDot={false}>{reason(p)}</AdminStatus>
           {p.evidence?.recovered&&<AdminStatus tone="success" showDot={false}>{t('同一来信后续已获送达回复','A later reply to the same message was delivered','Balasan berikutnya untuk pesan yang sama telah sampai')}</AdminStatus>}

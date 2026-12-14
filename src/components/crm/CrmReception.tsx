@@ -1,3 +1,4 @@
+import {formatConversationTime} from '../../utils/receptionMessageTime';
 import {ReceptionPermissionInquiry} from './ReceptionPermissionInquiry';
 import {selectedInquiry,inquiryAvailable} from '../../utils/contactInquiry';
 import type {ContactTopic} from '../../utils/contactPreferences';
@@ -90,6 +91,7 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
  const monitorBack=()=>navigation.state?.fromMonitor?navigate(-1):navigate('/monitor?lang='+lang);
  const standalone=isInboxPath(location.pathname)||new URLSearchParams(location.search).get('reception')==='standalone';
  const mobile=useReceptionViewport(standalone),modePopup=useReceptionPopover('end');
+ const [restore,setRestore]=useState<{key:string;revision:number}>();
  const [newer,setNewer]=useState(false);
  const [search,setSearch]=useState(''),[sort,setSort]=useState<string>(()=>{try{return localStorage.getItem('reception-sort:'+actorId)==='recent'?'recent':'priority';}catch{return 'priority';}}),[selected,setSelected]=useState(()=>new URLSearchParams(location.search).get('thread')??''),[pane,setPane]=useState<'list'|'chat'|'context'>(()=>standalone&&selected?'chat':'list');
  const [drafts,setDrafts]=useReceptionDrafts(actorId,selected,onDraftChange);
@@ -162,14 +164,23 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
  const canTarget=!!detail?.canReply&&!recordFocus&&!['stopped','closed','unknown'].includes(work.state)&&(mine||work.canClaim);
  // Only the explicitly labelled single-question shortcut can target a question on takeover.
  const takeoverIssue=canTarget&&openIssues.length===1&&windowState==='open'?openIssues[0]:undefined;
+ const pause=c?.automation?.paused;
+ const technicalPause=c?.channel==='whatsapp'&&c.mode==='auto'&&!c.ownerId&&
+   ['delivery_unknown','delivery_failure','ai_failure'].includes(pause?.kind);
+ const blockedRecovery=!!c?.contactReviewPending||openIssues.some(i=>i.blocking||
+   ['human_requested','business_action','customer_message'].includes(i.category)||
+   i.category==='delivery_failure'&&pause?.messageId&&i.evidenceId!==pause.messageId);
+ const mayRecover=technicalPause&&!!detail.canReply&&!detail.replyOnly&&c.service?.canResume&&!blockedRecovery;
+ useEffect(()=>{if(restore&&(restore.key!==selected||restore.revision!==c?.revision||!mayRecover||frozen))setRestore(undefined);},[restore,selected,c?.revision,mayRecover,frozen]);
+ function requestRestore(){if(mayRecover&&!busy&&!frozen&&!uncertain){stopFollowing();setRestore({key:selected,revision:c.revision});}}
  const replyMode=receptionModeControl({...c,canReply:detail?.canReply&&!detail?.replyOnly},actorId);
- function changeReplyMode(manual:boolean){if(frozen||busy||uncertain)return;const action=receptionModeAction({...c,canReply:detail?.canReply},actorId,manual,!!activeHelp,canReturn);if(action==='confirm'){stopFollowing();setReturnAuto(true);}else if(action)void mutate('actions',{action,mode:manual?'manual':'auto'});modePopup.panel.current?.hidePopover();}
- const shortTime=(value:unknown)=>{const date=value instanceof Date?value:typeof value==='string'?crmInstant(value):null;if(!date)return '—';const same=date.toDateString()===new Date(now).toDateString();return same?date.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false}):date.toLocaleDateString('en-CA',{month:'2-digit',day:'2-digit'})+' '+date.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false});};
+ function changeReplyMode(manual:boolean){if(frozen||busy||uncertain)return;const action=receptionModeAction({...c,canReply:detail?.canReply},actorId,manual,!!activeHelp,canReturn);if(action==='resume'&&technicalPause)requestRestore();else if(action==='confirm'){stopFollowing();setReturnAuto(true);}else if(action)void mutate('actions',{action,mode:manual?'manual':'auto'});modePopup.panel.current?.hidePopover();}
+ const shortTime=(value:unknown)=>formatConversationTime(value,now);
  const channelName=(v:string)=>v==='web'?t('官网 Chat','Website Chat','Chat situs'):'WhatsApp';
  const sourceName=(value:any)=>{if(value?.kind==='direct')return t('直接进入','Direct entry','Masuk langsung');if(value?.source_type==='ad')return t('Meta广告（来源声明）','Meta ad (reported)','Iklan Meta (dilaporkan)');const name=value?.parameters?.utm_source??value?.utm_source??value?.platform;return typeof name==='string'?name:t('已保留来源证据','Source evidence retained','Bukti sumber tersimpan');};
  const reactions=useMemo(()=>receptionReactionSummary(detail?.messages??[]),[detail?.messages]);
 
- const stateName=(v:string)=>({waiting:t('待接手','Needs help','Perlu bantuan'),claimed:t('处理中','Handling','Ditangani'),replied:t('已人工回复','Staff replied','Staf membalas'),resolved:t('已解决','Resolved','Selesai'),simulated:t('仅模拟','Simulated','Simulasi'),unknown:t('结果未知','Result unknown','Hasil belum diketahui'),failed:t('发送失败','Failed','Gagal'),pending:t('待发送','Queued','Antrean'),sent:t('已发送','Sent','Terkirim'),accepted:t('平台已接受','Platform accepted','Diterima platform'),delivered:t('已送达','Delivered','Sampai'),read:t('已读','Read','Dibaca'),completed:t('已保存','Saved','Tersimpan'),saved:t('已保存','Saved','Tersimpan'),received:t('已接收','Received','Diterima'),cancelled:t('已取消','Cancelled','Dibatalkan')} as Record<string,string>)[v]??v;
+ const stateName=(v:string)=>({waiting:t('待接手','Needs help','Perlu bantuan'),claimed:t('处理中','Handling','Ditangani'),replied:t('已人工回复','Staff replied','Staf membalas'),resolved:t('已解决','Resolved','Selesai'),simulated:t('仅模拟','Simulated','Simulasi'),unknown:t('发送未确认','Send unconfirmed','Pengiriman belum pasti'),failed:t('发送失败','Failed','Gagal'),pending:t('待发送','Queued','Antrean'),sent:t('已发出 · 等待送达回执','Sent · Awaiting delivery receipt','Dikirim · Menunggu tanda sampai'),accepted:t('平台已接收 · 等待送达回执','Accepted · Awaiting delivery receipt','Diterima · Menunggu tanda sampai'),delivered:t('已送达','Delivered','Sampai'),read:t('已读','Read','Dibaca'),completed:t('已保存','Saved','Tersimpan'),saved:t('已保存','Saved','Tersimpan'),received:t('已接收','Received','Diterima'),cancelled:t('已取消','Cancelled','Dibatalkan')} as Record<string,string>)[v]??v;
  const notice=(message:string)=>marketingRestriction(message,lang)??({reception_link_unavailable:t('链接或订单状态已变化，请重新选择快捷链接。','Link or order changed. Select the link again.','Tautan atau pesanan berubah. Pilih kembali tautan.'),contact_review_required:t('请先核对客户是否要求停止联系，草稿已保留。','Review the customer contact instruction first; your draft is kept.','Periksa permintaan kontak pelanggan dahulu; draf tersimpan.'),customer_request_required:t('暂无对应客户请求或订阅。','No matching customer request or subscription.','Belum ada permintaan atau langganan yang sesuai.'),contact_stopped:t('客户已要求停止此类联系。','The customer stopped this type of contact.','Pelanggan menghentikan jenis kontak ini.'),customer_request_unavailable:t('此请求已处理或正在发送，请核对原结果。','This request is handled or sending. Check its original result.','Permintaan telah ditangani atau sedang dikirim. Periksa hasil aslinya.'),reception_already_taken:t('已有同事接手，请查看最新状态。','A colleague has taken this request. Refresh its status.','Permintaan sudah ditangani rekan. Periksa status terbaru.'),reception_changed:t('状态已改变，草稿已保留，请核对后继续。','Status changed. Your draft is kept; review before continuing.','Status berubah. Draf tersimpan; periksa sebelum melanjutkan.'),reception_claim_required:t('请先接手当前会话。','Take over this conversation first.','Ambil percakapan ini terlebih dahulu.'),reception_contact_stopped:t('客户已停止联系，此处不能解除限制。','Contact is stopped; this control cannot remove the restriction.','Kontak dihentikan; kontrol ini tidak dapat menghapus pembatasan.'),reception_finish_required:t('请使用结束接待并恢复自动。','Use End service and resume automatic replies.','Gunakan Akhiri layanan dan lanjutkan otomatis.'),reception_resolve_first:t('请先记录当前求助的处理结果。','Record the current help outcome first.','Catat hasil bantuan saat ini terlebih dahulu.'),reception_reply_too_long:t('草稿已达长度限制，请缩短后再添加表情。','The draft is at its length limit. Shorten it before adding emoji.','Draf telah mencapai batas panjang. Persingkat sebelum menambahkan emoji.'),reception_reply_pending:t('尚未确认回复送达；恢复自动时须保留未完成求助。','Reply delivery is not confirmed; keep unfinished help when resuming automatic replies.','Balasan belum dipastikan sampai; simpan bantuan yang belum selesai saat melanjutkan otomatis.'),reception_reply_required:t('尚无送达的人工回复，不能记为成功解决。','No staff reply has been delivered; this cannot be marked resolved.','Belum ada balasan staf yang sampai; belum dapat ditandai selesai.'),reception_conclusion_required:t('请填写处理结论。','Enter a handling conclusion.','Isi kesimpulan penanganan.'),reception_verification_required:t('请填写已核实的具体信息。','Enter the specific verified information.','Isi informasi spesifik yang sudah diverifikasi.'),reception_issue_unavailable:t('该问题状态已改变，请刷新核对。','This question has changed. Refresh and review.','Status pertanyaan berubah. Segarkan dan periksa.'),reception_evidence_not_loaded:t('原消息不在当前加载范围内。','The original message is outside the loaded range.','Pesan asli di luar rentang yang dimuat.'),reception_forbidden:t('你无权执行此操作。','You cannot perform this action.','Anda tidak berhak melakukan tindakan ini.'),reception_unavailable:t('暂时无法读取接待服务。','Reception is temporarily unavailable.','Layanan percakapan sementara tidak tersedia.'),whatsapp_template_required:whatsappNotice('whatsapp_template_required',lang)} as Record<string,string>)[message]??t('操作未完成，请刷新核对；输入已保留。','Could not complete the action. Refresh and check; your input is kept.','Tindakan belum selesai. Segarkan dan periksa; masukan tersimpan.');
  const historyRequest=useRef<AbortController|null>(null);
  useEffect(()=>{const timer=setTimeout(()=>{setSearchQuery(search);setPage(1);},250);return()=>clearTimeout(timer);},[search]);
@@ -233,7 +244,7 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
  const [confirmation,setConfirmation]=useState<{key:string;revision:number;charge:NonNullable<ReturnType<typeof sendCharge>>;text:string;resolve:(ok:boolean)=>void}>();
  useEffect(()=>{if(!confirmation)return;return ()=>confirmation.resolve(false);},[confirmation]);
  useEffect(()=>{if(confirmation&&(selected!==confirmation.key||c?.revision!==confirmation.revision||frozen))setConfirmation(undefined);},[selected,c?.revision,frozen,confirmation]);
- const followPaused=!!confirmation||frozen||busy||!!uncertain||!!dialog||!!draftReplacement||!!recordFocus;
+ const followPaused=!!restore||!!confirmation||frozen||busy||!!uncertain||!!dialog||!!draftReplacement||!!recordFocus;
  const latestAutoReply=useMemo(()=>receptionFollowTarget(list?.followTarget?[list.followTarget]:[]),[list]);
  const followDescription=followPaused
   ?t('处理完当前操作后，继续自动打开有新 AI 回复的会话。','Automatically opens conversations with new AI replies after the current action.','Percakapan dengan balasan AI baru akan terbuka otomatis setelah tindakan saat ini selesai.')
@@ -374,11 +385,20 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
  const transcript=useMemo(()=>!detail?null:(
   <div ref={messages} className="reception-messages" role="log" aria-label={t('对话消息','Conversation messages','Pesan percakapan')} onScroll={()=>{const n=messages.current;if(n){stick.current=n.scrollHeight-n.scrollTop-n.clientHeight<60;if(stick.current)setNewer(false);else if(!recordFocus&&!detail.historyExpanded)setDetail((old:any)=>old&&old.thread.id===c.id?{...old,historyExpanded:true}:old);}}}>{!recordFocus&&detail.hasOlder&&<AdminPageAction className="reception-history-load" icon={History} loading={historyLoading} label={historyLoading?t('正在加载…','Loading…','Memuat…'):t('加载更早消息','Load earlier messages','Muat pesan sebelumnya')} onClick={()=>void older()}/>}{shownMessages.filter((m:any)=>m.kind!=='reaction').map((m:any)=>{const messageIssues=receptionMessageIssues(h,m),focused=recordFocus?.kind==='message'&&recordFocus.id===m.id;return <article key={m.id} ref={focused?focusedNode:undefined} data-monitor-focus={focused||undefined} data-message-id={m.id} data-needs-attention={messageIssues.length>0||undefined} data-tone={messageIssues.length?receptionAttentionTone(work.state,messageIssues):undefined} tabIndex={-1} className="reception-message" data-direction={m.direction} aria-label={m.direction==='note'?t('内部备注，仅团队可见','Internal note, team only','Catatan internal, hanya tim'):undefined}>
      {focused&&<span className="reception-record-marker"><AlertCircle size={14}/>{contactEvidence?t('联系许可 · 客户原话','Permission · Original message','Izin · Pesan asli'):m.direction==='in'?t('监控定位 · 原始来信','From monitor · Original message','Dari pemantauan · Pesan asli'):t('监控定位 · 目标回复','From monitor · Target reply','Dari pemantauan · Balasan tujuan')}</span>}
-     {focused&&m.state==='failed'&&<small className="reception-record-reason">{m.data?.reason?receptionReasonLabel(m.data.reason,lang):t('发送失败，暂无更具体的回执原因','Delivery failed; no further receipt reason','Pengiriman gagal; tidak ada alasan terperinci')}</small>}
      {m.direction==='note'&&<header className="reception-note-header"><span className="admin-status" data-tone="warning"><LockKeyhole size={13}/>{t('仅内部可见','Internal only','Hanya internal')}</span><span>{m.data?.employeeName??m.actor}</span><time title={formatCrmEventTime(m.created_at)}>{shortTime(m.created_at)}</time></header>}
      <div className="reception-bubble">
       <ReceptionMessageAttention issues={messageIssues} state={work.state} lang={lang} selected={note?[]:explicit} windowState={windowState} onInspect={inspectIssue}/>
      <div className="reception-message-content">{isReceptionAttachment(m)&&<div className="reception-attachment"><FileX size={19}/><div><strong>{m.data?.media?.filename||({image:t('图片','Image','Gambar'),audio:t('语音','Audio','Audio'),video:t('视频','Video','Video'),sticker:t('贴纸','Sticker','Stiker')} as Record<string,string>)[m.kind]||t('附件','Attachment','Lampiran')}</strong><small>{t('暂不支持读取内容','Content cannot be read yet','Isi belum dapat dibaca')}{m.data?.media?.mime?' · '+m.data.media.mime:''}</small></div></div>}{m.body&&<MessageBody text={m.body}/>}{m.direction==='out'&&m.kind==='interactive'&&<WhatsAppInteractiveMessage value={m.data?.interactive}/>}</div></div>
+     {c.channel==='whatsapp'&&m.direction==='out'&&['unknown','failed'].includes(m.state)&&
+      <div className="reception-delivery-evidence" data-tone={m.state==='failed'?'danger':'warning'}>
+       <strong><AlertCircle size={14} aria-hidden="true"/>{m.data?.reason?receptionReasonLabel(m.data.reason,lang):stateName(m.state)}</strong>
+       <span>{m.state==='unknown'?t('客户可能已收到，请先核对，勿重复发送。','The customer may have received this. Check before resending.','Pelanggan mungkin sudah menerima. Periksa sebelum mengirim ulang.'):
+        t('请核对失败原因和后续回复。','Check the failure and any later replies.','Periksa penyebab kegagalan dan balasan berikutnya.')}</span>
+       {m.data?.dispatchHistory?.slice(-1).map((a:any)=><small key={a.number}>
+        {t('排队 ','Queued ','Antre ')}{a.queueMs??'—'} ms · {t('平台请求 ','Request ','Permintaan ')}{a.requestMs??'—'} ms
+       </small>)}
+       {!recordFocus&&<button type="button" className="admin-page-action" disabled={detailLoading} onClick={()=>void read(selected)}>{t('刷新状态','Refresh status','Perbarui status')}</button>}
+      </div>}
      {m.direction!=='note'&&<span className="reception-message-meta">{m.direction!=='in'&&<span className="reception-author" title={m.actor==='ai'?t('AI自动生成回复，详见后台记录','AI-generated reply; retained in the backend record','Balasan dibuat AI; tersimpan di catatan backend'):(m.data?.employeeName??m.actor)+' · '+m.actor}>{m.actor==='ai'?<><Bot size={13} aria-hidden="true"/>{t('AI 助手','AI assistant','Asisten AI')}</>:m.actor===actorId?t('我','Me','Saya'):m.actor==='enrollment'?t('报名通知','Enrollment update','Pembaruan pendaftaran'):m.actor==='service'?t('系统','System','Sistem'):m.data?.employeeName??m.actor}</span>}{m.direction==='out'&&c.channel==='whatsapp'&&<WhatsAppFeeBadge value={m.billing??(m.state==='simulated'?{state:'simulation'}:undefined)} lang={lang}/>}<time title={formatCrmEventTime(m.created_at)}>{shortTime(m.created_at)}</time>{m.direction==='out'&&<span title={stateName(m.state)}>{stateName(m.state)} {['delivered','read'].includes(m.state)&&<CheckCheck size={13}/>}</span>}
       {mine&&canTarget&&messageIssues.length===1&&(note||!explicit.includes(messageIssues[0].id))&&windowState!=='unavailable'&&
        <button type="button" className="reception-quick-answer" disabled={frozen||busy||!!uncertain} onClick={()=>void replyToIssue(messageIssues[0].id)}>
@@ -386,7 +406,7 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
        </button>}
      </span>}{reactions.get(m.provider_id)?.emoji&&<span className="reception-reaction" title={t('客户表情回应','Customer reaction','Reaksi pelanggan')} aria-label={t('客户表情回应','Customer reaction','Reaksi pelanggan')}>{reactions.get(m.provider_id).emoji}</span>}
     </article>;})}</div>
- ),[detail,contactEvidence,recordFocus,recordEvidence,historyLoading,lang,mine,actorId,selected,frozen,busy,uncertain,issueTargets,note,canTarget,windowState,isLight,work.state,query,new Date(now).toDateString()]);
+ ),[detail,contactEvidence,recordFocus,recordEvidence,historyLoading,detailLoading,read,lang,mine,actorId,selected,frozen,busy,uncertain,issueTargets,note,canTarget,windowState,isLight,work.state,query,new Date(now).toDateString()]);
  const backToList=<button type="button" className="reception-mobile-back" onClick={()=>{stopFollowing();setPane('list');}} aria-label={t('返回列表','Back to list','Kembali ke daftar')}><ArrowLeft size={21}/></button>;
  return <section className="reception-workspace" data-theme={isLight?'light':'dark'} data-pane={pane} data-standalone={standalone||undefined}>
   <ReceptionToolbar mobileTools={mobile?listTools:null} guide={guide} lang={lang} actorId={actorId} isLight={isLight} standalone={standalone}
@@ -429,6 +449,13 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
     {recordFocus?.kind==='message'&&recordEvidence?.error&&<p className="reception-record-notice" role="alert">{recordError}</p>}
     {transcript}
     {newer&&!recordFocus&&<button type="button" className="reception-jump" onClick={jumpToLatest}><ArrowDown size={14}/>{t('有新消息','New messages','Pesan baru')}</button>}
+    {!recordFocus&&technicalPause&&<div className="reception-takeover reception-paused" role="status">
+      <span><strong>{t('AI 已暂停','AI paused','AI dijeda')}</strong> · {shortTime(pause.at)} · {blockedRecovery?
+        t('请先核对联系许可或待处理问题','Review permissions or pending issues first','Periksa izin atau masalah tertunda dahulu'):
+        pause.kind==='delivery_unknown'?t('上一条发送未确认，请勿重发','Previous send unconfirmed. Do not resend.','Pengiriman sebelumnya belum pasti. Jangan kirim ulang.'):
+        receptionReasonLabel(pause.code,lang)}</span>
+      {mayRecover&&<button type="button" className="admin-page-action" disabled={busy||frozen||!!uncertain} onClick={requestRestore}>{t('恢复后续接待','Resume for new messages','Lanjutkan untuk pesan baru')}</button>}
+     </div>}
     {!recordFocus&&work.state==='colleague'&&detail.canTakeOver&&<div className="reception-takeover reception-handover">
      <span>{t('当前接待人：','Currently handled by ','Sedang ditangani oleh ')}{c.ownerId}</span>
      <button type="button" className="admin-page-action" disabled={frozen||busy||!!uncertain} onClick={()=>{stopFollowing();setHandover({key:selected,owner:c.ownerId,revision:c.revision});}}>{t('接手会话','Take over','Ambil alih')}</button>
@@ -525,6 +552,15 @@ export function CrmReception({lang,isLight,actorId,onDraftChange=()=>{}}:{lang:C
    onCancel={()=>setConfirmation(undefined)} onConfirm={()=>{confirmation.resolve(true);setConfirmation(undefined);}}>
    <div className="reception-confirm-message"><strong>{t('消息预览','Message preview','Pratinjau pesan')}</strong><p>{confirmation.text}</p></div>
   </AdminConfirmation>}
+  {restore&&restore.key===selected&&mayRecover&&<AdminDiscardDialog isLight={isLight} lang={lang} announceDescription
+   title={t('恢复 AI 接待新来信？','Resume AI for new messages?','Lanjutkan AI untuk pesan baru?')}
+   description={t('请先核对原消息。恢复后仅处理新来信，保留待核实问题，不重发旧消息。','Check the original first. Only new messages will be handled. Open issues stay open and earlier messages will not be resent.','Periksa pesan asli dahulu. Hanya pesan baru yang ditangani. Masalah tetap terbuka dan pesan lama tidak dikirim ulang.')}
+   keepLabel={t('取消','Cancel','Batal')} discardLabel={t('确认恢复','Resume','Lanjutkan')}
+   onKeep={()=>setRestore(undefined)} onDiscard={()=>{
+     setRestore(undefined);
+     if(busy||frozen||uncertain||restore.key!==selectedRef.current||restore.key!==c.channel+'/'+c.id||restore.revision!==c.revision)return;
+     void mutate('actions',{action:'resume',confirmed:true,continuePending:false});
+   }}/>}
   {handover&&handover.key===selected&&c&&<AdminDiscardDialog isLight={isLight} lang={lang} announceDescription
    title={t('接手与 '+displayName(c)+' 的会话？','Take over the chat with '+displayName(c)+'?','Ambil alih percakapan dengan '+displayName(c)+'?')}
    description={t(handover.owner+' 正在接待。确认后由你回复，对方将变为只读。客户归属不变，系统不会自动发送消息。请先查看最新消息，避免重复回复。',handover.owner+' is handling this chat. Only you can reply after the handover. The customer owner stays the same. No message will be sent. Check the latest messages before replying.',handover.owner+' sedang menangani percakapan ini. Setelah diambil alih, hanya Anda yang dapat membalas. Pemilik pelanggan tidak berubah. Tidak ada pesan yang dikirim otomatis. Periksa pesan terakhir sebelum membalas.')}

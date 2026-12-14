@@ -1,3 +1,4 @@
+import {freshReviewedTurn,safeToRecover} from './whatsappRecovery.ts';
 import {defaultWorkerConcurrency} from '../../src/utils/whatsapp.ts';
 import {observeWait,observeQueue} from '../observability/aiCapacity.ts';
 import {reportFailure} from '../failures.ts';
@@ -55,18 +56,8 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     if(!jobs.length)return;
     const reception=await receptionThread(db,'whatsapp',row.id,false,true);
     const settings=await readWhatsAppSettings(db),pause=reception?.data.automation?.paused;
-    if(row.control==='waiting'&&reception?.mode==='auto'&&!reception.owner_id&&!row.owner_id&&pause?.recoverOnInbound&&jobs.some((j:any)=>(crmInstant(j.created_at)?.getTime()??0)>(crmInstant(pause.at)?.getTime()??Infinity))){
-      const identity=(await db.query('SELECT data FROM whatsapp_identities WHERE environment=:p1 AND id=:p2',[env,row.identity_id])).rows[0]?.data;
-      const allowed=settings.mode!=='test'||settings.testRecipients.includes(identity?.bsuid)||settings.testRecipients.includes(identity?.waId);
-      const credential=allowed&&settings.mode!=='simulation'?await whatsAppCredential(db,settings):undefined;
-      if(allowed&&(settings.mode==='simulation'||credential?.accessToken)){
-        reception.data.automation={version:receptionServicePolicy,resumedAt:clock.toISOString(),resumedBy:'new-inbound'};
-        await saveReception(db,reception);await receptionActivity(db,reception,'system','automation.recovered','recover:'+jobs[0].id,{code:pause.code,evidenceMessageIds:jobs.map((j:any)=>j.message_id)},row.lead_id);
-        await db.query("UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2",[env,row.id]);row.control='ai';row.revision++;
-      }
-    }
     const serviceInput={channel:'whatsapp',control:row.control,mode:reception?.mode,ownerId:row.owner_id||reception?.owner_id,help:reception?.data.help,automation:reception?.data.automation};
-    const service=receptionServiceState(serviceInput);
+    let service=receptionServiceState(serviceInput);
     let combinedReview=false;
     if(reception?.data.contactReviewVersion===1){
       const current=(await db.query("SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) ORDER BY created_at,id",[env,row.id,JSON.stringify(jobs.map((j:any)=>j.message_id))])).rows;
@@ -82,6 +73,27 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
       }
     }
     if(!combinedReview&&reception?.data.contactReviewVersion===1){const contact=await currentContact(db,row.lead_id);if(!contactServiceReplyAllowed(contact?.profile,jobs.map((j:any)=>j.message_id),reception.data.contactServiceReturn)){await deferReceptionMessages(db,row.id,jobs.map((j:any)=>j.message_id),'contact_stopped');return;}}
+    // A new request is considered only after contact review. An uncertain delivery
+    // never authorizes live auto-recovery or replay of previously deferred jobs.
+    const trial=!!pause?.messageId&&pause.kind==='delivery_unknown'&&settings.mode==='simulation';
+    if(reception&&pause&&(trial||pause.kind!=='delivery_unknown'&&pause.recoverOnInbound)&&
+       row.control==='waiting'&&reception.mode==='auto'&&!reception.owner_id&&!row.owner_id){
+      const current=(await db.query("SELECT id,direction,body,kind,data,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_CONTAINS(:p3,JSON_QUOTE(id)) ORDER BY created_at,id",[env,row.id,JSON.stringify(jobs.map((j:any)=>j.message_id))])).rows;
+      // An inbound webhook can arrive after a later reply. Do not lift the pause for an old turn.
+      if(freshReviewedTurn(current,jobs,pause.at,clock)&&await safeToRecover(db,reception,row)&&
+         !(await db.query("SELECT id FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND actor NOT IN ('enrollment','service') AND state IN ('sending','accepted','sent','delivered','read','simulated') AND created_at>=:p3 LIMIT 1",[env,row.id,crmInstant(pause.at)])).rows.length){
+        const identity=(await db.query('SELECT data FROM whatsapp_identities WHERE environment=:p1 AND id=:p2',[env,row.identity_id])).rows[0]?.data;
+        const allowed=settings.mode!=='test'||settings.testRecipients.includes(identity?.bsuid)||settings.testRecipients.includes(identity?.waId);
+        const credential=allowed&&settings.mode!=='simulation'?await whatsAppCredential(db,settings):undefined;
+        if(allowed&&(settings.mode==='simulation'||credential?.accessToken)){
+          reception.data.automation={version:receptionServicePolicy,resumedAt:clock.toISOString(),resumedBy:'new-inbound'};
+          await saveReception(db,reception);
+          await receptionActivity(db,reception,'system','automation.recovered','recover:'+jobs[0].id,{code:pause.code,messageId:pause.messageId,evidenceMessageIds:jobs.map((j:any)=>j.message_id)},row.lead_id);
+          await db.query("UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2",[env,row.id]);row.control='ai';row.revision++;
+          service=receptionServiceState({...serviceInput,control:row.control,automation:reception.data.automation});
+        }
+      }
+    }
     if(!service.canGenerate){await deferReceptionMessages(db,row.id,jobs.map((j:any)=>j.message_id),service.code??'manual');return;}
     for(const j of jobs)await db.query("UPDATE whatsapp_jobs SET state='processing',claimed_at=:p3 WHERE environment=:p1 AND id=:p2",[env,j.id,clock]);
     const messages=(await db.query("SELECT id,direction,body,kind,data,created_at,actor FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction IN ('in','out') AND kind<>'reaction' AND state NOT IN ('failed','cancelled','pending','sending','unknown') ORDER BY created_at DESC,id DESC LIMIT 30",[env,row.id])).rows.reverse().filter((m:any)=>!['enrollment_prefill','enrollment_notice_permission'].includes(m.data?.purpose));

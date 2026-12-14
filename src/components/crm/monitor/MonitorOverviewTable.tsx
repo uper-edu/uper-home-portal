@@ -8,7 +8,7 @@ import {metricGuide,word,type Words} from './monitorText';
 const sessionUnit:Words=['会话','conversations','percakapan'];
 const messageUnit:Words=['条消息','messages','pesan'];
 const eventUnit:Words=['个事件','events','peristiwa'];
-const currentQueueIds=new Set<MonitorMetricId>(['reply_pending','reply_late','waiting_human','ai_support','staff_active',
+const currentQueueIds=new Set<MonitorMetricId>(['ai_unattended','delivery_backlog','reply_pending','reply_late','waiting_human','ai_support','staff_active',
   'staff_near_due','staff_overdue','closing_window','all_failed','meta_pending','meta_unknown']);
 export function issueScope(id:MonitorMetricId):Words{
   if(id==='failure_rate')return ['近15分钟','Last 15 minutes','15 menit terakhir'];
@@ -17,7 +17,7 @@ export function issueScope(id:MonitorMetricId):Words{
 export function issueUnit(id:MonitorMetricId):Words{
   if(['meta_failed','meta_pending','meta_unknown'].includes(id))return eventUnit;
   if(id==='review_issue')return ['条抽查','reviews','tinjauan'];
-  if(id==='closing_window'||id==='staff_near_due'||id==='staff_overdue'||id==='all_failed')return sessionUnit;
+  if(id==='ai_unattended'||id==='closing_window'||id==='staff_near_due'||id==='staff_overdue'||id==='all_failed')return sessionUnit;
   return messageUnit;
 }
 
@@ -32,9 +32,11 @@ const overviewSections:OverviewSection[]=[
     {id:'inbound',unit:messageUnit},{id:'web_completed',unit:messageUnit,only:'web'},
     {id:'web_displayed',unit:messageUnit,only:'web'},{id:'wa_sent',unit:messageUnit,only:'whatsapp'},
     {id:'wa_delivered',unit:messageUnit,only:'whatsapp'},{id:'delivery_failed',unit:messageUnit,only:'whatsapp'},
-    {id:'delivery_unknown',unit:messageUnit,only:'whatsapp'},
+    {id:'delivery_unknown',unit:messageUnit,only:'whatsapp'},{id:'staff_unknown',unit:messageUnit,only:'whatsapp'},
+    {id:'receipt_wait',unit:messageUnit,only:'whatsapp'},{id:'delivery_burst',unit:messageUnit,only:'whatsapp'},
   ]},
   {heading:['接待状态 · 当前','Reception · current queue','Penerimaan · antrean saat ini'],rows:[
+    {id:'ai_unattended',unit:sessionUnit,only:'whatsapp'},{id:'delivery_backlog',unit:messageUnit,only:'whatsapp'},
     {id:'reply_late',unit:messageUnit},{id:'waiting_human',unit:sessionUnit},{id:'ai_support',unit:sessionUnit},{id:'staff_active',unit:sessionUnit},
   ]},
   {heading:['咨询结果 · 所选期间','Enquiry outcomes · selected period','Hasil konsultasi · periode pilihan'],rows:[

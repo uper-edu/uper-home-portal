@@ -38,6 +38,9 @@ export function whatsAppPublicSource(source:any){
 }
 export function whatsAppMessageProjection(message:any){
  if(!message.data)return message;
- const {enrollmentBrowseContext,...data}=message.data;
+ const {enrollmentBrowseContext,dispatchHistory,...data}=message.data;
+ // Never expose infrastructure trace or instance identifiers to the conversation UI.
+ if(Array.isArray(dispatchHistory))data.dispatchHistory=dispatchHistory.map(({number,queueMs,requestMs,startedAt,finishedAt,claimedAt,result,reason}:any)=>
+   ({number,queueMs,requestMs,startedAt,finishedAt,claimedAt,result,reason}));
  return {...message,data:{...data,...(data.referral?{referral:whatsAppPublicSource(data.referral)}:{}),...(enrollmentBrowseContext?{enrollmentBrowseContext:{expiresAt:enrollmentBrowseContext.expiresAt,source:whatsAppPublicSource(enrollmentBrowseContext.source)}}:{})}};
 }
