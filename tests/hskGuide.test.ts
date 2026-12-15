@@ -4,7 +4,7 @@ import {resolveSiteLanguage} from '../src/utils/siteLanguagePreference.ts';
 import {publicFacultyIntro,publicFacultyName} from '../src/utils/crmFaculty.ts';
 import {metadataWords,publicPages} from '../src/utils/siteMetadata.ts';
 import {enrollmentCourseTitle} from '../src/utils/enrollmentCatalog.ts';
-import {hskGuide} from '../src/data/hskGuide.ts';
+import {hskGuide,hskLearningTools} from '../src/data/hskGuide.ts';
 import {courseEnrollmentPath,coursePath,publicCourseLevel,publicCourseLevels} from '../src/utils/publicDiscovery.ts';
 import {promotionJourneyUrl} from '../src/utils/promotionNavigation.ts';
 import {hskFaqsByLang} from '../src/data/hskFaqs.ts';
@@ -39,6 +39,32 @@ test('public display names combine only existing names, without duplicating Chin
   assert.deepEqual(publicFacultyIntro({zh:'阮老师',id:'Ruan Laoshi'},undefined),{});
 });
 
+test('HSK shows the assessment release separately from planned tools and keeps the BLCU introduction',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const copy=JSON.parse(readFileSync(new URL('../src/i18n/locales/routes/hsk.json',import.meta.url),'utf8'));
+  assert.deepEqual(hskLearningTools.map(item=>[item.key,item.month,item.status]),[
+    ['assessment','2026-09','released'],['path','2027-01','planned'],['tutor','2027-04','planned'],
+  ]);
+  assert.equal(copy.zh.team.title,'北语教研体系支持');
+  assert.equal(copy.zh.methodology.title,'我们的教学方法');
+  assert.equal(copy.zh.vision.title1+copy.zh.vision.title2,'语言AI的未来');
+  assert.equal(copy.id.methodology.title,'Metodologi Kami');
+  assert.equal(copy.id.vision.title1+' '+copy.id.vision.title2,'Masa Depan AI Bahasa');
+  assert.equal(copy.id.team.title,'Dukungan Sistem Pengajaran & Penelitian BLCU');
+  for(const lang of ['zh','id','en']){
+    const {team,vision,methodology}=copy[lang];
+    assert.equal(new Set(methodology.items).size,4);
+    assert.ok(vision.tag && vision.title1 && vision.title2 && vision.desc);
+    assert.doesNotMatch(JSON.stringify(vision), /2025/);
+    assert.match(team.desc,/BLCU/);
+    assert.ok(team.label && team.partner && team.school);
+    for(const {key,status} of hskLearningTools){
+      assert.ok(vision[key].title && vision[key].desc);
+      assert.match(vision[status],/\{\{month\}\}/);
+    }
+  }
+});
+
 test('HSK A1–B6 preserve language-specific wording and separate expertise from available levels',()=>{
   for(const language of ['zh','en','id'] as const){
     const guide=hskGuide[language];
@@ -53,7 +79,20 @@ test('HSK A1–B6 preserve language-specific wording and separate expertise from
     const title=metadataWords(seo.title,language);
     assert.match(title,/HSK 1–4/);
     const publicClaims=[title,metadataWords(seo.description,language),guide.trust,guide.banner,...guide.strengths.flat(),...guide.people.flat()].join(' ');
-    assert.doesNotMatch(publicClaims,/\bAI\b|智能|BLCU|北京语言大学|专家|教授|Prof\./i);
+    assert.doesNotMatch(publicClaims,/\bAI\b|智能|标准制定|制定.*考试标准|pakar standar|exam standard experts/i);
+    for(const text of [guide.trust,guide.strengths[1][1],guide.banner]){
+      assert.match(text,/北京语言大学|BLCU/);
+      assert.match(text,/教学方法|metode pengajaran|teaching methods/);
+    }
+    assert.match(guide.banner,/HSK 1.*HSK 4/);
+    for(const [index,years] of ['38','40','20'].entries()){
+      assert.match(guide.people[index][1],new RegExp(years));
+    }
+    assert.doesNotMatch(guide.people[3][1],/\d/);
+    assert.match(guide.people[0][1],/副院长|Wakil Dekan|vice dean/i);
+    assert.match(guide.people[1][1],/硕士生导师|mahasiswa magister|master’s supervisor/i);
+    assert.match(guide.people[2][1],/HSK/);
+    assert.match(guide.people[3][1],/教材|bahan ajar|teaching materials/);
     assert.match(guide.strip,/北语前教师|Former BLCU instructor|Mantan Pengajar BLCU/);
     assert.ok(guide.people.every(([name,role])=>name&&role));
   }

@@ -8,16 +8,41 @@
     },
     "history": "Sejarah HSK",
     "team": {
-      "title": "Kurikulum dan tim pengajar",
-      "desc": "Kenali materi dan latihan di setiap level, lalu pilih kelas berdasarkan jadwal dan pengajarnya."
+      "label": "Otoritas Akademik",
+      "title": "Dukungan Sistem Pengajaran & Penelitian BLCU",
+      "desc": "Mengandalkan fondasi akademis yang mendalam, autentik, dan tepercaya dari Beijing Language and Culture University (BLCU)—pionir dalam Pembelajaran Bahasa Mandarin untuk Penutur Asing (TCFL)—serta memadukannya dengan teknologi modern, kami merancang kurikulum bahasa Mandarin elit yang presisi dan komprehensif.",
+      "partner": "Mitra akademik",
+      "school": "Beijing Language and Culture University"
     },
     "methodology": {
-      "title": "Bagaimana kamu belajar di kelas?",
-      "desc": "Bersama pengajar, kamu berlatih menyimak dan berbicara melalui percakapan dalam berbagai situasi. Materi pelajaran dan soal simulasi HSK membantumu mengulang apa yang sudah dipelajari."
+      "title": "Metodologi Kami",
+      "desc": "Kami menggabungkan ketelitian akademik tradisional dengan solusi teknologi modern.",
+      "items": [
+        "Diskusi kelas imersif",
+        "Latihan mendengarkan & berbicara secara intensif",
+        "Sumber daya multimedia & bermain peran",
+        "Materi pembelajaran komprehensif & ujian tiruan (mock exams)"
+      ]
     },
     "vision": {
-      "title": "Fitur AI yang sedang dikembangkan",
-      "desc": "Kami sedang mengembangkan fitur evaluasi belajar, jalur belajar yang disesuaikan dengan kemajuanmu, serta tutor virtual."
+      "tag": "Fitur belajar dengan AI",
+      "title1": "Masa Depan",
+      "title2": "AI Bahasa",
+      "desc": "Gunakan penilaian pintar untuk melihat materi yang perlu kamu pelajari lagi. Kami juga sedang mengembangkan jalur belajar adaptif dan tutor virtual agar kamu bisa belajar sesuai ritmemu dan berlatih kapan saja.",
+      "released": "Dirilis {{month}}",
+      "planned": "Rencana rilis {{month}}",
+      "assessment": {
+        "title": "Penilaian Pintar (Smart Assessment)",
+        "desc": "Hasil penilaian menunjukkan materi yang perlu kamu pelajari lagi."
+      },
+      "path": {
+        "title": "Jalur Belajar Adaptif",
+        "desc": "Latihan disesuaikan dengan kemajuan dan kebutuhan belajarmu."
+      },
+      "tutor": {
+        "title": "Tutor Virtual 24/7",
+        "desc": "Berlatih berbicara bahasa Mandarin dengan AI kapan saja."
+      }
     },
     "benefits": {
       "title": "Mengapa Memilih UPER untuk HSK?",
@@ -42,16 +67,41 @@
     },
     "history": "History of the HSK",
     "team": {
-      "title": "Courses and teachers",
-      "desc": "Explore each level, then choose a class by schedule and teacher."
+      "label": "Academic Authority",
+      "title": "BLCU Teaching & Research System Support",
+      "desc": "Relying on the deep, authentic and authoritative academic foundation of Beijing Language and Culture University (BLCU)—the cradle of Teaching Chinese as a Foreign Language (TCFL)—and combining it with modern technology, we tailor a precise, comprehensive, and elite Chinese curriculum.",
+      "partner": "Academic partner",
+      "school": "Beijing Language and Culture University"
     },
     "methodology": {
-      "title": "How do classes work?",
-      "desc": "Practise listening and speaking in everyday situations with your teacher. Review what you learn with course materials and HSK mock exams."
+      "title": "Our Methodology",
+      "desc": "We combine traditional academic rigor with modern technological solutions.",
+      "items": [
+        "Immersive classroom discussions",
+        "Intensive listening & speaking exercises",
+        "Multimedia resources & role-plays",
+        "Comprehensive study materials & mock exams"
+      ]
     },
     "vision": {
-      "title": "AI tools in development",
-      "desc": "We are developing learning assessments, personalised study paths and a virtual tutor."
+      "tag": "AI learning tools",
+      "title1": "The Future of",
+      "title2": "Language AI",
+      "desc": "Smart assessment shows you where to focus. We’re developing adaptive learning paths and a 24/7 virtual tutor so you can learn at your own pace and practice Mandarin anytime.",
+      "released": "Released in {{month}}",
+      "planned": "Planned for {{month}}",
+      "assessment": {
+        "title": "Smart Assessment",
+        "desc": "See which topics need more practice."
+      },
+      "path": {
+        "title": "Adaptive Pathway",
+        "desc": "Practice activities adapt to your progress and needs."
+      },
+      "tutor": {
+        "title": "24/7 Virtual Tutor",
+        "desc": "Practice speaking Mandarin with AI at any time."
+      }
     },
     "benefits": {
       "title": "Why study for the HSK with UPER?",
@@ -76,16 +126,41 @@
     },
     "history": "考试由来",
     "team": {
-      "title": "课程与教学团队",
-      "desc": "了解每一级学什么、怎么练，再按上课时间和授课教师选择班次。"
+      "label": "权威学术支撑",
+      "title": "北语教研体系支持",
+      "desc": "依托“对外汉语”摇篮——北京语言大学（BLCU）正统深厚、权威卓越的教研底蕴，结合现代先进科技，专门量身定制更精准、全方位的精英中文课程体系。",
+      "partner": "学术合作伙伴",
+      "school": "北京语言大学"
     },
     "methodology": {
-      "title": "课堂上怎么学？",
-      "desc": "老师带你练习听说、参与情景对话，再结合教材和 HSK 模拟题巩固所学。"
+      "title": "我们的教学方法",
+      "desc": "我们将传统学术的严谨性与现代科技手段相结合。",
+      "items": [
+        "沉浸式课堂讨论",
+        "高强度听说训练",
+        "多媒体资源与情景模拟",
+        "全面的学习资料及模拟考试"
+      ]
     },
     "vision": {
-      "title": "正在开发的 AI 学习工具",
-      "desc": "我们正在开发学习评估、个性化学习路径和虚拟导师功能。"
+      "tag": "AI 学习工具",
+      "title1": "语言AI的",
+      "title2": "未来",
+      "desc": "智能评估帮你找出需要加强的知识点。我们还在开发自适应学习路径和全天候虚拟导师，让你按自己的节奏学习，随时练习中文。",
+      "released": "{{month}}已发布",
+      "planned": "计划 {{month}}发布",
+      "assessment": {
+        "title": "智能评估",
+        "desc": "通过测评找出需要加强的知识点。"
+      },
+      "path": {
+        "title": "自适应路径",
+        "desc": "根据你的学习进度和薄弱环节调整练习。"
+      },
+      "tutor": {
+        "title": "24/7 虚拟导师",
+        "desc": "随时与 AI 对话，练习中文口语。"
+      }
     },
     "benefits": {
       "title": "为什么选择 UPER 学习 HSK？",

@@ -114,6 +114,7 @@ export function PublicCourseContent({
             )}
           </section>
         ))}
+      <p>{hskGuide[lang].trust}</p>
       <p>{t("formats", lang)}</p>
       <div className="public-course-actions">
         <a

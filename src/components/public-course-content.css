@@ -193,7 +193,7 @@
     align-items: center;
     min-height: 44px;
   }
-  .hsk-guide h2 { font-size: 1.5rem; line-height: 1.25; text-wrap: balance; }
+  .hsk-guide h2:not(.hsk-feature-heading) { font-size: 1.5rem; line-height: 1.25; text-wrap: balance; }
   #preparation-programs [data-program="hsk"] { padding: 1.25rem; }
   #preparation-programs [data-program="hsk"] .program-mark { width: 44px; height: 44px; margin-bottom: 1rem; }
   #preparation-programs [data-program="hsk"] .program-link { min-height: 44px; }

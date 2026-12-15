@@ -1,10 +1,10 @@
-import {hskGuide,hskLanguage} from '../data/hskGuide';
+import {hskGuide,hskLanguage,hskLearningTools} from '../data/hskGuide';
 import {coursePath,publicCourseLevels} from '../utils/publicDiscovery';
 import {metadataWords,publicPages} from '../utils/siteMetadata';
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { GraduationCap, Sparkles, ArrowRight, ChevronDown } from 'lucide-react';
+import { GraduationCap, Sparkles, ArrowRight, ChevronDown, CheckCircle2, BrainCircuit, Bot, LineChart } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -31,6 +31,8 @@ export default function HSK() {
 
   const lang=hskLanguage(i18n.language);
   const guide=hskGuide[lang];
+  const [campusUnavailable,setCampusUnavailable] = React.useState(false);
+  const [classroomUnavailable,setClassroomUnavailable] = React.useState(false);
   const metadata=publicPages['/hsk'];
   const enrollmentUrl=promotionJourneyUrl('/enrollment?lang='+lang,params,'website');
   const topFaqs = featuredFaqs(lang).map(f => ({
@@ -122,25 +124,70 @@ export default function HSK() {
           </Link>
         </section>
 
-        <section className="grid md:grid-cols-2 gap-8 md:gap-12 items-center mb-16">
-          <div>
-            <h2 className="text-3xl font-bold tracking-tight text-slate-900">{t('hsk.methodology.title')}</h2>
-            <p className="mt-4 leading-7 text-slate-600">{t('hsk.methodology.desc')}</p>
-            <aside className="mt-6 pt-6 border-t border-slate-200">
-              <h3 className="flex items-center gap-2 font-semibold text-slate-800">
-                <Sparkles size={18} className="shrink-0 text-primary-700" aria-hidden="true"/>{t('hsk.vision.title')}
-              </h3>
-              <p className="mt-2 leading-6 text-sm text-slate-600">{t('hsk.vision.desc')}</p>
-            </aside>
-          </div>
-          <img src="/hero-classroom.jpg" alt="" loading="lazy" className="rounded-3xl w-full aspect-video object-cover shadow-sm"/>
+        <section aria-labelledby="hsk-methodology" className="grid md:grid-cols-2 gap-12 items-center mb-24">
+          <motion.div
+            initial={{ opacity: 0, x: -30 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true }}
+          >
+            <h2 id="hsk-methodology" className="hsk-feature-heading text-3xl md:text-4xl font-bold mb-6 text-slate-900 tracking-tight">{t("hsk.methodology.title")}</h2>
+            <p className="text-slate-600 text-lg mb-8 leading-relaxed">
+              {t("hsk.methodology.desc")}
+            </p>
+            <ul className="space-y-4">
+              {translations[lang].methodology.items.map(item => (
+                <li key={item} className="flex items-center gap-3 text-slate-700 font-medium">
+                  <CheckCircle2 aria-hidden="true" className={`w-5 h-5 shrink-0 ${isApple ? 'text-slate-700' : 'text-primary-500'}`} />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            whileInView={{ opacity: 1, scale: 1 }}
+            viewport={{ once: true }}
+            className="rounded-3xl overflow-hidden shadow-2xl border border-slate-100 aspect-square md:aspect-[4/3]"
+          >
+            <img
+              src={classroomUnavailable ? "/hero-classroom.jpg" : "https://uper-portal-public-20261104191752-1433456541.cos.ap-jakarta.myqcloud.com/cms/54fd778e38665f70033101a0a574eb017a84b7ec99da74b2fc7f3ce6e3688bbf.webp"}
+              onError={()=>setClassroomUnavailable(true)}
+              loading="lazy"
+              alt=""
+              className="w-full h-full object-cover"
+              referrerPolicy="no-referrer"
+            />
+          </motion.div>
         </section>
 
         <section aria-labelledby="hsk-teaching" className={isApple
-          ? 'rounded-3xl border border-slate-200 bg-slate-50 p-5 md:p-10'
-          : 'rounded-3xl border border-primary-100 bg-gradient-to-br from-primary-50 via-white to-sky-50 p-5 md:p-10'}>
-          <h2 id="hsk-teaching" className="text-3xl md:text-4xl tracking-tight font-bold text-slate-900">{t('hsk.team.title')}</h2>
-          <p className="mt-3 text-slate-600 leading-7">{t('hsk.team.desc')}</p>
+          ? 'mb-24 rounded-3xl border border-slate-200 bg-slate-50 p-5 md:p-10'
+          : 'mb-24 rounded-3xl border border-primary-100 bg-gradient-to-br from-primary-50 via-white to-sky-50 p-5 md:p-10'}>
+          <div className="grid items-center gap-5 md:grid-cols-[3fr_2fr] md:gap-9">
+            <div>
+              <p className="mb-2 flex items-center gap-2 text-sm font-bold text-primary-800">
+                <GraduationCap size={18} aria-hidden="true"/>{t('hsk.team.label')}
+              </p>
+              <h2 id="hsk-teaching" className="text-3xl md:text-4xl tracking-tight font-bold text-slate-900">{t('hsk.team.title')}</h2>
+              <p className="mt-3 text-pretty text-slate-600 leading-7">{t('hsk.team.desc')}</p>
+            </div>
+            <figure className="relative overflow-hidden rounded-2xl bg-slate-100">
+              {!campusUnavailable && <img id="hsk-blcu-academic-image" alt="" loading="lazy" referrerPolicy="no-referrer"
+                onError={()=>setCampusUnavailable(true)}
+                src="https://uper-portal-public-20261104191752-1433456541.cos.ap-jakarta.myqcloud.com/cms/2c2c50a4e2e750183d2b783fa3a0e8eed67dc05d90b58a110249eb161a7e11b4.webp"
+                className="w-full aspect-[2/1] md:aspect-video object-cover"/>}
+              <figcaption className={campusUnavailable
+                ? 'flex items-center justify-center gap-4 rounded-2xl border border-primary-100 bg-white px-5 py-4 md:py-8'
+                : 'absolute bottom-3 right-3 left-3 lg:left-auto flex gap-2 items-center rounded-xl bg-white/95 px-3 py-2 shadow-sm'}>
+                <img id="hsk-blcu-logo-overlay" src={campusUnavailable ? '/blcu-logo.png' : '/blcu-logo-thumbnail.webp'}
+                  alt="" width="36" height="36" className={campusUnavailable ? 'h-14 w-14 md:h-20 md:w-20 shrink-0 object-contain' : 'shrink-0'}/>
+                <span className={campusUnavailable ? 'text-lg leading-tight font-bold text-slate-900' : 'text-xs font-bold text-slate-900'}>
+                  <span className={campusUnavailable ? 'mb-1 block text-sm text-primary-800' : 'block text-primary-800'}>{t('hsk.team.partner')}</span>
+                  {t('hsk.team.school')}
+                </span>
+              </figcaption>
+            </figure>
+          </div>
           <div className="mt-4 grid max-md:divide-y max-md:divide-slate-200 md:mt-7 md:gap-5 lg:grid-cols-3">
             {guide.strengths.map(([title,description],index)=>
               <article key={title} className="py-3 md:rounded-2xl md:border md:border-slate-200 md:bg-white md:p-5 md:shadow-sm">
@@ -152,12 +199,12 @@ export default function HSK() {
             )}
           </div>
           <h3 id="hsk-team" tabIndex={-1} className="scroll-mt-20 mt-5 md:mt-9 text-xl font-bold text-slate-900">{guide.team}</h3>
-          <ul className="mt-4 grid max-sm:rounded-2xl max-sm:border max-sm:border-slate-200 max-sm:bg-white max-sm:divide-y max-sm:divide-slate-200 sm:grid-cols-2 xl:grid-cols-4 sm:gap-4">
-            {guide.people.map(([name,role,romanizedName])=><li key={name} className="px-4 py-3 sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5">
-              <h4 className="font-bold text-slate-900">{name}
-                {romanizedName&&<span className="ml-2 text-sm font-normal text-slate-700 sm:ml-0 sm:mt-1 sm:block sm:text-base">{romanizedName}</span>}
+          <ul className="mt-4 grid max-sm:rounded-2xl max-sm:border max-sm:border-slate-200 max-sm:bg-white max-sm:divide-y max-sm:divide-slate-200 sm:grid-cols-2 sm:gap-4">
+            {guide.people.map(([name,background,alternateName])=><li key={name} className="px-4 py-3 sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5">
+              <h4 className="flex flex-wrap items-baseline gap-x-2 font-bold text-slate-900">
+                {name}<span lang={lang==='zh'?'en':'zh'} className="text-sm font-normal text-slate-600">{alternateName}</span>
               </h4>
-              <p className="mt-1 text-sm leading-5 sm:mt-1.5 sm:leading-6 text-slate-600">{role}</p>
+              <p className="mt-1 text-sm leading-relaxed sm:mt-1.5 sm:text-[15px] text-slate-600">{background}</p>
             </li>)}
           </ul>
           <div className="mt-4 md:mt-6 md:pt-5 md:border-t border-slate-200 flex flex-wrap gap-x-5 gap-y-3 items-center justify-between">
@@ -168,6 +215,7 @@ export default function HSK() {
           </div>
         </section>
 
+        <FutureAIVision />
         <HSKFAQsAccordion />
         <div className="mb-16"><ProgramFAQPortal program="HSK"/></div>
         <section className="bg-slate-900 rounded-3xl px-4 py-8 md:p-16 text-center text-white">
@@ -184,6 +232,92 @@ export default function HSK() {
   );
 }
 
+const toolDesign = {
+  assessment: { Icon: BrainCircuit, colors: 'bg-blue-50 text-blue-600' },
+  path: { Icon: Bot, colors: 'bg-emerald-50 text-emerald-600' },
+  tutor: { Icon: LineChart, colors: 'bg-purple-50 text-purple-600' },
+};
+
+function FutureAIVision() {
+  const { t, i18n } = useTranslation();
+  const { isApple } = useDesignStyle();
+  const releaseMonth = new Intl.DateTimeFormat(hskLanguage(i18n.language), {
+    year: 'numeric', month: 'long', timeZone: 'UTC',
+  });
+
+  return (
+    <section aria-labelledby="hsk-vision" className="mb-24">
+      <div className="text-center max-w-3xl mx-auto mb-16">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-bold uppercase tracking-widest mb-6 ${
+            isApple
+              ? 'bg-slate-100 text-slate-800 border border-slate-200/60'
+              : 'bg-tech-50 border border-tech-100 text-tech-600'
+          }`}
+        >
+          <Sparkles aria-hidden="true" className="w-4 h-4" />
+          <span>{t("hsk.vision.tag")}</span>
+        </motion.div>
+        <motion.h2
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ delay: 0.1 }}
+          id="hsk-vision"
+          className="hsk-feature-heading text-3xl md:text-4xl font-bold mb-6 text-slate-900"
+        >
+          {t("hsk.vision.title1")} <span className="text-gradient">{t("hsk.vision.title2")}</span>
+        </motion.h2>
+        <motion.p
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ delay: 0.2 }}
+          className="text-lg text-slate-600 text-balance"
+        >
+          {t("hsk.vision.desc")}
+        </motion.p>
+      </div>
+
+      <div className="grid md:grid-cols-3 gap-8">
+        {hskLearningTools.map(({key, month, status}, idx) => {
+          const { Icon, colors } = toolDesign[key];
+          const date = releaseMonth.format(new Date(month + '-01T00:00:00Z'));
+          return (
+            <motion.div
+              key={key}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: idx * 0.1 }}
+              className="bg-white p-8 rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 relative overflow-hidden group hover:border-tech-300 transition-colors"
+            >
+              <div className="absolute top-0 right-0 w-32 h-32 bg-tech-50 rounded-bl-full -z-0 transition-transform group-hover:scale-110"></div>
+              <div className="relative z-10 flex flex-col h-full">
+                <div className="flex justify-between items-start mb-4">
+                  <div>
+                    <time dateTime={month} className="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-bold uppercase tracking-wider mb-3 border border-slate-200">
+                      {t('hsk.vision.' + status, {month: date})}
+                    </time>
+                    <h3 className="text-xl font-bold text-slate-900">{t('hsk.vision.' + key + '.title')}</h3>
+                  </div>
+                  <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm shrink-0 ml-4 -mt-4 -mr-4 ${colors}`}>
+                    <Icon className="w-7 h-7" aria-hidden="true"/>
+                  </div>
+                </div>
+                <p className="text-slate-600 leading-relaxed text-sm mt-1">{t('hsk.vision.' + key + '.desc')}</p>
+              </div>
+            </motion.div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 const HSKFAQsAccordion = () => {
   const [params] = useSearchParams();
   const { t, i18n } = useTranslation();
@@ -196,8 +330,8 @@ const HSKFAQsAccordion = () => {
     <div className="mt-16 mb-16">
       <div className="text-center max-w-3xl mx-auto mb-12">
         <div className={`inline-flex items-center gap-2 px-3 py-1 text-xs font-black uppercase tracking-widest rounded-full mb-4 border ${
-          isApple 
-            ? 'bg-slate-100 border-slate-200/60 text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200' 
+          isApple
+            ? 'bg-slate-100 border-slate-200/60 text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200'
             : 'bg-primary-50 border-primary-100 text-primary-600 dark:bg-primary-950/30 dark:border-primary-900/30 dark:text-primary-400'
         }`}>
           {t('faq.tag', 'Instant Solutions')}
@@ -211,11 +345,11 @@ const HSKFAQsAccordion = () => {
         {faqs.map((faq, index) => {
           const isOpen = openId === faq.id;
           return (
-            <div 
+            <div
               key={faq.id}
               className={`bg-white rounded-2xl border overflow-hidden transition-all duration-300 ${
-                isApple 
-                  ? 'border-slate-200/50 hover:border-slate-300 shadow-none' 
+                isApple
+                  ? 'border-slate-200/50 hover:border-slate-300 shadow-none'
                   : 'border-slate-100 shadow-sm hover:border-primary-200'
               }`}
             >
@@ -229,14 +363,14 @@ const HSKFAQsAccordion = () => {
                   <span>{faq.question}</span>
                 </span>
                 <ChevronDown className={`w-5 h-5 shrink-0 transition-transform duration-300 ${
-                  isOpen 
-                    ? isApple 
-                      ? 'rotate-180 text-[#0071e3]' 
+                  isOpen
+                    ? isApple
+                      ? 'rotate-180 text-[#0071e3]'
                       : 'rotate-180 text-primary-500'
                     : 'text-slate-400'
                 }`} />
               </button>
-              
+
               <AnimatePresence initial={false}>
                 {isOpen && (
                   <motion.div

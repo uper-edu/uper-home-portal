@@ -740,8 +740,9 @@ export default function Enrollment() {
     </header>
     {servicing&&<EnrollmentGuestOrders language={language}/>}
     {intakeNotice}
-    {!failed && rows.some(row=>row.formerBlcu) && <p className="enrollment-faculty-note">
-      {hskGuide[language].strip}
+    {!failed && <p className="enrollment-faculty-note">
+      {hskGuide[language].trust}
+      {rows.some(row=>row.formerBlcu) && <> {hskGuide[language].strip}</>}
     </p>}
     <div className="enrollment-catalog-controls">
       <div className="enrollment-category-tabs enrollment-levels" role="group" aria-label={t('level')}>
