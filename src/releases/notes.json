@@ -2,14 +2,14 @@
   {
     "id": "20261215195420",
     "notice": {
-      "zh": ["HSK 课程页补充师资和教学方法，手机报名保留所选级别，WhatsApp 咨询与报名分开。", "销售可在原会话核对客户同意接收的主题，重新订阅不代表同意所有营销消息。", "WhatsApp 区分发送结果未确认与等待送达回执，两种状态都不要直接重发。", "运营可查看首回复耗时、发送积压和 AI 暂停后无人接手的会话。"],
-      "en": ["HSK pages explain teaching methods and faculty experience. Mobile enrolment keeps the selected level, with WhatsApp help separate from enrolment.", "Check the topics customers agreed to in the original chat. Resubscribing to one topic does not allow all marketing messages.", "WhatsApp distinguishes an unconfirmed send from a pending delivery receipt. Do not resend automatically in either case.", "Operations can check first-reply times, outgoing queues and paused AI chats awaiting staff."],
-      "id": ["Halaman HSK menjelaskan metode belajar dan pengalaman pengajar. Pendaftaran di ponsel mempertahankan level pilihan, terpisah dari konsultasi WhatsApp.", "Periksa topik yang disetujui pelanggan di percakapan asal. Berlangganan kembali untuk satu topik bukan izin untuk semua promosi.", "WhatsApp membedakan hasil pengiriman yang belum pasti dan tanda terima yang masih ditunggu. Jangan langsung mengirim ulang.", "Tim operasional dapat memeriksa waktu balasan pertama, antrean pengiriman, dan percakapan yang belum ditangani staf saat AI dijeda."]
+      "zh": ["官网首页更新 HSK 入口，学员可进入课程页对比 HSK 1–4 的学习目标，了解证书用途。", "课程页介绍北京语言大学研发的课程体系、教学团队及各级授课安排。", "手机报名可保留所选级别；只想咨询可单独打开 WhatsApp，不会提交报名。", "销售可在原会话核对客户同意接收的主题，重新订阅不代表同意所有营销消息。", "WhatsApp 区分发送结果未确认与等待送达回执，两种状态都不要直接重发。", "运营可查看首回复耗时、发送积压和 AI 暂停后无人接手的会话。"],
+      "en": ["The homepage now leads to an HSK guide comparing levels 1–4 and explaining where test results can be useful.", "Course pages explain the curriculum developed by BLCU, teaching methods and who teaches each level.", "Mobile enrolment keeps the selected level. Opening WhatsApp for help does not submit an application.", "Check the topics customers agreed to in the original chat. Resubscribing to one topic does not allow all marketing messages.", "WhatsApp distinguishes an unconfirmed send from a pending delivery receipt. Do not resend automatically in either case.", "Operations can check first-reply times, outgoing queues and paused AI chats awaiting staff."],
+      "id": ["Dari beranda, siswa dapat membuka panduan HSK untuk membandingkan target level 1–4 dan memahami kegunaan hasil ujian.", "Halaman kelas menjelaskan kurikulum yang dikembangkan BLCU, metode belajar, dan pengajar tiap level.", "Pendaftaran di ponsel mempertahankan level pilihan. Membuka WhatsApp untuk konsultasi tidak mengirim formulir pendaftaran.", "Periksa topik yang disetujui pelanggan di percakapan asal. Berlangganan kembali untuk satu topik bukan izin untuk semua promosi.", "WhatsApp membedakan hasil pengiriman yang belum pasti dan tanda terima yang masih ditunggu. Jangan langsung mengirim ulang.", "Tim operasional dapat memeriksa waktu balasan pertama, antrean pengiriman, dan percakapan yang belum ditangani staf saat AI dijeda."]
     },
     "teams": ["student", "sales", "ops", "marketing"],
-    "zh": ["HSK 选课报名与 WhatsApp 客户跟进", "手机报名保留课程级别，销售可核对联系许可，运营可定位回复延迟。"],
-    "en": ["HSK enrolment and WhatsApp follow-up", "Keep the selected level on mobile, check contact permissions and investigate slow replies."],
-    "indonesian": ["Pendaftaran HSK dan tindak lanjut WhatsApp", "Level pilihan tetap tersimpan saat mendaftar di ponsel. Staf dapat memeriksa izin kontak dan menelusuri keterlambatan balasan."]
+    "zh": ["官网首页与 HSK 课程页改版、WhatsApp 跟进优化", "学员可从官网首页对比 HSK 各级目标、了解师资，再咨询或报名。销售可核对联系许可，运营可排查回复延迟。"],
+    "en": ["Website updates: homepage, HSK courses and WhatsApp follow-up", "Compare HSK levels and meet the teaching team before asking a question or enrolling. Sales can check permissions and Operations can investigate delays."],
+    "indonesian": ["Pembaruan situs web: beranda, kelas HSK, dan tindak lanjut WhatsApp", "Siswa dapat membandingkan level HSK dan mengenal pengajar sebelum berkonsultasi atau mendaftar. Tim penjualan dapat memeriksa izin kontak dan tim operasional dapat menelusuri keterlambatan balasan."]
   },
   {
     "id": "20261213161243",
