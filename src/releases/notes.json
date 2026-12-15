@@ -1,5 +1,17 @@
 [
   {
+    "id": "20261215195420",
+    "notice": {
+      "zh": ["HSK 课程页补充师资和教学方法，手机报名保留所选级别，WhatsApp 咨询与报名分开。", "销售可在原会话核对客户同意接收的主题，重新订阅不代表同意所有营销消息。", "WhatsApp 区分发送结果未确认与等待送达回执，两种状态都不要直接重发。", "运营可查看首回复耗时、发送积压和 AI 暂停后无人接手的会话。"],
+      "en": ["HSK pages explain teaching methods and faculty experience. Mobile enrolment keeps the selected level, with WhatsApp help separate from enrolment.", "Check the topics customers agreed to in the original chat. Resubscribing to one topic does not allow all marketing messages.", "WhatsApp distinguishes an unconfirmed send from a pending delivery receipt. Do not resend automatically in either case.", "Operations can check first-reply times, outgoing queues and paused AI chats awaiting staff."],
+      "id": ["Halaman HSK menjelaskan metode belajar dan pengalaman pengajar. Pendaftaran di ponsel mempertahankan level pilihan, terpisah dari konsultasi WhatsApp.", "Periksa topik yang disetujui pelanggan di percakapan asal. Berlangganan kembali untuk satu topik bukan izin untuk semua promosi.", "WhatsApp membedakan hasil pengiriman yang belum pasti dan tanda terima yang masih ditunggu. Jangan langsung mengirim ulang.", "Tim operasional dapat memeriksa waktu balasan pertama, antrean pengiriman, dan percakapan yang belum ditangani staf saat AI dijeda."]
+    },
+    "teams": ["student", "sales", "ops", "marketing"],
+    "zh": ["HSK 选课报名与 WhatsApp 客户跟进", "手机报名保留课程级别，销售可核对联系许可，运营可定位回复延迟。"],
+    "en": ["HSK enrolment and WhatsApp follow-up", "Keep the selected level on mobile, check contact permissions and investigate slow replies."],
+    "indonesian": ["Pendaftaran HSK dan tindak lanjut WhatsApp", "Level pilihan tetap tersimpan saat mendaftar di ponsel. Staf dapat memeriksa izin kontak dan menelusuri keterlambatan balasan."]
+  },
+  {
     "id": "20261213161243",
     "notice": {
       "zh": ["新学员从中文课程广告首次通过 WhatsApp 咨询 时，即使只说「你好」，也能先了解在招课程。", "有可选班次时，学员可点击按钮查看课表和费用。", "仅打招呼不会被认定为有效课程咨询，销售请以学员实际回复为准。"],
