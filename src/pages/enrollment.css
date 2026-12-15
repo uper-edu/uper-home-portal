@@ -1211,7 +1211,9 @@
 /* Compact catalog prices share a row with the action, retaining a 44px touch target. */
 .enrollment-catalog .enrollment-class-grid { row-gap:12px; }
 .enrollment-catalog .enrollment-class-card { gap:4px; padding-block:12px; }
-.enrollment-catalog .enrollment-class-card .enrollment-class-bottom { margin-top:2px; padding-top:8px; gap:10px; }
+.enrollment-catalog .enrollment-faculty-note { margin-block:10px; font-size:14px; line-height:1.5; color:var(--enrollment-muted); }
+.enrollment-catalog .enrollment-faculty-badges { display:inline-flex; align-items:center; gap:4px 8px; flex-wrap:wrap; white-space:nowrap; }
+.enrollment-catalog .enrollment-class-card .enrollment-class-bottom { margin-top:auto; padding-top:8px; gap:10px; }
 .enrollment-catalog .enrollment-class-card .enrollment-prices { gap:1px; }
 .enrollment-catalog .enrollment-class-card .enrollment-prices .enrollment-class-saving { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 6px; margin:0; color:var(--enrollment-muted); font-size:12px; line-height:1.35; }
 .enrollment-catalog .enrollment-class-card .enrollment-prices .enrollment-price-saving { margin:0; line-height:1.35; }
@@ -1233,3 +1235,40 @@
 .enrollment-cancel-summary p { margin: 4px 0; }
 .enrollment-cancel-confirmation { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .enrollment-cancel-confirmation input { width: 18px; height: 18px; accent-color: var(--enrollment-accent); }
+
+@media (width < 48rem) {
+  .enrollment-catalog .public-select summary,
+  .enrollment-catalog .public-select button {
+    min-height: 44px;
+    align-items: center;
+    padding-inline: 8px;
+  }
+  .enrollment-catalog .public-select details > div {
+    max-height: min(45dvh, 16rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .enrollment-catalog .enrollment-filters { align-items: stretch; }
+  .enrollment-catalog .public-select :is(details,summary) { height: 100%; }
+  .enrollment-catalog .enrollment-class-card:not(.enrollment-appointment-card) a.enrollment-card-heading {
+    min-height: 44px;
+    margin-block: -8px 0;
+    align-items: center;
+    scroll-margin-top: 5rem;
+  }
+  .enrollment-catalog a.enrollment-card-heading > svg { margin-top: 0; align-self: center; }
+  .enrollment-catalog .enrollment-faculty-badges { max-width: 100%; }
+}
+@media (width < 23rem) {
+  .enrollment-catalog .enrollment-catalog-title:lang(id) {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    column-gap: 4px;
+  }
+  .enrollment-catalog .enrollment-catalog-title:lang(id) :is(h1,.enrollment-subtitle) {
+    grid-column: 1 / -1;
+  }
+  .enrollment-catalog .enrollment-catalog-title:lang(id) .enrollment-catalog-mine { grid-area: 3 / 1; justify-self: start; }
+  .enrollment-catalog .enrollment-catalog-title:lang(id) .enrollment-catalog-advice { grid-area: 3 / 2; }
+  .enrollment-catalog .enrollment-catalog-title:lang(id) a { font-size: 13px; }
+}

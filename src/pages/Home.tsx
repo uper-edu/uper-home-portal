@@ -6,7 +6,7 @@ import {featuredHomeClasses} from '../utils/publicHomeContent';
 import {PublicCourseLinks,PublicCourseQuestions} from '../components/PublicCourseContent';
 import React, { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, Globe2, MessageCircle, Sparkles, MapPin, GraduationCap, Plane, Bot, Handshake, Calendar, Quote, ChevronLeft, ChevronRight, Building2, Briefcase, Target, Clock, Users, Tag, Landmark, School, Network, Trophy, CheckCircle2, FileText, Headset } from 'lucide-react';
+import { ArrowRight, Globe2, MessageCircle, Sparkles, MapPin, GraduationCap, Plane, Handshake, Calendar, Quote, ChevronLeft, ChevronRight, Building2, Briefcase, Target, Clock, Users, Tag, Landmark, School, Network, Trophy, CheckCircle2, FileText, Headset } from 'lucide-react';
 import { Link, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { SEO } from '../components/SEO';
@@ -24,7 +24,7 @@ const programLinkTypography = 'font-bold text-lg';
 function EnrollmentProgramLink() {
   const {t,i18n}=useTranslation();
   const [params]=useSearchParams();
-  return <Link className={`relative mt-5 w-fit inline-flex items-center gap-2 ${programLinkTypography} text-primary-700 hover:underline`}
+  return <Link className={`relative mt-2 min-h-11 w-full justify-center rounded-xl border border-primary-200 md:mt-5 md:min-h-0 md:w-fit md:justify-start md:border-0 inline-flex items-center gap-2 ${programLinkTypography} text-primary-700 hover:underline`}
     to={promotionJourneyUrl('/enrollment?lang='+i18n.language.slice(0,2),params,'website')}>
     {t('nav.enrollmentDetails')}<ArrowRight size={18} aria-hidden="true"/>
   </Link>;
@@ -1341,8 +1341,10 @@ const AudienceCards = () => {
 };
 
 const MainServices = () => {
+  const [params] = useSearchParams();
   const { t, i18n } = useTranslation();
   const [activeImages, setActiveImages] = useState<Record<string, number>>({});
+  const [failedHskImages, setFailedHskImages] = useState<string[]>([]);
   const [gallery, setGallery] = useState<{ program: string; image: { url: string } }[]>([]);
   useEffect(() => {
     let active = true;
@@ -1362,11 +1364,11 @@ const MainServices = () => {
   const services = [
     {
       id: 'hsk',
-      title: t('home.servicesData.hsk.title', 'AI-Assisted HSK Training'),
-      desc: t('home.servicesData.hsk.desc', 'Master Chinese with our AI-assisted training for all levels.'),
+      title: t('home.servicesData.hsk.title', 'Prepare for your target HSK level'),
+      desc: t('home.servicesData.hsk.desc', 'Learn with UPER teachers through class discussions and practice exercises.'),
       images: ['https://uper-portal-public-20261104191752-1433456541.cos.ap-jakarta.myqcloud.com/cms/ac5d7d082e8e7712cba6dd1cde0468a09b5219d2ab75af5b8382bfafea5fc63d.webp', 'https://uper-portal-public-20261104191752-1433456541.cos.ap-jakarta.myqcloud.com/cms/54fd778e38665f70033101a0a574eb017a84b7ec99da74b2fc7f3ce6e3688bbf.webp'],
-      link: '/hsk',
-      icon: <Bot className="w-6 h-6" />,
+      link: promotionJourneyUrl('/hsk?lang='+hskLanguage(language),params,'website'),
+      icon: <GraduationCap className="w-6 h-6" />,
       color: 'from-tech-500 to-purple-500'
     },
     {
@@ -1419,7 +1421,9 @@ const MainServices = () => {
             const linkTextClass = isApple ? 'text-[#0071e3] group-hover:text-[#0077ed]' : 'text-primary-600 group-hover:text-primary-700';
 
             const configuredImages = gallery.filter(item => item.program === srv.id).map(item => item.image?.url).filter(Boolean);
-            const images = configuredImages.length ? configuredImages : srv.images;
+            const galleryImages = configuredImages.length ? configuredImages : srv.images;
+            const available = srv.id==='hsk' ? galleryImages.filter(src=>!failedHskImages.includes(src)) : galleryImages;
+            const images = srv.id==='hsk' && !available.length ? ['/hero-classroom.jpg'] : available;
             const activeImage = (activeImages[srv.id] ?? 0) % images.length;
             const moveImage = (direction: number) => {
               setActiveImages(current => ({
@@ -1453,7 +1457,10 @@ const MainServices = () => {
                         className="absolute inset-0 w-full h-full object-cover"
                         referrerPolicy="no-referrer"
                         onError={({ currentTarget }) => {
-                          if (srv.fallbackImage && currentTarget.src !== srv.fallbackImage) {
+                          const failed = currentTarget.getAttribute('src');
+                          if (srv.id==='hsk' && failed && failed!=='/hero-classroom.jpg') {
+                            setFailedHskImages(previous=>previous.includes(failed)?previous:[...previous,failed]);
+                          } else if (srv.fallbackImage && failed !== srv.fallbackImage) {
                             currentTarget.src = srv.fallbackImage;
                           }
                         }}
@@ -1471,19 +1478,19 @@ const MainServices = () => {
                       </div>
                     )}
                   </div>
-                  <div className="md:w-1/2 p-10 md:p-16 flex flex-col justify-center relative overflow-hidden">
+                  <div data-program={srv.id} className="md:w-1/2 p-10 md:p-16 flex flex-col justify-center relative overflow-hidden">
                   <Link to={srv.link} className="block">
                     {!isApple && (
                       <div className={`absolute top-0 right-0 w-32 h-32 bg-gradient-to-br ${srv.color} opacity-5 rounded-bl-full -z-0 transition-transform duration-500 group-hover:scale-150`}></div>
                     )}
                     <div className="relative z-10">
-                      <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-8 transform group-hover:-translate-y-1 transition-transform duration-500 ${iconBgClass}`}>
+                      <div className={`program-mark w-14 h-14 rounded-2xl flex items-center justify-center mb-8 transform group-hover:-translate-y-1 transition-transform duration-500 ${iconBgClass}`}>
                         {srv.icon}
                       </div>
                       <h3 className={`text-3xl md:text-4xl font-bold mb-4 text-slate-900 transition-colors ${titleHoverClass}`}>{srv.title}</h3>
-                      <p className="text-lg text-slate-600 leading-relaxed mb-4">{srv.desc}</p>
-                      {srv.id==='hsk'&&<p className="mb-6 text-sm leading-6 font-semibold text-primary-700">{hskGuide[hskLanguage(language)].trust}</p>}
-                      <div className={`inline-flex items-center gap-2 ${programLinkTypography} transition-colors ${linkTextClass}`}>
+                      <p className={srv.id==='hsk'?'text-lg text-slate-600 leading-relaxed mb-3':'text-lg text-slate-600 leading-relaxed mb-8'}>{srv.desc}</p>
+                      {srv.id==='hsk'&&<p className="mb-2 md:mb-6 text-sm leading-6 text-slate-600">{hskGuide[hskLanguage(language)].trust}</p>}
+                      <div className={`program-link inline-flex items-center gap-2 ${programLinkTypography} transition-colors ${linkTextClass}`}>
                         {t(`home.servicesData.${srv.id}.cta`)} <ArrowRight className="w-5 h-5 transform group-hover:translate-x-2 transition-transform duration-300" />
                       </div>
                     </div>

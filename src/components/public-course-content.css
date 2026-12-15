@@ -1,8 +1,3 @@
-.hsk-guide-nav > .public-course-links {
-  max-width: none;
-  padding: 0;
-  margin: 0 0 1.5rem;
-}
 .public-course-content,
 .public-course-links,
 .public-course-questions {
@@ -159,4 +154,77 @@
 .public-chat-introduction > a:focus-visible {
   outline: 3px solid #08796e;
   outline-offset: 3px;
+}
+
+/* Keep the three touch actions in one safe area, away from the level links. */
+.public-course-dock { display: contents; }
+@media (width < 48rem) {
+  /* Anchored text must stay hidden under the header, including the glass theme. */
+  :root [data-course-page] > nav.glass-card {
+    background-color: #fff !important;
+  }
+  .public-course-dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px max(10px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    background: white;
+    border-top: 1px solid #d5e7df;
+    box-shadow: 0 -4px 20px #0000000d;
+  }
+  .public-course-dock .public-mobile-bottom-bar { display: contents; }
+  .public-course-dock .public-mobile-bottom-bar a { padding-inline: 6px; gap: 5px; }
+  .public-course-dock .public-back-to-top {
+    position: static;
+    flex: none;
+    box-shadow: none;
+    border-radius: 12px;
+  }
+  .hsk-guide :is(a, summary, button),
+  .public-course-content :is(a, summary),
+  #preparation-programs [data-program="hsk"] a {
+    scroll-margin-block: 5rem calc(5rem + env(safe-area-inset-bottom));
+  }
+  .hsk-guide .prose p > a:only-child {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .hsk-guide h2 { font-size: 1.5rem; line-height: 1.25; text-wrap: balance; }
+  #preparation-programs [data-program="hsk"] { padding: 1.25rem; }
+  #preparation-programs [data-program="hsk"] .program-mark { width: 44px; height: 44px; margin-bottom: 1rem; }
+  #preparation-programs [data-program="hsk"] .program-link { min-height: 44px; }
+  .public-course-content { padding-top: 5.5rem; }
+  .public-course-content > nav { font-size: .875rem; }
+  .public-course-content > nav span { white-space: nowrap; }
+  .public-course-content h1 {
+    font-size: clamp(1.375rem, 6.4vw, 1.65rem);
+    margin-block: .875rem;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+  .public-course-content > nav a { display: inline-flex; align-items: center; min-height: 44px; }
+  .public-course-actions { display: grid; gap: 10px; }
+  .public-course-actions a { justify-content: center; }
+  .public-course-actions a:first-child { background: #08796e; border-color: #08796e; color: white; }
+  .public-course-content .public-course-questions details { padding-block: 0; }
+  .public-course-content .public-course-questions summary { min-height: 44px; padding-block: 12px; }
+  .public-course-content .public-course-links nav,
+  .enrollment-catalog .public-course-links nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  :is(.public-course-content, .enrollment-catalog) .public-course-links a {
+    justify-content: space-between;
+    min-height: 44px;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+}
+@media (width < 25rem) {
+  .public-course-dock .public-mobile-bottom-bar svg { display: none; }
 }

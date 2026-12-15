@@ -272,7 +272,7 @@ export function enrollmentClassStart(row:EnrollmentClassIdentity):Date|null {
 }
 export function enrollmentCourseTitle(row:Pick<EnrollmentClassIdentity,'level'|'format'>,language:'zh'|'en'|'id') {
   const formats:Record<string,string>={
-    zh:{standard:'标准班',small:'小班'},en:{standard:'Standard',small:'Small Group'},
+    zh:{standard:'标准班',small:'小班','one-on-one':'一对一'},en:{standard:'Standard',small:'Small Group','one-on-one':'One-on-one'},
     id:indonesianClassFormats,
   }[language];
   return [row.level?.replace(/^HSK\s+(?=\d)/,'HSK'),row.format&&formats[row.format]].filter(Boolean).join(' · ');

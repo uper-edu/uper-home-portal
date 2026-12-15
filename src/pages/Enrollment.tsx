@@ -738,11 +738,11 @@ export default function Enrollment() {
       <p className="enrollment-subtitle">{t('online')}</p>
       {consultCatalog}
     </header>
-    <p className="rounded-xl bg-primary-50 px-4 py-3 text-sm leading-6 text-primary-900">
-      {hskGuide[language].strip}
-    </p>
     {servicing&&<EnrollmentGuestOrders language={language}/>}
     {intakeNotice}
+    {!failed && rows.some(row=>row.formerBlcu) && <p className="enrollment-faculty-note">
+      {hskGuide[language].strip}
+    </p>}
     <div className="enrollment-catalog-controls">
       <div className="enrollment-category-tabs enrollment-levels" role="group" aria-label={t('level')}>
         {catalogLevels.map(value => <button key={value} type="button"
@@ -753,9 +753,9 @@ export default function Enrollment() {
         </button>)}
       </div>
       <div className="enrollment-filters">
-        <PublicSingleSelect label={t('period')} value={period} onChange={value => filter('period', value)}
+        <PublicSingleSelect placement="auto" label={t('period')} value={period} onChange={value => filter('period', value)}
           options={[{ value: '', label: t('allPeriods') }, { value: 'weekday-evening', label: t('weekday-evening') }, { value: 'weekend', label: t('weekend') }, { value: 'mixed', label: t('mixed') }]}/>
-        <PublicSingleSelect label={t('format')} value={format} onChange={value => filter('format', value)}
+        <PublicSingleSelect placement="auto" label={t('format')} value={format} onChange={value => filter('format', value)}
           options={[{ value: '', label: t('allFormats') }, { value: 'standard', label: t('standard') }, { value: 'small', label: t('small') }, { value: 'one-on-one', label: t('one-on-one') }]}/>
       </div>
     </div>

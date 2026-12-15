@@ -3,6 +3,7 @@ import { usePublicDiscovery } from "../utils/publicDiscoveryData";
 import { useLocation } from "react-router-dom";
 import type { SiteLanguage } from "../utils/siteMetadata";
 import {
+  courseEnrollmentPath,
   coursePath,
   discoveryText as t,
   publicCourseLevels,
@@ -117,7 +118,7 @@ export function PublicCourseContent({
       <div className="public-course-actions">
         <a
           href={promotionJourneyUrl(
-            "/enrollment?lang=" + lang + "&level=" + course.level,
+            courseEnrollmentPath(lang, course.level),
             params,
             "website",
           )}

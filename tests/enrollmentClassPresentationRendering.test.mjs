@@ -20,7 +20,7 @@ test('BLCU background requires explicit public consent independently of teacher 
     assert.doesNotMatch(render(true,false),/北语前教师/);
     assert.doesNotMatch(render(true,true),/教师背景/);
     assert.match(render(true,false,true),/北语前教师/);
-    assert.match(render(true,true,true),/授课教师模拟教师教师背景北京语言大学前教师每周课表/);
+    assert.match(render(true,true,true),/授课教师模拟教师教师背景曾任北京语言大学教师每周课表/);
   }
 });
 

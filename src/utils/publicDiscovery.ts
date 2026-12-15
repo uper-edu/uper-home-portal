@@ -6,6 +6,8 @@ export type PublicCourseLevel = (typeof publicCourseLevels)[number];
 export const coursePath = (level: string) => "/hsk/" + level;
 export const publicCourseLevel = (path: string) =>
   /^\/hsk\/([1-4])$/.exec(path)?.[1] as PublicCourseLevel | undefined;
+export const courseEnrollmentPath = (lang: SiteLanguage, level?: PublicCourseLevel) =>
+  "/enrollment?lang=" + lang + (level ? "&level=" + level : "");
 export type PublicCourse = {
   level: PublicCourseLevel;
   introduction: EnrollmentCourseIntroduction;
