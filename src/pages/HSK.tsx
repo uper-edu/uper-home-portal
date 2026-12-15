@@ -12,6 +12,7 @@ import { SEO } from '../components/SEO';
 import { hskFaqsByLang } from '../data/hskFaqs';
 import { useDesignStyle } from '../utils/theme';
 import { promotionJourneyUrl } from '../utils/promotionNavigation';
+import { publicWhatsAppEntryUrl } from '../utils/publicWhatsAppEntry';
 import ProgramFAQPortal from '../components/ProgramFAQPortal';
 import { addRouteTranslations } from '../i18n/index';
 import translations from '../i18n/locales/routes/hsk.json';
@@ -264,6 +265,16 @@ const HSKFAQsAccordion = () => {
             </div>
           );
         })}
+        <div className="text-center">
+          <a
+            href={publicWhatsAppEntryUrl('', params.toString(), '/hsk', i18n.language)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary-700 hover:underline"
+          >
+            {t('contact.chatNow')}<ArrowRight size={18} aria-hidden="true"/>
+          </a>
+        </div>
       </div>
     </div>
   );
