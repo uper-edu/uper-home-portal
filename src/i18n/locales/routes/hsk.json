@@ -8,40 +8,40 @@
     },
     "history": "Sejarah HSK",
     "team": {
-      "label": "Otoritas Akademik",
-      "title": "Dukungan Sistem Pengajaran & Penelitian BLCU",
-      "desc": "Mengandalkan fondasi akademis yang mendalam, autentik, dan tepercaya dari Beijing Language and Culture University (BLCU)—pionir dalam Pembelajaran Bahasa Mandarin untuk Penutur Asing (TCFL)—serta memadukannya dengan teknologi modern, kami merancang kurikulum bahasa Mandarin elit yang presisi dan komprehensif.",
+      "label": "Pengajaran dan riset",
+      "title": "Peran BLCU dalam Kursus Kami",
+      "desc": "Beijing Language and Culture University (BLCU) merupakan salah satu pelopor pengajaran bahasa Mandarin bagi penutur asing. Kami memadukan hasil riset dan pengalaman mengajar BLCU dengan teknologi modern untuk merancang kursus yang sesuai dengan kebutuhan belajarmu.",
       "partner": "Mitra akademik",
       "school": "Beijing Language and Culture University"
     },
     "methodology": {
-      "title": "Metodologi Kami",
-      "desc": "Kami menggabungkan ketelitian akademik tradisional dengan solusi teknologi modern.",
+      "title": "Metode Pengajaran Kami",
+      "desc": "Kami memadukan pengajaran yang terstruktur dengan teknologi modern.",
       "items": [
-        "Diskusi kelas imersif",
-        "Latihan mendengarkan & berbicara secara intensif",
-        "Sumber daya multimedia & bermain peran",
-        "Materi pembelajaran komprehensif & ujian tiruan (mock exams)"
+        "Diskusi kelas dalam bahasa Mandarin",
+        "Latihan intensif menyimak dan berbicara",
+        "Materi multimedia dan simulasi percakapan sehari-hari",
+        "Bahan belajar lengkap dan simulasi ujian HSK"
       ]
     },
     "vision": {
-      "tag": "Fitur belajar dengan AI",
+      "tag": "Belajar dengan AI",
       "title1": "Masa Depan",
-      "title2": "AI Bahasa",
-      "desc": "Gunakan penilaian pintar untuk melihat materi yang perlu kamu pelajari lagi. Kami juga sedang mengembangkan jalur belajar adaptif dan tutor virtual agar kamu bisa belajar sesuai ritmemu dan berlatih kapan saja.",
-      "released": "Dirilis {{month}}",
+      "title2": "AI dalam Pembelajaran Bahasa",
+      "desc": "Penilaian berbasis AI membantumu menentukan materi yang perlu dilatih lagi. Kami juga sedang mengembangkan jalur belajar adaptif dan tutor virtual agar kamu bisa belajar sesuai ritmemu dan berlatih bahasa Mandarin kapan saja.",
+      "released": "Dirilis pada {{month}}",
       "planned": "Rencana rilis {{month}}",
       "assessment": {
-        "title": "Penilaian Pintar (Smart Assessment)",
-        "desc": "Hasil penilaian menunjukkan materi yang perlu kamu pelajari lagi."
+        "title": "Penilaian Berbasis AI",
+        "desc": "Hasil penilaian menunjukkan materi yang masih perlu kamu pelajari."
       },
       "path": {
         "title": "Jalur Belajar Adaptif",
-        "desc": "Latihan disesuaikan dengan kemajuan dan kebutuhan belajarmu."
+        "desc": "Latihan akan mengikuti perkembanganmu dan berfokus pada materi yang masih sulit bagimu."
       },
       "tutor": {
         "title": "Tutor Virtual 24/7",
-        "desc": "Berlatih berbicara bahasa Mandarin dengan AI kapan saja."
+        "desc": "Tutor AI akan membantumu berlatih percakapan bahasa Mandarin kapan saja."
       }
     },
     "benefits": {
@@ -67,40 +67,40 @@
     },
     "history": "History of the HSK",
     "team": {
-      "label": "Academic Authority",
-      "title": "BLCU Teaching & Research System Support",
-      "desc": "Relying on the deep, authentic and authoritative academic foundation of Beijing Language and Culture University (BLCU)—the cradle of Teaching Chinese as a Foreign Language (TCFL)—and combining it with modern technology, we tailor a precise, comprehensive, and elite Chinese curriculum.",
+      "label": "Teaching and research",
+      "title": "How BLCU shapes our courses",
+      "desc": "Beijing Language and Culture University (BLCU) is a pioneer in teaching Chinese to speakers of other languages. We combine BLCU’s research and classroom experience with modern technology to tailor Mandarin courses to your needs.",
       "partner": "Academic partner",
       "school": "Beijing Language and Culture University"
     },
     "methodology": {
-      "title": "Our Methodology",
-      "desc": "We combine traditional academic rigor with modern technological solutions.",
+      "title": "Our Teaching Methods",
+      "desc": "We combine structured language teaching with modern technology.",
       "items": [
-        "Immersive classroom discussions",
-        "Intensive listening & speaking exercises",
-        "Multimedia resources & role-plays",
-        "Comprehensive study materials & mock exams"
+        "Class discussions in Mandarin",
+        "Intensive listening and speaking practice",
+        "Multimedia resources and role-play based on everyday situations",
+        "Comprehensive study materials and HSK mock exams"
       ]
     },
     "vision": {
       "tag": "AI learning tools",
       "title1": "The Future of",
-      "title2": "Language AI",
-      "desc": "Smart assessment shows you where to focus. We’re developing adaptive learning paths and a 24/7 virtual tutor so you can learn at your own pace and practice Mandarin anytime.",
+      "title2": "AI in Language Learning",
+      "desc": "Smart Assessment helps you decide what to practise next. We’re developing adaptive learning paths and a virtual tutor so you can learn at your own pace and practise Mandarin whenever you like.",
       "released": "Released in {{month}}",
       "planned": "Planned for {{month}}",
       "assessment": {
         "title": "Smart Assessment",
-        "desc": "See which topics need more practice."
+        "desc": "Your results show which topics you need to practise."
       },
       "path": {
-        "title": "Adaptive Pathway",
-        "desc": "Practice activities adapt to your progress and needs."
+        "title": "Adaptive Learning Path",
+        "desc": "Exercises will adapt to your progress and focus on the areas you find difficult."
       },
       "tutor": {
         "title": "24/7 Virtual Tutor",
-        "desc": "Practice speaking Mandarin with AI at any time."
+        "desc": "You’ll be able to practise spoken Mandarin with an AI tutor at any time."
       }
     },
     "benefits": {

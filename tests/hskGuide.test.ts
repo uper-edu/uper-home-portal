@@ -48,9 +48,12 @@ test('HSK shows the assessment release separately from planned tools and keeps t
   assert.equal(copy.zh.team.title,'北语教研体系支持');
   assert.equal(copy.zh.methodology.title,'我们的教学方法');
   assert.equal(copy.zh.vision.title1+copy.zh.vision.title2,'语言AI的未来');
-  assert.equal(copy.id.methodology.title,'Metodologi Kami');
-  assert.equal(copy.id.vision.title1+' '+copy.id.vision.title2,'Masa Depan AI Bahasa');
-  assert.equal(copy.id.team.title,'Dukungan Sistem Pengajaran & Penelitian BLCU');
+  assert.equal(copy.en.methodology.title,'Our Teaching Methods');
+  assert.equal(copy.en.vision.title1+' '+copy.en.vision.title2,'The Future of AI in Language Learning');
+  assert.equal(copy.en.team.title,'How BLCU shapes our courses');
+  assert.equal(copy.id.methodology.title,'Metode Pengajaran Kami');
+  assert.equal(copy.id.vision.title1+' '+copy.id.vision.title2,'Masa Depan AI dalam Pembelajaran Bahasa');
+  assert.equal(copy.id.team.title,'Peran BLCU dalam Kursus Kami');
   for(const lang of ['zh','id','en']){
     const {team,vision,methodology}=copy[lang];
     assert.equal(new Set(methodology.items).size,4);
@@ -96,6 +99,7 @@ test('HSK A1–B6 preserve language-specific wording and separate expertise from
     assert.match(guide.strip,/北语前教师|Former BLCU instructor|Mantan Pengajar BLCU/);
     assert.ok(guide.people.every(([name,role])=>name&&role));
   }
+  for(const [,bio] of hskGuide.id.people.slice(0,2)) assert.match(bio,/profesor madya/i);
   for(const language of ['zh','id'] as const){
     const faq=hskFaqsByLang[language].find(item=>item.id==='hsk_q6')!;
     assert.match(faq.answer,/九级|sembilan level/);
