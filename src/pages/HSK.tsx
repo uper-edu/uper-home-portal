@@ -199,7 +199,7 @@ export default function HSK() {
             )}
           </div>
           <h3 id="hsk-team" tabIndex={-1} className="scroll-mt-20 mt-5 md:mt-9 text-xl font-bold text-slate-900">{guide.team}</h3>
-          <ul className="mt-4 grid max-sm:rounded-2xl max-sm:border max-sm:border-slate-200 max-sm:bg-white max-sm:divide-y max-sm:divide-slate-200 sm:grid-cols-2 sm:gap-4">
+          <ul className="mt-4 grid max-sm:rounded-2xl max-sm:border max-sm:border-slate-200 max-sm:bg-white max-sm:divide-y max-sm:divide-slate-200 sm:gap-5 lg:grid-cols-3">
             {guide.people.map(([name,background,alternateName])=><li key={name} className="px-4 py-3 sm:rounded-2xl sm:border sm:border-slate-200 sm:bg-white sm:p-5">
               <h4 className="flex flex-wrap items-baseline gap-x-2 font-bold text-slate-900">
                 {name}<span lang={lang==='zh'?'en':'zh'} className="text-sm font-normal text-slate-600">{alternateName}</span>

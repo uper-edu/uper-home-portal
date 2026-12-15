@@ -76,7 +76,10 @@ test('HSK A1–B6 preserve language-specific wording and separate expertise from
     assert.deepEqual(Object.keys(guide.levels),['1','2','3','4']);
     assert.equal(guide.uses.length,3);
     assert.equal(guide.strengths.length,3);
-    assert.equal(guide.people.length,4);
+    assert.deepEqual(
+      guide.people.map(([name])=>name),
+      language==='zh'?['牟世荣教授','吴双教授','刘冰老师']:['Prof. Mou Shirong','Prof. Wu Shuang','Liu Bing'],
+    );
     assert.match(hskFaqsByLang[language].find(item=>item.id==='hsk_q6')!.answer,/HSK 1.*4/);
     const seo=publicPages['/hsk'];
     const title=metadataWords(seo.title,language);
@@ -91,11 +94,9 @@ test('HSK A1–B6 preserve language-specific wording and separate expertise from
     for(const [index,years] of ['38','40','20'].entries()){
       assert.match(guide.people[index][1],new RegExp(years));
     }
-    assert.doesNotMatch(guide.people[3][1],/\d/);
     assert.match(guide.people[0][1],/副院长|Wakil Dekan|vice dean/i);
     assert.match(guide.people[1][1],/硕士生导师|mahasiswa magister|master’s supervisor/i);
     assert.match(guide.people[2][1],/HSK/);
-    assert.match(guide.people[3][1],/教材|bahan ajar|teaching materials/);
     assert.match(guide.strip,/北语前教师|Former BLCU instructor|Mantan Pengajar BLCU/);
     assert.ok(guide.people.every(([name,role])=>name&&role));
   }
