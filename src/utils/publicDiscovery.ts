@@ -1,10 +1,13 @@
 import type { SiteLanguage } from "./siteMetadata";
+import { indonesianClassFormats as formatsId } from "./indonesianClassFormats";
 import type { EnrollmentCourseIntroduction } from "./enrollmentCourseIntroduction";
 export const publicCourseLevels = ["1", "2", "3", "4"] as const;
 export type PublicCourseLevel = (typeof publicCourseLevels)[number];
 export const coursePath = (level: string) => "/hsk/" + level;
 export const publicCourseLevel = (path: string) =>
   /^\/hsk\/([1-4])$/.exec(path)?.[1] as PublicCourseLevel | undefined;
+export const courseEnrollmentPath = (lang: SiteLanguage, level?: PublicCourseLevel) =>
+  "/enrollment?lang=" + lang + (level ? "&level=" + level : "");
 export type PublicCourse = {
   level: PublicCourseLevel;
   introduction: EnrollmentCourseIntroduction;
@@ -59,7 +62,7 @@ export const discoveryWords = {
   ],
   formats: [
     "Standard classes, small groups and one-to-one options depend on the current offering. Check the class page for its teacher, schedule and exact tuition.",
-    "Pilihan kelas reguler, kelompok kecil, dan privat mengikuti penawaran terkini. Lihat pengajar, jadwal, dan biaya tepatnya di halaman kelas.",
+    `Pilihan kelas meliputi ${formatsId.standard}, ${formatsId.small}, dan ${formatsId['one-on-one']}, tergantung ketersediaan. Lihat pengajar, jadwal, dan biaya tepatnya di halaman kelas.`,
     "标准班、小班与一对一以当前公开课程为准。教师、时间及准确学费请查看具体班次。",
   ],
   faq: ["Before you choose a class", "Sebelum memilih kelas", "选课前了解"],

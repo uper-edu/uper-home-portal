@@ -175,3 +175,15 @@
 .monitor-chart-keys[data-tone] span::before,.monitor-chart-keys[data-tone] span[data-key=wa]::before{border-color:var(--monitor-risk)}
 .monitor-layout-toolbar .monitor-button,.monitor-layout-item .monitor-button{min-height:36px}
 .conversion-workspace{scroll-margin-top:var(--monitor-fixed-height,128px)}
+
+.wa-timing .monitor-chart-heading{justify-content:flex-start;gap:10px}
+.wa-timing .monitor-inline{margin-inline-start:auto}
+.wa-timing tr>:not(:first-child){text-align:end;font-variant-numeric:tabular-nums}
+.wa-timing .monitor-table-wrap :is(td,th){padding:6px 10px;white-space:nowrap}
+.wa-timing tbody th{font-weight:500}
+.wa-timing .wa-total{background:var(--admin-info-bg);color:var(--admin-info);font-weight:700}
+.wa-timing .monitor-muted{margin-top:10px}
+.wa-timing-evidence{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:4px 14px;font-size:12px}
+.wa-timing-evidence>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 6px}
+.wa-timing-evidence dd{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650}
+.wa-timing-evidence>div[data-tone],.wa-timing td[data-tone]{background:var(--monitor-risk-bg);color:var(--monitor-risk);font-weight:700}

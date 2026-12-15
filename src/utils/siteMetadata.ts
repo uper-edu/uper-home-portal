@@ -79,11 +79,15 @@ export const publicPages: Record<string, { title: Words; description: Words }> =
       ],
     },
     "/hsk": {
-      title: ["HSK Chinese Courses", "Kursus Mandarin HSK", "HSK中文课程"],
+      title: [
+        "HSK 1–4 Online Mandarin Courses and Exam Preparation",
+        "Kelas Mandarin online HSK 1–4 dan panduan persiapan ujian",
+        "HSK 1–4 在线中文课程与备考指南",
+      ],
       description: [
-        "Explore UPER Chinese language courses, HSK preparation and learning support.",
-        "Jelajahi kursus Mandarin UPER, persiapan HSK, dan dukungan belajar.",
-        "了解UPER中文课程、HSK备考与学习支持。",
+        "Explore HSK 1–4 learning goals, class activities and certificate uses. View UPER online classes, schedules and tuition.",
+        "Kenali tujuan belajar HSK 1–4, kegiatan di kelas, dan manfaat sertifikat HSK. Lihat jadwal serta biaya kelas online UPER.",
+        "了解 HSK 1–4 的学习目标、练习方式与证书用途，查看 UPER 在线班次、上课时间和学费。",
       ],
     },
     "/enrollment": {

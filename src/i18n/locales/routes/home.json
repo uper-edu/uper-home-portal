@@ -115,9 +115,9 @@
     },
     "servicesData": {
       "hsk": {
-        "title": "Persiapan HSK Sesuai Level Anda",
-        "desc": "Persiapkan diri untuk level HSK yang Anda tuju bersama pengajar dan platform belajar UPER.",
-        "cta": "Tanya tentang Persiapan HSK"
+        "title": "Persiapan HSK sesuai targetmu",
+        "desc": "Belajar bersama pengajar UPER dan persiapkan diri untuk ujian HSK melalui diskusi dan latihan di kelas.",
+        "cta": "Pelajari kelas HSK"
       },
       "csca": {
         "title": "Persiapan Ujian CSCA",
@@ -313,9 +313,9 @@
     },
     "servicesData": {
       "hsk": {
-        "title": "HSK Preparation for Your Level",
-        "desc": "Prepare for your target HSK level with UPER’s teachers and learning platform.",
-        "cta": "Ask About HSK Preparation"
+        "title": "Prepare for your target HSK level",
+        "desc": "Learn with UPER teachers through class discussions and practice exercises.",
+        "cta": "Explore HSK courses"
       },
       "csca": {
         "title": "CSCA Exam Preparation",
@@ -512,8 +512,8 @@
     "servicesData": {
       "hsk": {
         "title": "按目标级别准备 HSK",
-        "desc": "通过 UPER 老师的指导和学习平台，为目标 HSK 级别做好准备。",
-        "cta": "咨询 HSK 备考"
+        "desc": "跟着 UPER 老师分级学习，通过课堂互动和练习准备 HSK 考试。",
+        "cta": "了解 HSK 课程"
       },
       "csca": {
         "title": "CSCA 考试准备",

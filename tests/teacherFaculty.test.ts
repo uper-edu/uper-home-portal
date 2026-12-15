@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {publicFacultyById} from '../server/portal/faculty.ts';
 import assert from 'node:assert/strict';
 import {assignedFaculty,classFaculty,listFacultyChoices,listFacultyDirectory,readFacultyFile,readFacultyProfile,readFacultyRateDetails,readFacultyRates,saveFacultyProfile,saveFacultyRates} from '../server/portal/faculty.ts';
 import {quoteTeacherSettlement,readTeacherSettlements,saveTeacherSettlement} from '../server/portal/operationsDashboardTeacherSettlements.ts';
@@ -44,6 +45,37 @@ function harness(){
   }};
   return {db,audit};
 }
+
+test('public class faculty follows verified consent and active assignment, never internal resumes',async()=>{
+  const {db}=harness();
+  const visible=async(summary=false)=>(await publicFacultyById(db,[teacher,teacher,second],summary)).get(teacher);
+  const teacherName='模拟 en (模拟 zh)';
+  let saved=await saveFacultyProfile(db,teacher,profile,'admin');
+  assert.deepEqual(await visible(),{teacher:teacherName});
+  for(const status of ['unknown','none','verified','badge','bio','verified']){
+    saved=await saveFacultyProfile(db,teacher,{...profile,revision:saved.revision,
+      website:{status,years:status==='bio'?12:undefined,intro:{zh:'不能公开的自由文本'}}},'admin');
+    const expected=['badge','bio'].includes(status);
+    const summary=expected?{formerBlcu:true,teacher:teacherName}:{teacher:teacherName};
+    const detail={...summary,...(status==='bio'?{teacherIntro:{
+      zh:'模拟 zh老师是北京语言大学（BLCU）前教师，有12年汉语教学经验。',
+      en:'模拟 en (模拟 zh) is a former instructor at Beijing Language and Culture University (BLCU) with 12 years of experience teaching Mandarin.',
+      id:'模拟 en (模拟 zh) adalah mantan pengajar Beijing Language and Culture University (BLCU) dengan pengalaman 12 tahun mengajar bahasa Mandarin.',
+    }}:{})};
+    assert.deepEqual(await visible(true),summary);
+    assert.deepEqual(await visible(),detail);
+  }
+  saved=await saveFacultyProfile(db,teacher,{...profile,revision:saved.revision,website:{status:'bio'}},'admin');
+  assert.deepEqual(await visible(),{formerBlcu:true,teacher:teacherName});
+  for(const years of [0,101,1.5]){
+    await assert.rejects(saveFacultyProfile(db,teacher,{...saved,website:{status:'bio',years}},'admin'));
+  }
+  await assert.rejects(saveFacultyProfile(db,teacher,{...saved,website:{status:'invalid'}},'admin'));
+  await saveFacultyProfile(db,second,{...profile,website:{status:'none'}},'admin');
+  assert.deepEqual((await publicFacultyById(db,[second],false)).get(second),{teacher:teacherName});
+  await saveFacultyProfile(db,teacher,{...profile,revision:saved.revision,active:false,website:{status:'bio',years:12}},'admin');
+  assert.equal(await visible(),undefined);
+});
 
 test('all workbook dimensions and independent original text round-trip for three languages',async()=>{
   const {db,audit}=harness();

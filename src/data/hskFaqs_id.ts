@@ -4,14 +4,14 @@ export const hskId: FAQItem[] = [
   {
     id: "hsk_q1",
     category: "academic",
-    question: "Apa itu HSK? Apa kepanjangannya?",
-    answer: "HSK merupakan singkatan dari Hànyǔ Shuǐpíng Kǎoshì (汉语水平考试) atau Tes Kemampuan Bahasa Mandarin. HSK adalah ujian standar kemampuan bahasa Mandarin bagi penutur asing."
+    question: "Apa itu HSK dan apa kepanjangannya?",
+    answer: "HSK adalah singkatan dari Hànyǔ Shuǐpíng Kǎoshì (汉语水平考试), yaitu ujian bagi mereka yang tidak menggunakan bahasa Mandarin sebagai bahasa ibu. Hasilnya dapat menjadi acuan bagi perguruan tinggi dan pemberi kerja. HSK mulai dikembangkan pada 1984 di Beijing Language Institute, kini BLCU."
   },
   {
     id: "hsk_q2",
     category: "academic",
-    question: "HSK digunakan untuk apa?",
-    answer: "HSK digunakan untuk penerimaan masuk universitas di Tiongkok, pengajuan beasiswa, sertifikasi pekerjaan, dan sebagai bukti kemampuan bahasa."
+    question: "Untuk apa hasil HSK digunakan?",
+    answer: "Hasil HSK dapat menjadi bukti kemampuan bahasa Mandarin saat kamu mendaftar ke perguruan tinggi di Tiongkok, mengajukan beasiswa, atau melamar pekerjaan. Level yang diminta bergantung pada program atau posisi yang dituju."
   },
   {
     id: "hsk_q3",
@@ -34,8 +34,8 @@ export const hskId: FAQItem[] = [
   {
     id: "hsk_q6",
     category: "academic",
-    question: "Ada berapa level HSK?",
-    answer: "Sistem HSK sebelumnya memiliki Level 1–6. Sistem terbaru menggunakan tiga jenjang dan sembilan level. Periksa versi yang tersedia di pusat dan sesi ujian pilihan Anda. Level kursus UPER atau hasil tes penempatan bukan sertifikasi HSK resmi.\n\n[Informasi ujian resmi](https://www.chinesetest.cn/)."
+    question: "Ada berapa level HSK dan kelas apa saja yang tersedia di UPER?",
+    answer: "HSK versi terbaru mencakup sembilan level dalam tiga jenjang, yaitu dasar, menengah, dan mahir. Periksa level yang tersedia di lokasi dan tanggal ujian pilihanmu. Saat ini, UPER menawarkan kelas HSK 1–4.\n\n[Lihat informasi resmi ujian HSK](https://www.chinesetest.cn/hsk)"
   },
   {
     id: "hsk_q7",
@@ -317,7 +317,7 @@ export const hskId: FAQItem[] = [
     id: "hsk_q53",
     category: "financial",
     question: "Apa pilihan jenis kelas dan pengajar UPER, dan di mana melihat biaya?",
-    answer: "UPER menyediakan kelas Mandarin online langsung dengan pilihan standar, kelompok kecil, dan privat satu-satu, sesuai katalog yang sedang tersedia.\n\n* **Kelas standar (10–15 peserta)**: belajar bersama peserta lain dengan jadwal kelas yang sama.\n* **Kelompok kecil (4–6 peserta)**: lebih sedikit peserta untuk interaksi kelas.\n* **Privat satu-satu (1 peserta)**: jadwal, pengajar, dan jumlah sesi pembelian perlu dikonfirmasi sesuai layanan.\n\nUntuk menyesuaikan kebutuhan peserta yang bekerja, tersedia kelas malam pada hari kerja dan kelas akhir pekan. Lihat halaman pendaftaran untuk tanggal, jam, dan kelas yang sedang dibuka.\n\n**HSK 1 diajar oleh guru bilingual lokal Indonesia; HSK 2 dan seterusnya diajar oleh guru dari Tiongkok.** Nama pengajar, bahasa pengantar, dan kualifikasinya dapat dilihat pada kelas pilihan.\n\n[Kenali kursus dan jenis kelas](/hsk) · [Lihat kelas dan biaya terkini](/enrollment). Halaman kursus menampilkan harga, jumlah sesi, jadwal, dan ketersediaan pendaftaran terkini."
+    answer: "UPER menyediakan kelas Mandarin online langsung dengan pilihan standar, kelompok kecil, dan privat satu-satu, sesuai katalog yang sedang tersedia.\n\n* **Kelas standar (10–15 peserta)**: belajar bersama peserta lain dengan jadwal kelas yang sama.\n* **Kelompok kecil (4–6 peserta)**: lebih sedikit peserta untuk interaksi kelas.\n* **Privat satu-satu (1 peserta)**: jadwal, pengajar, dan jumlah sesi pembelian perlu dikonfirmasi sesuai layanan.\n\nUntuk menyesuaikan kebutuhan peserta yang bekerja, tersedia kelas malam pada hari kerja dan kelas akhir pekan. Lihat halaman pendaftaran untuk tanggal, jam, dan kelas yang sedang dibuka.\n\n**HSK 1 diajar oleh guru bilingual lokal Indonesia; HSK 2 dan seterusnya diajar oleh guru dari Tiongkok.** Nama pengajar, bahasa pengantar, dan kualifikasinya dapat dilihat pada kelas pilihan.\n\nDi halaman pendaftaran, kamu bisa melihat biaya, jumlah sesi, jadwal, dan status pendaftaran setiap kelas.\n\n[Kenali setiap level HSK](/hsk)\n\n[Lihat kelas dan biaya terkini](/enrollment)"
   },
   {
     id: "hsk_q54",

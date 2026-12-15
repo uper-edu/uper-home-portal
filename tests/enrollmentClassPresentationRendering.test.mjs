@@ -10,6 +10,20 @@ const {EnrollmentIntakeSummary,EnrollmentRecordTitleIdentity,EnrollmentRecordCou
 const row={level:'HSK 3',format:'standard',period:'mixed',batchNumber:6,teacherType:'foreign',firstLesson:'2026-12-18T19:00',timeZone:'Asia/Jakarta',minutes:45,sessions:42,schedule:'Fri 19:00–20:30 / Sat 15:00–16:30 WIB',opened:false,price:4158000,standardPrice:5040000,availability:'available',classSize:{usualMinimum:10,maximum:15}};
 const plain=html=>html.replace(/<[^>]*>/g,'').replaceAll('&amp;','&');
 
+test('BLCU background requires explicit public consent independently of teacher type',()=>{
+  for(const teacherType of ['local','foreign']){
+    const render=(formerBlcu,detail,showFacultyBackground=false)=>plain(renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{
+      row:{...row,teacherType,teacher:'模拟教师',formerBlcu},language:'zh',detail,showFacultyBackground,
+    }))));
+    assert.doesNotMatch(render(undefined,false),/北语前教师/);
+    assert.doesNotMatch(render(undefined,true),/教师背景/);
+    assert.doesNotMatch(render(true,false),/北语前教师/);
+    assert.doesNotMatch(render(true,true),/教师背景/);
+    assert.match(render(true,false,true),/北语前教师/);
+    assert.match(render(true,true,true),/授课教师模拟教师教师背景曾任北京语言大学教师每周课表/);
+  }
+});
+
 test('catalog and Chat cards share the dated title, independent teacher and information hierarchy',()=>{
  for(const language of ['zh','en','id'])for(const chatPresentation of [false,true]){
   const html=renderToStaticMarkup(h(MemoryRouter,null,h(EnrollmentClassPreview,{row,language,chatPresentation,titleLink:'/enrollment/class-id',actionLink:'/enrollment/class-id?apply=1'})));

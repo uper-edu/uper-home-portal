@@ -1,3 +1,6 @@
+import {readInquiryHint,type InquiryHint} from '../../src/utils/contactInquiry.ts';
+import {whatsAppAdviceInstruction} from './contactUnderstanding.ts';
+import {contactScopeAffects,contactScopes,readContactDecision} from '../../src/utils/contactPreferences.ts';
 import {consultationClassFacts} from '../../src/utils/consultationClassFacts.ts';
 import {adBrowseAvailable,adCourseQuoteMatches,adOpeningFacts,adOpeningInstruction,isFirstAdTurn,whatsAppAdOverview} from './whatsappAdOpening.ts';
 import {whatsAppNoMatchPreference} from '../../src/utils/whatsappPreference.ts';
@@ -16,7 +19,6 @@ import {whatsAppLanguage,readWhatsAppEnrollmentBrowse,type WhatsAppLanguage,type
 import {consultationOfferContractIssues,consultationOfferRepairInstruction,readCourseDecision,type CourseDecision} from '../../src/utils/consultationPolicy.ts';
 import {normalizeEnrollmentIntent} from '../../src/utils/enrollmentGuidance.ts';
 import {readConsultationDecision,type ConsultationDecision} from '../../src/utils/consultationRecord.ts';
-import {contactScopeAffects} from '../../src/utils/contactPreferences.ts';
 import {unifiedConsultationInstruction} from './consultationInstruction.ts';
 import {recognizeConsultation} from './consultationRecognition.ts';
 import {chatCourseContentInstruction,normalizeChatCourseContent,chatCourseContentReply,whatsAppCourseContentText} from './chatCourseContent.ts';
@@ -33,12 +35,16 @@ export type WhatsAppConsultation={
   courseDecision?:CourseDecision;
   classCriteria?:Record<string,unknown>;
   consultation?:ConsultationDecision;
+  // A repaired consultation record cannot replace the original contact instruction.
+  turnContact?:ConsultationDecision['contactControl'];
+  contactConflict?:boolean;
+  permissionHint?:InquiryHint;
   consultationIssues?:string[];
   usage?:{provider:string;model:string;role?:'primary'|'fallback';purpose?:string;stream?:boolean;retry?:boolean;status?:string;errorCode?:string;elapsedMs:number;input:number|null;output:number|null}[];
   failures?:{provider:string;model:string;role?:'primary'|'fallback';purpose?:string;stage?:'request'|'validation';code:string;issues?:string[]}[];
 };
 /** Same provider engine, knowledge and public catalogue as the website; no browser session emulation. */
-export async function whatsappConsultation(db:any,messages:{id:string;direction:string;body:string;kind:string;data?:Record<string,any>}[],request:typeof fetch=fetch,context?:{currentMessageIds:string[];verifiedContext?:string;consultationContext?:unknown}):Promise<WhatsAppConsultation>{
+export async function whatsappConsultation(db:any,messages:{id:string;direction:string;body:string;kind:string;data?:Record<string,any>}[],request:typeof fetch=fetch,context?:{combinedReview?:boolean;currentMessageIds:string[];verifiedContext?:string;consultationContext?:unknown}):Promise<WhatsAppConsultation>{
   const rules=await readEnrollmentRules(db);
   const classes=rules.enrollmentEnabled?consultationClassFacts<PublicEnrollmentClass>(await readPublicEnrollmentClasses(db,{summaryOnly:true})):[];
   const offers=await readEnrollmentCourseOffers(db);
@@ -67,12 +73,18 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
       'For recommendations include classCriteria with the complete currently stated criteria for THIS learner: level:"HSK 1" etc, format:"standard"|"small", period:"weekend"|"weekday-evening"|"mixed", days:[ISO weekdays 1..7], earliest:"HH:mm", latest:"HH:mm" for latest start, latestEnd:"HH:mm", maximumTotal:integer IDR whole-course budget, earliestDate/latestDate:"YYYY-MM-DD". For different daily hours use windows:[{day,earliest,latestStart,latestEnd}]. Omit unstated fields. The server reuses website Chat matching checks. Never carry over a different learner. Ordinary schedules refer to WIB; if the customer expressly means a different timezone, clarify rather than silently compare their clock to WIB.\n'+
       'When a concrete current class request has no enrollable match in publishedClasses, set enrollmentPreference:true with classIds:[], no enrollmentBrowse, complete classCriteria for THIS learner and courseDecision purpose recommend/enroll (or browse when requested). This produces a real “Save class request” URL button, prefilled with level, days/hours, budget and start dates. For this action keep reply under 500 characters: answer the actual questions and briefly explain the mismatch. The server appends the concrete form instructions; do not duplicate those instructions or promise another link/menu later. Preserve answers to other written questions in the same turn. The customer must review and submit the existing form; only then is a class request registered. Do not promise later reminders, monitoring, staff contact, a new class, a reserved seat or a saved request. Merely chatting or opening this link has not scheduled a notification. After an actual form submission, updates still depend on matching classes and configured contact delivery; do not incorrectly say notifications can never happen. Never guarantee a new class or notification time. Do not silently relax conditions or send a broad catalogue as if it matched. If clarification is genuinely needed, ask ONE missing detail instead. If the customer declines registration, wants only discussion, withdraws, says goodbye or requests staff, omit enrollmentPreference and respect that current request. A follow-up question about the prior offer does not need another button; include it again only on an explicit request or materially changed criteria. Do not ask again for already known schedule/level/budget.\n'+
       (!rules.enrollmentEnabled?'Enrollment is CLOSED. Do not repeat old batch dates, weekly schedules, seats or enrollment links from history. General course offers and aftercare advice remain available.\n':'')+
+      'Never ask for promotional consent or add a subscription invitation to a customer-facing reply. Only a staff member may ask. A short acknowledgement by itself never creates marketing permission.\n'+
       'stopContact=true is reserved for an explicit CURRENT request to stop all contact/automatic service on this channel. Declining to give email/phone or declining marketing updates is narrower: record consultation.contactInvitation as declined/stopped as appropriate, but keep stopContact=false and answer the current course question. A greeting, thanks or not booking today does not stop the channel.\n'+
+      (context?.combinedReview?whatsAppAdviceInstruction+'\nFor this turn ALWAYS include consultation.contactControl. Include exact current inbound evidence even for no action. Keep stopContact consistent with this channel. Never infer opt-in from an ad or a price enquiry. Optional PRIVATE top-level permissionHint:{topic:"trial"|"business_video"|"timetable"|"interest_check",messageId} is for staff only. Suggest at most one relevant topic after answering a specific need in an established conversation. Omit it on the first turn, refusal, unsolicited offers, unresolved questions, repeated asks or ambiguity. Cite only the current inbound ID. A hint never changes contactControl.\n':'')+
       'Only the server-designated currentMessageIds are the current customer turn. Older transfer requests, negations, conditions and references remain history, not renewed instructions. After staff resumes automatic service, answer new questions normally unless the CURRENT turn requests staff again. Ground evidenceMessageIds in the current turn; do not re-raise an old human request merely because it appears in history.\n'+
       (adOpening?adOpeningInstruction:'')+
       JSON.stringify({adOpening,currentMessageIds:[...sourceIds],consultationContext:context?.consultationContext??{availableServices:[],channel:'whatsapp',knownChannelRoute:true},enrollmentOpen:rules.enrollmentEnabled,publishedClasses:classes,courseOffers:offers});
     await attempt.request('consultation',[{role:'system',content:instruction},...history],2200);
     let parsed=parseConsultationJson(attempt.content);
+    const initialControl=context?.combinedReview?readContactDecision(parsed?.consultation?.contactControl,
+      messages.filter(m=>m.direction==='in'),[...sourceIds]):undefined;
+    const initialStop=parsed?.stopContact===true;
+    const initialRestriction=contactScopes.includes(parsed?.consultation?.contactControl?.stop);
     if(parsed?.referenceTopic){
       reference=chatConsultationReference(parsed.referenceTopic);
       if(reference){purpose='reference';await attempt.request('reference',[{role:'system',content:instruction+'\nVerified reference:\n'+reference},...history]);parsed=parseConsultationJson(attempt.content);}
@@ -147,7 +159,17 @@ export async function whatsappConsultation(db:any,messages:{id:string;direction:
     if(greetingRequested&&!adGreeting?.body)delete parsed.enrollmentBrowse;
     // A missing/invalid business decision is visible for diagnosis but never guessed from
     // the legacy flag. The useful reply can still be delivered without creating a Lead.
-    result={...parsed,...(workspace?{workspaceEntry:workspace}:{}),stopContact:shared.decision?.contactControl?(shared.decision.contactControl.stop!=='none'&&contactScopeAffects(shared.decision.contactControl.stop,'whatsapp')):parsed.stopContact,receptionHelp:help,reply:parsed.reply.trim(),language:whatsAppLanguage(parsed.language),courseDecision:readCourseDecision(parsed.courseDecision),
+    const turnContact=shared.decision?.contactControl;
+    const contactConflict=!!context?.combinedReview&&(
+      initialStop!==parsed.stopContact||initialRestriction&&!initialControl||
+      !!turnContact&&parsed.stopContact!==(turnContact.stop!=='none'&&contactScopeAffects(turnContact.stop,'whatsapp'))||
+      !!initialControl&&JSON.stringify(initialControl)!==JSON.stringify(turnContact));
+    const permissionHint=context?.combinedReview&&!contactConflict&&initialControl?.service&&initialControl.stop==='none'&&
+      initialControl.followup!=='marketing'&&!help?.needed&&!parsed.humanRequested&&!parsed.stopContact&&
+      shared.decision?.qualification==='qualified'&&shared.decision.contactInvitation==='none'&&messages.some(m=>m.direction==='out')&&
+      !messages.some(m=>m.direction==='out'&&m.data?.permissionPrompt)
+      ?readInquiryHint(parsed.permissionHint,messages,[...sourceIds]):undefined;
+    result={...parsed,permissionHint,turnContact:initialControl&&turnContact,contactConflict,...(workspace?{workspaceEntry:workspace}:{}),stopContact:shared.decision?.contactControl?(shared.decision.contactControl.stop!=='none'&&contactScopeAffects(shared.decision.contactControl.stop,'whatsapp')):parsed.stopContact,receptionHelp:help,reply:parsed.reply.trim(),language:whatsAppLanguage(parsed.language),courseDecision:readCourseDecision(parsed.courseDecision),
       courseEnquiry:shared.decision?.qualification==='qualified',contact:{...(contact.name?{name:contact.name}:{}),...(shared.decision?.contact?.email?{email:shared.decision.contact.email}:{})},
       consultation:shared.decision,consultationIssues:shared.issues,classIds:[...new Set(parsed.classIds as string[])].slice(0,10),...(parsed.enrollmentBrowse!==undefined?{enrollmentBrowse:readWhatsAppEnrollmentBrowse(parsed.enrollmentBrowse)}:{}),...(parsed.enrollmentPreference===true?{enrollmentPreference:true}:{}),usage,failures};
   },{channel:'whatsapp',blankStreamRetry:async()=>{},call:(attempt,callPurpose,call)=>{usage.push({provider:attempt.provider.provider,model:call.model??attempt.actualModel,role:attempt.role,purpose:callPurpose,stream:call.stream,retry:call.retry,status:call.status,...(call.errorCode?{errorCode:call.errorCode}:{}),elapsedMs:call.elapsedMs,input:call.usage.input,output:call.usage.output});},failed:async(attempt,error)=>{

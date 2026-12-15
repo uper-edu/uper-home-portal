@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import {useSiteChatBackground} from './SiteChatRoutes';
 import {readEnrollmentPosition} from '../utils/chatJourneyNavigation';
 import {normalizeSiteLanguage} from '../utils/siteMetadata';
+import {courseEnrollmentPath, publicCourseLevel, type PublicCourseLevel} from '../utils/publicDiscovery';
 import { BackToTop } from './ui/BackToTop';
 import { trackLanguageSwitch, trackEvent } from '../utils/analytics';
 import { useDesignStyle, useColorTheme } from '../utils/theme';
@@ -804,13 +805,13 @@ const Footer = ({ onOpenAppearance }: { onOpenAppearance: () => void }) => {
   );
 };
 
-const MobileBottomBar = () => {
+const MobileBottomBar = ({level}: {level?: PublicCourseLevel}) => {
   const { t, i18n } = useTranslation();
   const { search } = useLocation();
   const query = new URLSearchParams(search);
   const lang = normalizeSiteLanguage(i18n.language);
   const entry = promotionEntryPoint(query.get('entry_point')) ?? 'website';
-  const enrollment = promotionJourneyUrl('/enrollment?lang=' + lang, query, entry);
+  const enrollment = promotionJourneyUrl(courseEnrollmentPath(lang, level), query, entry);
   const consultation = new URL(websitePromotionUrl('/chat', query, entry, lang), window.location.origin);
   consultation.searchParams.set('lang', lang);
   const actionStyle = 'min-h-12 min-w-0 flex-1 rounded-xl border px-2.5 py-2 flex items-center justify-center gap-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b5946]';
@@ -841,6 +842,9 @@ export default function Layout({learnerPreview=false}:{learnerPreview?:boolean})
   const navbarRef = useRef<HTMLElement>(null);
   // Scroll to top on route change, but restore scroll on back navigation
   const { pathname } = location;
+  const coursePath = pathname.replace(/\/$/, '') || '/';
+  const courseLevel = publicCourseLevel(coursePath);
+  const dockCourseActions = coursePath === '/' || coursePath === '/hsk' || Boolean(courseLevel);
   const enrollmentScreen = (/^\/enrollment\/(?:mine|help)\//).test(pathname) || /^\/enrollment(?:\/[^/]+)?\/?$/.test(pathname);
   const navType = useNavigationType();
   const scrollPath = useRef<string | null>(null);
@@ -901,7 +905,7 @@ export default function Layout({learnerPreview=false}:{learnerPreview?:boolean})
 
   return (
     <LazyMotion features={domAnimation}>
-      <div data-enrollment-screen={enrollmentScreen || undefined} className={`min-h-screen bg-mesh font-sans flex flex-col pb-20 md:pb-0 overflow-x-hidden ${isApple ? 'selection:bg-slate-200 selection:text-slate-900' : 'selection:bg-primary-200 selection:text-primary-900'}`}>
+      <div data-course-page={dockCourseActions || undefined} data-enrollment-screen={enrollmentScreen || undefined} className={`min-h-screen bg-mesh font-sans flex flex-col pb-20 md:pb-0 overflow-x-hidden ${isApple ? 'selection:bg-slate-200 selection:text-slate-900' : 'selection:bg-primary-200 selection:text-primary-900'}`}>
 
         <Navbar navbarRef={navbarRef} learnerPreview={learnerPreview} onOpenAppearance={() => setAppearanceOpen(true)} onOpenCourseAdvice={trigger=>{
           if (enrollmentScreen) setEnrollmentChatEntry(location.key);
@@ -928,8 +932,10 @@ export default function Layout({learnerPreview=false}:{learnerPreview?:boolean})
             launchRequest={chatLaunchRequest} onLaunchHandled={setChatLaunchRequest}/></VisitorBoundary></Suspense>}
         {!enrollmentScreen && <>
           <Footer onOpenAppearance={() => setAppearanceOpen(true)} />
-          <BackToTop />
-          <MobileBottomBar />
+          <div className={dockCourseActions ? 'public-course-dock' : 'contents'}>
+            <MobileBottomBar level={courseLevel} />
+            <BackToTop />
+          </div>
         </>}
         <AppearanceModal isOpen={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
       </div>

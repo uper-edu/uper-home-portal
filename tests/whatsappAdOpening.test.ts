@@ -52,11 +52,11 @@ async function inbound({number='+62 811-1006-1317',phoneId='phone',referral=ad,e
   return {message,source};
 }
 const browse={enrollmentBrowse:{},courseDecision:{purpose:'browse',repeat:'none'}};
-type Options={classes?:Parameters<typeof adOpeningFacts>[0];offers?:{level:string;format:string}[];enabled?:boolean;automaticReply?:boolean;more?:{id:string;kind:string;direction:string;body:string}[];repair?:Record<string,unknown>};
-async function simulate(input:Awaited<ReturnType<typeof inbound>>,output:Record<string,unknown>,{classes=[batch],offers=[],enabled=true,automaticReply=true,more=[],repair}:Options={}){
+type Options={classes?:Parameters<typeof adOpeningFacts>[0];offers?:{level:string;format:string}[];enabled?:boolean;combinedReview?:boolean;automaticReply?:boolean;more?:{id:string;kind:string;direction:string;body:string}[];repair?:Record<string,unknown>};
+async function simulate(input:Awaited<ReturnType<typeof inbound>>,output:Record<string,unknown>,{classes=[batch],offers=[],enabled=true,combinedReview=false,automaticReply=true,more=[],repair}:Options={}){
   const {message,source}=input,messages=[message,...more],last=messages.at(-1);
   const db={classes,offers,enabled,query:async(sql:string)=>({rows:sql.includes('FROM whatsapp_conversations')?[{id:'thread',source}]:[]})};
-  const context={currentMessageIds:messages.map(m=>m.id),consultationContext:automaticReply?await consultationModelContext(db,'whatsapp','thread'):undefined};
+  const context={combinedReview,currentMessageIds:messages.map(m=>m.id),consultationContext:automaticReply?await consultationModelContext(db,'whatsapp','thread'):undefined};
   const calls:string[]=[];
   const result=await whatsappConsultation(db,messages,async(_url,init)=>{
     calls.push(JSON.parse(String(init?.body)).messages[0].content);
@@ -284,4 +284,22 @@ test('an overview marker cannot override staff, refusal, aftercare or create a n
     assert.equal(prepared.kind,'text');
     assert.equal(prepared.body,'Baik, Kak.');
   }
+});
+
+test('a direct ad greeting with combined contact review keeps one button without consent or qualification',async()=>{
+  const input=await inbound({body:'Halo!'});
+  const evidence=[{messageId:input.message.id,quote:'Halo!'}];
+  const control={stop:'none',followup:'none',service:false,evidence};
+  const {result,button,prompt}=await simulate(input,{...greeting,
+    consultation:{version:'consultation-v3',qualification:'uncertain',subject:'contact',subjectChanged:false,
+      summary:'Greeting',evidence,facts:[],nextAction:'continue',contactInvitation:'none',contactControl:control}},
+    {combinedReview:true});
+  assert.match(prompt,/ALWAYS include consultation.contactControl/);
+  assert.equal(result.courseEnquiry,false);
+  assert.equal(result.permissionHint,undefined);
+  assert.equal(result.contactConflict,false);
+  assert.equal(result.turnContact?.followup,'none');
+  assert.equal(result.consultation?.qualification,'uncertain');
+  assert.equal(button.display_text,'Lihat jadwal & biaya');
+  assert.ok(new URL(button.url).searchParams.has('wa_context'));
 });

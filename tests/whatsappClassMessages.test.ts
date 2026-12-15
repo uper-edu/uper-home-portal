@@ -127,7 +127,8 @@ test('browsing all classes, HSK1 or HSK1 small groups gives a direct attributed 
   }
 });
 
-test('catalogue attribution uses the outbound message and preserves source when a visitor changes filters before ordering',async()=>{
+test('catalogue attribution uses the outbound message and preserves source when a visitor changes filters before ordering',async(t)=>{
+  t.mock.timers.enable({apis:['Date'],now:clock.getTime()+60_000});
   const prepared=await prepareWhatsAppClassMessage({query:async()=>({rows:[{value:{enrollmentOrigin:'https://uperedu.com'}}]})},conversation,{...result([]),enrollmentBrowse:{level:'1',format:'small'}},messageId,clock);
   const action=prepared.data.interactive!;if(action.type!=='cta_url')throw Error();const token=new URL(action.action.parameters.url).searchParams.get('wa_context');
   let links=0;let data=prepared.data,state='read';
@@ -142,6 +143,10 @@ test('catalogue attribution uses the outbound message and preserves source when 
   state='read';data={...prepared.data,enrollmentBrowseContext:{...prepared.data.enrollmentBrowseContext!,expiresAt:'2000-01-01T00:00:00Z'}};await attachWhatsAppEnrollment(db,token,'order','synthetic-order');assert.equal(links,1);
   data=prepared.data;await attachWhatsAppEnrollment(db,token!.slice(0,-1)+(token!.endsWith('x')?'y':'x'),'order','synthetic-order');assert.equal(links,1);
   await attachWhatsAppEnrollment(db,token,'refund','synthetic-record');assert.equal(links,1);
+  t.mock.timers.setTime(clock.getTime()+7*86_400_000-1);
+  await attachWhatsAppEnrollment(db,token,'order','synthetic-order');assert.equal(links,2);
+  t.mock.timers.setTime(clock.getTime()+7*86_400_000);
+  await attachWhatsAppEnrollment(db,token,'order','synthetic-order');assert.equal(links,2);
 });
 
 test('assessment button uses the existing browser workspace, carries source and rejects changed destinations',async()=>{

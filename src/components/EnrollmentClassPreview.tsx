@@ -11,7 +11,7 @@ import {enrollmentCopy,enrollmentClassSizeText,enrollmentClassTitle,enrollmentIn
 type Language='zh'|'en'|'id';
 type EnrollmentCardRow=Pick<PublicEnrollmentClass,'level'|'format'|'period'|'batchNumber'|'teacherType'|
   'firstLesson'|'timeZone'|'minutes'|'weeklySchedule'|'schedule'|'opened'|'price'|'availability'> &
-  Partial<Pick<PublicEnrollmentClass,'sessions'|'standardPrice'|'learningOutcomes'|'material'|'resources'|'teacher'|'classSize'>>;
+  Partial<Pick<PublicEnrollmentClass,'sessions'|'standardPrice'|'learningOutcomes'|'material'|'resources'|'teacher'|'classSize'|'formerBlcu'>>;
 
 export function ChatClassSchedule({row,language,withZone=false}:{
   row:Pick<EnrollmentCardRow,'weeklySchedule'|'schedule'|'minutes'|'timeZone'>;language:Language;withZone?:boolean;
@@ -23,9 +23,10 @@ export function ChatClassSchedule({row,language,withZone=false}:{
   </span>)}</span>;
 }
 
-export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDetails=false,detail=false,priceInActions=false,intakeStatus,availabilitySnapshot=false,onNavigate,navigationState,chatPresentation=false,chatPrimaryAction=false}:{
+export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDetails=false,detail=false,priceInActions=false,intakeStatus,availabilitySnapshot=false,onNavigate,navigationState,chatPresentation=false,chatPrimaryAction=false,showFacultyBackground=false}:{
   row:EnrollmentCardRow;language:Language;titleLink?:string;actionLink?:string;showDetails?:boolean;detail?:boolean;priceInActions?:boolean;intakeStatus?:'checking'|'paused'|'unverified';
   availabilitySnapshot?:boolean;onNavigate?:MouseEventHandler<HTMLAnchorElement>;navigationState?:unknown;chatPresentation?:boolean;chatPrimaryAction?:boolean;
+  showFacultyBackground?:boolean;
 }){
  const t=(zh:string,en:string,id:string)=>enrollmentCopy(language,[zh,en,id]);
  const dateValue=enrollmentInstant(row.firstLesson,row.timeZone);
@@ -49,6 +50,8 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
  const state=checkingIntake?'pending':(chatPresentation&&intakeStatus==='paused')||(!intakeStatus&&row.availability==='full')
    ? 'full' : row.opened||(chatPresentation&&row.availability==='available')?'confirmed':'pending';
  const teacher=enrollmentTeacherLabel(row.teacherType,language);
+ const teacherBadge=row.teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={row.teacherType} language={language} label={teacher}/>;
+ const background=row.formerBlcu&&showFacultyBackground?t('北语前教师','Former BLCU instructor','Mantan Pengajar BLCU'):undefined;
  const publicStatus=row.price&&availableText||status;
  const publicTone=row.price&&availableText
    ? row.availability==='available'?'confirmed':row.availability==='limited'?'pending':'full'
@@ -64,7 +67,7 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
      <header className="enrollment-detail-heading">
        <div className="enrollment-card-identity">
          <h2 className="enrollment-class-heading">{titleContent}</h2>
-         {row.teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={row.teacherType} language={language} label={teacher}/>}
+         {teacherBadge}
        </div>
        {!statusAtSize&&badge}
      </header>
@@ -72,6 +75,8 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
        <h3 className="enrollment-record-section-title">{t('班次信息','Class information','Informasi kelas')}</h3>
        <EnrollmentDetailFields fields={[
          [t('授课教师','Teacher','Pengajar'),teacherName||t('待确认','To be confirmed','Belum dikonfirmasi')],
+         ...(showFacultyBackground&&row.formerBlcu?[[t('教师背景','Background','Latar belakang'),
+           t('曾任北京语言大学教师','Former BLCU instructor','Pernah mengajar di BLCU')] as [string,string]]:[]),
          [t('每周课表','Weekly schedule','Jadwal mingguan'),schedule],
          [t('首课时间','First class','Pertemuan pertama'),dateValue
            ? <time dateTime={dateValue.toISOString()}>{enrollmentDateFormatter(language,'dateTime',row.timeZone).format(dateValue)} {enrollmentTimeZoneLabel(row.timeZone)}</time>
@@ -96,7 +101,10 @@ export function EnrollmentClassPreview({row,language,titleLink,actionLink,showDe
  const headingContent=<>
    <div className="enrollment-card-identity">
      <h2>{titleContent}</h2>
-     {row.teacherType==='foreign'&&<EnrollmentTeacherLabel teacherType={row.teacherType} language={language} label={teacher}/>}
+     {background?<span className="enrollment-faculty-badges">
+       {teacherBadge}
+       <span className="rounded-md bg-primary-50 px-2 py-1 text-xs font-semibold text-primary-800">{background}</span>
+     </span>:teacherBadge}
    </div>
    {titleLink&&!chatPresentation&&<ChevronRight size={15} aria-hidden="true"/>}
  </>;

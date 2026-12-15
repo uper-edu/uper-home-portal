@@ -61,7 +61,7 @@ export const BackToTop: React.FC = () => {
             onClick={scrollToTop}
             aria-label={t('faq.backToTop')}
             title={t('faq.backToTop')}
-            className={`fixed bottom-20 md:bottom-8 right-5 z-40 p-3 rounded-full shadow-lg border transition-all cursor-pointer active:scale-95 ${
+            className={`public-back-to-top fixed bottom-20 md:bottom-8 right-5 z-40 p-3 rounded-full shadow-lg border transition-all cursor-pointer active:scale-95 ${
               isApple
                 ? 'bg-white/90 backdrop-blur-md border-slate-200 text-slate-800 hover:bg-white hover:text-slate-950 shadow-slate-200/50'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-primary-50 hover:text-primary-600 hover:border-primary-200 shadow-slate-300/40'

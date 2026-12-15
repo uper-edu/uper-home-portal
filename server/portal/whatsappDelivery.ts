@@ -1,6 +1,11 @@
+import {randomUUID} from 'node:crypto';
+import {log} from '../logger.ts';
+import {crmInstant} from '../../src/utils/crmOperatingTime.ts';
+import {whatsAppBusinessPhoneLast4} from '../../src/utils/whatsapp.ts';
 import {reportFailure} from '../failures.ts';
 import {recordBillingSend} from './whatsappBilling.ts';
-import {contactServiceReplyAllowed,templateContactBasis} from '../../src/utils/contactPreferences.ts';
+import {withTemplateAdviceVersion} from './whatsappTemplateAdvice.ts';
+import {withThreadContactStops,contactRequest,contactServiceReplyAllowed,templateContactBasis,contactStop} from '../../src/utils/contactPreferences.ts';
 import {renderWhatsAppTemplate} from '../../src/utils/whatsappTemplate.ts';
 import {currentContact,contactReviewPending,claimContactRequest} from './contactPreferences.ts';
 import {receptionThread} from './reception.ts';
@@ -41,7 +46,10 @@ export function whatsAppNativeContent(settings:any,message:any){
   }
   return interactive;
 }
-export async function sendWhatsApp(settings:any,credential:any,identity:any,message:any,request:typeof fetch=fetch):Promise<WaDeliveryOutcome>{
+// Do not log the hostname, payload or the provider's raw response.
+const instance=randomUUID();
+type WireEvidence={startedAt?:string;httpStatus?:number;providerCode?:number;subcode?:number;trace?:string;requestMs?:number};
+export async function sendWhatsApp(settings:any,credential:any,identity:any,message:any,request:typeof fetch=fetch,evidence:WireEvidence={}):Promise<WaDeliveryOutcome>{
   if(!aiTemplateSendingAllowed(settings,message))return {state:'cancelled',reason:'ai_template_sending_disabled'};
   // Meta's test-recipient list is registered by phone. Prefer an observed,
   // explicitly allowlisted phone only in test mode; preserve BSUID elsewhere.
@@ -55,16 +63,25 @@ export async function sendWhatsApp(settings:any,credential:any,identity:any,mess
     biz_opaque_callback_data:message.id,...(enrollment??(template?{type:'template',template:{name:template.name,language:{code:template.language},
       ...(message.data?.templateComponents?.length?{components:message.data.templateComponents}:template.parameters.length?{components:[{type:'body',parameters:template.parameters.map((text:string)=>({type:'text',text}))}]}:{})}}:
     interactive?{type:'interactive',interactive}:{type:'text',text:{body:message.body,preview_url:false}}))};
+  evidence.startedAt=new Date().toISOString();
+  const start=performance.now();
+  try{
   let response:Response;
   try{response=await request('https://graph.facebook.com/'+settings.apiVersion+'/'+settings.phoneNumberId+'/messages',{
     method:'POST',headers:{Authorization:'Bearer '+credential.accessToken,'Content-Type':'application/json'},
     body:JSON.stringify(payload),signal:AbortSignal.timeout(15000),
   });}catch(error){reportFailure('whatsapp.transport_unknown',error);return {state:'unknown',reason:'transport_result_unknown'};}
+  evidence.httpStatus=response.status;
   let data:any;try{data=await response.json();}catch(error){reportFailure('whatsapp.response_unreadable',error);return {state:'unknown',reason:'response_unreadable'};}
-  if(response.ok&&typeof data?.messages?.[0]?.id==='string')return {state:'accepted',providerId:data.messages[0].id};
+  const error=data?.error;
+  if(Number.isSafeInteger(error?.code))evidence.providerCode=error.code;
+  if(Number.isSafeInteger(error?.error_subcode))evidence.subcode=error.error_subcode;
+  if(typeof error?.fbtrace_id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(error.fbtrace_id))evidence.trace=error.fbtrace_id;
+  if(response.ok&&typeof data?.messages?.[0]?.id==='string'&&data.messages[0].id.trim())return {state:'accepted',providerId:data.messages[0].id};
   reportFailure('whatsapp.provider_failed',new Error(),'error',{status:response.status,providerCode:Number.isSafeInteger(data?.error?.code)?data.error.code:undefined});
   if(response.status>=400&&response.status<500&&data?.error)return {state:'failed',reason:'provider_'+String(data.error.code??response.status),retryable:response.status===429};
   return {state:'unknown',reason:'provider_result_unknown'};
+  }finally{evidence.requestMs=Math.round(performance.now()-start)}
 }
 /** Conversation lock serializes final dispatch with human takeover. Never hold it during AI generation. */
 export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date(),conversationId}:{transaction:Transaction;request?:typeof fetch;clock?:Date;conversationId?:string}){
@@ -73,7 +90,9 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
     const stale=(await db.query("SELECT id,conversation_id,actor,data FROM whatsapp_messages WHERE environment=:p1 AND state='sending' AND claimed_at<:p2",[env,new Date(clock.getTime()-60000)])).rows;
     for(const item of stale){
       await db.query('SELECT id FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[env,item.conversation_id]);
-      await db.query("UPDATE whatsapp_messages SET state='unknown',data=JSON_SET(data,'$.reason','interrupted_delivery') WHERE environment=:p1 AND id=:p2 AND state='sending' AND claimed_at<:p3",[env,item.id,new Date(clock.getTime()-60000)]);
+      const changed=await db.query("UPDATE whatsapp_messages SET state='unknown',data=JSON_SET(data,'$.reason','interrupted_delivery') WHERE environment=:p1 AND id=:p2 AND state='sending' AND claimed_at<:p3",[env,item.id,new Date(clock.getTime()-60000)]);
+      // Another worker or a late receipt may already have resolved this attempt.
+      if(changed.rowCount!==1)continue;
       if(item.actor==='ai'){
         await markReceptionMessageCoverage(db,item.conversation_id,item.id,item.data?.receptionReplyTo??[],'unknown');
         await raiseReceptionHelp(db,'whatsapp',item.conversation_id,'Delivery interrupted; acceptance is unknown',item.id,undefined,clock,{category:'delivery_failure',pause:'delivery_unknown',code:'interrupted_delivery',recoverOnInbound:false});
@@ -98,20 +117,23 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
     if(message?.state!=='sending'||!conversation)return;
     const identity=(await db.query('SELECT data FROM whatsapp_identities WHERE environment=:p1 AND id=:p2',[env,conversation.identity_id])).rows[0]?.data;
     const contact=await currentContact(db,conversation.lead_id);
-    const contactThread=await receptionThread(db,'whatsapp',conversation.id);
+    const contactThread=await receptionThread(db,'whatsapp',conversation.id,false,!!message.data?.template);
     const pendingContact=await contactReviewPending(db,conversation.id);
-    const template=message.data?.template?(await db.query("SELECT name,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",[env,message.data.template.name,message.data.template.language])).rows[0]:null;
+    const template=message.data?.template?(await db.query("SELECT name,language,status,data,category FROM whatsapp_templates WHERE environment=:p1 AND name=:p2 AND language=:p3 AND status='APPROVED' AND category IN ('UTILITY','MARKETING')",[env,message.data.template.name,message.data.template.language])).rows[0]:null;
     const rendered=template&&renderWhatsAppTemplate(template.data,message.data.template);
     const windowReply=message.data?.template?.basisId==='current-service-window';
-    const basis=template?templateContactBasis(contact?.profile,template.category,message.data.template.purpose,message.id,
+    const profile=withThreadContactStops(contact?.profile??{},contactThread?.data.contactPreferences);
+    const basis=template?templateContactBasis(profile,template.category,message.data.template.purpose,message.id,
       windowReply&&!!contact&&!!message.data.contactReplyTo?.length&&customerWindow(conversation.last_inbound_at,clock.getTime()),
-      !!contact&&message.data.template.basisId==='manual-marketing'&&!['ai','service'].includes(message.actor)):undefined;
+      !!contact&&message.data.template.basisId==='manual-marketing'&&!['ai','service'].includes(message.actor),conversation.id,withTemplateAdviceVersion(template)):undefined;
     if(rendered)message.data.templateComponents=rendered.components;
     let nativeValid=true;try{whatsAppNativeContent(settings,message);}catch(error){reportFailure('whatsapp.native_invalid',error);nativeValid=false;}
+    let diagnostics:Record<string,unknown>={};
     let state:string='cancelled',reason:string|undefined,providerId:string|undefined,retryAt:string|null=null;
     if(pendingContact){state='pending';reason='contact_review_required';}
     else if(message.data?.freeEntryUntil&&!(Date.parse(message.data.freeEntryUntil)>clock.getTime()))reason='whatsapp_charge_confirmation_required';
     else if(!aiTemplateSendingAllowed(settings,message))reason='ai_template_sending_disabled';
+    else if(message.data?.permissionPrompt&&contactStop(contact?.profile,'whatsapp',true))reason='contact_stopped';
     else if(!message.data?.template&&!contactServiceReplyAllowed(contact?.profile,message.data?.contactReplyTo??message.data?.receptionReplyTo??[],contactThread?.data.contactServiceReturn))reason='contact_stopped';
     else if(message.data?.settingsRevision!==settings.revision||message.data?.mode!==settings.mode)reason='settings_changed';
     else if(!nativeValid){state='failed';reason='interactive_payload_invalid';}
@@ -127,18 +149,34 @@ export async function dispatchWhatsApp({transaction,request=fetch,clock=new Date
       const credential=await whatsAppCredential(db,settings);
       if(!credential?.accessToken){state='failed';reason='credential_unavailable';}
       else{
-        const outcome=await sendWhatsApp(settings,credential,identity,message,request);
+        const wire:WireEvidence={};
+        const outcome=await sendWhatsApp(settings,credential,identity,message,request,wire);
+        const created=crmInstant(message.data?.replyTiming?.queuedAt??message.created_at)?.getTime();
+        const queueMs=created===undefined?undefined:Math.max(0,clock.getTime()-created);
+        const attempt={...wire,instance,number:Number(message.data?.attempts),claimedAt:clock.toISOString(),
+          queueMs,finishedAt:new Date().toISOString(),result:outcome.state,reason:outcome.reason};
+        const phone=whatsAppBusinessPhoneLast4(settings.displayNumber);
+        log.info('whatsapp.attempt',{...attempt,messageId:message.id,phone,environment:env});
+        diagnostics={dispatchHistory:[...(Array.isArray(message.data?.dispatchHistory)?message.data.dispatchHistory.slice(-2):[]),attempt],businessPhoneLast4:phone};
         ({state,reason,providerId}=outcome);
         if(outcome.retryable&&Number(message.data?.attempts)<3){state='pending';retryAt=new Date(clock.getTime()+60000*2**Number(message.data.attempts)).toISOString();}
       }
     }
     await recordBillingSend(db,settings,message,conversation,identity,state,providerId,clock,template?.category?.toLowerCase()??'service');
-    if(contact&&message.data?.template&&basis?.allowed&&basis.basisId===message.data.template.basisId&&['accepted','simulated','failed','cancelled'].includes(state))await claimContactRequest(db,contact,message.data.template.purpose,message.data.template.basisId,message.id,['accepted','simulated'].includes(state)?'fulfilled':'released');
+    // A changed topic or template may invalidate this send without replacing the request.
+    // Release only our own claim so another allowed topic is not stranded.
+    const queued=message.data?.template;
+    if(contact&&queued&&['accepted','simulated','failed','cancelled'].includes(state)){
+      const permission=contactRequest(contact.profile,queued.purpose);
+      const stillClaimed=permission&&permission.id===queued.basisId&&permission.claimedBy===message.id&&!permission.fulfilledBy;
+      if((basis?.allowed&&basis.basisId===queued.basisId)||(state==='cancelled'&&stillClaimed))
+        await claimContactRequest(db,contact,queued.purpose,queued.basisId,message.id,['accepted','simulated'].includes(state)?'fulfilled':'released');
+    }
     if(contact&&!message.data?.template&&['accepted','simulated'].includes(state)){
       const answer=(await import('../../src/utils/contactPreferences.ts')).contactPreferences(contact.profile).requests.answer;
       if(answer&&!answer.fulfilledBy&&(message.data?.contactReplyTo??message.data?.receptionReplyTo??[]).includes(answer.messageId))await claimContactRequest(db,contact,'answer',answer.id,message.id,'fulfilled');
     }
-    await db.query('UPDATE whatsapp_messages SET state=:p3,provider_id=:p4,data=JSON_SET(data,\'$.reason\',:p5,\'$.retryAt\',:p6) WHERE environment=:p1 AND id=:p2',[env,message.id,state,providerId??null,reason??null,retryAt]);
+    await db.query('UPDATE whatsapp_messages SET state=:p3,provider_id=:p4,data=JSON_SET(JSON_MERGE_PATCH(data,CAST(:p7 AS JSON)),\'$.reason\',:p5,\'$.retryAt\',:p6) WHERE environment=:p1 AND id=:p2',[env,message.id,state,providerId??null,reason??null,retryAt,JSON.stringify(diagnostics)]);
     if(message.actor==='ai'&&reason!=='contact_stopped'){await markReceptionMessageCoverage(db,conversation.id,message.id,message.data?.receptionReplyTo??[],state);if(state==='cancelled'||state==='failed')await releaseReceptionReplyCoverage(db,conversation.id,message.id,message.data?.receptionReplyTo??[],state==='cancelled'&&reason==='control_changed'&&conversation.control==='ai');}
     if(['failed','unknown'].includes(state)&&['ai','service'].includes(message.actor))await db.query("UPDATE whatsapp_conversations SET control='waiting',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND control='ai'",[env,conversation.id]);
     await markReceptionDelivery(db,'whatsapp',conversation.id,message.id,message.actor,state,clock);

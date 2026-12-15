@@ -1,3 +1,4 @@
+import {safeToRecover} from './whatsappRecovery.ts';
 import {contactServiceReplyAllowed} from '../../src/utils/contactPreferences.ts';
 import {applyContactDecision,readThreadContact} from './contactPreferences.ts';
 import {receptionReplyIssueIds,markReceptionIssueReplies} from '../../src/utils/receptionIssueReply.ts';
@@ -38,7 +39,11 @@ export async function pauseReceptionAutomation(db:any,channel:ReceptionChannel,i
 export async function raiseReceptionHelp(db:any,channel:ReceptionChannel,id:string,reason:string,evidenceId:string,leadId?:string|null,now=new Date(),options:{guidance?:Pick<ReceptionIssue,'title'|'nextStep'>;category?:ReceptionHelpCategory;pause?:ReceptionPauseKind;code?:string;recoverOnInbound?:boolean;blocking?:boolean;evidenceIds?:string[]}={}){
  const row=(await receptionThread(db,channel,id,true,true))!;
  row.data.automation??={version:receptionServicePolicy};
- if(options.pause)row.data.automation={version:receptionServicePolicy,paused:{kind:options.pause,code:options.code??options.pause,at:now.toISOString(),recoverOnInbound:options.recoverOnInbound===true}};
+ const previous=row.data.automation.paused;
+ const delivery=options.pause==='delivery_unknown'||options.pause==='delivery_failure';
+ // A technical fault cannot replace a customer stop, staff handoff or another outstanding uncertainty.
+ if(options.pause&&(!delivery||(!row.owner_id&&row.mode==='auto'&&(!previous||
+    previous.kind==='delivery_failure'&&previous.messageId===evidenceId))))row.data.automation={version:receptionServicePolicy,paused:{kind:options.pause,...(delivery?{messageId:evidenceId}:{}),code:options.code??options.pause,at:now.toISOString(),recoverOnInbound:options.recoverOnInbound===true}};
  const issue:ReceptionIssue={
   ...(options.guidance?.title?{title:options.guidance.title}:{}),
   ...(options.guidance?.nextStep?{nextStep:options.guidance.nextStep}:{}),
@@ -107,7 +112,7 @@ export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel
       const pending=channel==='whatsapp'?(await db.query("SELECT id,body FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND data->>'$.contactReview.state' IN ('pending','needs_review') ORDER BY created_at,id LIMIT 100",[waEnvironment(),id])).rows:[];
       if(body.action==='contact_review'&&!pending.length)invalid('contact_review_unavailable',409);
       const decision={stop:body.action==='contact_stop'?body.scope:'none',service:body.action==='contact_review',followup:'none',evidence:pending.filter((m:any)=>m.body?.trim()).map((m:any)=>({messageId:m.id,quote:m.body.slice(0,2000)}))} as const;
-      const applied=await applyContactDecision(db,{channel,id,leadId:access.source.lead_id,decision:decision as any,actor:e.id,at:new Date(),source:body.source??channel,manualQuote:body.reason});
+      const applied=await applyContactDecision(db,{channel,id,leadId:access.source.lead_id,decision:decision as any,actor:e.id,at:new Date(),source:body.action==='contact_stop'?body.source:channel,manualQuote:body.action==='contact_stop'?body.reason:undefined,reviewer:e.displayName??e.id});
       if(channel==='whatsapp'&&pending.length)await db.query("UPDATE whatsapp_messages SET data=JSON_SET(data,'$.contactReview.state','reviewed','$.contactReview.actor',:p4) WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(id))",[waEnvironment(),id,JSON.stringify(pending.map((m:any)=>m.id)),e.id]);
       if(body.action==='contact_review'&&applied?.thread.data.automation?.paused?.code==='contact_review_required'){
         const reviewed=applied.thread;
@@ -136,6 +141,9 @@ export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel
       await saveReception(db,row);await receptionActivity(db,row,e.id,'assistance.verified','verify:'+e.id+':'+body.requestId,{helpId:help?.id,issueId:issue.id,evidenceId:issue.evidenceId,text:body.text.trim()},access.source.lead_id);
       return {revision:row.revision};
     }
+    const originalPause=row.data.automation?.paused;
+    const technicalResume=channel==='whatsapp'&&body.action==='resume'&&originalPause&&['delivery_unknown','delivery_failure','ai_failure'].includes(originalPause.kind);
+    if(technicalResume&&(body.confirmed!==true||body.continuePending!==false||!await safeToRecover(db,row,access.source)))invalid('reception_changed',409);
     const returning=body.action==='resume'||body.action==='finish'||body.action==='resolve'||body.action==='mode'&&body.mode==='auto';
     if(returning&&(row.data.automation?.paused?.kind==='contact_stopped'||!contactServiceReplyAllowed(await readThreadContact(db,channel,id,access.source.lead_id),row.data.contactServiceReturn?.messageIds??[],row.data.contactServiceReturn,channel)))invalid('reception_contact_stopped',409);
     if(body.action==='claim'&&row.owner_id===e.id&&row.mode===(body.mode==='manual'?'manual':'assist'))return {revision:row.revision};
@@ -192,23 +200,38 @@ export async function receptionAction(db:any,e:Employee,channel:ReceptionChannel
       await db.query('UPDATE whatsapp_conversations SET control=:p3,owner_id=:p4,revision=revision+1 WHERE environment=:p1 AND id=:p2',[waEnvironment(),id,control,row.owner_id]);
       const cancelling=(await db.query("SELECT id,data FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND actor='ai' AND state='pending' FOR UPDATE",[waEnvironment(),id])).rows;
       await db.query("UPDATE whatsapp_messages SET state='cancelled' WHERE environment=:p1 AND conversation_id=:p2 AND actor='ai' AND state='pending'",[waEnvironment(),id]);
-      for(const message of cancelling)await releaseReceptionReplyCoverage(db,id,message.id,message.data?.receptionReplyTo??[],control==='ai');
+      for(const message of cancelling)await releaseReceptionReplyCoverage(db,id,message.id,message.data?.receptionReplyTo??[],control==='ai'&&!technicalResume);
     }
     if(channel==='whatsapp'&&['resume','finish','mode','resolve'].includes(body.action)&&row.mode==='auto'&&!row.owner_id&&!row.data.automation?.paused&&body.continuePending===true)await continueReceptionMessages(db,id);
     if(channel==='web'&&['resume','finish','mode','resolve'].includes(body.action)&&row.mode==='auto'&&!row.owner_id&&!row.data.automation?.paused&&body.continuePending===true)await continueWebReception(db,id);
     await saveReception(db,row);
-    await receptionActivity(db,row,e.id,'help.'+body.action,'op:'+e.id+':'+body.requestId,{helpId:help?.id,mode:row.mode,...(takeover?{previousOwner:body.previousOwner,newOwner:e.id}:{}),outcome:body.action==='finish'?'handled':body.outcome,conclusion:body.conclusion,...(body.action==='finish'&&help?.response?{messageId:help.response.messageId,responseState:help.response.state,simulation:help.response.state==='simulated'}:{})},access.source.lead_id);
+    await receptionActivity(db,row,e.id,'help.'+body.action,'op:'+e.id+':'+body.requestId,{helpId:help?.id,mode:row.mode,...(technicalResume?{code:originalPause.code,messageId:originalPause.messageId,futureOnly:true}:{}),...(takeover?{previousOwner:body.previousOwner,newOwner:e.id}:{}),outcome:body.action==='finish'?'handled':body.outcome,conclusion:body.conclusion,...(body.action==='finish'&&help?.response?{messageId:help.response.messageId,responseState:help.response.state,simulation:help.response.state==='simulated'}:{})},access.source.lead_id);
     return {revision:row.revision};
   });
 }
 export async function markReceptionDelivery(db:any,channel:ReceptionChannel,id:string,messageId:string,actor:string,state:string,now=new Date()){
   if(actor==='ai'&&receptionReplyDelivered(state)){
     const row=await receptionThread(db,channel,id,false,true);
-    if(row&&!row.owner_id&&!row.data.automation?.paused&&row.data.help){
-      row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]));
-      const recovered=receptionOpenIssues(row.data.help).filter(i=>['ai_failure','delivery_failure'].includes(i.category));
-      if(recovered.length){for(const issue of recovered)issue.status='responded';if(!receptionOpenIssues(row.data.help).length)Object.assign(row.data.help,{state:'resolved',resolvedAt:now.toISOString(),outcome:'technical_recovered'});await saveReception(db,row);await receptionActivity(db,row,'system','automation.reply_recovered','recovered:'+messageId,{messageId,issueIds:recovered.map(i=>i.id)});}
+    if(!row||row.owner_id||!row.data.help)return;
+    const pause=row.data.automation?.paused;
+    const exact=channel==='whatsapp'&&pause?.messageId===messageId&&
+      ['delivery_unknown','delivery_failure'].includes(pause.kind)&&['delivered','read'].includes(state);
+    if(pause&&!exact)return;
+    row.data.help=projectReceptionHelp(row.data.help,await receptionLegacyEvidence(db,Array.isArray(row.data.help.issues)?[]:[row.data.help.id]));
+    const recovered=receptionOpenIssues(row.data.help).filter(i=>
+      i.category==='delivery_failure'&&i.evidenceId===messageId||!pause&&i.category==='ai_failure');
+    if(!recovered.length)return;
+    if(exact){
+      const source=(await db.query('SELECT * FROM whatsapp_conversations WHERE environment=:p1 AND id=:p2 FOR UPDATE',[waEnvironment(),id])).rows[0];
+      if(!await safeToRecover(db,row,source))return;
+      const changed=await db.query("UPDATE whatsapp_conversations SET control='ai',revision=revision+1 WHERE environment=:p1 AND id=:p2 AND control='waiting' AND owner_id IS NULL",[waEnvironment(),id]);
+      if(changed.rowCount!==1)return;
+      row.data.automation={version:receptionServicePolicy,resumedAt:now.toISOString(),resumedBy:'delivery-receipt'};
     }
+    for(const issue of recovered)issue.status='responded';
+    if(!receptionOpenIssues(row.data.help).length)Object.assign(row.data.help,{state:'resolved',resolvedAt:now.toISOString(),outcome:'technical_recovered'});
+    await saveReception(db,row);
+    await receptionActivity(db,row,'system','automation.reply_recovered','recovered:'+messageId,{messageId,state,futureOnly:exact,issueIds:recovered.map(i=>i.id)});
     return;
   }
   if(['ai','service','system','enrollment'].includes(actor))return;

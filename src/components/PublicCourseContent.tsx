@@ -1,7 +1,9 @@
+import {hskGuide} from '../data/hskGuide';
 import { usePublicDiscovery } from "../utils/publicDiscoveryData";
 import { useLocation } from "react-router-dom";
 import type { SiteLanguage } from "../utils/siteMetadata";
 import {
+  courseEnrollmentPath,
   coursePath,
   discoveryText as t,
   publicCourseLevels,
@@ -20,7 +22,11 @@ export function PublicCourseLinks({
   const levels =
     discovery && !discovery.unavailable && discovery.path !== "/chat"
       ? discovery.courses
-          .filter((course) => !!course.introduction[lang])
+          .filter(
+            (course) =>
+              publicCourseLevels.some((level) => level === course.level) &&
+              !!course.introduction[lang],
+          )
           .map((course) => course.level)
       : publicCourseLevels;
   const params = new URLSearchParams(search ?? location.search);
@@ -58,6 +64,7 @@ export function PublicCourseContent({
   const params = new URLSearchParams(search);
   params.set("lang", lang);
   const copy = course.introduction[lang];
+  const summary = hskGuide[lang].levels[course.level];
   return (
     <article className="public-course-content">
       <nav
@@ -69,10 +76,11 @@ export function PublicCourseContent({
               : "Breadcrumb"
         }
       >
-        <a href={"/hsk?lang=" + lang}>{t("courses", lang)}</a>
+        <a href={promotionJourneyUrl("/hsk?lang=" + lang,params)}>{t("courses", lang)}</a>
         <span> / HSK {course.level}</span>
       </nav>
       <h1>{"HSK " + course.level + " · " + t("courses", lang)}</h1>
+      {summary && <p className="mt-3 leading-7">{summary}</p>}
       {copy &&
         (["audience", "outcomes", "topics", "practice"] as const).map(
           (key) =>
@@ -106,11 +114,12 @@ export function PublicCourseContent({
             )}
           </section>
         ))}
+      <p>{hskGuide[lang].trust}</p>
       <p>{t("formats", lang)}</p>
       <div className="public-course-actions">
         <a
           href={promotionJourneyUrl(
-            "/enrollment?lang=" + lang + "&level=" + course.level,
+            courseEnrollmentPath(lang, course.level),
             params,
             "website",
           )}

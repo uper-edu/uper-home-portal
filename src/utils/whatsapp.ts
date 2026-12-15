@@ -57,6 +57,7 @@ export function waRecipient(identity:{bsuid?:string;waId?:string}){
 }
 export function advanceDelivery(previous:WhatsAppDelivery,next:WhatsAppDelivery):WhatsAppDelivery {
   const rank:Partial<Record<WhatsAppDelivery,number>>={pending:0,sending:1,accepted:2,sent:3,delivered:4,read:5};
+  if(previous==='failed'&&next!=='delivered'&&next!=='read')return previous;
   if(previous==='read'||previous==='delivered'&&next!=='read')return previous;
   if(rank[next]!==undefined&&rank[previous]!==undefined&&rank[next]!<rank[previous]!)return previous;
   return next;

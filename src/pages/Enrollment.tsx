@@ -4,6 +4,7 @@ import {enrollmentQuoteVersion} from '../utils/enrollmentQuote';
 import {announceMetaClassView} from '../services/metaMarketing';
 import {EnrollmentAppointmentPreview} from '../components/EnrollmentAppointmentPreview';
 import {usePublicDiscovery} from '../utils/publicDiscoveryData';
+import {indonesianClassFormats} from '../utils/indonesianClassFormats';
 import {PublicCourseLinks} from '../components/PublicCourseContent';
 import {EnrollmentClassName} from '../components/EnrollmentClassName';
 import {EnrollmentWhatsAppLink} from '../components/EnrollmentWhatsAppLink';
@@ -83,9 +84,9 @@ const copy = {
   weekend: ['Weekend', 'Akhir pekan', '周末'],
   mixed: ['Weekdays & weekends', 'Hari kerja & akhir pekan', '工作日与周末'],
   'weekday-evening': ['Weekday evenings', 'Malam hari kerja', '工作日晚间'],
-  standard: ['Standard class', 'Kelas standar', '标准班'],
-  small: ['Small group', 'Kelas kecil', '小班'],
-  'one-on-one': ['One-to-one', 'Kelas privat', '一对一'],
+  standard: ['Standard class', indonesianClassFormats.standard, '标准班'],
+  small: ['Small group', indonesianClassFormats.small, '小班'],
+  'one-on-one': ['One-to-one', indonesianClassFormats['one-on-one'], '一对一'],
   appointment: ['Schedule with an advisor', 'Atur jadwal dengan konsultan', '时间与顾问确认'],
   appointmentAction: ['View course', 'Lihat kursus', '查看课程'],
   opened: ['Class confirmed', 'Kelas dikonfirmasi', '已成班'],
@@ -491,6 +492,7 @@ export default function Enrollment() {
     }
   }
   const classCard=(row:PublicEnrollmentClass,inCatalog:boolean,priceInActions=false)=><EnrollmentClassPreview key={row.id} row={row} language={language} detail={!inCatalog} priceInActions={priceInActions}
+    showFacultyBackground
     intakeStatus={previewToken||canApplyToClass===true?undefined:canApplyToClass===false&&!readinessFailed?'paused':failed||readinessFailed?'unverified':'checking'}
     navigationState={inCatalog?{...chatReturnState,enrollmentClassPreview:{
       id:row.id,level:row.level,format:row.format,period:row.period,batchNumber:row.batchNumber,
@@ -713,6 +715,11 @@ export default function Enrollment() {
               <p>{description}</p>
             </details>;
           })}
+          {selected.formerBlcu&&selected.teacherIntro?.[language]&&<details data-enrollment-section="teacher">
+            <summary><span>{enrollmentCopy(language,['关于老师','About the teacher','Tentang pengajar'])}</span>
+              <Plus size={16} aria-hidden="true"/><Minus size={16} aria-hidden="true"/></summary>
+            <p className="whitespace-pre-line break-words">{selected.teacherIntro[language]}</p>
+          </details>}
           <Link className="enrollment-course-policy" to={detailsPath(selected.id)+'&view=rules'} state={chatReturnState}>
             {t('rules')}<ChevronRight size={16} aria-hidden="true"/>
           </Link>
@@ -742,9 +749,9 @@ export default function Enrollment() {
         </button>)}
       </div>
       <div className="enrollment-filters">
-        <PublicSingleSelect label={t('period')} value={period} onChange={value => filter('period', value)}
+        <PublicSingleSelect placement="auto" label={t('period')} value={period} onChange={value => filter('period', value)}
           options={[{ value: '', label: t('allPeriods') }, { value: 'weekday-evening', label: t('weekday-evening') }, { value: 'weekend', label: t('weekend') }, { value: 'mixed', label: t('mixed') }]}/>
-        <PublicSingleSelect label={t('format')} value={format} onChange={value => filter('format', value)}
+        <PublicSingleSelect placement="auto" label={t('format')} value={format} onChange={value => filter('format', value)}
           options={[{ value: '', label: t('allFormats') }, { value: 'standard', label: t('standard') }, { value: 'small', label: t('small') }, { value: 'one-on-one', label: t('one-on-one') }]}/>
       </div>
     </div>
