@@ -13,7 +13,6 @@ import {enrollmentConsultationMessage} from '../utils/enrollmentConsultationCopy
 import {enrollmentReadinessMessage} from '../utils/enrollmentReadinessCopy';
 import { enrollmentCopy,enrollmentClassTitle,enrollmentFixedLessonDuration,enrollmentPrivateLessonTitle,enrollmentScheduleLabel } from '../utils/enrollmentCatalog';
 import {EnrollmentCourseOverview} from '../components/EnrollmentCourseOverview';
-import {hskGuide} from '../data/hskGuide';
 import {EnrollmentClassPreview} from '../components/EnrollmentClassPreview';
 import {EnrollmentTeacherLabel} from '../components/EnrollmentTeacherLabel';
 import {EnrollmentPriceActions,EnrollmentPriceSaving} from '../components/EnrollmentRecordLayout';
@@ -740,10 +739,6 @@ export default function Enrollment() {
     </header>
     {servicing&&<EnrollmentGuestOrders language={language}/>}
     {intakeNotice}
-    {!failed && <p className="enrollment-faculty-note">
-      {hskGuide[language].trust}
-      {rows.some(row=>row.formerBlcu) && <> {hskGuide[language].strip}</>}
-    </p>}
     <div className="enrollment-catalog-controls">
       <div className="enrollment-category-tabs enrollment-levels" role="group" aria-label={t('level')}>
         {catalogLevels.map(value => <button key={value} type="button"

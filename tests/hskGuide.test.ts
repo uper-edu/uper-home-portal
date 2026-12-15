@@ -97,7 +97,6 @@ test('HSK A1–B6 preserve language-specific wording and separate expertise from
     assert.match(guide.people[0][1],/副院长|Wakil Dekan|vice dean/i);
     assert.match(guide.people[1][1],/硕士生导师|mahasiswa magister|master’s supervisor/i);
     assert.match(guide.people[2][1],/HSK/);
-    assert.match(guide.strip,/北语前教师|Former BLCU instructor|Mantan Pengajar BLCU/);
     assert.ok(guide.people.every(([name,role])=>name&&role));
   }
   for(const [,bio] of hskGuide.id.people.slice(0,2)) assert.match(bio,/profesor madya/i);

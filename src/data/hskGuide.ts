@@ -30,7 +30,6 @@ export const hskGuide={
       ["明确学习目标","从 HSK 1 到 HSK 4，逐级了解要掌握的内容，就能更清楚地安排下一步学习。"],
     ],
     trust:"课程体系与教学方法由北京语言大学（BLCU）研发。",
-    strip:"标有“北语前教师”的班次由曾在北京语言大学任教的老师授课。",
     strengths:[
       ["具有北语背景的教学团队","团队中有多位曾在北语任教的老师。HSK 1 由印尼本土双语老师授课，HSK 2–4 由中国老师授课。"],
       ["分级课程与教学方法","北京语言大学研发了 UPER 的课程体系与教学方法。从 HSK 1 到 HSK 4，每一级都有明确的学习目标、课程内容和练习方式。"],
@@ -68,7 +67,6 @@ export const hskGuide={
       ["Target belajar yang jelas","Dengan melihat apa yang dipelajari di setiap level, dari HSK 1 hingga HSK 4, kamu bisa menentukan target belajar berikutnya."],
     ],
     trust:"Beijing Language and Culture University (BLCU) mengembangkan kurikulum dan metode pengajaran UPER.",
-    strip:"Label “Mantan Pengajar BLCU” berarti pengajar kelas tersebut pernah mengajar di BLCU.",
     strengths:[
       ["Pengajar berlatar belakang BLCU","Sejumlah pengajar kami pernah mengajar di BLCU. Di HSK 1, kamu belajar bersama pengajar dwibahasa asal Indonesia. Di HSK 2–4, kamu belajar bersama pengajar asal Tiongkok."],
       ["Kurikulum dari BLCU","BLCU mengembangkan kurikulum dan metode pengajaran UPER. Setiap tingkat dari HSK 1 hingga HSK 4 memiliki tujuan belajar, materi, dan latihan tersendiri."],
@@ -106,7 +104,6 @@ export const hskGuide={
       ["Clear learning goals","HSK 1 to 4 gives you a step-by-step path so you always know which level to aim for next."],
     ],
     trust:"Beijing Language and Culture University (BLCU) developed UPER’s curriculum and teaching methods.",
-    strip:"The “Former BLCU instructor” label means the teacher previously taught at BLCU.",
     strengths:[
       ["Teachers with BLCU experience","Several of our teachers have taught at BLCU. At HSK 1, you’ll learn with bilingual teachers from Indonesia. At HSK 2–4, you’ll learn with teachers from China."],
       ["Curriculum developed by BLCU","BLCU developed UPER’s curriculum and teaching methods. Each level from HSK 1 to HSK 4 has its own learning goals, topics and exercises."],
