@@ -68,13 +68,19 @@ test('assistance OTP uses the bound recipient and existing resend, expiry and ve
     const app={get:()=>{},post:(path:string,handler:Handler)=>routes.set(path,handler)} as unknown as Express;
     mountEnrollmentApplication(app,{wrap:fn=>fn,staff:async()=>assert.fail('Public route'),visitor:async()=>({id:'b'.repeat(64)})});
     const email='learner@example.invalid',applicationId='530c315b-2933-4217-9e36-f2b5ad8d0f7e';
-    let offerActive=1,codeActive=1,blocked=0,challengeId='',digest='',attempts=0,used=false,sessionEmail='',verificationNotices=0;
+    let classActive=1,offerActive=1,codeActive=1,blocked=0,challengeId='',digest='',attempts=0,used=false,sessionEmail='',verificationNotices=0;
     const client={transactionIsolation:'READ COMMITTED',query:async(sql:string,args:unknown[]=[])=>{
       if(sql==='SELECT value FROM portal_settings WHERE id=:p1')return {rows:[]};
       if(sql.includes('enrollment_email_attempts'))return {rows:[]};
       if(sql.includes('FROM enrollment_assisted_applications')){
         assert.deepEqual(args,[null,applicationId]);
-        return {rows:[{id:applicationId,email,active:offerActive}]};
+        return {rows:[{id:applicationId,email,active:offerActive,class_id:'after-cutoff',class_revision:1,
+          data:{classPriceAtIssue:920000,quote:{level:'HSK 1',price:800000}}}]};
+      }
+      if(sql.includes("id='enrollment_rules'"))return {rows:[{value:{enrollmentEnabled:true}}]};
+      if(sql.includes('FROM enrollment_classes WHERE id=:p1')){
+        assert.deepEqual(args,['after-cutoff']);
+        return {rows:[{state:'published',course_active:classActive,accepting:0,revision:1,data:{level:'HSK 1',price:920000}}]};
       }
       if(sql.includes('enrollment_mail_configuration'))return {rows:[{revision:0,config:{delivery:{mode:'simulation',generation:'fixture'}}}]};
       if(sql.includes('GET_LOCK'))assert.deepEqual(args,['enrollment-email:'+email]);
@@ -94,6 +100,9 @@ test('assistance OTP uses the bound recipient and existing resend, expiry and ve
       body:{applicationId,email:'different@example.invalid',...body},headers:{origin:'https://'+host},
       protocol:'https',get:(name:string)=>name==='host'?host:undefined,is:()=>true,
     } as unknown as Request,response));
+    classActive=0;
+    await assert.rejects(post('request'),{status:409,message:'enrollment_class_unavailable'});
+    classActive=1;
     await post('request',{language:'zh'});
     assert.equal(result.challengeId,challengeId);
     assert.ok(result.resendAfterMs>58000&&result.resendAfterMs<=60000);

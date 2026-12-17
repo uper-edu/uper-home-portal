@@ -3,6 +3,14 @@ type Client={query:(sql:string,args?:unknown[])=>Promise<{rows:any[]}>};
  * the underlying order, proof or finance facts. */
 export async function enrollmentMailStillCurrent(db:Client,notice:any,clock=Date.now()){
  const kind=notice?.kind;
+ if(kind==='assistance_confirmation'){
+  const {rows}=await db.query(`SELECT a.id FROM enrollment_assisted_applications a
+   JOIN enrollment_classes b ON b.id=a.class_id AND b.revision=a.class_revision
+   JOIN crm_courses course ON course.id=b.course_id AND JSON_EXTRACT(course.value,'$.active')=true
+   WHERE a.id=:p1 AND a.order_id IS NULL AND a.expires_at>UTC_TIMESTAMP(6)
+    AND b.state='published' AND b.data->>'$.recruitmentPausedAt' IS NULL`,[notice.subject_id]);
+  return rows.length===1;
+ }
  if(!['seat_reserved','proof_received','payment_confirmed','class_cancelled','refund_accepted','refund_recorded','payment_partial','order_cancelled'].includes(kind))return true;
  const row=(await db.query(`SELECT o.state,o.price,o.received,o.payment_due_at,b.state AS class_state FROM enrollment_orders o
   JOIN enrollment_classes b ON b.id=o.class_id WHERE o.id=:p1`,[notice.subject_id])).rows[0];

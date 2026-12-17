@@ -66,11 +66,6 @@ function enrollmentOpeningDayStart(firstLesson: string,timeZone?:EnrollmentClass
   return enrollmentInstant(firstLesson,timeZone) && enrollmentInstant(firstLesson.slice(0, 10) + 'T00:00',timeZone);
 }
 
-export function isEnrollmentInsertionWindow(cohort: Pick<EnrollmentClassConfig, 'firstLesson'|'timeZone'>, now = Date.now()) {
-  const startsOn = enrollmentOpeningDayStart(cohort.firstLesson,cohort.timeZone);
-  return startsOn !== null && now >= startsOn.valueOf();
-}
-
 export type PublicEnrollmentClass = Omit<EnrollmentClassAdmin,
   'courseId' | 'templateId' | 'templateRevision' | 'revision' | 'state' | 'minimumPaid' | 'capacity' | 'enrollmentCloses' | 'decisionAt' | 'canDelete' | 'hasOrders' | 'holidayDates' | 'scheduleReview'> & {
     introduction?: EnrollmentCourseIntroduction;

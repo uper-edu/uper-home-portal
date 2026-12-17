@@ -13,7 +13,7 @@ import {mountGuestEnrollmentInterests} from './enrollmentGuestInterests.ts';
 import {beginEmailAttempt,emailAttemptDelivery,emailAttemptVerification} from './enrollmentEmailAttempts.ts';
 import {grantGuestOrder,guestOrderEmail,revokeGuestOrders,revokeOtherGuestOrders,guestVisitorDigest,requireExistingOrderAccess} from './enrollmentGuestAccess.ts';
 import {mountEnrollmentIntentReporting} from './enrollmentIntentReporting.ts';
-import {recordMetaOrder,snapshotMetaAssistedOrder,consultationObservationKey,recordMetaConsultationSource} from './metaConversions.ts';
+import {recordMetaOrder,consultationObservationKey,recordMetaConsultationSource} from './metaConversions.ts';
 import {enrollmentMetaCourse} from '../../src/utils/metaCourseContext.ts';
 import {captureEnrollmentAssistedAttribution,recordEnrollmentAssistedAttribution} from './enrollmentAssistedAttribution.ts';
 import type {EnrollmentAssistedAttribution} from '../../src/utils/enrollmentAssistedAttribution.ts';
@@ -29,15 +29,15 @@ import { validMutationOrigin } from './accessTransport.ts';
 import { validContactEmail } from '../../src/utils/contactEmail.ts';
 import { maskEnrollmentEmail } from '../../src/utils/enrollmentEmailIdentity.ts';
 import { canManageEnrollmentFinance } from '../../src/utils/accessControl.ts';
-import type { Employee } from './identity.ts';
+import { platform, type Employee } from './identity.ts';
 import { enrollmentServicePolicy } from './enrollmentRuntime.ts';
 import { allowsEnrollment, expireSeats, mountEnrollmentInterests, reconcileWaitlist, startEnrollmentVacancySimulation, takenSeats } from './enrollmentInterests.ts';
-import { enrollmentInsertionPhone, enrollmentPhone, enrollmentPhoneDisplay } from '../../src/utils/enrollmentInterests.ts';
+import { enrollmentPhone, enrollmentPhoneDisplay } from '../../src/utils/enrollmentInterests.ts';
 import { allowsEnrollmentProof, enrollmentClosureReason, enrollmentOrderStatus } from '../../src/utils/enrollmentOrderStatus.ts';
 import {enrollmentProofAccept,enrollmentProofFileIssue,matchesEnrollmentProofSignature,maxEnrollmentProofBytes} from '../../src/utils/enrollmentProofFile.ts';
 import {createFinanceReference,createPaymentRemark,manualReferenceIssue,normalizeManualReference,resolveEnrollmentLookup} from './enrollmentPaymentRemark.ts';
 import {inspectEnrollmentReceipt} from './enrollmentReceiptPresence.ts';
-import { isEnrollmentInsertionWindow } from '../../src/utils/enrollmentCatalog.ts';
+import {allowsAssistance,assistanceClasses,assistancePricing,validateInvitation} from './enrollmentAssistance.ts';
 import { mountEnrollmentRules, readEnrollmentRules, readEnrollmentWorkCalendar } from './enrollmentRules.ts';
 import { workingDayDeadline } from '../../src/utils/workCalendar.ts';
 import { activeLearnerOrder, convertLearnerWaitlist } from './enrollmentLearners.ts';
@@ -90,9 +90,9 @@ async function session(c: Client, q: Request): Promise<string> {
 }
 
 export async function enrollmentAssistancePreview(c:Client,offer:{
-  class_id:string;email:string;active:number;order_id:string|null;data:{quote:unknown;name:string;phone:string};
+  class_id:string;email:string;active:number;expiresAt?:string;order_id:string|null;data:{quote:unknown;name:string;phone:string};
 },mode:unknown,cookie:string|undefined,expectedEmail?:string) {
-  const preview={classId:offer.class_id,quote:offer.data.quote};
+  const preview={classId:offer.class_id,quote:offer.data.quote,...(offer.expiresAt&&{expiresAt:offer.expiresAt})};
   if(mode===true||mode==='if-verified'){
     const sessionRead=readEnrollmentEmailSession(c,cookie,expectedEmail);
     const email=await (mode===true?sessionRead:sessionRead.catch(error=>{reportFailure('enrollment.session_failed',error,'warn');return undefined;}));
@@ -110,12 +110,13 @@ function activeAssistanceEmail(offer?:{email:string;active:number}) {
   return offer.email;
 }
 
-async function lockClass(c: Client, classId: string) {
+const lockClass=(c:Client,classId:string)=>readEnrollmentClass(c,classId,true);
+async function readEnrollmentClass(c: Client, classId: string, lock=false) {
   const row = (await c.query(
     `SELECT id,course_id,state,data,revision,
       LEAST(enrollment_closes_at, ${classOpeningMidnight()})>UTC_TIMESTAMP(6) AS accepting,
       COALESCE((SELECT JSON_EXTRACT(value,'$.active')=true FROM crm_courses WHERE id=enrollment_classes.course_id),0) AS course_active
-      FROM enrollment_classes WHERE id=:p1 FOR UPDATE`,
+      FROM enrollment_classes WHERE id=:p1`+(lock?' FOR UPDATE':''),
     [classId])).rows[0];
   if (!row) invalid('enrollment_class_unavailable', 404);
   return row;
@@ -574,10 +575,10 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   post(base + '/assistance/email/verify',verifyEmailCode(true));
 
   async function reserveSeat(c:Client,cohort:Awaited<ReturnType<typeof lockClass>>,seats:number,input:{
-    email:string;name:string;phone:string;requestId:string;fingerprint:string;price:number;priority:boolean;source?:unknown;actor?:string;staffActor?:Employee;visitorContext?:EnrollmentVisitorContext;guest?:{visitorId:string;leadId:string;opportunityId:string|null;intentId:string;contactName:string};assistance?:{id:string;customerId:string;opportunityId:string;attribution?:EnrollmentAssistedAttribution};
+    email:string;name:string;phone:string;requestId:string;fingerprint:string;price:number;priority:boolean;source?:unknown;visitorContext?:EnrollmentVisitorContext;guest?:{visitorId:string;leadId:string;opportunityId:string|null;intentId:string;contactName:string};assistance?:{id:string;customerId:string;opportunityId:string;attribution?:EnrollmentAssistedAttribution};
   }) {
     const id=randomUUID();
-    const {email,name,phone,requestId,fingerprint,price,priority,source,actor,staffActor,assistance,visitorContext,guest}=input;
+    const {email,name,phone,requestId,fingerprint,price,priority,source,assistance,visitorContext,guest}=input;
     const {paymentHours}=await readEnrollmentRules(c);
     const {readiness,bank}=await readEnrollmentIntake(c,undefined,true);
     if(!readiness.accepting)invalid('enrollment_intake_'+readiness.reasons[0],503);
@@ -602,22 +603,16 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       await c.query(`INSERT INTO enrollment_customer_records(kind,record_id,lead_id,opportunity_id,created_at)
         VALUES('order',:p1,:p2,:p3,UTC_TIMESTAMP(6))`,[id,assistance.customerId,assistance.opportunityId]);
       await c.query(`UPDATE enrollment_assisted_applications SET order_id=:p2,confirmed_at=UTC_TIMESTAMP(6) WHERE id=:p1`,[assistance.id,id]);
-    }else await recordEnrollmentCustomer(c,{kind:'order',id,email,phone,name,level:cohort.data.level,emailVerified:!actor,selfEnrollment:!!visitorContext,
-      metaCourse:enrollmentMetaCourse({...cohort.data,id:cohort.id,courseId:cohort.course_id})},!actor?visitorContext:undefined,staffActor);
-    if(actor){
-      await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.order.insert',:p2)",
-        [actor,{orderId:id,classId:cohort.id,price}]);
-    }else{
-      if(!assistance||!await recordEnrollmentAssistedAttribution(c,id,assistance.attribution))
-        await recordEnrollmentAttribution(c,'order',id,source);
-    }
-    if(!actor)await recordMetaOrder(c,id,source,{selfEnrollment:!!visitorContext,contactSubmission:!!guest,assistedConfirmation:!!assistance});
-    else await snapshotMetaAssistedOrder(c,id);
+    }else await recordEnrollmentCustomer(c,{kind:'order',id,email,phone,name,level:cohort.data.level,emailVerified:true,selfEnrollment:!!visitorContext,
+      metaCourse:enrollmentMetaCourse({...cohort.data,id:cohort.id,courseId:cohort.course_id})},visitorContext);
+    if(!assistance||!await recordEnrollmentAssistedAttribution(c,id,assistance.attribution))
+      await recordEnrollmentAttribution(c,'order',id,source);
+    await recordMetaOrder(c,id,source,{selfEnrollment:!!visitorContext,contactSubmission:!!guest,assistedConfirmation:!!assistance});
     await convertLearnerWaitlist(c,cohort.id,email,name,id);
     await reconcileWaitlist(c,cohort,seats+1);
     const reservedOrderSql='SELECT * FROM enrollment_orders WHERE id=:p1';
     let reserved=(await c.query(reservedOrderSql,[id])).rows[0];
-    if(!actor&&await applyEnrollmentPaymentCredits(c,{order:reserved,cohort},lockOrder))
+    if(await applyEnrollmentPaymentCredits(c,{order:reserved,cohort},lockOrder))
       reserved=(await c.query(reservedOrderSql,[id])).rows[0];
     if(Number(reserved.received)<price)await orderNotice(c,'seat_reserved',id,undefined,{price:price-Number(reserved.received)});
     await queueEnrollmentNotification(c,'enrollment.order_created',id,{orderId:id});
@@ -637,9 +632,43 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
   }
   async function readAssistanceEmail(c:Client,body:unknown){
     const offer=(await c.query(offerProjection+' FOR UPDATE',offerLookup(body))).rows[0];
-    return activeAssistanceEmail(offer);
+    const email=activeAssistanceEmail(offer);
+    if(!offer.order_id)await checkInvitation(c,offer);
+    return email;
   }
-  post('/api/crm/opportunities/:id/enrollment-assistance',async(q,r)=>{
+  async function checkInvitation(c:Client,offer:any,lock=false){
+    const cohort=await readEnrollmentClass(c,offer.class_id,lock);
+    validateInvitation(cohort,offer);
+    await requireNewEnrollment(c);
+    return cohort;
+  }
+  const assistancePath='/api/crm/opportunities/:id/enrollment-assistance';
+  app.get(assistancePath+'/classes',wrap(async(q,r)=>{
+    const actor=await staff(q,'crm.followup');
+    const classes=await enrollTx(async c=>{
+      const {level}=await assistedEnrollmentOpportunity(c,String(q.params.id),actor);
+      await requireNewEnrollment(c);
+      return assistanceClasses(c,level);
+    });
+    r.set('Cache-Control','no-store').json({classes});
+  }));
+  app.get(assistancePath+'/results/:requestId',wrap(async(q,r)=>{
+    const actor=await staff(q,'crm.followup');
+    const id=String(q.params.id);
+    const saved=await enrollTx(async c=>{
+      const {customer}=await assistedEnrollmentOpportunity(c,id,actor);
+      const result=(await c.query('SELECT result FROM crm_operations WHERE actor=:p1 AND request_id=:p2',
+        [actor.id,q.params.requestId])).rows[0]?.result;
+      if(!result||result.operationKind!=='enrollment.assistance:'+id||result.leadId!==customer.id)
+        invalid('enrollment_result_missing',404);
+      const offer=(await c.query(offerProjection,[null,result.id])).rows[0];
+      if(!offer||!Number(offer.active)||offer.order_id)invalid('enrollment_assistance_unavailable',409);
+      const mail=await latestAssistanceMail(c,result.id);
+      return {...result,mail,confirmationUrl:enrollmentAssistanceLink(result.id,mail?.language??result.lang)};
+    });
+    r.set('Cache-Control','no-store').json(saved);
+  }));
+  post(assistancePath,async(q,r)=>{
     const actor=await staff(q,'crm.followup');
     const {token,classId,requestId,name:rawName,phone:rawPhone,email:rawEmail,lang}=q.body??{};
     const email=contact(rawEmail),phone=enrollmentPhone(rawPhone);
@@ -653,11 +682,17 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       return operation(c,actor.id,q.body,{leadId:customer.id,kind:'enrollment.assistance:'+opportunityId},async()=>{
         await requireNewEnrollment(c);
         await validateAssistedContacts(c,customer,name,email,phone);
-        if(cohort.data.level!==level||!allowsEnrollment(cohort)||!Number(cohort.course_active))
+        const {price,classPriceAtIssue}=assistancePricing(cohort,q.body);
+        if(!allowsAssistance(cohort,level))
           invalid('enrollment_class_unavailable',409);
         await expireSeats(c,classId);
         if(await takenSeats(c,classId)>=cohort.data.capacity)invalid('enrollment_class_full',409);
-        const id=randomUUID(),{timeZone,teacherType,sessions,firstLesson,schedule,weeklySchedule,minutes,price,period,format}=cohort.data;
+        if(await activeLearnerOrder(c,classId,email,name))invalid('enrollment_assistance_existing_order',409);
+        const current=(await c.query(`SELECT id FROM enrollment_assisted_applications
+          WHERE opportunity_id=:p1 AND order_id IS NULL AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE`,[opportunityId])).rows;
+        if(current.length>1 || (current[0]?.id??null)!==(q.body.replaceId??null))
+          invalid('enrollment_assistance_changed',409);
+        const id=randomUUID(),{timeZone,teacherType,sessions,firstLesson,schedule,weeklySchedule,minutes,period,format,batchNumber,courseName}=cohort.data;
         const digest=token===undefined?sha(id):assistanceToken(token);
         const attribution=await captureEnrollmentAssistedAttribution(c,customer,opportunityId,actor);
         await c.query(`UPDATE enrollment_assisted_applications SET expires_at=UTC_TIMESTAMP(6)
@@ -665,19 +700,20 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         await c.query(`INSERT INTO enrollment_assisted_applications(id,token_digest,opportunity_id,customer_id,class_id,class_revision,
           actor,email,data,expires_at,created_at) VALUES(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8,:p9,UTC_TIMESTAMP(6)+INTERVAL 24 HOUR,UTC_TIMESTAMP(6))`,
           [id,digest,opportunityId,customer.id,classId,cohort.revision,actor.id,email,
-            {name,phone,attribution,quote:{level,timeZone,teacherType,sessions,firstLesson,schedule,weeklySchedule,minutes,price,period,format},termsVersion:1,lang:['zh','en','id'].includes(lang)?lang:'en'}]);
+            {name,phone,attribution,classPriceAtIssue,quote:{level,batchNumber,courseName,timeZone,teacherType,sessions,firstLesson,schedule,weeklySchedule,minutes,price,period,format},termsVersion:1,lang:['zh','en','id'].includes(lang)?lang:'en'}]);
         const expiry=(await c.query("SELECT DATE_FORMAT(expires_at,'%Y-%m-%dT%H:%i:%sZ') AS expiresAt FROM enrollment_assisted_applications WHERE id=:p1",[id])).rows[0];
-        return {id,expiresAt:expiry.expiresAt,attribution,lang:['zh','en','id'].includes(lang)?lang:'en'};
+        await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.assistance.issue',:p2)",
+          [actor.id,{applicationId:id,opportunityId,customerId:customer.id,classId,classPriceAtIssue,price,replaced:current[0]?.id}]);
+        return {id,classId,classPriceAtIssue,amountDue:price,expiresAt:expiry.expiresAt,attribution,lang:['zh','en','id'].includes(lang)?lang:'en'};
       });
     });
     const mail=await enrollTx(async c=>{
       const offer=(await c.query(offerProjection+' FOR UPDATE',[null,result.id])).rows[0];
-      if(!offer||offer.opportunity_id!==opportunityId)invalid('enrollment_assistance_unavailable',404);
+      if(!offer||offer.opportunity_id!==opportunityId||!Number(offer.active)||offer.order_id)invalid('enrollment_assistance_unavailable',404);
       const latest=await latestAssistanceMail(c,result.id);
-      return latest??(Number(offer.active)&&!offer.order_id
-        ?await sendAssistanceMail(c,offer,sha(actor.id+':'+requestId)):undefined);
+      return latest??sendAssistanceMail(c,offer,sha(actor.id+':'+requestId));
     });
-    r.json({...result,mail,confirmationUrl:enrollmentAssistanceLink(result.id,result.lang)});
+    r.json({...result,mail,confirmationUrl:enrollmentAssistanceLink(result.id,mail?.language??result.lang)});
   });
   post('/api/crm/opportunities/:id/enrollment-assistance/:applicationId/retry',async(q,r)=>{
     const actor=await staff(q,'crm.followup');
@@ -689,15 +725,34 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
       const offer=(await c.query(offerProjection+' FOR UPDATE',[null,applicationId])).rows[0];
       if(!offer||offer.opportunity_id!==opportunityId||offer.customer_id!==customer.id||
           !Number(offer.active)||offer.order_id)invalid('enrollment_assistance_unavailable',404);
+      await checkInvitation(c,offer);
       return retryAssistanceMail(c,offer,q.body?.previousAttempt);
     });
-    r.json({mail});
+    r.json({mail,confirmationUrl:mail?.language?enrollmentAssistanceLink(applicationId,mail.language):undefined});
+  });
+  post(assistancePath+'/:applicationId/revoke',async(q,r)=>{
+    const actor=await staff(q,'crm.followup');
+    const opportunityId=String(q.params.id),applicationId=String(q.params.applicationId);
+    if(!uuid.test(applicationId))invalid('enrollment_assistance_unavailable',404);
+    await moneyTx(async c=>{
+      await lockIdentityRegistry(c);
+      const {customer}=await assistedEnrollmentOpportunity(c,opportunityId,actor);
+      const offer=(await c.query(offerProjection+' FOR UPDATE',[null,applicationId])).rows[0];
+      if(!offer||offer.opportunity_id!==opportunityId||offer.customer_id!==customer.id||offer.order_id)
+        invalid('enrollment_assistance_unavailable',404);
+      if(!Number(offer.active))return;
+      await c.query('UPDATE enrollment_assisted_applications SET expires_at=UTC_TIMESTAMP(6) WHERE id=:p1 AND order_id IS NULL',[applicationId]);
+      await c.query("INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.assistance.revoke',:p2)",
+        [actor.id,{applicationId,opportunityId,customerId:customer.id}]);
+    });
+    r.json({revoked:true});
   });
   post(base+'/assistance/preview',async(q,r)=>{
     const lookup=offerLookup(q.body);
     const result=await enrollTx(async c=>{
       const offer=(await c.query(offerProjection,lookup)).rows[0];
       if(!offer||!Number(offer.active)&&!offer.order_id)invalid('enrollment_assistance_unavailable',404);
+      if(!offer.order_id)await checkInvitation(c,offer);
       return enrollmentAssistancePreview(c,offer,q.body?.verified,q.headers.cookie,q.get('X-Enrollment-Email'));
     });
     r.json(result);
@@ -714,17 +769,19 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         return view(order,cohort.state,cohort.data.timeZone);
       }
       if(!Number(saved.active))invalid('enrollment_assistance_unavailable',404);
-      const cohort=await lockClass(c,saved.class_id);
-      if(!allowsEnrollment(cohort)||!Number(cohort.course_active)||cohort.revision!==saved.class_revision)
-        invalid('enrollment_assistance_quote_changed',409);
+      const cohort=await checkInvitation(c,saved,true);
+      const issuer=(await platform.employees()).find(employee=>employee.id===saved.actor);
+      if(!issuer||issuer.active===false)invalid('enrollment_assistance_unavailable',404);
       await lockIdentityRegistry(c);
-      const {customer,level}=await assistedEnrollmentOpportunity(c,saved.opportunity_id);
+      const {customer,level}=await assistedEnrollmentOpportunity(c,saved.opportunity_id,issuer);
       if(customer.id!==saved.customer_id||cohort.data.level!==level)invalid('enrollment_assistance_identity',409);
       await validateAssistedContacts(c,customer,saved.data.name,email,saved.data.phone);
       await expireSeats(c,cohort.id);
       if(await activeLearnerOrder(c,cohort.id,email,saved.data.name))invalid('enrollment_assistance_existing_order',409);
       const seats=await takenSeats(c,cohort.id);
       if(seats>=cohort.data.capacity)invalid('enrollment_class_full',409);
+      const fresh=(await c.query(offerProjection,lookup)).rows[0];
+      if(!Number(fresh?.active))invalid('enrollment_assistance_unavailable',404);
       return reserveSeat(c,cohort,seats,{email,name:saved.data.name,phone:saved.data.phone,requestId:saved.id,fingerprint:saved.token_digest,
         price:saved.data.quote.price,priority:q.body?.priority===true,source:{lang:saved.data.lang},
         assistance:{id:saved.id,customerId:customer.id,opportunityId:saved.opportunity_id,attribution:saved.data.attribution}});
@@ -814,29 +871,11 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
     r.json(result);
   });
 
-  post('/api/crm/enrollment/classes/:id/insertions',async(q,r)=>{
-    const actor=await staff(q,'crm.operations.manage');
-    const classId=String(q.params.id);
-    const {name,price,confirmed,requestId,email:rawEmail,phone:rawPhone}=q.body??{};
-    const email=contact(rawEmail);
-    const phone=enrollmentInsertionPhone(rawPhone);
-    if(!/^[a-zA-Z0-9-]{1,64}$/.test(classId)||typeof name!=='string'||!name.trim()||name.length>120||!phone||
-        typeof requestId!=='string'||!uuid.test(requestId)||!Number.isSafeInteger(price)||price<1||price>1_000_000_000||confirmed!==true)
-      invalid('enrollment_invalid_insertion');
-    const result=await moneyTx(c=>operation(c,actor.id,q.body,{leadId:'class:'+classId,kind:'enrollment.order.insert',
-      authorize:()=>staff(q,'crm.operations.manage')},async()=>{
-      const cohort=await lockClass(c,classId);
-      const active=(await c.query("SELECT value FROM crm_courses WHERE id=:p1 FOR SHARE",[cohort.course_id])).rows[0]?.value.active;
-      if(cohort.state!=='published'||cohort.data.recruitmentPausedAt||active!==true||!isEnrollmentInsertionWindow(cohort.data)) invalid('enrollment_insertion_unavailable',409);
-      await expireSeats(c,classId);
-      if(await activeLearnerOrder(c,classId,email,name)) invalid('enrollment_already_has_seat',409);
-      const seats=await takenSeats(c,classId);
-      if(seats>=cohort.data.capacity) invalid('enrollment_class_full',409);
-      return reserveSeat(c,cohort,seats,{email,name:name.trim(),phone,requestId,fingerprint:sha(JSON.stringify(['insertion',classId,email,name.trim(),phone,price])),
-        price,priority:false,actor:actor.id,staffActor:actor});
-    }));
-    r.json(result);
+  post('/api/crm/enrollment/classes/:id/insertions',async q=>{
+    await staff(q,'crm.operations.manage');
+    invalid('enrollment_use_opportunity_assistance',410);
   });
+  // Preserve readback for historic direct orders. All new sales use learner confirmation.
   app.get('/api/crm/enrollment/classes/:id/insertions/results/:requestId',wrap(async(q,r)=>{
     const actor=await staff(q,'crm.operations.manage');
     const result=await enrollTx(async c=>(await c.query('SELECT result FROM crm_operations WHERE actor=:p1 AND request_id=:p2',

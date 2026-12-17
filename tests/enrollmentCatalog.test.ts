@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import { enrollmentClassTitle,enrollmentTeacherLabel,enrollmentInstant, enrollmentScheduleDefaults, enrollmentScheduleLabel, enrollmentWeeklyScheduleText, isEnrollmentInsertionWindow, publicEnrollmentClass, validateEnrollmentClass } from '../src/utils/enrollmentCatalog';
+import { enrollmentClassTitle,enrollmentTeacherLabel,enrollmentInstant, enrollmentScheduleDefaults, enrollmentScheduleLabel, enrollmentWeeklyScheduleText, publicEnrollmentClass, validateEnrollmentClass } from '../src/utils/enrollmentCatalog';
 import {enrollmentScheduledMeetingStart,previewEnrollmentClassSchedule} from '../src/utils/enrollmentClassSchedule';
 import {allowedEnrollmentClassDate,updateEnrollmentDraftFirst} from '../src/utils/enrollmentClassDraft';
 import {compareEnrollmentTemplates,enrollmentTemplateClassFields,type EnrollmentTeachingCourse,type EnrollmentTemplate} from '../src/utils/enrollmentTemplates';
@@ -76,9 +76,6 @@ test('WAT classes use their own calendar and the same occurrence crosses into Sa
   assert.equal(formatEnrollmentClassStart(first,cohort.timeZone),'2026-11-27 19:00');
   assert.equal(formatCrmOperatingTime(first.toISOString(),'Asia/Jakarta').slice(0,16),'2026-11-28 01:00');
   assert.equal(formatCrmOperatingTime(first.toISOString(),'Asia/Shanghai').slice(0,16),'2026-11-28 02:00');
-  assert.equal(isEnrollmentInsertionWindow(cohort,Date.parse('2026-11-26T22:59:59Z')),false);
-  assert.equal(isEnrollmentInsertionWindow(cohort,Date.parse('2026-11-26T23:00:00Z')),true);
-
   const within7=enrollmentClassDateFilter('7',Date.parse('2026-11-26T17:30:00Z'));
   assert.equal(within7(enrollmentInstant('2026-12-02T23:59',cohort.timeZone),cohort.timeZone),true);
   assert.equal(within7(enrollmentInstant('2026-12-03T00:00',cohort.timeZone),cohort.timeZone),false);
@@ -206,15 +203,6 @@ test('the class teacher can be assigned later or cleared without affecting the p
   for (const teacher of [null, 12, 'x'.repeat(2501)]) {
     assert.throws(() => validateEnrollmentClass({ ...sample, teacher }), /enrollment_class_invalid/);
   }
-});
-
-test('staff insertion starts on the first class day in WIB after self-service closes', () => {
-  const midnight = Date.parse('2026-12-18T17:00:00Z');
-  const legacy = { ...sample, enrollmentCloses: '2026-12-19T09:00' };
-  assert.equal(isEnrollmentInsertionWindow(legacy, midnight - 1), false);
-  assert.equal(isEnrollmentInsertionWindow(legacy, midnight), true);
-  assert.equal(isEnrollmentInsertionWindow(legacy, Date.parse('2026-12-20T08:00:00Z')), true);
-  assert.equal(isEnrollmentInsertionWindow({ firstLesson: '2026-02-30T15:00' }, midnight), false);
 });
 
 test('signup cutoff defaults to midnight WIB; the old notice date does not affect class validation or public output',()=>{

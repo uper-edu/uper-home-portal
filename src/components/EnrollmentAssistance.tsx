@@ -1,3 +1,4 @@
+import {enrollmentDateFormatter,enrollmentTimeZoneLabel} from '../utils/enrollmentDateFormat';
 import {enrollmentCodeRequestErrors,enrollmentReadinessMessage} from '../utils/enrollmentReadinessCopy';
 import {enrollmentCopy,enrollmentClassTitle,type EnrollmentClassIdentity} from '../utils/enrollmentCatalog';
 import {useEffect,useEffectEvent,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
@@ -15,11 +16,11 @@ import {EnrollmentEmailIdentity} from './EnrollmentEmailIdentity';
 import {useEnrollmentCodeResend} from './useEnrollmentCodeResend';
 import {enrollmentCodeSentCopy} from '../utils/enrollmentSpamCopy';
 
-type Offer={classId:string;quote:EnrollmentClassIdentity & {level:string;firstLesson:string;schedule:string;price:number;period:string;format:string;teacherType?:'local'|'foreign';sessions?:number;minutes?:number};name?:string;phone?:string;email?:string;maskedEmail?:string;orderId?:string};
+type Offer={classId:string;expiresAt?:string;quote:EnrollmentClassIdentity & {level:string;firstLesson:string;schedule:string;price:number;period:string;format:string;teacherType?:'local'|'foreign';sessions?:number;minutes?:number};name?:string;phone?:string;email?:string;maskedEmail?:string;orderId?:string};
 type AssistanceCodeDraft={challengeId:string;resendAt?:number};
 type VerificationReadback='verified'|'unknown';
 function previewReadError(cause:Error&{status?:number}) {
-  if(cause.message==='enrollment_verification_required'||(cause.status&&cause.status<500&&cause.status!==408))return cause;
+  if(cause.message.startsWith('enrollment_intake_')||cause.message==='enrollment_verification_required'||(cause.status&&cause.status<500&&cause.status!==408))return cause;
   return Error('enrollment_assistance_read_failed');
 }
 
@@ -198,13 +199,14 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
   const errors:Record<string,[string,string,string]>={
     ...enrollmentCodeRequestErrors,
     enrollment_assistance_unavailable:['此报名链接已失效，请联系销售获取新链接。','This enrollment link is no longer available. Contact your advisor for a new link.','Tautan ini tidak berlaku. Hubungi tim kami untuk tautan baru.'],
+    enrollment_class_unavailable:['该班次已暂停或停止招生，请联系销售。','Enrollment is paused or unavailable. Contact your advisor.','Pendaftaran dijeda atau tidak tersedia. Hubungi tim kami.'],
     enrollment_assistance_quote_changed:['班次或学费已更新，请联系销售获取新链接。','The class or fee has changed. Contact your advisor for a new link.','Kelas atau biaya berubah. Hubungi tim kami untuk tautan baru.'],
     enrollment_assistance_email:['请使用与销售确认的报名邮箱。','Use the email address agreed with your advisor.','Gunakan email yang disepakati dengan tim kami.'],
     enrollment_assistance_read_failed:['暂时无法读取报名资料，请重试。','Enrollment details are temporarily unavailable. Try again.','Detail pendaftaran belum tersedia. Silakan coba lagi.'],
     enrollment_invalid_code:['验证码错误或已过期，请核对或重新发送。','The code is incorrect or expired. Check it or request a new one.','Kode salah atau sudah kedaluwarsa. Periksa atau minta kode baru.'],
     enrollment_verification_required:['请验证当前邮箱后继续。','Verify this email address to continue.','Verifikasi alamat email ini untuk melanjutkan.'],
     enrollment_email_verification_unconfirmed:['暂时无法确认邮箱验证结果。请重试验证，或重新获取验证码。','We could not confirm email verification. Try verifying again or request a new code.','Verifikasi email belum dapat dikonfirmasi. Coba verifikasi lagi atau minta kode baru.'],
-    enrollment_class_full:['该班次已满。你可以加入候补。','This class is full. You can join the waitlist.','Kelas penuh. Kamu dapat masuk daftar tunggu.'],
+    enrollment_class_full:['该班次已满，请联系销售改选班次。','Class full. Contact your advisor for another class.','Kelas penuh. Hubungi tim kami untuk memilih kelas lain.'],
     enrollment_assistance_existing_order:['这笔报名已有订单，请到「我的报名」查看。','There is already an order. Find it in My enrollments.','Pesanan sudah ada. Periksa Pendaftaran saya.'],
     enrollment_intake_paused:['新报名暂时暂停，请联系销售。','New applications are paused. Please contact your advisor.','Pendaftaran baru dijeda. Hubungi tim kami.'],
     enrollment_email_unavailable:['目前无法发送验证码，请稍后重试或联系销售。','We could not send your verification code. Try again later or contact your advisor.','Kode verifikasi belum dapat dikirim. Coba lagi nanti atau hubungi tim kami.'],
@@ -221,8 +223,12 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
       setError('');setPreviewRetry(count=>count+1);
     }}>{t('重新读取报名资料','Reload enrollment details','Muat ulang detail pendaftaran')}</button>}
     {offer&&<><EnrollmentRecordSummary language={language} title={enrollmentClassTitle(offer.quote,language)} schedule={offer.quote.schedule} firstLesson={offer.quote.firstLesson} timeZone={offer.quote.timeZone} teacherType={offer.quote.teacherType} sessions={offer.quote.sessions} minutes={offer.quote.minutes}>
-      <p><strong className="enrollment-main-amount">{formatCurrency(offer.quote.price,language)}</strong></p>
-      <Link target="_blank" rel="noopener noreferrer" to={'/enrollment/'+encodeURIComponent(offer.classId)+'?view=rules&lang='+language}>
+      <p>{t('应付金额','Amount due','Jumlah tagihan')} · <strong className="enrollment-main-amount">{formatCurrency(offer.quote.price,language)}</strong></p>
+      {offer.expiresAt&&<p>{t('确认截止','Confirm by','Batas konfirmasi')} · <time dateTime={offer.expiresAt}>
+        {enrollmentDateFormatter(language,'dateTime',offer.quote.timeZone).format(new Date(offer.expiresAt))} {enrollmentTimeZoneLabel(offer.quote.timeZone)}
+      </time></p>}
+      <Link target="_blank" rel="noopener noreferrer" to={applicationId?'/enrollment/assist?view=rules&lang='+language+'#a='+encodeURIComponent(applicationId)
+        :'/enrollment/'+encodeURIComponent(offer.classId)+'?view=rules&lang='+language}>
         {t('查看开班与退款说明','Class opening and refund policy','Ketentuan pembukaan kelas dan pengembalian dana')}</Link>
     </EnrollmentRecordSummary>
     {!offer.name?<form className="enrollment-journey-form" onSubmit={event=>{
@@ -273,9 +279,7 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
             {t('查询报名结果','Check enrollment result','Periksa hasil pendaftaran')}
           </button>
         </>}
-        {error==='enrollment_class_full'
-          ? <Link className="enrollment-primary" to={'/enrollment/'+encodeURIComponent(offer.classId)+'?apply=1&join=1&lang='+language}>{t('加入候补','Join waitlist','Masuk daftar tunggu')}</Link>
-          : confirmationResult!=='unknown'&&<button type="submit" className="enrollment-primary" disabled={busy||!confirmed}>
+        {error!=='enrollment_class_full'&&confirmationResult!=='unknown'&&<button type="submit" className="enrollment-primary" disabled={busy||!confirmed}>
             {confirmationResult==='no-order'?t('用原选项重试','Retry with the same choices','Coba lagi dengan pilihan yang sama'):t('确认报名并继续','Confirm and continue','Konfirmasi dan lanjutkan')}
           </button>}
       </div>

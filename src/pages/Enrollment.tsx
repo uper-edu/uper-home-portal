@@ -1,3 +1,4 @@
+import {enrollmentAssistancePath} from '../utils/enrollmentAssistance';
 import {EnrollmentOrderRecovery} from '../components/EnrollmentOrderRecovery';
 import {EnrollmentGuestOrders} from '../components/EnrollmentGuestOrders';
 import {enrollmentQuoteVersion} from '../utils/enrollmentQuote';
@@ -160,7 +161,9 @@ export default function Enrollment() {
   const application = previewToken?previewView==='apply':params.get('apply') === '1' || hasOrder;
   const classPreview = !application && navigation?.enrollmentClassPreview?.id===classId
     ? navigation?.enrollmentClassPreview : undefined;
-  const rulesPage = !!classId && (previewToken?previewView==='rules':params.get('view')==='rules');
+  const assistanceId=assisted&&params.get('view')==='rules'&&/^#a=[a-f0-9-]{36}$/i.test(location.hash)
+    ?location.hash.slice(3):undefined;
+  const rulesPage=!!assistanceId||!!classId&&(previewToken?previewView==='rules':params.get('view')==='rules');
   const invalidClassId = !!routeClassId && !/^[a-zA-Z0-9-]{1,64}$/.test(routeClassId);
   // Older class links can carry an existing order. Open it through the same
   // verified payment view even after the class leaves the public catalog.
@@ -521,7 +524,7 @@ export default function Enrollment() {
   </section>;
 
   const backCatalog = <Link className="enrollment-back" to={listPath} state={chatReturnState} onClick={prepareEnrollmentNavigation}><ArrowLeft size={15} aria-hidden="true"/>{t('back')}</Link>;
-  if (assisted) return deferredSection(<EnrollmentAssistance language={language} navigation={<>{backChat}{recordReturn?mineBack:backCatalog}</>}/>,
+  if (assisted&&!rulesPage) return deferredSection(<EnrollmentAssistance language={language} navigation={<>{backChat}{recordReturn?mineBack:backCatalog}</>}/>,
     <>{backChat}{recordReturn?mineBack:backCatalog}</>, true);
   if (topic) {
     const helpBack=topic==='one-on-one'
@@ -555,7 +558,9 @@ export default function Enrollment() {
 
   if (rulesPage) return <section className="enrollment-screen enrollment-apply-screen enrollment-support">
     {backChat}
-    <Link className="enrollment-back" to={detailsPath(classId!)} state={chatReturnState} onClick={prepareEnrollmentNavigation}><ArrowLeft size={15} aria-hidden="true"/>{t('backDetail')}</Link>
+    <Link className="enrollment-back" to={assistanceId?enrollmentAssistancePath(assistanceId,language):detailsPath(classId!)} state={chatReturnState} onClick={prepareEnrollmentNavigation}>
+      <ArrowLeft size={15} aria-hidden="true"/>{assistanceId?enrollmentCopy(language,['返回确认报名','Back to enrollment confirmation','Kembali ke konfirmasi pendaftaran']):t('backDetail')}
+    </Link>
     <h1>{t('rulesTitle')}</h1>
     <div className="enrollment-result-body">
       <article className="enrollment-record"><h2>{enrollmentCopy(language,['原班无法如期开课','If the original class won’t open','Jika kelas asal tidak dibuka'])}</h2>

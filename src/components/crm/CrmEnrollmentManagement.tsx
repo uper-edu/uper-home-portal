@@ -11,7 +11,7 @@ import { AdminContentNav } from '../admin/AdminContentNav';
 import {AdminSearchField} from '../admin/AdminSearchField';
 import type { EnrollmentClosureReason } from '../../utils/enrollmentOrderStatus';
 import { useEffect, useRef, useState } from 'react';
-import {BarChart3,MessageCircle,Plus,Settings} from 'lucide-react';
+import {BarChart3,MessageCircle,Settings} from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { containPaneKeys, revealRecord } from '../adminScroll';
 import { interestOption } from '../../utils/enrollmentInterestCopy';
@@ -24,7 +24,6 @@ import { canViewEnrollmentManagement, enrollmentManagementScopes, enrollmentClas
   type EnrollmentClassFilters,
   type EnrollmentClassSummary, type EnrollmentRosterEntry, type EnrollmentRosterState } from '../../utils/crmEnrollmentManagement';
 import { CrmEnrollmentSupport } from './CrmEnrollmentResolution';
-import {CrmEnrollmentInsertion} from './CrmEnrollmentInsertion';
 import {CrmEnrollmentConsultation} from './CrmEnrollmentConsultation';
 import {CrmEnrollmentSalesAssistance} from './CrmEnrollmentSalesAssistance';
 import { AdminSingleSelect } from '../admin/AdminSingleSelect';
@@ -86,10 +85,8 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
   const classDetail=Boolean(id&&!aftercare);
   const allowed=canViewEnrollmentManagement(employee);
   const scope=enrollmentManagementScopes(employee);
-  const [addingTo,setAddingTo]=useState<string>();
   const [consultationOpen,setConsultationOpen]=useState(false);
   const [salesAssistanceOpen,setSalesAssistanceOpen]=useState(false);
-  const [addedTo,setAddedTo]=useState<string>();
   const authorizationKey=JSON.stringify([employee.id,employee.permissions,employee.grants,employee.scope,employee.active]);
   const [loaded,setLoaded]=useState<{data:Result;key:string}>();
   const result=allowed&&loaded?.key===authorizationKey?loaded.data:undefined;
@@ -445,20 +442,12 @@ export function CrmEnrollmentManagement({lang,isLight,employee,employees,canSupp
             <AdminRecordHeader back={recordLayout.headerBack} title={<CrmRecordTitle title={cohort?classTitle(cohort):t(['班次详情','Class details','Detail kelas'])}
                 status={cohort&&statusBadge(cohort)} meta={cohort&&<><EnrollmentTeacherLabel teacherType={cohort.teacherType} language={lang}/> {[firstLesson(cohort),cohort.schedule].filter(Boolean).join(' · ')}</>}/>}
               actions={<CrmDetailActions label={t(['班次操作','Class actions','Tindakan kelas'])}
-                primary={scope.operations&&!!cohort?.insertionPrice&&<AdminPageAction icon={Plus} variant="primary" aria-haspopup="dialog"
-                  label={t(['插班','Add learner','Tambah siswa ke kelas'])} onClick={()=>{setAddedTo(undefined);setAddingTo(cohort.id);}}/>}
                 secondary={<>{recordLayout.browseAction}
                 {canManageAcademics(employee)&&cohort&&<AdminPageAction id={settingsButtonId} icon={Settings} label={t(['教务班次设置','Academic class settings','Pengaturan kelas akademik'])}
                   onClick={()=>openClassSettings(cohort.id)}/>}
                 {canRefresh&&<AdminRefreshAction label={refreshLabel} loading={loading} onClick={()=>setRequestVersion(v=>v+1)}/>}
               </>}/>}/>
             {cohort&&<div className="crm-panel-next">
-              {addedTo===cohort.id&&<p role="status">{t(['已分配席位。','Seat reserved.','Kursi telah dipesan.'])}</p>}
-              {scope.operations&&!!cohort.insertionPrice&&addingTo===cohort.id&&<CrmEnrollmentInsertion
-                key={cohort.id} {...{lang,isLight}} cohort={{id:cohort.id,label:classTitle(cohort),price:cohort.insertionPrice}}
-                onDirty={onDraftChange} onClose={()=>setAddingTo(undefined)} onSaved={()=>{
-                  setAddedTo(cohort.id);setAddingTo(undefined);setRequestVersion(v=>v+1);
-                }}/>}
               <dl className="crm-enrollment-detail-summary">
                 {cohort.status!=='cancelled'&&<div><dt>{t(['开班进度','Class opening','Status pembukaan'])}</dt>
                   <dd>{enrollmentProgress(cohort,false)}</dd></div>}

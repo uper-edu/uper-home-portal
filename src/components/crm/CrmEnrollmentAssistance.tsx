@@ -1,3 +1,6 @@
+import {previewEnrollmentClassSchedule,enrollmentScheduledMeetingStart} from '../../utils/enrollmentClassSchedule';
+import type {EnrollmentClassConfig} from '../../utils/enrollmentCatalog';
+import {AdminConfirmation} from '../admin/AdminConfirmation';
 import {EnrollmentTeacherLabel} from '../EnrollmentTeacherLabel';
 import {enrollmentClassOptionLabel,type EnrollmentClassIdentity} from '../../utils/enrollmentCatalog';
 import {CrmEnrollmentAttribution} from './CrmEnrollmentAttribution';
@@ -5,10 +8,10 @@ import type {EnrollmentAssistedAttribution} from '../../utils/enrollmentAssisted
 import {useEnrollmentPhoneField} from '../useEnrollmentPhoneField';
 import * as phoneValidation from '../../utils/contactPhone';
 import {AdminCopyAction} from '../admin/AdminRecordActions';
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {AdminField,AdminForm,AdminRequiredNote} from '../AdminForm';
 import {AdminFormActions,AdminFormFeedback,AdminFormGrid,type AdminFeedbackState} from '../AdminFormLayout';
-import {enrollmentCopy,type PublicEnrollmentClass} from '../../utils/enrollmentCatalog';
+import {enrollmentCopy} from '../../utils/enrollmentCatalog';
 import {enrollmentPost} from '../../services/enrollmentSession';
 import {CrmOperationLayer} from './CrmOperationLayer';
 import { AdminDiscardDialog } from '../admin/AdminDiscardDialog';
@@ -16,9 +19,10 @@ import {AdminSingleSelect} from '../admin/AdminSingleSelect';
 import {formatCrmEventTime} from '../../utils/crmOperatingTime';
 import {formatCurrency} from '../../utils/currency';
 import type {CrmLanguage} from '../../utils/crmLanguage';
-import {canRetryEnrollmentAssistanceMail,type EnrollmentAssistanceMail} from '../../utils/enrollmentAssistance';
+import {canRetryEnrollmentAssistanceMail,maxAssistanceAmount,validAssistanceAmount,type EnrollmentAssistanceMail} from '../../utils/enrollmentAssistance';
 
-export type AssistanceResult={id:string;expiresAt:string;lang:string;confirmationUrl?:string;mail?:EnrollmentAssistanceMail;attribution?:EnrollmentAssistedAttribution};
+type Choice=EnrollmentClassIdentity & Pick<EnrollmentClassConfig,'weeklySchedule'|'sessions'|'minutes'|'holidayDates'|'firstLesson'> & {id:string;revision:number;price:number;schedule:string;remaining:number;opened:boolean;teacherType?:'local'|'foreign'};
+export type AssistanceResult={id:string;classId:string;amountDue:number;classPriceAtIssue?:number;expiresAt:string;lang:string;confirmationUrl?:string;mail?:EnrollmentAssistanceMail;attribution?:EnrollmentAssistedAttribution};
 const mailLabels={
   simulated:['确认邮件已模拟发送','Confirmation email simulated','Email konfirmasi disimulasikan'],
   accepted:['SMTP 已接收确认邮件，无需重发。','SMTP accepted the confirmation email. No resend needed.','Email konfirmasi telah diterima SMTP. Tidak perlu dikirim ulang.'],
@@ -35,12 +39,25 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
   lang:CrmLanguage;isLight:boolean;onDone:()=>void;onClose:()=>void;initial?:AssistanceResult;
 }){
   const t=(zh:string,en:string,id:string)=>enrollmentCopy(lang,[zh,en,id]);
-  const [classes,setClasses]=useState<PublicEnrollmentClass[]>();
+  const [classes,setClasses]=useState<Choice[]>();
   const [classId,setClassId]=useState('');
   const [phone,setPhone]=useState(contacts.phone);
   const phoneField=useEnrollmentPhoneField(lang,phone,phoneValidation);
   const [result,setResult]=useState(initial);
-  const [requestId]=useState(()=>crypto.randomUUID());
+  const [requestId,setRequestId]=useState(()=>crypto.randomUUID());
+  const [amount,setAmount]=useState('');
+  const [replacement,setReplacement]=useState<AssistanceResult>();
+  const [pending,setPending]=useState(false);
+  const [reload,setReload]=useState(0);
+  const [loadFailed,setLoadFailed]=useState(false);
+  const [expired,setExpired]=useState(false);
+  useEffect(()=>{
+    if(!result)return;
+    const remaining=Date.parse(result.expiresAt)-Date.now();
+    setExpired(remaining<=0);
+    const timer=setTimeout(()=>setExpired(true),Math.max(0,remaining));
+    return ()=>clearTimeout(timer);
+  },[result]);
   const [busy,setBusy]=useState(false);
   const [dirty,setDirty]=useState(false);
   const [discard,setDiscard]=useState(false);
@@ -49,21 +66,64 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
   const [feedback,setFeedback]=useState<{state:AdminFeedbackState;message:string}>();
   const endpoint='/api/crm/opportunities/'+encodeURIComponent(opportunityId)+'/enrollment-assistance';
   useEffect(()=>{
-    if(initial)return;
+    if(result||pending)return;
+    setLoadFailed(false);
     const controller=new AbortController();
-    void fetch('/api/enrollment/classes',{cache:'no-store',signal:controller.signal}).then(async response=>{
+    void fetch(endpoint+'/classes',{cache:'no-store',signal:controller.signal}).then(async response=>{
       if(!response.ok)throw Error();
       const data=await response.json();
-      if(!controller.signal.aborted)setClasses(data.classes.filter((row:PublicEnrollmentClass)=>row.level===level&&row.availability!=='full'));
-    }).catch(()=>{if(!controller.signal.aborted)setFeedback({state:'error',message:t('暂时无法读取可报名班次。','Available classes could not be loaded.','Kelas yang tersedia belum dapat dimuat.')});});
+      if(!controller.signal.aborted)setClasses(data.classes);
+    }).catch(()=>{if(!controller.signal.aborted){setLoadFailed(true);setFeedback({state:'error',message:t('暂时无法读取可报名班次。','Available classes could not be loaded.','Kelas yang tersedia belum dapat dimuat.')});}});
     return ()=>controller.abort();
-  },[level,initial]);
+  },[endpoint,result,pending,reload]);
   const close=()=>{if(!busy){if(dirty)setDiscard(true);else onClose();}};
   const chosen=classes?.find(row=>row.id===classId);
-  const link=result?.confirmationUrl;
-  const canRetryMail=mailRetryAllowed&&!needsMailCheck&&canRetryEnrollmentAssistanceMail(result?.mail);
-  const canCheckMail=needsMailCheck||!result?.mail||result.mail.state==='queued'||result.mail.state==='unknown';
-  const messageLanguage=result?.lang==='zh'||result?.lang==='id'?result.lang:'en';
+  const plan=useMemo(()=>chosen&&previewEnrollmentClassSchedule(chosen,chosen.holidayDates??[]),[chosen]);
+  const started=chosen&&plan?plan.meetings.reduce((total,meeting)=>{
+    const at=enrollmentScheduledMeetingStart(chosen,meeting.date);
+    return total+(at&&at.valueOf()<=Date.now()?meeting.periods:0);
+  },0):undefined;
+  const link=expired||!mailRetryAllowed?undefined:result?.confirmationUrl;
+  const canChange=!!result&&!expired&&mailRetryAllowed;
+  const validAmount=/^[0-9]+$/.test(amount)&&validAssistanceAmount(Number(amount));
+  const startReplacement=()=>{
+    if(!result)return;
+    setReplacement(result);setClassId(result.classId);setAmount(String(result.amountDue));
+    setRequestId(crypto.randomUUID());setClasses(undefined);setResult(undefined);setFeedback(undefined);
+  };
+  const accepted=(saved:AssistanceResult)=>{
+    setResult(saved);setDirty(false);setPending(false);setFeedback(undefined);setNeedsMailCheck(false);
+    setExpired(false);setMailRetryAllowed(true);onDone();
+  };
+  async function readResult(){
+    setBusy(true);
+    try{
+      const response=await fetch(endpoint+'/results/'+requestId,{cache:'no-store'});
+      if(response.status===404){
+        setFeedback({state:'error',message:t('尚未查到申请，可以核对后重试。','No invitation found. Review and retry.','Undangan belum ditemukan. Periksa dan coba lagi.')});
+        setPending(false);return;
+      }
+      if(!response.ok)throw Error();
+      accepted(await response.json());
+    }catch{
+      setFeedback({state:'unknown',message:t('暂时无法核对，请稍后查询。','Result unavailable. Check again later.','Hasil belum tersedia. Periksa lagi nanti.')});
+    }finally{setBusy(false);}
+  }
+  const canRetryMail=canChange&&!needsMailCheck&&canRetryEnrollmentAssistanceMail(result?.mail);
+  const canCheckMail=canChange&&(needsMailCheck||!result?.mail||result.mail.state==='queued'||result.mail.state==='unknown');
+  const [revoking,setRevoking]=useState(false);
+  async function revoke(){
+    if(!result||!canChange||busy)return;
+    setBusy(true);
+    try{
+      await enrollmentPost(endpoint+'/'+result.id+'/revoke',{});
+      onDone();onClose();
+    }catch{
+      setMailRetryAllowed(false);
+      setFeedback({state:'unknown',message:t('无法确认撤销结果，请重新打开商机核对。','Reopen the opportunity to check the invitation status.','Buka kembali peluang untuk memeriksa status undangan.')});
+    }finally{setBusy(false);setRevoking(false);}
+  }
+  const messageLanguage=result?.mail?.language??(result?.lang==='zh'||result?.lang==='id'?result.lang:'en');
   const message=enrollmentCopy(messageLanguage,[
     `你好，UPER 已协助提交你的 ${level} 报名申请。请打开链接，核对班次和学费后确认报名：`,
     `Hi, UPER has submitted your ${level} application. Open this link to review the class and fee, then confirm:`,
@@ -74,8 +134,8 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
     setBusy(true);
     setFeedback({state:'saving',message:t('正在重发确认邮件…','Retrying confirmation email…','Mengirim ulang email konfirmasi…')});
     try{
-      const {mail}=await enrollmentPost(endpoint+'/'+result.id+'/retry',{previousAttempt:result.mail?.id??null});
-      setResult({...result,mail});
+      const {mail,confirmationUrl}=await enrollmentPost(endpoint+'/'+result.id+'/retry',{previousAttempt:result.mail?.id??null});
+      setResult({...result,mail,confirmationUrl:confirmationUrl??result.confirmationUrl});
       setFeedback(mail?.state==='failed'?{state:'error',message:t('最新投递记录仍显示发送失败，可以重试。',
         'The latest delivery record still shows a failure. You can retry.','Catatan pengiriman terbaru masih menunjukkan kegagalan. Anda dapat mencoba lagi.')}:undefined);
       onDone();
@@ -109,10 +169,14 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
       context={customerName+' · '+level} lang={lang} isLight={isLight} onClose={close} busy={busy}>
       {result?<div className="crm-editor-compose crm-course-editor">
         <div className="crm-editor-scroll">
-          <p>{t('待学员确认','Awaiting learner confirmation','Menunggu konfirmasi siswa')}
+          <p><strong>{t('应付金额','Amount due','Jumlah tagihan')} · {formatCurrency(result.amountDue,lang)}</strong></p>
+          {result.classPriceAtIssue!==undefined&&result.classPriceAtIssue!==result.amountDue&&
+            <p>{t('班次价格','Class price','Harga kelas')} · {formatCurrency(result.classPriceAtIssue,lang)}</p>}
+          <p>{canChange?t('待学员确认','Awaiting learner confirmation','Menunggu konfirmasi siswa'):t('此邀请已不可用','Invitation unavailable','Undangan tidak tersedia')}
             {!needsMailCheck&&<> · <span role="status">{assistanceMailLabel(lang,result.mail)}</span></>}
           </p>
           {feedback&&<AdminFormFeedback state={feedback.state} lang={lang}>{feedback.message}</AdminFormFeedback>}
+          {link&&<p>{t('可立即复制，通过 WhatsApp 发给学员。','Copy this link to share with the learner on WhatsApp.','Salin tautan ini untuk dibagikan kepada siswa melalui WhatsApp.')}</p>}
           {link&&<div className="admin-copy-field">
               <AdminField>{t('报名确认链接','Enrollment confirmation link','Tautan konfirmasi pendaftaran')}
                 <input readOnly value={link} onFocus={event=>event.currentTarget.select()}/>
@@ -126,7 +190,7 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
                 value={message} onFocus={event=>event.currentTarget.select()}/>
             </AdminField>
             <AdminCopyAction label={t('复制 WhatsApp 文案','Copy WhatsApp message','Salin pesan WhatsApp')} value={message} lang={lang}/>
-          </div>:<p role="status">{t('公开报名地址尚未就绪，暂时无法复制确认链接。',
+          </div>:canChange&&<p role="status">{t('公开报名地址尚未就绪，暂时无法复制确认链接。',
             'The public enrollment address is unavailable. The confirmation link cannot be copied yet.',
             'Alamat pendaftaran publik belum tersedia. Tautan konfirmasi belum dapat disalin.')}</p>}
           <h2>{t('报名归因','Enrollment attribution','Atribusi pendaftaran')}</h2>
@@ -134,54 +198,91 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
         </div>
         <AdminFormActions className="crm-editor-actions">
           <button type="button" className="crm-work-button" disabled={busy} onClick={onClose}>{t('关闭','Close','Tutup')}</button>
+          {canChange&&<button type="button" className="crm-work-button" disabled={busy} onClick={()=>setRevoking(true)}>
+            {t('撤销邀请','Revoke invitation','Batalkan undangan')}</button>}
+          {canChange&&<button type="button" className="crm-work-button" disabled={busy} onClick={startReplacement}>
+            {t('修改报名信息','Edit invitation','Ubah undangan')}</button>}
           {canCheckMail&&<button type="button" className="crm-work-button" disabled={busy} onClick={()=>void checkMail()}>
             {t('查询发送结果','Check delivery result','Periksa hasil pengiriman')}</button>}
           {canRetryMail&&<button type="button" className="crm-work-button" disabled={busy} onClick={()=>void retry()}>
             {t('重发确认邮件','Retry confirmation email','Kirim ulang email konfirmasi')}</button>}
         </AdminFormActions>
       </div>:<AdminForm lang={lang} className="crm-editor-compose crm-course-editor" onChange={()=>setDirty(true)} onSubmit={async event=>{
-        event.preventDefault();if(busy||!classId||!phoneField.check())return;
+        event.preventDefault();if(busy||pending||!chosen||!validAmount||!phoneField.check())return;
         const data=new FormData(event.currentTarget);
         setBusy(true);setFeedback(undefined);
         try{
           const saved=await enrollmentPost(endpoint,{
-            requestId,lang,classId,name:data.get('name'),email:data.get('email'),phone:data.get('phone'),
+            requestId,lang,classId,classRevision:chosen.revision,amountDue:Number(amount),replaceId:replacement?.id,name:data.get('name'),email:data.get('email'),phone:data.get('phone'),
           });
-          setResult(saved);
-          setDirty(false);onDone();
+          accepted(saved);
         }catch(cause){
-          const identityMismatch=(cause as Error).message==='enrollment_assistance_identity';
-          setFeedback({state:identityMismatch?'error':'unknown',message:identityMismatch?
-            t('资料与当前客户不一致或关联到其他客户，请先核实身份。','The details do not match this customer or match another record. Review their identity first.','Data tidak cocok atau terkait dengan pelanggan lain. Verifikasi identitas terlebih dahulu.'):
-            t('未能确认提交结果。请核对班次余位和商机状态后重试。','Submission could not be confirmed. Check class availability and the opportunity before retrying.','Pengajuan belum dapat dikonfirmasi. Periksa kursi dan status peluang sebelum mencoba lagi.')});
+          const {status,message}=cause as Error & {status?:number};
+          if(!status||status>=500||status===408){
+            setPending(true);
+            setFeedback({state:'unknown',message:t('提交结果待确认，请先查询。','Check the submission result first.','Periksa hasil pengiriman dahulu.')});
+          }else{
+            const reason=message==='enrollment_assistance_identity'
+              ?t('请核对学员身份及联系方式。','Check learner identity and contacts.','Periksa identitas dan kontak siswa.')
+              :message==='enrollment_assistance_existing_order'
+                ?t('已有报名订单，请查看原订单。','Check the existing order.','Periksa pesanan yang ada.')
+                :message==='enrollment_class_full'
+                  ?t('班次已满，请改选其他班次。','Class full. Choose another class.','Kelas penuh. Pilih kelas lain.')
+                  :t('班次或邀请状态已更新，请关闭后重新核对。','Class or invitation changed. Reopen to review.','Kelas atau undangan berubah. Buka ulang untuk memeriksa.');
+            setFeedback({state:'error',message:reason});
+          }
         }finally{setBusy(false);}
       }}>
         <div className="crm-editor-scroll">
           {busy&&<AdminFormFeedback state="saving" lang={lang}/>}
           {feedback&&<AdminFormFeedback state={feedback.state} lang={lang}>{feedback.message}</AdminFormFeedback>}
+          {loadFailed&&<button className="crm-work-button" type="button" onClick={()=>{setFeedback(undefined);setReload(n=>n+1);}}>{t('重试','Retry','Coba lagi')}</button>}
+          {replacement&&<p>{t('新邀请发出后，原链接将失效。','Sending a new invitation invalidates the previous link.','Tautan lama akan kedaluwarsa saat undangan baru dikirim.')}</p>}
+          {!classes&&!loadFailed&&<p role="status">{t('正在读取班次…','Loading classes…','Memuat kelas…')}</p>}
           {classes?.length===0&&<p>{t('该级别暂无可报名班次。','No classes are available for this level.','Belum ada kelas untuk level ini.')}</p>}
           <AdminField required>{t('班次','Class','Kelas')}
             <AdminSingleSelect required lang={lang} isLight={isLight} label={t('班次','Class','Kelas')} value={classId}
-              onChange={value=>{setClassId(value);setDirty(true);}} options={(classes??[]).map(row=>({value:row.id,
-                label:enrollmentClassOptionLabel(row,lang)}))}/>
+              disabled={busy||pending||!classes?.length}
+              onChange={value=>{
+                if(classId===value)return;
+                setClassId(value);setAmount(String(classes?.find(row=>row.id===value)?.price??''));setDirty(true);
+              }} options={(classes??[]).map(row=>({value:row.id,
+                label:enrollmentClassOptionLabel(row,lang)+(row.batchNumber?' · #'+row.batchNumber:''),description:row.schedule+' · '+t('余位','Seats left','Sisa kursi')+' '+row.remaining}))}/>
           </AdminField>
-          {chosen&&<p><EnrollmentTeacherLabel teacherType={chosen.teacherType} language={lang}/> {chosen.schedule} · {formatCurrency(chosen.price,lang)}</p>}
-          <AdminField required>{t('学员姓名','Learner name','Nama siswa')}<input name="name" defaultValue={customerName} maxLength={120} required/></AdminField>
+          {chosen&&<>
+            <p><EnrollmentTeacherLabel teacherType={chosen.teacherType} language={lang}/> {chosen.schedule} · {chosen.opened?t('已确认开班','Class confirmed','Kelas dikonfirmasi'):t('待成班','Pending class opening','Menunggu pembukaan kelas')}</p>
+            {started!==undefined&&<p>{t('按课表已开始','Scheduled periods started','Jam pelajaran yang dijadwalkan sudah mulai')} · {started} / {chosen.sessions}</p>}
+            <AdminField required>{t('应付金额（Rp）','Amount due (Rp)','Jumlah tagihan (Rp)')}
+              <input type="number" inputMode="numeric" required min="1" max={maxAssistanceAmount} step="1" value={amount}
+                disabled={busy||pending} onChange={event=>setAmount(event.currentTarget.value)}/>
+            </AdminField>
+            <p>{t('班次价格','Class price','Harga kelas')} · {formatCurrency(chosen.price,lang)}{' '}
+              {amount!==String(chosen.price)&&<button className="crm-work-button" type="button" disabled={busy||pending}
+                onClick={()=>{setAmount(String(chosen.price));setDirty(true);}}>{t('恢复班次价','Reset to class price','Gunakan harga kelas')}</button>}
+            </p>
+          </>}
+          <AdminField required>{t('学员姓名','Learner name','Nama siswa')}<input disabled={busy||pending} name="name" defaultValue={customerName} maxLength={120} required/></AdminField>
           <AdminFormGrid>
-            <AdminField required>{t('电子邮箱','Email address','Alamat email')}<input name="email" defaultValue={contacts.email} type="email" maxLength={254} required/></AdminField>
-            <AdminField required>{t('WhatsApp／手机号','WhatsApp or phone','WhatsApp atau nomor HP')}<input name="phone" value={phone} onChange={event=>setPhone(event.target.value)} {...phoneField.inputProps} type="tel" required/>
+            <AdminField required>{t('电子邮箱','Email address','Alamat email')}<input disabled={busy||pending} name="email" defaultValue={contacts.email} type="email" maxLength={254} required/></AdminField>
+            <AdminField required>{t('WhatsApp／手机号','WhatsApp or phone','WhatsApp atau nomor HP')}<input disabled={busy||pending} name="phone" value={phone} onChange={event=>setPhone(event.target.value)} {...phoneField.inputProps} type="tel" required/>
               {phoneField.error&&<small className="admin-required-error" role="alert" id={phoneField.errorId}>{phoneField.error}</small>}
             </AdminField>
           </AdminFormGrid>
           <p>{t('提交后，系统会发送确认邮件。学员确认并取得席位后才开始付款计时。','We email the learner to confirm. Payment time starts when they confirm and receive a seat.','Email konfirmasi akan dikirim. Waktu pembayaran dimulai setelah siswa mengonfirmasi dan mendapat kursi.')}</p>
-          <p>{t('新申请会关闭此商机原先尚未确认的申请。','A new application closes any previous unconfirmed application for this opportunity.','Pengajuan baru menutup pengajuan sebelumnya yang belum dikonfirmasi.')}</p>
+          {replacement&&<p role="status">{t('新申请会关闭此商机原先尚未确认的申请。','A new application closes any previous unconfirmed application for this opportunity.','Pengajuan baru menutup pengajuan sebelumnya yang belum dikonfirmasi.')}</p>}
         </div>
         <AdminFormActions className="crm-editor-actions">
           <button type="button" className="crm-work-button" disabled={busy} onClick={close}>{t('取消','Cancel','Batal')}</button>
-          <button type="submit" className="crm-work-button" data-primary disabled={busy||!classId}>{t('提交协助报名','Submit assisted application','Ajukan pendaftaran berbantuan')}</button>
+          {pending?<button type="button" className="crm-work-button" data-primary disabled={busy} onClick={()=>void readResult()}>{t('查询提交结果','Check result','Periksa hasil')}</button>
+          :<button type="submit" className="crm-work-button" data-primary disabled={busy||!chosen||!validAmount}>{t('发送报名邀请','Send invitation','Kirim undangan')}</button>}
         </AdminFormActions>
       </AdminForm>}
     </CrmOperationLayer>
+    {revoking&&<AdminConfirmation light={isLight} busy={busy} danger
+      title={t('撤销报名邀请？','Revoke this invitation?','Batalkan undangan ini?')}
+      description={t('邮件和 WhatsApp 中的链接将立即失效。','The email and WhatsApp link will stop working immediately.','Tautan email dan WhatsApp akan langsung tidak berlaku.')}
+      cancelLabel={t('取消','Cancel','Batal')} confirmLabel={t('确认撤销','Revoke','Ya, batalkan')}
+      onCancel={()=>setRevoking(false)} onConfirm={()=>void revoke()}/>}
     {discard&&<AdminDiscardDialog lang={lang} isLight={isLight} onKeep={()=>setDiscard(false)} onDiscard={onClose}/>}
   </>;
 }

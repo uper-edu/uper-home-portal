@@ -33,7 +33,7 @@ async function record(c:Client,key:string,channel:'email'|'lark',kind:string,sub
     [key,channel,kind,subjectId,queued?{...payload,environment:process.env.PORTAL_ENV,delivery:marker}:payload,queued?'queued':'simulated']);
 }
 export async function latestAssistanceMail(c:Client,id:string):Promise<EnrollmentAssistanceMail|undefined>{
-  return (await c.query(`SELECT event_key AS id,state,DATE_FORMAT(recorded_at,'%Y-%m-%dT%H:%i:%sZ') AS recordedAt
+  return (await c.query(`SELECT event_key AS id,state,payload->>'$.language' AS language,DATE_FORMAT(recorded_at,'%Y-%m-%dT%H:%i:%sZ') AS recordedAt
     FROM enrollment_notification_receipts WHERE subject_id=:p1 AND channel='email' AND kind='assistance_confirmation'
     ORDER BY recorded_at DESC,event_key DESC LIMIT 1`,[id])).rows[0];
 }
@@ -44,9 +44,10 @@ export async function sendAssistanceMail(c:Client,offer:any,attempt:string){
   const local=enrollmentMailbox(mode);
   const {id,email,data,expiresAt}=offer;
   const {settings:brand}=await readMailBrandSettings(c);
-  const content={brand,salutation:data.name,language:emailLanguageChoice({explicit:data.notificationLanguage,context:data.lang,allowChinese:true,fallback:brand.defaultLanguage}).language,class:data.quote.level,format:data.quote.format,period:data.quote.period,timeZone:data.quote.timeZone,firstLesson:data.quote.firstLesson,
+  const {language}=emailLanguageChoice({explicit:data.notificationLanguage,context:data.lang,allowChinese:true,fallback:brand.defaultLanguage});
+  const content={brand,salutation:data.name,language,class:data.quote.level,format:data.quote.format,period:data.quote.period,timeZone:data.quote.timeZone,firstLesson:data.quote.firstLesson,
     schedule:data.quote.schedule,weeklySchedule:data.quote.weeklySchedule,minutes:data.quote.minutes,teacherType:data.quote.teacherType,sessions:data.quote.sessions,
-    price:data.quote.price,deadline:expiresAt,url:enrollmentAssistancePath(id,data.lang)};
+    price:data.quote.price,deadline:expiresAt,url:enrollmentAssistancePath(id,language)};
   const message=renderEnrollmentEmail('assistance_confirmation',{...content,assistanceId:id});
   if((mode==='smtp'||local)&&mailState.configured){
     await record(c,'email:assistance_confirmation:'+id+':'+attempt,'email','assistance_confirmation',id,{
