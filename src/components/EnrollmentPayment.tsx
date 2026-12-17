@@ -20,6 +20,7 @@ export type EnrollmentOrder = {
   classId: string;
   status: string;
   restored: boolean;
+  seatReview?: boolean;
   learnerName?: string;
   phoneDisplay?: string;
   contactEmail?: string;

@@ -251,6 +251,7 @@ const courseRecords = () => `SELECT r.kind,r.record_id,r.opportunity_id,r.lead_i
 function displayRecord(row: any) {
   return {
     id:row.record_id,kind:row.kind,opportunityId:row.opportunity_id,state:enrollmentOrderStatus(row.state,row.class_state),createdAt:row.record_created_at_iso??null,
+    ...(row.state==='expired'&&row.order_data?.seatRecoveryConflict?{seatRecoveryConflict:row.order_data.seatRecoveryConflict}:{}),
     ...(row.kind==='order'?{pendingProof:row.pending_proof===true,paymentPaused:row.payment_paused===true,classCancelled:row.class_state==='cancelled'}:{}),
     learnerName:row.learner_name,paymentDueAt:row.payment_due_at,firstReviewDueAt:row.first_review_due_at,
     class:row.class_data ? {id:row.class_id,level:row.class_data.level,format:row.class_data.format,teacherType:row.class_data.teacherType,timeZone:row.class_data.timeZone,firstLesson:row.class_data.firstLesson,schedule:row.class_data.schedule,opened:!!row.opened_at} : null,

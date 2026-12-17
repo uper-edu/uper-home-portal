@@ -54,7 +54,8 @@ import {createEnrollmentConsultation, findEnrollmentConsultation, issueEnrollmen
 import { latestAssistanceMail, orderNotice, proofNotices, retryAssistanceMail, sendAssistanceMail, startEnrollmentWeeklySimulation } from './enrollmentNotices.ts';
 import {queueEnrollmentNotification} from './enrollmentNotifications.ts';
 
-import { applyEnrollmentPaymentCredits, lockEnrollmentFunds, updateEnrollmentPayment } from './enrollmentPaymentCredits.ts';
+import {settleEnrollmentReceipt} from './enrollmentReceiptSettlement.ts';
+import { applyEnrollmentPaymentCredits, lockEnrollmentFunds } from './enrollmentPaymentCredits.ts';
 import { mountEnrollmentCardTargets } from './enrollmentCardTargets.ts';
 import { mountEnrollmentClassActions } from './enrollmentClassActions.ts';
 import { enrollmentAssistanceLink, enrollmentEmailWhatsAppDestination, enrollmentEmailWhatsAppPath, renderEnrollmentEmail } from './enrollmentEmail.ts';
@@ -141,6 +142,7 @@ function canSupplementSettledOrder(state:string) {
 function view(row: any, classState: string, timeZone=row.class_time_zone??row.class_data?.timeZone) {
   const status = enrollmentOrderStatus(row.state,classState);
   return { id: row.id, classId: row.class_id, status: status === 'recovered' ? 'expired' : status,
+    ...(row.state==='expired'&&row.data?.seatRecoveryConflict?{seatReview:true}:{}),
     timeZone, paymentPaused:enrollmentPaymentPaused(row,classState)||undefined, restored: status === 'recovered', learnerName: row.data?.name, price: row.price,
     received: Number(row.received), closureReason:enrollmentClosureReason(row.state,row.data?.closureReason), deadline: row.payment_due_at.replace(' ', 'T') + 'Z', paymentRemark: row.payment_remark || undefined,
     ...(row.data?.creditIn?{creditIn:Number(row.data.creditIn)}:{}),...(row.data?.creditOut?{creditOut:Number(row.data.creditOut)}:{}) };
@@ -1327,19 +1329,7 @@ export function mountEnrollmentApplication(app: Express, { wrap, staff, visitor 
         delete receiptData.learnerReceiptProofLinks[ref];
         receiptData.learnerReceiptProofLinks[savedReference]=receiptProofId;
       }
-      const received = Number(order.received) + amount;
-      const due = new Date(order.payment_due_at.replace(' ', 'T') + 'Z');
-      const timely = (await c.query(`SELECT COALESCE(SUM(r.amount-(SELECT COALESCE(SUM(a.amount),0) FROM enrollment_payment_credits a
-        WHERE a.receipt_reference=r.reference)),0) AS sum FROM enrollment_receipts r WHERE r.order_id=:p1 AND r.settled_at<=:p2`, [id,due])).rows[0].sum;
-      let state=order.state;
-      if(order.state==='expired'&&Number(timely)>=order.price){
-        if(cohort.state==='published') state='recovered';
-        if(cohort.state==='cancelled') state='paid';
-      } else if(!['ended','expired','recovered'].includes(order.state)){
-        state=received>=order.price?'paid':'partial';
-      }
-      const summary=await updateEnrollmentPayment(c,{order,cohort},received,state,receiptData);
-      await applyEnrollmentPaymentCredits(c,{order:{...order,data:receiptData,state,received},cohort},lockOrder);
+      const summary=await settleEnrollmentReceipt(c,{order,cohort},amount,receiptData,lockOrder);
       const latest=(await c.query('SELECT * FROM enrollment_orders WHERE id=:p1',[id])).rows[0];
       return {order:view(latest,cohort.state,cohort.data.timeZone),...summary};
     })));

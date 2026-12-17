@@ -45,3 +45,7 @@ export function enrollmentOrderTone(status:string,{restored=false,classCancelled
   if(status==='paid')return 'confirmed';
   return 'progress';
 }
+
+export const enrollmentSeatReviewCopy:[string,string,string]=[
+  '已到账，尚未安排席位','Payment received, seat not assigned','Dana diterima, kursi belum tersedia',
+];

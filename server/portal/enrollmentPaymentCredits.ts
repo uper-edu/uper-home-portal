@@ -78,11 +78,13 @@ async function sameLearnerOrders(c:Client,order:any,level:string) {
 export async function applyEnrollmentPaymentCredits(c:Client,current:LockedOrder,lockOrder:LockOrder):Promise<boolean> {
   const {order,cohort}=current;
   const sources=order.state==='expired';
-  if(!sources&&!payable.includes(order.state))return false;
+  // An on-time payment with no seat remains on its original order, even
+  // when a later enrollment triggers allocation from the other direction.
+  if(order.data?.seatRecoveryConflict||(!sources&&!payable.includes(order.state)))return false;
   const related=await sameLearnerOrders(c,order,cohort.data.level);
   if(!related.some(row=>row.id===order.id))return false;
   let needsReadback=false;
-  const expired=related.filter(row=>row.state==='expired'&&Number(row.received)>0&&(sources?row.id===order.id:row.created_at<order.created_at));
+  const expired=related.filter(row=>row.state==='expired'&&!row.data?.seatRecoveryConflict&&Number(row.received)>0&&(sources?row.id===order.id:row.created_at<order.created_at));
   for(const prior of expired){
     const candidates=related.filter(row=>payable.includes(row.state)&&row.created_at>prior.created_at);
     if(candidates.length!==1||(!sources&&candidates[0].id!==order.id))continue;
@@ -90,7 +92,7 @@ export async function applyEnrollmentPaymentCredits(c:Client,current:LockedOrder
     const target=await lockOrder(c,candidates[0].id);
     // The target lock can expire a reservation even when no funds move.
     if(!sources)needsReadback=true;
-    if(source.order.state!=='expired'||target.cohort.state!=='published'||!payable.includes(target.order.state))continue;
+    if(source.order.state!=='expired'||source.order.data?.seatRecoveryConflict||target.cohort.state!=='published'||!payable.includes(target.order.state))continue;
     let balance=Math.min(Number(source.order.received),Number(target.order.price)-Number(target.order.received));
     if(balance<=0)continue;
     const credits=(await c.query(`SELECT r.reference,r.amount-(SELECT COALESCE(SUM(a.amount),0) FROM enrollment_payment_credits a

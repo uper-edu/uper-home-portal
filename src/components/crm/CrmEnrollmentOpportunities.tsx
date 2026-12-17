@@ -56,6 +56,7 @@ type CourseRecord = {
   latestNotice?:string;
   enrollmentEmail?:string;
   canLinkOpportunity?:boolean;
+  seatRecoveryConflict?:'full'|'duplicate';
   pendingProof?:boolean;paymentPaused?:boolean;classCancelled?:boolean;
   appointment?:{teacherType?:PrivateLessonRegistration['teacherType'];confirmation:NonNullable<PrivateLessonRegistration['confirmation']>|null};
 };
@@ -156,6 +157,8 @@ function ended(row:Opportunity) {
 }
 
 function opportunityNextStep(row:Opportunity,lang:CrmLanguage,prioritizePaymentReview:boolean) {
+  if(row.records.some(record=>record.seatRecoveryConflict))return {kind:'seatReview',
+    label:t(lang,['已到账，联系学员确认安排','Payment received. Discuss placement with the learner.','Dana diterima. Hubungi siswa untuk membahas penempatan.'])} as const;
   if(ended(row))return {kind:'text',label:t(lang,next[row.state==='enrolled'?'enrolled':'closed'])} as const;
   if(row.identityPending)return {kind:'text',label:t(lang,['待核实身份','Identity review pending','Identitas menunggu verifikasi'])} as const;
   const review=row.state==='applying'?row.records.find(requiresPaymentReview):undefined;
@@ -196,6 +199,7 @@ function CustomerOpportunityNextStep({row,lang,recordHref,onNavigate}:{
 }) {
   const step=opportunityNextStep(row,lang,true);
   switch(step.kind){
+    case 'seatReview':return step.label;
     case 'review': return <AdminRowAction href={recordHref+'&'+new URLSearchParams({enrollmentRecord:step.record.id})} onClick={onNavigate}>
       {t(lang,['查看核验进度','View verification progress','Lihat status verifikasi'])}
     </AdminRowAction>;
@@ -358,6 +362,10 @@ function CourseRecords({ records, link, lang, emails, targetRecord, paymentHref,
         {paymentHref&&row.kind==='order'&&requiresPaymentReview(row)&&<AdminRowAction href={paymentHref(row)}>
           {t(lang,['核对到账','Verify payment','Verifikasi pembayaran'])}</AdminRowAction>}
       </div>
+      {row.seatRecoveryConflict&&<p>{t(lang,row.seatRecoveryConflict==='full'
+        ?['已到账。补核时原班已满，原订单未恢复席位。','Payment received. The class was full at verification. The original seat was not restored.','Dana diterima. Kelas penuh saat verifikasi. Kursi lama tidak dipulihkan.']
+        :['已到账。该学员在原班已有其他订单，原订单未恢复席位。','Payment received. Another order exists for this learner in the class. The original seat was not restored.','Dana diterima. Siswa sudah memiliki pesanan lain di kelas ini. Kursi lama tidak dipulihkan.'])}
+        {' '}{t(lang,['款项留在原订单，请联系学员确认后续安排。','Funds remain on the original order. Contact the learner to discuss next steps.','Dana tetap pada pesanan awal. Hubungi siswa untuk membahas langkah berikutnya.'])}</p>}
       <div className="crm-work-muted">{recordedAt
         ?<time dateTime={recordedAt}>{formatCrmEventTime(recordedAt).slice(0,16)}</time>
         :raw?t(lang,['时间待核对','Time needs review','Waktu perlu diperiksa']):
@@ -826,6 +834,7 @@ export function CrmEnrollmentOpportunities({lang,isLight,employees,actorId,canRe
   };
   const nextAction=(row:Opportunity)=>{
     const step=opportunityNextStep(row,lang,canFinance);
+    if(step.kind==='seatReview')return step.label;
     if(ended(row)||row.identityPending)return step.kind==='text'?step.label:null;
     const assistanceAction=!id&&row.canAssist&&<AdminRowAction href={crmHref({...listRoute,opportunity:row.id,assistEnrollment:'1'})}
       data-assist-enrollment="" onClick={()=>rememberListPosition(row.id,true)}>

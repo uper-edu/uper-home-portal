@@ -28,7 +28,7 @@ import {confirmedCodeSends,enrollmentCodeHelpCopy} from '../utils/enrollmentCode
 import {useEnrollmentCodeResend} from './useEnrollmentCodeResend';
 import type {EnrollmentIntakeTools} from './EnrollmentIntake';
 import { enrollmentCopy, enrollmentInstant, enrollmentClassTitle,enrollmentFixedLessonDuration,enrollmentPrivateLessonTitle, enrollmentScheduleLabel } from '../utils/enrollmentCatalog';
-import { allowsEnrollmentProof, enrollmentOrderTone, enrollmentStatuses } from '../utils/enrollmentOrderStatus';
+import { allowsEnrollmentProof, enrollmentOrderTone, enrollmentSeatReviewCopy, enrollmentStatuses } from '../utils/enrollmentOrderStatus';
 import type {EnrollmentCancellationFeedback} from '../utils/enrollmentCancellation';
 import {enrollmentPhoneDisplay} from '../utils/enrollmentInterests';
 import {EnrollmentCancellationDialog,type EnrollmentCancellationKind} from './EnrollmentCancellationDialog';
@@ -1483,7 +1483,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
       if(formActive())document.getElementById('enrollment-mine-heading')?.focus({preventScroll:true});
     });
   }
-  const status = order && t(order.restored ? ['已恢复原班报名','Enrollment restored','Pendaftaran dipulihkan'] : enrollmentStatuses[order.status]);
+  const status = order && t(order.seatReview?enrollmentSeatReviewCopy:order.restored ? ['已恢复原班报名','Enrollment restored','Pendaftaran dipulihkan'] : enrollmentStatuses[order.status]);
   const emailLabel=t(forAnother&&(applicationClass||waitlistClass||demandOnly)?['联系人邮箱','Contact email','Email kontak']:['电子邮箱','Email address','Alamat email']);
   const sendLabel=!sendingCode&&resendCountdown.waiting?resendCountdown.label:t(sendingCode?['正在发送…','Sending…','Mengirim…']:
     challenge?['重发验证码','Resend code','Kirim ulang kode']:['发送验证码','Send code','Kirim kode']);
@@ -1800,7 +1800,7 @@ export function EnrollmentForm({ classId, language, full = false, demandOnly = f
   const orderCards = (showRecordList&&(tab==='all'||tab==='orders')?orders??[]:[]).map(row => {
     const course = recordClasses.get(row.classId)??row;
     const schedule = enrollmentScheduleLabel(course,language);
-    const status = row.restored ? t(['已恢复原班报名','Enrollment restored','Pendaftaran dipulihkan']) : t(row.closureReason==='learner_cancelled'
+    const status = row.seatReview?t(enrollmentSeatReviewCopy):row.restored ? t(['已恢复原班报名','Enrollment restored','Pendaftaran dipulihkan']) : t(row.closureReason==='learner_cancelled'
       ?['已取消报名','Enrollment canceled','Pendaftaran dibatalkan']
       : row.status==='partial'&&row.payment?.awaitingVerification
         ? ['部分到账 · 凭证待核实','Partially paid · Proof awaiting verification','Dibayar sebagian · Bukti menunggu verifikasi']

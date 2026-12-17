@@ -7,6 +7,7 @@ const databaseHook = stubModules([['/cloud/mysql/runtime.mjs',`
       export const nativePool={},pool={},initialize=unexpected,connection=unexpected,tx=unexpected,event=unexpected,id=unexpected;
     `]]);
 const {applyEnrollmentPaymentCredits} = await import('../server/portal/enrollmentPaymentCredits.ts');
+const {enrollmentReceiptOutcome,settleEnrollmentReceipt}=await import('../server/portal/enrollmentReceiptSettlement.ts');
 databaseHook.deregister();
 
 const cohort = {id:'fixture-class',course_id:'fixture-course',state:'published',data:{level:'HSK 1',minimumPaid:3}};
@@ -106,4 +107,60 @@ test('ambiguous later orders and a target no longer payable under the lock recei
   const expiredDuringCheck=creditFixture([expired,current],{...current,state:'expired'});
   assert.equal(await applyEnrollmentPaymentCredits(expiredDuringCheck.db,{order:current,cohort},expiredDuringCheck.lockOrder),true);
   assert.deepEqual(expiredDuringCheck.adjustments,[]);
+});
+
+
+test('a timely receipt on an expired order only restores a free seat for a learner without a duplicate',async()=>{
+  const locked={order:expired,cohort:{...cohort,data:{...cohort.data,capacity:2}}};
+  let timely=300,seats=1;
+  let matches:Order[]=[];
+  const db={async query(sql:string){
+    if(sql.includes(' AS timely'))return {rows:[{timely}]};
+    if(sql.includes('SELECT * FROM enrollment_orders WHERE class_id'))return {rows:matches};
+    if(sql.includes('FROM enrollment_transfer_invitations'))return {rows:[{count:seats}]};
+    assert.fail(sql);
+  }};
+  const outcome=()=>enrollmentReceiptOutcome(db,locked,300);
+  assert.deepEqual(await outcome(),{state:'recovered'});
+  seats=2;
+  assert.deepEqual(await outcome(),{state:'expired',conflict:'full'});
+  seats=1;
+  matches=[current];
+  assert.deepEqual(await outcome(),{state:'expired',conflict:'duplicate'});
+  matches=[{...current,data:{...learner,name:'Different Learner'}}];
+  assert.deepEqual(await outcome(),{state:'recovered'});
+  timely=299;
+  assert.deepEqual(await outcome(),{state:'expired'});
+  assert.deepEqual(await enrollmentReceiptOutcome(db,{order:current,cohort},300),{state:'paid'});
+  assert.deepEqual(await enrollmentReceiptOutcome(db,{order:current,cohort},299),{state:'partial'});
+});
+
+test('a full class keeps the receipt on the expired order without a purchase or a seat, even after further receipts',async()=>{
+  const fixture=creditFixture([expired,current]);
+  const db={async query(sql:string,args?:unknown[]){
+    if(sql.includes(' AS timely'))return {rows:[{timely:300}]};
+    if(sql.includes('SELECT * FROM enrollment_orders WHERE class_id'))return {rows:[]};
+    if(sql.includes('FROM enrollment_transfer_invitations'))return {rows:[{count:2}]};
+    return fixture.db.query(sql,args);
+  }};
+  const locked={order:expired,cohort:{...cohort,data:{...cohort.data,capacity:2}}};
+  await settleEnrollmentReceipt(db,locked,140,expired.data,fixture.lockOrder);
+  const data={...learner,seatRecoveryConflict:'full'};
+  assert.deepEqual(fixture.adjustments,[[300,'expired',data,expired.id]]);
+  assert.deepEqual(fixture.allocations,[]);
+  assert.deepEqual(fixture.analytics,[]);
+  const held={...expired,data,received:300};
+  await settleEnrollmentReceipt(fixture.db,{order:held,cohort},10,data,fixture.lockOrder);
+  assert.deepEqual(fixture.adjustments[1],[310,'expired',data,expired.id]);
+});
+
+test('a later enrollment cannot spend a payment retained for sales follow-up',async()=>{
+  const held={...expired,data:{...learner,seatRecoveryConflict:'duplicate'},received:300};
+  const fixture=creditFixture([held,current]);
+  for(const order of [held,current]){
+    assert.equal(await applyEnrollmentPaymentCredits(fixture.db,{order,cohort},fixture.lockOrder),false);
+  }
+  assert.deepEqual(fixture.locks,[]);
+  assert.deepEqual(fixture.allocations,[]);
+  assert.deepEqual(fixture.adjustments,[]);
 });

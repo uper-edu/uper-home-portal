@@ -1,3 +1,4 @@
+import {enrollmentSeatReviewCopy} from '../utils/enrollmentOrderStatus';
 import {EnrollmentWhatsAppLink} from './EnrollmentWhatsAppLink';
 import {EnrollmentTeacherLabel} from './EnrollmentTeacherLabel';
 import {enrollmentDateFormatter,enrollmentTimeZoneLabel,type EnrollmentClassTimeZone} from '../utils/enrollmentDateFormat';
@@ -266,7 +267,12 @@ export function EnrollmentOrderAftercare({
     </>;
   } else if (expired) {
     body = <>
-      {classCard(course,undefined,true,t(['付款超时','Payment deadline passed','Tenggat pembayaran terlewati']))}
+      {classCard(course,undefined,true,t(order.seatReview?enrollmentSeatReviewCopy:['付款超时','Payment deadline passed','Tenggat pembayaran terlewati']))}
+      {order.seatReview&&<p role="status">{t([
+        '已核实足额到账，原订单未恢复席位。请勿重复付款，请联系销售确认后续安排。',
+        'Full payment verified. Your original seat was not restored. Please do not pay again. Contact your advisor about next steps.',
+        'Pembayaran penuh terverifikasi. Kursi awal belum dipulihkan. Jangan membayar lagi. Hubungi tim kami untuk langkah berikutnya.',
+      ])}</p>}
       {lateProofSubmitted&&<p className="enrollment-result-state" data-state="progress" role="status">
         {t(['已收凭证，等待核实到账。','Proof received. Awaiting payment verification.','Bukti diterima dan menunggu verifikasi pembayaran.'])}
       </p>}
