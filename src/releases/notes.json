@@ -1,5 +1,38 @@
 [
   {
+    "id": "20261217191050",
+    "notice": {
+      "zh": [
+        "销售从商机进入「协助报名」，核对班次和报价后，可复制专属链接或 WhatsApp 文案发给学员。",
+        "学员需在 24 小时内验证指定邮箱并确认报价，建单后按订单显示的期限付款。",
+        "已满或超员的班次会显示预计入班人数。发邀请即允许该学员超员入班，请先核对容量。",
+        "原订单已过期、已足额到账且尚未占位时，销售可为符合条件的学员办理「原单入班」，无需再次付款。",
+        "财务按实际到账时间和金额核款。遇到满班或重复报名冲突，款项留在原单供复核。",
+        "优化 WhatsApp 线索向 Meta 并发上报的处理。中断且结果未知的事件保留记录，避免重复上报。"
+      ],
+      "en": [
+        "Sales can open Assist enrollment from an opportunity, check the class and price, then copy the learner’s link or WhatsApp message.",
+        "Learners have 24 hours to verify the agreed email address and confirm the price. The order then shows the payment deadline.",
+        "Full and over-capacity classes show projected attendance. Check capacity before sending an invitation, which authorizes an extra place for that learner.",
+        "Sales can use Admit on original order for an eligible expired order paid in full with no seat reserved. The learner pays only once.",
+        "Finance verifies the amount and time of receipt. Payments affected by capacity or duplicate enrolment conflicts stay on the original order for review.",
+        "Concurrent WhatsApp lead reports to Meta now run more reliably. Interrupted reports with an unknown outcome are recorded to prevent duplicate submissions."
+      ],
+      "id": [
+        "Tim penjualan dapat membuka Bantu pendaftaran dari peluang penjualan, memeriksa kelas dan harga, lalu menyalin tautan khusus siswa atau pesan WhatsApp.",
+        "Siswa memiliki waktu 24 jam untuk memverifikasi email yang disepakati dan menyetujui harga. Batas pembayaran tertera pada pesanan yang dibuat setelah konfirmasi.",
+        "Kelas penuh atau melebihi kapasitas menampilkan perkiraan jumlah siswa setelah penempatan. Periksa kapasitas sebelum mengirim undangan karena undangan mengizinkan siswa tersebut masuk melebihi kuota.",
+        "Untuk pesanan kedaluwarsa yang memenuhi syarat, sudah lunas, dan belum mendapat kursi, tim penjualan dapat memilih Masukkan dengan pesanan awal. Siswa cukup membayar sekali.",
+        "Tim keuangan memeriksa nominal dan waktu dana masuk. Jika kelas penuh atau terjadi pendaftaran ganda, dana tetap tercatat pada pesanan awal untuk diperiksa.",
+        "Pelaporan prospek WhatsApp secara bersamaan ke Meta kini lebih stabil. Pengiriman yang terputus dengan hasil yang belum diketahui dicatat untuk mencegah laporan ganda."
+      ]
+    },
+    "teams": ["student", "sales", "ops", "finance", "marketing"],
+    "zh": ["销售协助报名、原单入班与 WhatsApp 线索上报", "学员确认报价后付款，销售可核对满班人数并处理已付清的过期订单，财务可按原单复核到账。"],
+    "en": ["Assisted enrolment, paid orders and WhatsApp lead reporting", "Learners confirm the price before payment. Sales can check class capacity and reuse eligible paid orders. Finance can review receipts on the original order."],
+    "indonesian": ["Bantuan pendaftaran, pesanan lunas, dan pelaporan prospek WhatsApp", "Siswa menyetujui harga sebelum membayar. Tim penjualan dapat memeriksa kapasitas dan menggunakan kembali pesanan lunas yang memenuhi syarat. Tim keuangan dapat memeriksa dana pada pesanan awal."]
+  },
+  {
     "id": "20261215195420",
     "notice": {
       "zh": ["官网首页更新 HSK 入口，学员可进入课程页对比 HSK 1–4 的学习目标，了解证书用途。", "课程页介绍北京语言大学研发的课程体系、教学团队及各级授课安排。", "手机报名可保留所选级别；只想咨询可单独打开 WhatsApp，不会提交报名。", "销售可在原会话核对客户同意接收的主题，重新订阅不代表同意所有营销消息。", "WhatsApp 区分发送结果未确认与等待送达回执，两种状态都不要直接重发。", "运营可查看首回复耗时、发送积压和 AI 暂停后无人接手的会话。"],
