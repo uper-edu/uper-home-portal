@@ -41,7 +41,20 @@ function fixture(){
   else if(sql.startsWith("SELECT data->>'$.referral.ctwa_clid'"))rows=[];
   else if(sql.startsWith('INSERT INTO meta_conversion_events')){
    if(!state.events.some(e=>e.id===a[1]))state.events.push({id:a[1],event_name:'LeadSubmitted',business_key:a[2],generation:a[3],dataset_id:a[4],mode:a[5],occurred_at:a[6],state:a[7],reason:a[8],payload:a[9],attempts:0,next_at:a[6]});
-  }else if(sql.startsWith("UPDATE meta_conversion_events SET state='unknown'")){}
+  }else if(sql.startsWith('SELECT id FROM meta_conversion_events')){
+   assert.match(sql,/event_name='LeadSubmitted'/);
+   assert.doesNotMatch(sql,/FOR UPDATE/);
+   rows=state.events.filter(event=>event.event_name==='LeadSubmitted'&&event.state==='sending'&&event.claimed_at<a[1]).map(event=>({id:event.id}));
+  }else if(sql.startsWith('SELECT attempt_id FROM meta_conversion_events')){
+   assert.match(sql,/FORCE INDEX \(PRIMARY\).*id=:p2.*state='sending'.*claimed_at<:p3.*FOR UPDATE SKIP LOCKED/s);
+   rows=state.events.filter(event=>event.id===a[1]&&!event.locked&&event.state==='sending'&&event.claimed_at<a[2]);
+  }else if(sql.startsWith("UPDATE meta_conversion_events SET state='unknown'")){
+   assert.match(sql,/WHERE environment=:p1 AND id=:p2/);
+   Object.assign(state.events.find(event=>event.id===a[1]),{state:'unknown',payload:null});
+  }else if(sql.startsWith("UPDATE meta_conversion_attempts SET outcome='unknown'")){
+   assert.match(sql,/WHERE environment=:p1 AND id=:p2 AND outcome='sending'/);
+   Object.assign(state.attempts.find(attempt=>attempt.id===a[1]),{outcome:'unknown',finished_at:a[2]});
+  }
   else if(sql.startsWith('SELECT * FROM meta_conversion_events'))rows=sql.includes('id=:p2')?state.events.filter(e=>e.id===a[1]):state.events.filter(e=>e.state==='pending'&&e.next_at<=a[1]).slice(0,1);
   else if(sql.startsWith("UPDATE meta_conversion_events SET state='sending'"))Object.assign(state.events.find(e=>e.id===a[1]),{state:'sending',claimed_at:a[2],attempt_id:a[3],attempts:state.events.find(e=>e.id===a[1]).attempts+1});
   else if(sql.startsWith('INSERT INTO meta_conversion_attempts'))state.attempts.push({id:a[1],event_id:a[2],outcome:'sending'});
@@ -61,6 +74,46 @@ function fixture(){
  const queue=()=>queueWhatsAppLead(db,'contact',conversation,now);
  return {state,db,queue,dispatch};
 }
+test('WhatsApp skips locked deliveries and retires stale attempts without resending',async()=>{
+ const {state,queue,dispatch}=fixture();
+ await queue();
+ const event=state.events[0];
+ Object.assign(event,{state:'sending',claimed_at:state.now,attempt_id:'active',locked:true});
+ state.attempts.push({id:'active',outcome:'sending'});
+ const expired=new Date(state.now.getTime()+61000);
+ await dispatch(expired);
+ assert.equal(event.state,'sending');
+ event.locked=false;
+ await dispatch(new Date(state.now.getTime()+60000));
+ assert.equal(event.state,'sending');
+ await dispatch(expired);
+ assert.equal(event.state,'unknown');
+ assert.equal(event.payload,null);
+ assert.equal(state.attempts[0].outcome,'unknown');
+ assert.deepEqual(state.attempts[0].finished_at,expired);
+ assert.equal(state.requests,0);
+});
+test('WhatsApp keeps a delivery accepted between candidate selection and locking',async()=>{
+ const {state,db,queue,dispatch}=fixture();
+ await queue();
+ const event=state.events[0];
+ Object.assign(event,{state:'sending',claimed_at:state.now,attempt_id:'finishing'});
+ state.attempts.push({id:'finishing',outcome:'sending'});
+ const query=db.query;
+ db.query=async(sql,args)=>{
+  const result=await query(sql,args);
+  if(sql.startsWith('SELECT id FROM meta_conversion_events')){
+   assert.deepEqual(result.rows,[{id:event.id}]);
+   event.state='accepted';
+   state.attempts[0].outcome='accepted';
+  }
+  return result;
+ };
+ await dispatch(new Date(state.now.getTime()+61000));
+ assert.equal(event.state,'accepted');
+ assert.equal(state.attempts[0].outcome,'accepted');
+ assert.equal(state.requests,0);
+});
 test('WhatsApp actual sender retains valid CTWA and original event time without private snapshot fields',async()=>{
  const f=fixture();await f.queue();
  const result=await f.dispatch();assert.equal(result?.state,'accepted');assert.equal(f.state.requests,1);

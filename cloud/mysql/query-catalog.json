@@ -2577,6 +2577,12 @@
       "cloud/mysql/site.mjs"
     ]
   },
+  "SELECT attempt_id FROM meta_conversion_events FORCE INDEX (PRIMARY)\n        WHERE environment=:p1 AND id=:p2 AND event_name='LeadSubmitted' AND state='sending' AND claimed_at<:p3\n        FOR UPDATE SKIP LOCKED": {
+    "sql": "SELECT attempt_id FROM meta_conversion_events FORCE INDEX (PRIMARY)\n        WHERE environment=:p1 AND id=:p2 AND event_name='LeadSubmitted' AND state='sending' AND claimed_at<:p3\n        FOR UPDATE SKIP LOCKED",
+    "sources": [
+      "server/portal/whatsappConversions.ts"
+    ]
+  },
   "SELECT attribution FROM enrollment_record_attribution\n      WHERE kind='consultation' AND record_id=:p1": {
     "sql": "SELECT attribution FROM enrollment_record_attribution\n      WHERE kind='consultation' AND record_id=:p1",
     "sources": [
@@ -3935,6 +3941,12 @@
     "sql": "SELECT id FROM messages WHERE conversation_id=:p1 AND role='user' ORDER BY sequence DESC LIMIT 1",
     "sources": [
       "server/portal/courseUpdateMail.ts"
+    ]
+  },
+  "SELECT id FROM meta_conversion_events\n      WHERE environment=:p1 AND event_name='LeadSubmitted' AND state='sending' AND claimed_at<:p2\n      ORDER BY claimed_at,id LIMIT 50": {
+    "sql": "SELECT id FROM meta_conversion_events\n      WHERE environment=:p1 AND event_name='LeadSubmitted' AND state='sending' AND claimed_at<:p2\n      ORDER BY claimed_at,id LIMIT 50",
+    "sources": [
+      "server/portal/whatsappConversions.ts"
     ]
   },
   "SELECT id FROM meta_conversion_events FORCE INDEX (PRIMARY) WHERE environment=:p1 AND state='pending' AND occurred_at<:p2 ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED": {
@@ -7617,6 +7629,12 @@
       "server/portal/whatsappConversions.ts"
     ]
   },
+  "UPDATE meta_conversion_attempts SET outcome='unknown',reason='interrupted_delivery',finished_at=:p3\n          WHERE environment=:p1 AND id=:p2 AND outcome='sending'": {
+    "sql": "UPDATE meta_conversion_attempts SET outcome='unknown',reason='interrupted_delivery',finished_at=:p3\n          WHERE environment=:p1 AND id=:p2 AND outcome='sending'",
+    "sources": [
+      "server/portal/whatsappConversions.ts"
+    ]
+  },
   "UPDATE meta_conversion_attempts SET outcome='unknown',reason='interrupted_delivery',finished_at=:p3 WHERE environment=:p1 AND id=:p2 AND outcome='sending'": {
     "sql": "UPDATE meta_conversion_attempts SET outcome='unknown',reason='interrupted_delivery',finished_at=:p3 WHERE environment=:p1 AND id=:p2 AND outcome='sending'",
     "sources": [
@@ -7667,8 +7685,8 @@
       "server/portal/whatsappConversions.ts"
     ]
   },
-  "UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL WHERE environment=:p1 AND event_name='LeadSubmitted' AND state='sending' AND claimed_at<:p2": {
-    "sql": "UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL WHERE environment=:p1 AND event_name='LeadSubmitted' AND state='sending' AND claimed_at<:p2",
+  "UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL\n        WHERE environment=:p1 AND id=:p2": {
+    "sql": "UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL\n        WHERE environment=:p1 AND id=:p2",
     "sources": [
       "server/portal/whatsappConversions.ts"
     ]

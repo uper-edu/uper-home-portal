@@ -52,7 +52,22 @@ export async function queueWhatsAppLead(db:any,leadId:string,conversation:any,cl
 export async function dispatchWhatsAppConversions({transaction,request=fetch,clock=new Date()}:{transaction:<T>(fn:(db:any)=>Promise<T>)=>Promise<T>;request?:typeof fetch;clock?:Date}){
   const env=waEnvironment();
   const claim:any=await transaction(async db=>{
-    await db.query("UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL WHERE environment=:p1 AND event_name='LeadSubmitted' AND state='sending' AND claimed_at<:p2",[env,new Date(clock.getTime()-60000)]);
+    const cutoff = new Date(clock.getTime() - 60_000);
+    const candidates = await db.query(`SELECT id FROM meta_conversion_events
+      WHERE environment=:p1 AND event_name='LeadSubmitted' AND state='sending' AND claimed_at<:p2
+      ORDER BY claimed_at,id LIMIT 50`, [env, cutoff]);
+    for (const candidate of candidates.rows) {
+      const [interrupted] = (await db.query(`SELECT attempt_id FROM meta_conversion_events FORCE INDEX (PRIMARY)
+        WHERE environment=:p1 AND id=:p2 AND event_name='LeadSubmitted' AND state='sending' AND claimed_at<:p3
+        FOR UPDATE SKIP LOCKED`, [env, candidate.id, cutoff])).rows;
+      if (!interrupted) continue;
+      await db.query(`UPDATE meta_conversion_events SET state='unknown',reason='interrupted_delivery',payload=NULL
+        WHERE environment=:p1 AND id=:p2`, [env, candidate.id]);
+      if (interrupted.attempt_id) {
+        await db.query(`UPDATE meta_conversion_attempts SET outcome='unknown',reason='interrupted_delivery',finished_at=:p3
+          WHERE environment=:p1 AND id=:p2 AND outcome='sending'`, [env, interrupted.attempt_id, clock]);
+      }
+    }
     const row=(await db.query("SELECT * FROM meta_conversion_events WHERE environment=:p1 AND event_name='LeadSubmitted' AND state='pending' AND next_at<=:p2 ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",[env,clock])).rows[0];
     if(!row)return;
     const identity=await conversionDeliveryIdentity(db,env,row);
