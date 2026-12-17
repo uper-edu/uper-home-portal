@@ -206,7 +206,6 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
     enrollment_invalid_code:['验证码错误或已过期，请核对或重新发送。','The code is incorrect or expired. Check it or request a new one.','Kode salah atau sudah kedaluwarsa. Periksa atau minta kode baru.'],
     enrollment_verification_required:['请验证当前邮箱后继续。','Verify this email address to continue.','Verifikasi alamat email ini untuk melanjutkan.'],
     enrollment_email_verification_unconfirmed:['暂时无法确认邮箱验证结果。请重试验证，或重新获取验证码。','We could not confirm email verification. Try verifying again or request a new code.','Verifikasi email belum dapat dikonfirmasi. Coba verifikasi lagi atau minta kode baru.'],
-    enrollment_class_full:['该班次已满，请联系销售改选班次。','Class full. Contact your advisor for another class.','Kelas penuh. Hubungi tim kami untuk memilih kelas lain.'],
     enrollment_assistance_existing_order:['这笔报名已有订单，请到「我的报名」查看。','There is already an order. Find it in My enrollments.','Pesanan sudah ada. Periksa Pendaftaran saya.'],
     enrollment_intake_paused:['新报名暂时暂停，请联系销售。','New applications are paused. Please contact your advisor.','Pendaftaran baru dijeda. Hubungi tim kami.'],
     enrollment_email_unavailable:['目前无法发送验证码，请稍后重试或联系销售。','We could not send your verification code. Try again later or contact your advisor.','Kode verifikasi belum dapat dikirim. Coba lagi nanti atau hubungi tim kami.'],
@@ -279,7 +278,7 @@ export function EnrollmentAssistanceForm({hash,language,navigation}:{hash:string
             {t('查询报名结果','Check enrollment result','Periksa hasil pendaftaran')}
           </button>
         </>}
-        {error!=='enrollment_class_full'&&confirmationResult!=='unknown'&&<button type="submit" className="enrollment-primary" disabled={busy||!confirmed}>
+        {confirmationResult!=='unknown'&&<button type="submit" className="enrollment-primary" disabled={busy||!confirmed}>
             {confirmationResult==='no-order'?t('用原选项重试','Retry with the same choices','Coba lagi dengan pilihan yang sama'):t('确认报名并继续','Confirm and continue','Konfirmasi dan lanjutkan')}
           </button>}
       </div>

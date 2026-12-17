@@ -47,10 +47,21 @@ export async function assistanceClasses(c:Client,level:string) {
       ABS(TIMESTAMPDIFF(SECOND,e.first_lesson_at,UTC_TIMESTAMP(6))),e.id`,[level]);
   return rows.flatMap(({id,data,revision,opened,seats})=>{
     const {level,courseName,batchNumber,format,period,timeZone,firstLesson,schedule,teacherType,price,capacity}=data;
-    const remaining=capacity-Number(seats);
-    if(!(remaining>0)||!validAssistanceAmount(price))return [];
+    const occupied=Number(seats);
+    const remaining=Math.max(0,capacity-occupied);
+    if(!validAssistanceAmount(price))return [];
     return [{id,revision,level,courseName,batchNumber,format,period,timeZone,firstLesson,schedule,teacherType,
-      price,remaining,opened:Boolean(Number(opened)),sessions:data.sessions,minutes:data.minutes,
+      price,capacity,occupied,remaining,opened:Boolean(Number(opened)),sessions:data.sessions,minutes:data.minutes,
       weeklySchedule:data.weeklySchedule,holidayDates:data.holidayDates}];
   });
+}
+
+type RecordSummary={kind:string;state:string;id:string;class:{id:string}|null;price:number|null;received:number|null;learnerName?:string};
+
+// A fully paid order needs no new invitation. Existing funds stay on their
+// original order and cannot be applied to a different class or learner.
+export function unseatedPayments(records:RecordSummary[]){
+  return records.flatMap(row=>row.kind==='order'&&row.state==='expired'&&row.class&&row.price!=null&&row.price>0&&
+    row.received!=null&&row.received>=row.price
+    ?[{id:row.id,classId:row.class.id,received:row.received,learnerName:row.learnerName}]:[]);
 }

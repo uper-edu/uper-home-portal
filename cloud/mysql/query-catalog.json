@@ -1018,8 +1018,20 @@
       "server/portal/courseCatalog.ts"
     ]
   },
+  "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.assistance.admit',:p2)": {
+    "sql": "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.assistance.admit',:p2)",
+    "sources": [
+      "server/portal/enrollmentApplication.ts"
+    ]
+  },
   "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.assistance.issue',:p2)": {
     "sql": "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.assistance.issue',:p2)",
+    "sources": [
+      "server/portal/enrollmentApplication.ts"
+    ]
+  },
+  "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.assistance.over_capacity',:p2)": {
+    "sql": "INSERT INTO portal_audit(actor,action,data) VALUES(:p1,'enrollment.assistance.over_capacity',:p2)",
     "sources": [
       "server/portal/enrollmentApplication.ts"
     ]
@@ -3814,6 +3826,12 @@
     "sql": "SELECT id FROM enrollment_assisted_applications\n          WHERE opportunity_id=:p1 AND order_id IS NULL AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE",
     "sources": [
       "server/portal/enrollmentApplication.ts"
+    ]
+  },
+  "SELECT id FROM enrollment_assisted_applications\n      WHERE id=:p1 AND order_id=:p2 AND class_id=:p3 AND confirmed_at IS NOT NULL": {
+    "sql": "SELECT id FROM enrollment_assisted_applications\n      WHERE id=:p1 AND order_id=:p2 AND class_id=:p3 AND confirmed_at IS NOT NULL",
+    "sources": [
+      "server/portal/enrollmentReceiptSettlement.ts"
     ]
   },
   "SELECT id FROM enrollment_classes\n          WHERE state='published' AND (data->>'$.recruitmentPausedAt' IS NULL) AND LEAST(enrollment_closes_at, TIMESTAMPADD(HOUR,-(CASE data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),first_lesson_at))))>UTC_TIMESTAMP(6)\n            AND data->>'$.level'=:p1 AND data->>'$.format'=:p2 ORDER BY first_lesson_at,id": {

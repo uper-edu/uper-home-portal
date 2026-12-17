@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './helpers/mockPortalDatabase.mjs';
-import {allowsAssistance,assistanceClasses,assistancePricing,validateInvitation} from '../server/portal/enrollmentAssistance.ts';
+import {allowsAssistance,assistanceClasses,assistancePricing,unseatedPayments,validateInvitation} from '../server/portal/enrollmentAssistance.ts';
 import {allowsEnrollment} from '../server/portal/enrollmentInterests.ts';
 import {enrollmentMailStillCurrent} from '../server/portal/enrollmentMailEligibility.ts';
 import type {EnrollmentClassConfig} from '../src/utils/enrollmentCatalog.ts';
@@ -48,12 +48,22 @@ test('legacy invitations retain their original price and deadline constraints',(
   assert.throws(()=>validateInvitation({...cohort,accepting:1},{...old,data:{quote}}),/quote_changed/);
 });
 
-test('class picker omits reserved capacity and exposes remaining seats and list price',async()=>{
+test('sales can pick full and over-capacity classes without changing the advertised capacity',async()=>{
   const row={data,revision:4,opened:1};
   const choices=await assistanceClasses({query:async()=>({rows:[
     {...row,id:'one',seats:4},{...row,id:'full',seats:5},{...row,id:'over',seats:6}
   ]})},level);
-  assert.deepEqual(choices.map(x=>[x.id,x.remaining,x.price,x.revision,x.opened]),[['one',1,920000,4,true]]);
+  assert.deepEqual(choices.map(x=>[x.id,x.remaining,x.occupied,x.capacity,x.price,x.revision,x.opened]),[
+    ['one',1,4,5,920000,4,true],['full',0,5,5,920000,4,true],['over',0,6,5,920000,4,true]
+  ]);
+});
+
+test('direct admission reuses fully paid expired orders only',()=>{
+  const original={id:'paid',kind:'order',class:{id:'original'},state:'expired',price:800000,received:800000,learnerName:'Maya'};
+  const rows=unseatedPayments([original,{...original,received:799999},{...original,received:null},
+    {...original,state:'ended'},{...original,state:'refunding'},{...original,state:'recovered'},
+    {...original,class:null},{...original,kind:'waitlist'}]);
+  assert.deepEqual(rows,[{id:'paid',classId:'original',received:800000,learnerName:'Maya'}]);
 });
 
 test('queued assistance mail requires a still-current invitation',async()=>{

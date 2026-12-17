@@ -110,12 +110,13 @@ test('ambiguous later orders and a target no longer payable under the lock recei
 });
 
 
-test('a timely receipt on an expired order only restores a free seat for a learner without a duplicate',async()=>{
+test('only a confirmed sales order can recover over capacity and duplicate orders stay blocked',async()=>{
   const locked={order:expired,cohort:{...cohort,data:{...cohort.data,capacity:2}}};
-  let timely=300,seats=1;
+  let timely=300,seats=1,assisted=false;
   let matches:Order[]=[];
   const db={async query(sql:string){
     if(sql.includes(' AS timely'))return {rows:[{timely}]};
+    if(sql.includes('FROM enrollment_assisted_applications'))return {rows:assisted?[{id:'confirmed'}]:[]};
     if(sql.includes('SELECT * FROM enrollment_orders WHERE class_id'))return {rows:matches};
     if(sql.includes('FROM enrollment_transfer_invitations'))return {rows:[{count:seats}]};
     assert.fail(sql);
@@ -124,8 +125,13 @@ test('a timely receipt on an expired order only restores a free seat for a learn
   assert.deepEqual(await outcome(),{state:'recovered'});
   seats=2;
   assert.deepEqual(await outcome(),{state:'expired',conflict:'full'});
-  seats=1;
+  assisted=true;
+  assert.deepEqual(await outcome(),{state:'recovered'});
+  seats=3;
+  assert.deepEqual(await outcome(),{state:'recovered'});
   matches=[current];
+  assert.deepEqual(await outcome(),{state:'expired',conflict:'duplicate'});
+  seats=1;
   assert.deepEqual(await outcome(),{state:'expired',conflict:'duplicate'});
   matches=[{...current,data:{...learner,name:'Different Learner'}}];
   assert.deepEqual(await outcome(),{state:'recovered'});
@@ -139,6 +145,7 @@ test('a full class keeps the receipt on the expired order without a purchase or 
   const fixture=creditFixture([expired,current]);
   const db={async query(sql:string,args?:unknown[]){
     if(sql.includes(' AS timely'))return {rows:[{timely:300}]};
+    if(sql.includes('FROM enrollment_assisted_applications'))return {rows:[]};
     if(sql.includes('SELECT * FROM enrollment_orders WHERE class_id'))return {rows:[]};
     if(sql.includes('FROM enrollment_transfer_invitations'))return {rows:[{count:2}]};
     return fixture.db.query(sql,args);

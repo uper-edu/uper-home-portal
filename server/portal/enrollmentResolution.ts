@@ -85,7 +85,9 @@ export function mountEnrollmentResolution(app:Express,ctx:Context) {
     const ownHold=invitationId && (await c.query("SELECT id FROM enrollment_transfer_invitations WHERE id=:p1 AND state='offered' AND expires_at>UTC_TIMESTAMP(6)",[invitationId])).rows[0];
     if(invitationId&&!ownHold) invalid('enrollment_invitation_expired',409);
     if (!allowsEnrollment(next)||next.data.level!==source.data.level||next.data.format!==source.data.format||
-        await takenSeats(c,to)-(ownHold?1:0)>=next.data.capacity) invalid('enrollment_transfer_unavailable',409);
+        // A live invitation already occupies a seat. Accepting it does not
+        // increase occupancy, even if sales admitted an additional learner.
+        (!ownHold&&await takenSeats(c,to)>=next.data.capacity)) invalid('enrollment_transfer_unavailable',409);
     if(await activeLearnerOrder(c,to,order.email,order.data.name)) invalid('enrollment_already_has_seat',409);
     return next;
   }

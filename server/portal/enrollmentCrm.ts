@@ -360,17 +360,21 @@ function canAssistOpportunity(row:ReturnType<typeof projectOpportunity>){
   return isOpenOpportunity(row)&&!row.records.some(record=>record.kind==='order'&&!['ended','expired'].includes(record.state));
 }
 
-export async function assistedEnrollmentOpportunity(c:Client,id:string,actor?:Employee) {
+export async function salesOpportunityContext(c:Client,id:string,actor:Employee) {
   const row=(await c.query('SELECT * FROM enrollment_opportunities WHERE id=:p1 FOR UPDATE',[id])).rows[0];
   const customer=row&&await canonicalIdentity(c,row.lead_id);
-  if(!customer||actor&&(!allowed(actor,customer.profile)||!canProgress(actor,customer.profile)))
+  if(!customer||!allowed(actor,customer.profile)||!canProgress(actor,customer.profile))
     invalid('enrollment_opportunity_not_found',404);
   if(customer.profile.identityLifecycle==='pending'||(await pendingIdentity(c,customer.id)).length)
     invalid('enrollment_assistance_identity',409);
   const records=await recordsForOpportunity(c,id);
-  if(!canAssistOpportunity(projectOpportunity(row,records,customer.profile)))
-    invalid('enrollment_assistance_existing_order',409);
-  return {customer,level:String(row.level)};
+  return {customer,level:String(row.level),records,eligible:canAssistOpportunity(projectOpportunity(row,records,customer.profile))};
+}
+
+export async function assistedEnrollmentOpportunity(c:Client,id:string,actor:Employee) {
+  const context=await salesOpportunityContext(c,id,actor);
+  if(!context.eligible)invalid('enrollment_assistance_existing_order',409);
+  return context;
 }
 
 export async function validateAssistedContacts(c:Client,customer:{id:string;profile:any},name:string,email:string,phone:string) {

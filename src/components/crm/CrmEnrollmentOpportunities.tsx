@@ -157,6 +157,8 @@ function ended(row:Opportunity) {
 }
 
 function opportunityNextStep(row:Opportunity,lang:CrmLanguage,prioritizePaymentReview:boolean) {
+  if(row.records.some(record=>record.seatRecoveryConflict==='full')&&!ended(row)&&row.assistance?.allowed)
+    return {kind:'seatReview',label:t(lang,['已到账，可在「协助报名」中办理原单入班。','Payment received. Use assisted enrollment to admit the learner on the original order.','Dana diterima. Gunakan bantuan pendaftaran untuk memasukkan siswa dengan pesanan awal.'])} as const;
   if(row.records.some(record=>record.seatRecoveryConflict))return {kind:'seatReview',
     label:t(lang,['已到账，联系学员确认安排','Payment received. Discuss placement with the learner.','Dana diterima. Hubungi siswa untuk membahas penempatan.'])} as const;
   if(ended(row))return {kind:'text',label:t(lang,next[row.state==='enrolled'?'enrolled':'closed'])} as const;

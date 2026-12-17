@@ -21,7 +21,8 @@ import {formatCurrency} from '../../utils/currency';
 import type {CrmLanguage} from '../../utils/crmLanguage';
 import {canRetryEnrollmentAssistanceMail,maxAssistanceAmount,validAssistanceAmount,type EnrollmentAssistanceMail} from '../../utils/enrollmentAssistance';
 
-type Choice=EnrollmentClassIdentity & Pick<EnrollmentClassConfig,'weeklySchedule'|'sessions'|'minutes'|'holidayDates'|'firstLesson'> & {id:string;revision:number;price:number;schedule:string;remaining:number;opened:boolean;teacherType?:'local'|'foreign'};
+type PaidOrder={id:string;received:number;learnerName:string};
+type Choice=EnrollmentClassIdentity & Pick<EnrollmentClassConfig,'weeklySchedule'|'sessions'|'minutes'|'holidayDates'|'firstLesson'> & {id:string;revision:number;price:number;schedule:string;remaining:number;occupied:number;capacity:number;paidOrders:PaidOrder[];opened:boolean;teacherType?:'local'|'foreign'};
 export type AssistanceResult={id:string;classId:string;amountDue:number;classPriceAtIssue?:number;expiresAt:string;lang:string;confirmationUrl?:string;mail?:EnrollmentAssistanceMail;attribution?:EnrollmentAssistedAttribution};
 const mailLabels={
   simulated:['确认邮件已模拟发送','Confirmation email simulated','Email konfirmasi disimulasikan'],
@@ -45,6 +46,7 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
   const phoneField=useEnrollmentPhoneField(lang,phone,phoneValidation);
   const [result,setResult]=useState(initial);
   const [requestId,setRequestId]=useState(()=>crypto.randomUUID());
+  const [admitting,setAdmitting]=useState<PaidOrder>();
   const [amount,setAmount]=useState('');
   const [replacement,setReplacement]=useState<AssistanceResult>();
   const [pending,setPending]=useState(false);
@@ -72,7 +74,11 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
     void fetch(endpoint+'/classes',{cache:'no-store',signal:controller.signal}).then(async response=>{
       if(!response.ok)throw Error();
       const data=await response.json();
-      if(!controller.signal.aborted)setClasses(data.classes);
+      if(controller.signal.aborted)return;
+      const choices:Choice[]=data.classes;
+      setClasses(choices);
+      const paid=choices.filter(row=>row.paidOrders.length);
+      if(paid.length===1)setClassId(previous=>previous||paid[0].id);
     }).catch(()=>{if(!controller.signal.aborted){setLoadFailed(true);setFeedback({state:'error',message:t('暂时无法读取可报名班次。','Available classes could not be loaded.','Kelas yang tersedia belum dapat dimuat.')});}});
     return ()=>controller.abort();
   },[endpoint,result,pending,reload]);
@@ -85,6 +91,28 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
   },0):undefined;
   const link=expired||!mailRetryAllowed?undefined:result?.confirmationUrl;
   const canChange=!!result&&!expired&&mailRetryAllowed;
+  const paid=!!chosen?.paidOrders.length;
+  const occupancy=(row:Choice)=>[
+    t('占位','Occupied','Terisi')+' '+row.occupied+' / '+row.capacity,
+    row.occupied>row.capacity?t('已超员','Over capacity','Melebihi kapasitas'):row.remaining===0?t('已满','Full','Penuh'):'',
+    row.paidOrders.length?t('原单已到账','Original order paid','Pesanan awal sudah dibayar'):'',
+  ].filter(Boolean).join(' · ');
+  async function admit(){
+    if(!admitting||!chosen||busy)return;
+    setBusy(true);setFeedback(undefined);
+    try{
+      await enrollmentPost(endpoint+'/admit',{requestId,orderId:admitting.id,classId:chosen.id,classRevision:chosen.revision});
+      onDone();onClose();
+    }catch(cause){
+      const {status}=cause as Error & {status?:number};
+      if(!status||status>=500||status===408){
+        onDone();
+        setFeedback({state:'unknown',message:t('结果待确认，请关闭后查看原订单的报名状态。','Close and check the original enrollment status.','Tutup dan periksa status pendaftaran awal.')});
+      }else{
+        setFeedback({state:'error',message:t('暂时无法入班，请重新核对原订单和班次。','Check the original order and class before admitting the learner.','Periksa pesanan awal dan kelas sebelum memasukkan siswa.')});
+      }
+    }finally{setAdmitting(undefined);setBusy(false);}
+  }
   const validAmount=/^[0-9]+$/.test(amount)&&validAssistanceAmount(Number(amount));
   const startReplacement=()=>{
     if(!result)return;
@@ -208,7 +236,7 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
             {t('重发确认邮件','Retry confirmation email','Kirim ulang email konfirmasi')}</button>}
         </AdminFormActions>
       </div>:<AdminForm lang={lang} className="crm-editor-compose crm-course-editor" onChange={()=>setDirty(true)} onSubmit={async event=>{
-        event.preventDefault();if(busy||pending||!chosen||!validAmount||!phoneField.check())return;
+        event.preventDefault();if(busy||pending||paid||!chosen||!validAmount||!phoneField.check())return;
         const data=new FormData(event.currentTarget);
         setBusy(true);setFeedback(undefined);
         try{
@@ -226,8 +254,8 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
               ?t('请核对学员身份及联系方式。','Check learner identity and contacts.','Periksa identitas dan kontak siswa.')
               :message==='enrollment_assistance_existing_order'
                 ?t('已有报名订单，请查看原订单。','Check the existing order.','Periksa pesanan yang ada.')
-                :message==='enrollment_class_full'
-                  ?t('班次已满，请改选其他班次。','Class full. Choose another class.','Kelas penuh. Pilih kelas lain.')
+                :message==='enrollment_assistance_paid_order'
+                  ?t('原订单已到账，请重新打开协助报名，直接办理入班。','The original order is paid. Reopen assisted enrollment to admit the learner.','Pesanan awal sudah dibayar. Buka kembali bantuan pendaftaran untuk memasukkan siswa.')
                   :t('班次或邀请状态已更新，请关闭后重新核对。','Class or invitation changed. Reopen to review.','Kelas atau undangan berubah. Buka ulang untuk memeriksa.');
             setFeedback({state:'error',message:reason});
           }
@@ -247,11 +275,23 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
                 if(classId===value)return;
                 setClassId(value);setAmount(String(classes?.find(row=>row.id===value)?.price??''));setDirty(true);
               }} options={(classes??[]).map(row=>({value:row.id,
-                label:enrollmentClassOptionLabel(row,lang)+(row.batchNumber?' · #'+row.batchNumber:''),description:row.schedule+' · '+t('余位','Seats left','Sisa kursi')+' '+row.remaining}))}/>
+                label:enrollmentClassOptionLabel(row,lang)+(row.batchNumber?' · #'+row.batchNumber:''),description:row.schedule+' · '+occupancy(row)}))}/>
           </AdminField>
           {chosen&&<>
             <p><EnrollmentTeacherLabel teacherType={chosen.teacherType} language={lang}/> {chosen.schedule} · {chosen.opened?t('已确认开班','Class confirmed','Kelas dikonfirmasi'):t('待成班','Pending class opening','Menunggu pembukaan kelas')}</p>
             {started!==undefined&&<p>{t('按课表已开始','Scheduled periods started','Jam pelajaran yang dijadwalkan sudah mulai')} · {started} / {chosen.sessions}</p>}
+            {chosen.remaining===0&&<p role="status">{occupancy(chosen)} · {t('销售可超员安排入班。','Sales can admit learners over capacity.','Tim penjualan dapat memasukkan siswa melebihi kapasitas.')}</p>}
+          </>}
+          {paid&&chosen?<>
+            <p>{t('原订单已足额到账，直接确认入班，无需再次付款。','The original order is fully paid. Confirm placement without another payment.','Pesanan awal sudah lunas. Konfirmasikan penempatan tanpa pembayaran lagi.')}</p>
+            {chosen.paidOrders.map(row=><div key={row.id}>
+              <p><strong>{row.learnerName} · {formatCurrency(row.received,lang)}</strong></p>
+              <p>{t('订单','Order','Pesanan')} · {row.id}</p>
+              <button className="crm-work-button" data-primary type="button" disabled={busy} onClick={()=>setAdmitting(row)}>
+                {t('原单入班','Admit on original order','Masukkan dengan pesanan awal')}</button>
+            </div>)}
+          </>:<>
+          {chosen&&<>
             <AdminField required>{t('应付金额（Rp）','Amount due (Rp)','Jumlah tagihan (Rp)')}
               <input type="number" inputMode="numeric" required min="1" max={maxAssistanceAmount} step="1" value={amount}
                 disabled={busy||pending} onChange={event=>setAmount(event.currentTarget.value)}/>
@@ -269,15 +309,23 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
             </AdminField>
           </AdminFormGrid>
           <p>{t('提交后，系统会发送确认邮件。学员确认并取得席位后才开始付款计时。','We email the learner to confirm. Payment time starts when they confirm and receive a seat.','Email konfirmasi akan dikirim. Waktu pembayaran dimulai setelah siswa mengonfirmasi dan mendapat kursi.')}</p>
+          </>}
           {replacement&&<p role="status">{t('新申请会关闭此商机原先尚未确认的申请。','A new application closes any previous unconfirmed application for this opportunity.','Pengajuan baru menutup pengajuan sebelumnya yang belum dikonfirmasi.')}</p>}
         </div>
         <AdminFormActions className="crm-editor-actions">
           <button type="button" className="crm-work-button" disabled={busy} onClick={close}>{t('取消','Cancel','Batal')}</button>
-          {pending?<button type="button" className="crm-work-button" data-primary disabled={busy} onClick={()=>void readResult()}>{t('查询提交结果','Check result','Periksa hasil')}</button>
+          {paid?null:pending?<button type="button" className="crm-work-button" data-primary disabled={busy} onClick={()=>void readResult()}>{t('查询提交结果','Check result','Periksa hasil')}</button>
           :<button type="submit" className="crm-work-button" data-primary disabled={busy||!chosen||!validAmount}>{t('发送报名邀请','Send invitation','Kirim undangan')}</button>}
         </AdminFormActions>
       </AdminForm>}
     </CrmOperationLayer>
+    {admitting&&chosen&&<AdminConfirmation light={isLight} busy={busy}
+      title={t('确认原单入班？','Confirm placement on the original order?','Konfirmasi penempatan dengan pesanan awal?')}
+      description={[admitting.learnerName,enrollmentClassOptionLabel(chosen,lang),occupancy(chosen)].join(' · ')}
+      cancelLabel={t('取消','Cancel','Batal')} confirmLabel={t('确认入班','Confirm placement','Konfirmasi penempatan')}
+      onCancel={()=>setAdmitting(undefined)} onConfirm={()=>void admit()}>
+      <p>{t('使用已核实的原收款，系统将发送报名成功通知。','The verified payment will be retained and an enrollment confirmation sent.','Pembayaran terverifikasi tetap digunakan dan konfirmasi pendaftaran akan dikirim.')}</p>
+    </AdminConfirmation>}
     {revoking&&<AdminConfirmation light={isLight} busy={busy} danger
       title={t('撤销报名邀请？','Revoke this invitation?','Batalkan undangan ini?')}
       description={t('邮件和 WhatsApp 中的链接将立即失效。','The email and WhatsApp link will stop working immediately.','Tautan email dan WhatsApp akan langsung tidak berlaku.')}

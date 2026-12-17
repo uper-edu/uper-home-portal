@@ -22,9 +22,17 @@ export async function enrollmentReceiptOutcome(c:Client,{order,cohort}:LockedOrd
   if(cohort.state==='cancelled')return {state:'paid'};
   if(cohort.state!=='published')return {state:'expired'};
 
-  const conflict=await activeLearnerOrder(c,cohort.id,order.email,order.data.name)
-    ?'duplicate':await takenSeats(c,cohort.id)>=cohort.data.capacity?'full':undefined;
-  return conflict?{state:'expired',conflict}:{state:'recovered'};
+  if(await activeLearnerOrder(c,cohort.id,order.email,order.data.name))
+    return {state:'expired',conflict:'duplicate'};
+  if(await takenSeats(c,cohort.id)>=cohort.data.capacity){
+    // Verify the original, confirmed sales invitation. Neither a public
+    // request ID nor fields submitted by Finance grant a capacity exception.
+    const assisted=(await c.query(`SELECT id FROM enrollment_assisted_applications
+      WHERE id=:p1 AND order_id=:p2 AND class_id=:p3 AND confirmed_at IS NOT NULL`,
+      [order.request_id,order.id,cohort.id])).rows[0];
+    if(!assisted)return {state:'expired',conflict:'full'};
+  }
+  return {state:'recovered'};
 }
 
 export async function settleEnrollmentReceipt(c:Client,locked:LockedOrder,amount:number,
