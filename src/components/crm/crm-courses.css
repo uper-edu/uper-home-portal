@@ -55,3 +55,12 @@
 
 [data-admin-form] .crm-class-per-day-choice.admin-field--choice{align-items:center}
 [data-admin-form] .crm-class-per-day-choice.admin-field--choice input[type=checkbox]:not(.admin-switch){align-self:center;width:16px;height:16px;margin:0;accent-color:var(--admin-action)}
+
+.crm-assistance-capacity {
+  display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;
+  border-inline-start:4px solid var(--admin-warning-border);
+  color:var(--admin-text);background:var(--admin-warning-bg);line-height:1.6;
+}
+.crm-assistance-capacity[data-tone=danger] {
+  border-color:var(--admin-danger-border);background:var(--admin-danger-bg);
+}

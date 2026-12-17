@@ -19,7 +19,8 @@ import {AdminSingleSelect} from '../admin/AdminSingleSelect';
 import {formatCrmEventTime} from '../../utils/crmOperatingTime';
 import {formatCurrency} from '../../utils/currency';
 import type {CrmLanguage} from '../../utils/crmLanguage';
-import {canRetryEnrollmentAssistanceMail,maxAssistanceAmount,validAssistanceAmount,type EnrollmentAssistanceMail} from '../../utils/enrollmentAssistance';
+import {AdminStatus} from '../AdminStatus';
+import {assistanceCapacityStatus,canRetryEnrollmentAssistanceMail,maxAssistanceAmount,validAssistanceAmount,type EnrollmentAssistanceMail} from '../../utils/enrollmentAssistance';
 
 type PaidOrder={id:string;received:number;learnerName:string};
 type Choice=EnrollmentClassIdentity & Pick<EnrollmentClassConfig,'weeklySchedule'|'sessions'|'minutes'|'holidayDates'|'firstLesson'> & {id:string;revision:number;price:number;schedule:string;remaining:number;occupied:number;capacity:number;paidOrders:PaidOrder[];opened:boolean;teacherType?:'local'|'foreign'};
@@ -94,9 +95,16 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
   const paid=!!chosen?.paidOrders.length;
   const occupancy=(row:Choice)=>[
     t('占位','Occupied','Terisi')+' '+row.occupied+' / '+row.capacity,
-    row.occupied>row.capacity?t('已超员','Over capacity','Melebihi kapasitas'):row.remaining===0?t('已满','Full','Penuh'):'',
     row.paidOrders.length?t('原单已到账','Original order paid','Pesanan awal sudah dibayar'):'',
   ].filter(Boolean).join(' · ');
+  const capacityStatus=chosen&&assistanceCapacityStatus(chosen,lang);
+  const capacityNotice=chosen&&capacityStatus&&<div role="status" className="crm-assistance-capacity" data-tone={capacityStatus.tone}>
+    <AdminStatus tone={capacityStatus.tone} emphasis>{capacityStatus.label}</AdminStatus>
+    <span>{paid?t('确认入班后预计占位','Expected occupancy after placement','Perkiraan jumlah setelah masuk kelas')
+      :t('学员确认后预计占位','Expected occupancy after learner confirmation','Perkiraan jumlah setelah siswa mengonfirmasi')}
+      {' '}{chosen.occupied+1} / {chosen.capacity}{t('。','. ','. ')}{paid?t('可直接办理原单入班。','You can use the original order.','Pesanan awal tetap dapat digunakan.')
+        :t('可继续发送邀请，发送时不占位。','You can still send an invitation. Sending it does not reserve a seat.','Undangan tetap dapat dikirim tanpa memesan kursi.')}</span>
+  </div>;
   async function admit(){
     if(!admitting||!chosen||busy)return;
     setBusy(true);setFeedback(undefined);
@@ -274,13 +282,13 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
               onChange={value=>{
                 if(classId===value)return;
                 setClassId(value);setAmount(String(classes?.find(row=>row.id===value)?.price??''));setDirty(true);
-              }} options={(classes??[]).map(row=>({value:row.id,
+              }} options={(classes??[]).map(row=>({value:row.id,optionStatus:assistanceCapacityStatus(row,lang),
                 label:enrollmentClassOptionLabel(row,lang)+(row.batchNumber?' · #'+row.batchNumber:''),description:row.schedule+' · '+occupancy(row)}))}/>
           </AdminField>
           {chosen&&<>
+            {capacityNotice}
             <p><EnrollmentTeacherLabel teacherType={chosen.teacherType} language={lang}/> {chosen.schedule} · {chosen.opened?t('已确认开班','Class confirmed','Kelas dikonfirmasi'):t('待成班','Pending class opening','Menunggu pembukaan kelas')}</p>
             {started!==undefined&&<p>{t('按课表已开始','Scheduled periods started','Jam pelajaran yang dijadwalkan sudah mulai')} · {started} / {chosen.sessions}</p>}
-            {chosen.remaining===0&&<p role="status">{occupancy(chosen)} · {t('销售可超员安排入班。','Sales can admit learners over capacity.','Tim penjualan dapat memasukkan siswa melebihi kapasitas.')}</p>}
           </>}
           {paid&&chosen?<>
             <p>{t('原订单已足额到账，直接确认入班，无需再次付款。','The original order is fully paid. Confirm placement without another payment.','Pesanan awal sudah lunas. Konfirmasikan penempatan tanpa pembayaran lagi.')}</p>
@@ -324,6 +332,7 @@ export function CrmEnrollmentAssistance({opportunityId,level,customerName,contac
       description={[admitting.learnerName,enrollmentClassOptionLabel(chosen,lang),occupancy(chosen)].join(' · ')}
       cancelLabel={t('取消','Cancel','Batal')} confirmLabel={t('确认入班','Confirm placement','Konfirmasi penempatan')}
       onCancel={()=>setAdmitting(undefined)} onConfirm={()=>void admit()}>
+      {capacityNotice}
       <p>{t('使用已核实的原收款，系统将发送报名成功通知。','The verified payment will be retained and an enrollment confirmation sent.','Pembayaran terverifikasi tetap digunakan dan konfirmasi pendaftaran akan dikirim.')}</p>
     </AdminConfirmation>}
     {revoking&&<AdminConfirmation light={isLight} busy={busy} danger

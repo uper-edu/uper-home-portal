@@ -1,4 +1,5 @@
 import {Check,type LucideIcon} from 'lucide-react';
+import {AdminStatus} from '../AdminStatus';
 import {AdminSearchField} from './AdminSearchField';
 import {adminFieldName,useAdminField} from '../AdminForm';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -9,11 +10,20 @@ export interface AdminSelectChoice {
   value: string;
   label: string;
   description?: string;
+  optionStatus?: {tone:'warning'|'danger';label:string};
   count?: number;
   disabled?: boolean;
   activateWhenSelected?: boolean;
   group?: string;
 }
+
+function ChoiceTitle({option}:{option:AdminSelectChoice}){
+  return <span className="crm-choice-title">
+    {option.optionStatus&&<><AdminStatus tone={option.optionStatus.tone} emphasis>{option.optionStatus.label}</AdminStatus>{' '}</>}
+    {option.label}
+  </span>;
+}
+
 /** Reuses the CRM filter trigger, popover, option and focus styles for editing. */
 export function AdminSingleSelect({
   label,
@@ -234,7 +244,7 @@ export function AdminSingleSelect({
         data-admin-has-value={multiple?values.length>0:!!value}
         title={TriggerIcon?label+' · '+selected?.label:undefined}
         aria-label={label}
-        aria-description={[displayValue||(selected?[selected.label,selected.description].filter(Boolean).join('; '):!multiple?emptyLabel:undefined),
+        aria-description={[displayValue||(selected?[selected.optionStatus?.label,selected.label,selected.description].filter(Boolean).join('; '):!multiple?emptyLabel:undefined),
           countLabel,activeFilter?(lang==='id'?'Filter aktif':t('Filter applied','筛选已启用')):undefined].filter(Boolean).join('; ')||undefined}
         disabled={disabled}
         aria-haspopup="dialog"
@@ -349,7 +359,7 @@ export function AdminSingleSelect({
                         {option.value === value ? "✓" : ""}
                       </span>
                     )}
-                    <span className={option.description?'crm-choice-detail':undefined}>{option.description?<><span className="crm-choice-title">{option.label}</span><span className="crm-choice-description">{option.description}</span></>:option.label}</span>
+                    <span className={option.description?'crm-choice-detail':undefined}>{option.description?<><ChoiceTitle option={option}/><span className="crm-choice-description">{option.description}</span></>:option.optionStatus?<ChoiceTitle option={option}/>:option.label}</span>
                     {option.count !== undefined && <span className="crm-choice-count">{numberFormat?.format(option.count)}</span>}
                   </button>
                  </Fragment>

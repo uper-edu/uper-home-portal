@@ -4,6 +4,7 @@ import './helpers/mockPortalDatabase.mjs';
 import {allowsAssistance,assistanceClasses,assistancePricing,unseatedPayments,validateInvitation} from '../server/portal/enrollmentAssistance.ts';
 import {allowsEnrollment} from '../server/portal/enrollmentInterests.ts';
 import {enrollmentMailStillCurrent} from '../server/portal/enrollmentMailEligibility.ts';
+import {assistanceCapacityStatus} from '../src/utils/enrollmentAssistance.ts';
 import type {EnrollmentClassConfig} from '../src/utils/enrollmentCatalog.ts';
 
 const level='HSK 1';
@@ -56,6 +57,13 @@ test('sales can pick full and over-capacity classes without changing the adverti
   assert.deepEqual(choices.map(x=>[x.id,x.remaining,x.occupied,x.capacity,x.price,x.revision,x.opened]),[
     ['one',1,4,5,920000,4,true],['full',0,5,5,920000,4,true],['over',0,6,5,920000,4,true]
   ]);
+});
+
+test('sales capacity warnings distinguish the last available seat, full and over capacity',()=>{
+  const status=(occupied:number)=>assistanceCapacityStatus({occupied,capacity:5},'zh');
+  assert.equal(status(4),undefined);
+  assert.deepEqual(status(5),{tone:'warning',label:'已满'});
+  assert.deepEqual(status(7),{tone:'danger',label:'已超员 2 人'});
 });
 
 test('direct admission reuses fully paid expired orders only',()=>{
