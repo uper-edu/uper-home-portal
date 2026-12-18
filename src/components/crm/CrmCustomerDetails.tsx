@@ -108,6 +108,8 @@ export function CrmCustomerProfile({
     sourceItems.push([t("Acquisition entry", "获客入口"), lead.entryPoint === 'unverified_source'
       ? u("Unverified promotion") : crmValue(lead.entryPoint, lang)]);
   }
+  if(lead.entryPoint==='sales_manual'&&lead.manualIntake?.source)
+    sourceItems.push([lang==='zh'?'来源说明':lang==='id'?'Keterangan sumber':'Source details',lead.manualIntake.source]);
   if (adoptedCampaign || hasValue(lead.campaignId)) {
     sourceItems.push([t("Campaign", "营销活动"), adoptedCampaign || t("Campaign name not recorded", "活动名称未记录")]);
   }

@@ -891,6 +891,7 @@
       "server/portal/payments.ts",
       "server/portal/receptionPresence.ts",
       "server/portal/runtime.ts",
+      "server/portal/salesIntake.ts",
       "server/portal/salesWorkflow.ts",
       "server/portal/whatsappBillingRoutes.ts",
       "server/portal/whatsappConversions.ts",
@@ -1288,6 +1289,7 @@
     "sources": [
       "server/portal/enrollmentCrm.ts",
       "server/portal/runtime.ts",
+      "server/portal/salesIntake.ts",
       "cloud/mysql/site.mjs",
       "scripts/portal-migrate.ts"
     ]
@@ -4804,8 +4806,8 @@
       "server/portal/salesDailyReport.ts"
     ]
   },
-  "SELECT id,profile FROM portal_leads WHERE id<>:p1 AND ((:p2<>'' AND lower(TRIM(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.email')),'null')))=:p2) OR REGEXP_REPLACE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.whatsapp')),'null'),'[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE": {
-    "sql": "SELECT id,profile FROM portal_leads WHERE id<>:p1 AND ((:p2<>'' AND lower(TRIM(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.email')),'null')))=:p2) OR REGEXP_REPLACE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.whatsapp')),'null'),'[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE",
+  "SELECT id,profile FROM portal_leads WHERE id<>:p1 AND ((:p2<>'' AND lower(TRIM(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.email')),'null')))=:p2) OR REGEXP_REPLACE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.whatsapp')),'null'),'[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones))": {
+    "sql": "SELECT id,profile FROM portal_leads WHERE id<>:p1 AND ((:p2<>'' AND lower(TRIM(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.email')),'null')))=:p2) OR REGEXP_REPLACE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.whatsapp')),'null'),'[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones))",
     "sources": [
       "server/portal/identityReview.ts"
     ]
@@ -5783,6 +5785,7 @@
       "server/portal/payments.ts",
       "server/portal/promotionReviews.ts",
       "server/portal/runtime.ts",
+      "server/portal/salesIntake.ts",
       "server/portal/store.ts",
       "server/portal/worker.ts"
     ]
@@ -6003,6 +6006,7 @@
       "server/portal/notificationSettingsOperations.ts",
       "server/portal/payments.ts",
       "server/portal/receptionRoutes.ts",
+      "server/portal/salesIntake.ts",
       "server/portal/trustRoutes.ts",
       "server/portal/whatsappBillingRoutes.ts",
       "server/portal/whatsappRoutes.ts"

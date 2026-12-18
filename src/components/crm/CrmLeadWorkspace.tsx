@@ -234,7 +234,9 @@ export function CrmLeadWorkspace({
       case "lastContact":
         return lead.lastContactedAt
           ? date(lead.lastContactedAt)
-          : t("No contact recorded", "尚无联系记录");
+          : lead.touchCount&&(lead.manualIntake||lead.interactionTimeline?.communication)
+            ? (lang==='zh'?'联系时间不详':lang==='id'?'Waktu kontak tidak diketahui':'Contact time unknown')
+            : t("No contact recorded", "尚无联系记录");
       case "followup":
         return <>{identityAction(lead)}{follow(lead)}</>;
       case "source":

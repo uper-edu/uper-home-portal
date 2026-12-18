@@ -12,7 +12,7 @@ import {appendBuyingSignals,observedBuyingSignals,buyingSignalOptions} from '../
 import {stageFact,fact} from './trustWorkflow.ts';
 const bad=(s:string,status=400):never=>{throw Object.assign(Error(s),{status});};
 /** Called inside the existing transaction; authorization is rechecked under the lead lock. */
-export async function saveSimpleSalesWorkflow(c:any,leadId:string,actor:string,b:any,canWrite:(p:any)=>boolean,clock=new Date()){
+export async function saveSimpleSalesWorkflow(c:any,leadId:string,actor:string,b:any,canWrite:(p:any)=>boolean,clock=new Date(),context?:'sales-intake'){
  if(b.opportunityLink!==undefined)await lockIdentityRegistry(c);
  const p=(await c.query('SELECT profile FROM portal_leads WHERE id=:p1 FOR UPDATE',[leadId])).rows[0]?.profile;
  if(!p||!canWrite(p))bad('Lead not found',404);
@@ -55,7 +55,11 @@ export async function saveSimpleSalesWorkflow(c:any,leadId:string,actor:string,b
  if(opportunity)result.opportunity=opportunity;
  const actorRow=(await c.query('SELECT display_name FROM crm_users WHERE id=:p1',[actor])).rows[0];
  const log={...b,...(commitmentChange?{commitmentChange}:{}),...(b.contactState?{contactReason}:{}),...occurrence,id:result.logId,actor,staffName:actorRow?.display_name||actor,at,timestamp:at,recordKind:b.recordKind==='internal'?'closure':'contact',input:JSON.stringify(b),result};
- let next:any={...p,...appendBuyingSignals(p,observedBuyingSignals(b)),commitments,simpleRevision:(p.simpleRevision||0)+1,followUpLogs:[...(p.followUpLogs||[]),log],...(b.recordKind==='contact'?{touchCount:(p.touchCount||0)+1,lastContactedAt:at,connectStatus:b.connectStatus}:{}),...(completed.length?{firstFollowup:{outcome,at,actor,logId:result.logId,dueAt:firstDueAt}}:{}),...(b.newStage?{currentStage:b.newStage,stageUpdatedAt:at,stageRevision:(p.stageRevision||0)+1}:{}),...(b.contactState?{contactArrangement:{state:b.contactState,reason:contactReason,at,actor,version:(p.contactArrangement?.version||0)+1}}:{})};
+ // An intake can backfill an older conversation without replacing a more recent contact.
+ const intake=context==='sales-intake';
+ const keepLatest=intake&&p.lastContactedAt&&(!occurrence.occurredAt||Date.parse(p.lastContactedAt)>Date.parse(occurrence.occurredAt));
+ const latest=keepLatest?{}:{lastContactedAt:intake?occurrence.occurredAt??undefined:at,connectStatus:b.connectStatus};
+ let next:any={...p,...appendBuyingSignals(p,observedBuyingSignals(b)),commitments,simpleRevision:(p.simpleRevision||0)+1,followUpLogs:[...(p.followUpLogs||[]),log],...(b.recordKind==='contact'?{touchCount:(p.touchCount||0)+1,...latest}:{}),...(completed.length?{firstFollowup:{outcome,at,actor,logId:result.logId,dueAt:firstDueAt}}:{}),...(b.newStage?{currentStage:b.newStage,stageUpdatedAt:at,stageRevision:(p.stageRevision||0)+1}:{}),...(b.contactState?{contactArrangement:{state:b.contactState,reason:contactReason,at,actor,version:(p.contactArrangement?.version||0)+1}}:{})};
 
  if(b.profileUpdates&&Object.keys(b.profileUpdates).length){if(!b.profileVersions)bad('缺少画像字段版本');const updated=await recordProfileUpdates(c,next,b.profileUpdates,b.profileVersions,{actor,sourceType:b.recordKind==='contact'?'sales_contact':'sales_edit',sourceRecordId:result.logId,occurredAt:occurrence?.occurredAt||null,recordedAt:at,reason:b.summary,correction:b.profileCorrection===true});next=updated.profile;result.profileFieldResults=profileFieldResults(b.profileUpdates,updated.changes,next);}
 

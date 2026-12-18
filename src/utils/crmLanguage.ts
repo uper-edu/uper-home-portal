@@ -146,6 +146,7 @@ const values: Record<string, [string, string]> = {
 // Only call this for system enums/labels, never names or customer free text.
 export function crmValue(value: string | null | undefined, lang: CrmLanguage) {
   if(isSalesProgressStage(value))return progressLabel(value,lang);
+  if(value==='sales_manual')return lang==='zh'?'销售手工录入':lang==='id'?'Dicatat oleh sales':'Entered by sales';
   if(value==='contact_form')return lang==='zh'?'联系表单':lang==='id'?'Formulir kontak':'Contact form';
   if (!value) return "—";
   const found = values[value];
