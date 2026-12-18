@@ -1,5 +1,42 @@
 [
   {
+    "id": "20261218191250",
+    "source": {
+      "from": "d162d6c667db004f0a415014656c2410f1a48c05",
+      "to": "81bbd9ef7bb037f3b4ff718422887758ca447cf6"
+    },
+    "teams": ["student", "sales", "ops", "marketing"],
+    "zh": ["CRM 客户录入与 WhatsApp 有效询课统计", "销售可在一张表中建档、记录沟通并关联商机。同一客户在官网和 WhatsApp 咨询时，按首次有效询课统计获客。"],
+    "en": ["Recording customers in CRM and counting WhatsApp course enquiries", "Sales can save customer details, a conversation and an opportunity together. The website and WhatsApp count the first qualifying enquiry per confirmed customer."],
+    "indonesian": ["Pencatatan pelanggan di CRM dan penghitungan prospek dari WhatsApp", "Tim penjualan dapat menyimpan profil, percakapan, dan peluang dalam satu formulir. Untuk pelanggan yang sudah teridentifikasi, hanya pertanyaan pertama yang memenuhi kriteria di situs web atau WhatsApp yang dihitung."],
+    "notice": {
+      "zh": [
+        "销售可在 CRM「客户跟进 → 录入客户」一次保存客户和沟通记录，意向级别明确后再关联商机。",
+        "销售补录老客户时，请核对客户和学员。仅建档或写内部备注不计入首次联系。",
+        "客户只发送广告预填的 Hi 仍会得到接待。首条消息直接问学费、课表或报名方式，就可能算有效询课。",
+        "市场核对获客时，同一已确认客户在官网和 WhatsApp 只计首次有效询课。Meta 接收结果请单独核对。",
+        "运营请核对在投广告的预填消息，文案变更时联系管理员同步更新 CRM。",
+        "学员在官网聊天中重复提交已登记的顾问、预约或报名请求时，可看到已有进度。"
+      ],
+      "en": [
+        "In CRM, Sales can open Customer follow-up → Record customer to save a profile and conversation together. Link an opportunity once the target level is clear.",
+        "For existing customers, check both the customer and the learner. A profile or internal note alone does not count as first contact.",
+        "Customers who send only the pre-filled Hi still get assistance. A first message asking about fees, schedules or enrolment can qualify immediately.",
+        "Marketing counts the first qualifying enquiry per confirmed customer across the website and WhatsApp. Check Meta’s receipt separately.",
+        "Operations should check the pre-filled message in live ads and ask an administrator to update CRM when the wording changes.",
+        "Learners who resubmit a recorded adviser, appointment or enrolment request in website chat can see its existing status."
+      ],
+      "id": [
+        "Di CRM, buka Tindak lanjut pelanggan → Catat pelanggan untuk menyimpan profil dan percakapan sekaligus. Hubungkan peluang setelah level tujuan jelas.",
+        "Untuk pelanggan lama, periksa identitas pelanggan dan siswa. Profil atau catatan internal saja tidak dihitung sebagai kontak pertama.",
+        "Pelanggan yang hanya mengirim pesan bawaan Hi tetap dilayani. Pertanyaan pertama tentang biaya, jadwal, atau pendaftaran dapat langsung memenuhi kriteria prospek.",
+        "Tim pemasaran cukup menghitung satu prospek per pelanggan yang sudah teridentifikasi dari situs web dan WhatsApp. Periksa penerimaan data oleh Meta secara terpisah.",
+        "Tim operasional perlu memeriksa pesan bawaan pada iklan aktif dan meminta administrator memperbarui CRM saat teks berubah.",
+        "Siswa yang mengirim ulang permintaan konsultasi, janji temu, atau pendaftaran yang sudah tercatat di obrolan situs web dapat melihat status sebelumnya."
+      ]
+    }
+  },
+  {
     "id": "20261217191050",
     "notice": {
       "zh": [
