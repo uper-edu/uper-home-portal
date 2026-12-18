@@ -1,0 +1,264 @@
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomBytes} from 'node:crypto';
+import {createPrivateFile} from '../server/privateFile.mjs';
+import {credentialSlot,makeCredentialVersion,type CredentialClient} from '../server/portal/integrationCredentials.ts';
+import {metaAdsCredentialTarget} from '../server/portal/metaAdsCredential.ts';
+import {journeyAdBreakdown,journeyCreative,journeyCreativePreview} from '../server/portal/metaAdsPerformance.ts';
+import {bindSql} from '../cloud/mysql/sql.mjs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {journeySource,matchJourneyAd,receptionEntry} from '../src/utils/customerJourney.ts';
+import {metaSource,metaAdLink} from '../src/utils/metaConversions.ts';
+import {promotionJourneyUrl} from '../src/utils/promotionNavigation.ts';
+import {inboundSource,loadJourneyAsset,referralAsset} from '../server/portal/journeyMedia.ts';
+import {publicOrderSource,readCustomerJourney,matchRecordedAds} from '../server/portal/customerJourney.ts';
+import {projectJourneyReport,readJourneyReport} from '../server/portal/journeyReport.ts';
+import {whatsAppPublicSource} from '../server/portal/whatsappAttribution.ts';
+import {JourneyTimeline,ReceptionJourney} from '../src/components/crm/CustomerJourney.tsx';
+import {JourneyTable} from '../src/components/crm/JourneyReport.tsx';
+import {metaPerformanceMoney,type MetaPerformanceSnapshot} from '../src/utils/metaAdsPerformance.ts';
+import {journeySegments} from '../src/utils/journeyReport.ts';
+
+const day=86400000,base=Date.parse('2026-11-30T17:00:00Z'),at=(d:number)=>new Date(base+day*d).toISOString();
+const ad={adId:'1209000000000000001',adsetId:'200001',campaignId:'300001',adName:'HSK 1',spend:100000*metaPerformanceMoney};
+const second={...ad,adId:'1209000000000000002',adName:'HSK 4'};
+const snapshot={from:'2026-12-01',to:'2026-12-02',accountId:'123456',currency:'IDR',ads:[ad,second]} as MetaPerformanceSnapshot;
+const native={source_type:'ad',source_id:ad.adId,media_type:'image',image_url:'https://scontent.test.fbcdn.net/image?private',headline:'HSK 1',body:'Kelas malam',ctwa_clid:'private',source_url:'https://facebook.com/private'};
+const source=journeySource(native);
+const next=journeySource({parameters:{meta_ad_id:second.adId,utm_source:'ig',ad_placement:'Instagram_Stories'}});
+const locale={lang:'zh' as const,isLight:true};
+const entry=(customer:string,newCustomer=true,s=source,time=0)=>({customer,at:at(time),source:s,newCustomer});
+const order=(customer:string,order:string,time:number,paid:number,net:number,s=source)=>({customer,order,at:at(time),paid:at(paid),net,source:s});
+
+test('native referral preserves long IDs and private media only behind the scoped path, never infers a placement',()=>{
+  const s=inboundSource(native,'thread/1','m/2');
+  assert.equal(s.adId,ad.adId);assert.equal(s.site,undefined);assert.equal(s.placement,undefined);
+  assert.equal(s.preview,'/api/crm/reception/whatsapp/thread%2F1/journey-media/m%2F2/image');
+  assert.doesNotMatch(JSON.stringify([s,whatsAppPublicSource({first:native,last:native})]),/private|ctwa_clid|image_url/);
+  assert.equal(journeySource({...native,source_type:'post'}).adId,undefined);
+  assert.equal(journeySource({ctwa_clid:'private'}).kind,'unknown');
+  assert.equal(matchJourneyAd(s,second).status,'reported');
+  assert.equal(matchJourneyAd(s,ad).status,'matched');
+  assert.equal(matchJourneyAd({...s,adsetId:'66666'},ad).status,'conflict');
+});
+test('chat landing, handoff and a fresh campaign preserve only their own delivery evidence',()=>{
+  assert.match(metaAdLink('/chat','zh'),/ad_placement=\{\{placement\}\}/);
+  const params=new URLSearchParams('meta_ad_id='+ad.adId+'&utm_source=ig&ad_placement=Instagram_Stories&fbclid=private');
+  const page=promotionJourneyUrl('/chat',params);
+  const s=journeySource({page});
+  assert.equal(s.site,'Instagram');assert.equal(s.adId,ad.adId);assert.equal(s.placement,'instagram_stories');
+  assert.doesNotMatch(JSON.stringify(s),/private/);
+  assert.doesNotMatch(promotionJourneyUrl('/enrollment?p=new',params),/meta_ad|placement|utm_source/);
+  assert.equal(journeySource({page:'//evil.invalid/chat?meta_ad_id=2'}).kind,'unknown');
+  for(const extra of ['&ad_placement=instagram_feed','&ad_site=facebook','&meta_ad_id=2','&meta_adset_id={{adset.id}}']){
+    assert.equal(journeySource(metaSource(params.toString()+extra)).status,'conflict');
+  }
+  assert.equal(metaSource('utm_source=fb&ad_placement=instagram_feed').status,'conflict');
+  assert.equal(metaSource('utm_source=ig&ad_placement={{placement}}').status,'conflict');
+});
+test('a later organic message does not reuse the ad, reaction and staff reply do not replace the customer turn',()=>{
+  const thread={channel:'whatsapp',source:{first:native,last:native}},messages:any[]=[{direction:'in',id:'entry',data:{journey:source},created_at:at(0)},{direction:'out'},{direction:'in',kind:'reaction'}];
+  assert.equal(receptionEntry(thread,messages).message,'entry');
+  messages.push({direction:'in',id:'latest',kind:'text'});
+  const result=receptionEntry(thread,messages);
+  assert.equal(result.source.kind,'unknown');assert.equal(result.previous?.message,'entry');
+  const html=renderToStaticMarkup(createElement(ReceptionJourney,{...locale,onLocate:()=>{},detail:{thread,messages,customerId:'c'}}));
+  assert.match(html,/来源未确认/);assert.match(html,/历史入口/);assert.match(html,/查看客户路径/);
+  assert.doesNotMatch(html,/private/);
+});
+test('media rejects redirects, user-controlled origins, oversize streams, HTML, and missing bytes',async()=>{
+  for(const url of ['http://a.fbcdn.net/img','https://a.fbcdn.net.bad.example/','https://a.fbcdn.net:8443/','https://v@a.fbcdn.net/','http://127.0.0.1/','data:image/png;base64,xxx'])
+    assert.equal(referralAsset({...native,image_url:url},'image'),undefined);
+  for(const response of [new Response('x',{status:302}),new Response('x',{headers:{'Content-Type':'text/html'}}),
+    new Response('',{headers:{'Content-Type':'image/jpeg'}}),new Response(new Uint8Array(5242881),{headers:{'Content-Type':'image/jpeg'}}),
+    new Response('x',{headers:{'Content-Type':'image/jpeg','Content-Length':'7000000'}})]){
+    assert.equal(await loadJourneyAsset(native,'image',async()=>response),undefined);
+  }
+  const video={...native,media_type:'video',video_url:'https://a.whatsapp.net/v',thumbnail_url:'https://b.cdninstagram.com/t'};
+  assert.ok(inboundSource(video,'a','b').video);
+  assert.equal(referralAsset(video,'image'),undefined);
+  const loaded=await loadJourneyAsset(video,'video',async(_url,init)=>{
+    assert.equal(init?.redirect,'error');assert.equal(init?.credentials,'omit');
+    return new Response('mp4',{headers:{'Content-Type':'video/mp4'}});
+  });
+  assert.equal(loaded?.body.toString(),'mp4');
+});
+test('order source only accepts current evidence and distinguishes assisted, historical and conflicting ads',()=>{
+  const prior={metaAds:{meta_ad_id:ad.adId}};
+  assert.equal(publicOrderSource({attribution:{firstReportedSource:prior,salesAssistance:{}}}).source.kind,'unknown');
+  assert.equal(publicOrderSource({attribution:{crmAssistance:{acquisition:prior}}}).via,'assisted');
+  assert.equal(publicOrderSource({attribution:{crmAssistance:{registration:{status:'conflicting'}}}}).source.status,'conflict');
+  assert.equal(publicOrderSource({attribution:{...prior,reportedSource:{meta_ad_id:second.adId}}}).source.status,'conflict');
+  assert.equal(publicOrderSource({wa_source:{first:native}}).source.kind,'unknown');
+  assert.equal(publicOrderSource({wa_source:{last:native}}).source.adId,ad.adId);
+});
+test('pending or absent customers cannot expand to a different customer, and saved reports never cross accounts',async()=>{
+  const view=await readCustomerJourney({async query(){throw Error('no reads allowed')}},'dev',{id:'p',profile:{identityLifecycle:'pending'}});
+  assert.equal(view.limited,true);assert.equal(view.events.length,1);
+  const absent=await readCustomerJourney({async query(){return {rows:[{id:'other'}]}}},'dev',{id:'p',profile:{}});
+  assert.equal(absent.events.length,0);
+  const s={...source};
+  await matchRecordedAds({async query(sql){return {rows:sql.includes('integration_credentials')?[{account:'345678'}]:[{value:snapshot}]}}},'dev',[s]);
+  assert.equal(s.status,'reported');
+});
+test('a scoped timeline orders web, WhatsApp, opportunity, order, purchase and refund without exposing raw evidence',async()=>{
+  const db={async query(sql:string,args:any[]=[]){
+    bindSql(sql,args);assert.match(sql,/^SELECT/);
+    if(sql.includes('SELECT id FROM portal_leads'))return {rows:[{id:'l'}]};
+    if(sql.includes('FROM whatsapp_conversations c'))return {rows:[{lead_id:'l',initial_ad:1,created_at:at(0),referral:native,thread:'t',id:'m'}]};
+    if(sql.includes('FROM meta_conversion_touches'))return {rows:[{business_kind:'visitor_source',updated_at:at(-1),first_source:metaSource('utm_source=google')}]};
+    if(sql.includes('FROM conversations c'))return {rows:[{id:'web',attribution:{page:'/chat?p=link'},received_at:at(1)}]};
+    if(sql.includes('FROM consultation_records'))return {rows:[{kind:'opportunity',at_time:at(2)}]};
+    if(sql.includes('FROM enrollment_customer_records')){assert.match(sql,/own.lead_id=w.lead_id/);assert.deepEqual(args[1],['l']);return {rows:[{id:'o',created_at:at(3),paid_at:at(4)}]};}
+    if(sql.includes('FROM enrollment_refund_payments'))return {rows:[{order_id:'o',created_at:at(5)}]};
+    if(sql.includes('integration_credentials'))return {rows:[{account:snapshot.accountId}]};
+    if(sql.includes('portal_settings'))return {rows:[{value:snapshot}]};
+    throw Error(sql);
+  }};
+  const view=await readCustomerJourney(db,'dev',{id:'l',created_at:at(0),profile:{entryPoint:'whatsapp'}});
+  assert.deepEqual(view.events.map(e=>e.kind),['visit','registered','whatsapp','web','opportunity','order','paid','refund']);
+  assert.equal(view.first?.status,'matched');
+  assert.doesNotMatch(JSON.stringify(view),/ctwa|private|fbcdn/);
+  const html=renderToStaticMarkup(createElement(JourneyTimeline,{...locale,data:view}));
+  assert.match(html,/WhatsApp 来信/);assert.match(html,/退款支付/);assert.match(html,/whatsapp%2Ft/);
+  assert.doesNotMatch(html,/private/);
+});
+
+test('WIB cohort windows, refunds, replays, cross-ad returns and old purchases reconcile to every drilldown',()=>{
+  const entries=[entry('a'),entry('a'),entry('a',false),entry('a',false,next,1),entry('a',false,next,1),entry('b'),entry('c'),entry('old',false),entry('early',true,source,-1),entry('late',true,source,2),
+    entry('unknown',true,journeySource({})),entry('missing',true,{...source,adId:'1234'}),entry('bad',true,{...source,campaignId:'666'})];
+  const orders=[order('a','one',1,1,800,next),order('a','one',1,1,800,next),order('a','two',3,4,200),order('b','three',7,7,900),order('c','past',-10,-10,50),order('c','four',4,4,0)];
+  const outcomes=[{customer:'a',qualified:at(6)},{customer:'b',qualified:at(7)}];
+  const report=projectJourneyReport(snapshot,{days:7,finance:true},entries,orders,outcomes,base+10*day);
+  assert.equal(report.mature,true);
+  const restricted=projectJourneyReport(snapshot,{days:7},entries,orders,outcomes,base+10*day);
+  assert.ok(restricted.ads.every(a=>a.net===null));
+  assert.deepEqual(report.evidence,{matched:8,conflicts:1,unmatched:1,unknown:1,withMedia:6,withPlacement:2});
+  assert.deepEqual(report.ads.map(a=>journeySegments.map(k=>a[k])),[[3,1,1,2,1,0],[0,1,0,0,0,1]]);
+  assert.equal(report.ads[0].net,1000);assert.equal(report.ads[1].linkedPaid,1);
+  for(const row of report.ads)for(const segment of journeySegments){
+    const detail=projectJourneyReport(snapshot,{days:7,adId:row.adId,segment},entries,orders,outcomes,base+10*day);
+    assert.equal(detail.total,row[segment]);assert.equal(new Set(detail.members?.map(m=>m.id)).size,row[segment]);
+  }
+  const longer=projectJourneyReport(snapshot,{days:30,finance:true},entries,orders,outcomes,base+10*day);
+  assert.equal(longer.mature,false);assert.equal(longer.ads[0].buyers,2);assert.equal(longer.ads[0].net,1900);
+  const props={...locale,data:snapshot as any,rows:snapshot.ads as any,onSelect:()=>{}};
+  const html=renderToStaticMarkup(createElement(JourneyTable,{...props,report}));
+  assert.match(html,/HSK 4 回访 1/);assert.match(html,/0.01×/);assert.match(html,/版位汇总/);
+  const interim=renderToStaticMarkup(createElement(JourneyTable,{...props,report:longer}));
+  assert.match(interim,/暂不计算/);assert.doesNotMatch(interim,/×/);
+});
+test('same-time customer pages have stable boundaries, oversized reports fail closed',async()=>{
+  const entries=Array.from({length:65},(_,i)=>entry(String(i)));
+  const pages=[0,1,2].map(page=>projectJourneyReport(snapshot,{days:7,segment:'acquired',adId:ad.adId,page},entries,[],[],base+day));
+  assert.deepEqual(pages.map(p=>p.members?.length),[30,30,5]);
+  assert.equal(new Set(pages.flatMap(p=>p.members?.map(m=>m.id))).size,65);
+  await assert.rejects(readJourneyReport({async query(){return {rows:Array(25001)}}},'dev',snapshot,{days:7,finance:true},base),{status:413});
+});
+test('report read limits order and qualified data to confirmed IDs and uses order facts independently of ad entries',async()=>{
+  const db={async query(sql:string,args:any[]=[]){
+    bindSql(sql,args);assert.match(sql,/^SELECT/);assert.match(sql,/identityLifecycle/);assert.equal(args[0],'dev');
+    if(sql.includes('FROM whatsapp_messages'))return {rows:[{customer:'a',at_time:at(0),new_customer:1,referral:native}]};
+    if(sql.includes('FROM meta_conversion_touches'))return {rows:[]};
+    if(sql.includes('FROM enrollment_orders')){
+      assert.match(sql,/own.lead_id=w.lead_id/);assert.match(sql,/enrollment_refund_returns/);
+      assert.equal(args[3],'["a"]');return {rows:[{customer:'a',id:'o',created_at:at(1),paid_at:at(1),net:'25000',attribution:{reportedSource:{meta_ad_id:second.adId}}}]};
+    }
+    if(sql.includes('FROM consultation_records'))return {rows:[{customer:'a',qualified:at(1)}]};
+    throw Error(sql);
+  }};
+  const report=await readJourneyReport(db,'dev',snapshot,{days:7,finance:true},base+10*day);
+  assert.equal(report.ads[0].net,25000);assert.equal(report.ads[0].buyers,1);
+  assert.equal(report.ads[0].qualified,1);assert.equal(report.ads[1].linkedPaid,1);
+});
+
+test('explicit Graph read pins the account, dates, ad and creative, hides credentials and signed URLs, and never assigns placement to individuals',async t=>{
+  const accountId=snapshot.accountId,token='synthetic-meta-journey';
+  const directory=mkdtempSync(join(tmpdir(),'uper-meta-performance-'));
+  t.after(()=>rmSync(directory,{recursive:true,force:true}));
+  const file=join(directory,'keyring');
+  createPrivateFile(file,JSON.stringify({environment:'dev',active:'test',keys:{test:randomBytes(32).toString('hex')}}));
+  const previous=process.env;process.env={...previous,PORTAL_ENV:'dev',PORTAL_CREDENTIAL_KEYRING_FILE:file};
+  t.after(()=>{process.env=previous;});
+  const slot=credentialSlot('meta-ads','default');
+  const version={...makeCredentialVersion(slot,metaAdsCredentialTarget(),{accountId,key:token}),metaAds:{accountId}};
+  const db:CredentialClient={async query(sql){
+    assert.match(sql,/SELECT state FROM integration_credentials/);
+    return {rows:[{state:{revision:1,managed:true,active:version}}]};
+  }};
+  const row={account_id:accountId,ad_id:ad.adId,date_start:snapshot.from,date_stop:snapshot.to,
+    publisher_platform:'instagram',platform_position:'story',spend:'12300',impressions:20,inline_link_clicks:'3'};
+  let downloads=0;
+  const request:typeof fetch=async (input,init)=>{
+    const url=new URL(String(input));
+    assert.equal(init?.redirect,'error');
+    assert.ok(!url.href.includes(token));
+    if(url.hostname==='scontent.test.fbcdn.net'){
+      downloads++;assert.equal(init?.headers,undefined);
+      return new Response('img',{headers:{'Content-Type':'image/jpeg'}});
+    }
+    assert.equal(url.hostname,'graph.facebook.com');assert.equal(init?.method,'GET');
+    assert.equal((init?.headers as Record<string,string>).Authorization,'Bearer '+token);
+    if(url.pathname.endsWith('/insights')){
+      assert.equal(url.searchParams.get('breakdowns'),'publisher_platform,platform_position');
+      return Response.json({data:[row]});
+    }
+    return Response.json({account_id:accountId,id:ad.adId,creative:{id:'1234567890',image_url:native.image_url,
+      asset_feed_spec:{},object_story_spec:{video_data:{message:'Mandarin'}}}});
+  };
+  const parts=await journeyAdBreakdown(db,'dev',snapshot,ad.adId,request);
+  assert.equal(parts[0].spend,12300*metaPerformanceMoney);assert.equal(parts[0].clicks,3);
+  assert.equal(source.placement,undefined);
+  const cr=await journeyCreative(db,'dev',snapshot,ad.adId,request);
+  assert.ok(cr.hasPreview&&cr.multiple&&cr.video);assert.equal(cr.body,'Mandarin');
+  assert.doesNotMatch(JSON.stringify(cr),/private|fbcdn|token/);
+  assert.equal(await journeyCreativePreview(db,'dev',snapshot,ad.adId,'changed',request),undefined);
+  assert.equal(downloads,0);
+  assert.equal((await journeyCreativePreview(db,'dev',snapshot,ad.adId,cr.creativeId,request))?.body.toString(),'img');
+  assert.equal(downloads,1);
+  await assert.rejects(journeyCreative(db,'dev',{...snapshot,accountId:'1234567'},ad.adId,request),/report_invalid/);
+  await assert.rejects(journeyCreative(db,'dev',snapshot,'999999',request),/report_invalid/);
+  row.account_id='555555';
+  await assert.rejects(journeyAdBreakdown(db,'dev',snapshot,ad.adId,request),/report_invalid/);
+  row.account_id=accountId;row.date_start=snapshot.to;
+  await assert.rejects(journeyAdBreakdown(db,'dev',snapshot,ad.adId,request),/report_invalid/);
+  await assert.rejects(journeyCreative(db,'dev',snapshot,ad.adId,async()=>Response.json({error:{code:190}})),/token_rejected/);
+});
+test('historical account conflicts are excluded even if the ad ID is present',()=>{
+  const s=journeySource({verifiedAccountId:'999999',parameters:{meta_ad_id:ad.adId}});
+  const report=projectJourneyReport(snapshot,{days:7,finance:true},[entry('p',true,s)],[order('p','o',0,1,500,s)],[],base+day);
+  assert.equal(report.evidence.conflicts,1);
+  assert.equal(report.ads[0].linkedOrders,0);
+  assert.equal(report.ads[0].acquired,0);
+});
+test('paid short links preserve the delivery platform without replacing the configured UTM, ambiguous placement fails closed',async()=>{
+  const {campaignPromotionPath}=await import('../src/utils/campaignPromotion.ts');
+  const link={id:'hsk1',source:'meta',medium:'paid_social',landingPath:'/chat',language:'zh'} as any;
+  const path=(extra:string)=>new URL(campaignPromotionPath(link,'HSK',new URLSearchParams('utm_source=ig&meta_ad_id=12345&ad_placement=instagram_feed'+extra)),'https://portal.invalid');
+  assert.equal(path('').searchParams.get('utm_source'),'meta');
+  assert.equal(path('').searchParams.get('ad_site'),'ig');
+  assert.equal(path('&ad_placement=facebook_feed').searchParams.has('meta_ad_id'),false);
+});
+test('scoped WhatsApp history generates its own media path and removes all ad evidence on transcript-only access',async t=>{
+  const previous=process.env;process.env={...previous,PORTAL_ENV:'dev'};
+  t.after(()=>{process.env=previous;});
+  await import('./helpers/mockPortalDatabase.mjs');
+  const {readReceptionHistory,restrictJourneyEvidence}=await import('../server/portal/receptionHistory.ts');
+  const db={async query(sql:string,args:any[]=[]){
+    bindSql(sql,args);
+    if(sql.includes('whatsapp_billing_messages'))return {rows:[]};
+    assert.ok(args.includes('thread'));
+    return {rows:[{id:'m',direction:'in',kind:'text',data:{journeyNew:true,journey:{preview:'https://bad.example'},referral:native,
+      enrollmentBrowseContext:{source:{first:native}}},body:'hello',sort_key:'m:m'}]};
+  }};
+  const {messages}=await readReceptionHistory(db,'whatsapp','thread');
+  assert.match(messages[0].data.journey.preview,/^\/api\/crm\/reception\/whatsapp\/thread\/journey-media\/m\/image$/);
+  assert.doesNotMatch(JSON.stringify(messages),/bad.example|private|journeyNew/);
+  restrictJourneyEvidence(messages);
+  assert.doesNotMatch(JSON.stringify(messages),/journey|referral|enrollmentBrowseContext|HSK 1/);
+  assert.equal(messages[0].body,'hello');
+});

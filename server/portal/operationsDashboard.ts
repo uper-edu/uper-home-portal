@@ -1,3 +1,6 @@
+import {readJourneyReport} from './journeyReport.ts';
+import {journeySegments} from '../../src/utils/journeyReport.ts';
+import {journeyCreative,journeyCreativePreview,journeyAdBreakdown} from './metaAdsPerformance.ts';
 import {reportFailure} from '../failures.ts';
 import {readOrderProgress} from './enrollmentOrderProgress.ts';
 import type {EnrollmentProgressState} from '../../src/utils/crmEnrollmentProgress.ts';
@@ -654,6 +657,34 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
     const reportTopic=topic==='acquisition'||topic==='wallboard'||topic==='teaching'||topic==='economics'?topic:null;
     if(reportTopic==='acquisition'&&dashboardScopes(actor).marketing)await ensureMetaPerformanceSnapshots(filters,now,metaRange??metaPerformanceDefaultRange(now));
     r.set('Cache-Control','private, no-store').json(await tx(c=>readOperationsDashboardSnapshot(c,actor,filters,now,reportTopic,metaRange??metaPerformanceDefaultRange(now))));
+  }));
+  app.get('/api/crm/operations-dashboard/journey',wrap(async(q,r)=>{
+    const actor=await staff(q,'crm.read');
+    if(!dashboardScopes(actor).marketing)invalid('dashboard_forbidden',403);
+    r.set('Cache-Control','private, no-store');
+    const params=new URL('http://localhost'+q.originalUrl).searchParams,now=Date.now();
+    const from=params.get('from')??'',to=params.get('to')??'',account=params.get('account');
+    try{metaPerformanceSelection(from,to,now);}catch{invalid('dashboard_invalid_period');}
+    const env=trafficEnvironment(process.env.PORTAL_ENV??'dev');
+    const adId=params.get('ad')||undefined,days=Number(params.get('days')??7),page=Number(params.get('page')??0);
+    const segment=journeySegments.find(key=>key===params.get('segment'));
+    const mode=params.get('mode')??'crm';
+    if([...params.keys()].some(key=>params.getAll(key).length>1)||!['crm','placements','creative','preview'].includes(mode)||![7,30].includes(days)||!Number.isSafeInteger(page)||page<0||page>1000||
+      (params.has('segment')&&(!segment||!adId))||(mode!=='crm'&&!adId))invalid('dashboard_invalid_filters');
+    const snapshot=await tx(async c=>(await readMetaPerformanceSelection(c,env,from,to,now)).snapshot);
+    if(!snapshot||snapshot.accountId!==account||snapshot.digest!==params.get('digest')||adId&&!snapshot.ads.some(ad=>ad.adId===adId))invalid('journey_snapshot_missing',404);
+    if(mode==='preview'){
+      const {pool}=await import('./store.ts');
+      const media=await journeyCreativePreview(pool,env,snapshot,adId!,params.get('creative')??'').catch(()=>undefined);
+      if(!media)return r.status(404).end();
+      return r.set({'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}).type(media.type).send(media.body);
+    }
+    if(mode==='placements'||mode==='creative'){
+      const {pool}=await import('./store.ts');
+      const data=mode==='placements'?await journeyAdBreakdown(pool,env,snapshot,adId!):await journeyCreative(pool,env,snapshot,adId!);
+      r.json(data);return;
+    }
+    r.json(await tx(c=>readJourneyReport(c,env,snapshot,{days:days as 7|30,finance:dashboardScopes(actor).finance,adId,segment,page},now)));
   }));
   app.get('/api/crm/operations-dashboard/meta-performance',wrap(async(q,r)=>{
     const actor=await staff(q,'crm.read');

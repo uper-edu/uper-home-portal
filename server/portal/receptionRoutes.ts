@@ -1,3 +1,5 @@
+import {matchRecordedAds} from './customerJourney.ts';
+import {loadJourneyAsset} from './journeyMedia.ts';
 import {withTemplateAdviceVersion} from './whatsappTemplateAdvice.ts';
 import {reportHttpFailure} from '../failures.ts';
 import {markVisibleInbound} from './receptionRead.ts';
@@ -11,7 +13,7 @@ import {withThreadContactStops} from '../../src/utils/contactPreferences.ts';
 import {readCustomerConversations,readCustomerConversationHistory} from './customerConversations.ts';
 import {listReception,receptionPeers} from './receptionList.ts';
 export {listReception} from './receptionList.ts';
-import {readReceptionHistory} from './receptionHistory.ts';
+import {readReceptionHistory,restrictJourneyEvidence} from './receptionHistory.ts';
 import {prepareLearnerLinks} from './learnerActions.ts';
 import {readReceptionConversions,readReceptionDiagnostics} from './receptionDiagnostics.ts';
 import {projectReceptionHelp} from './receptionWork.ts';
@@ -55,8 +57,11 @@ export async function receptionDetail(db:any,e:Employee,ch:ReceptionChannel,id:s
   const customerId=a.source.lead_id?(a.profile.id??a.source.lead_id):null;
   const peers=await receptionPeers(db,e,customerId,ch,id,true);
   if(a.transcriptOnly){
+    restrictJourneyEvidence(messages);
     return {...history,canTakeOver:a.canTakeOver,replyOnly:true,thread:{automation:row?.data.automation,id,channel:ch,name:a.profile.fullName??'Anonymous visitor',profile:{owner:a.profile.owner},control:a.source.control,ownerId:row?.owner_id,mode:row?.mode??'auto',revision:row?.revision??0,lastSeenAt:row?.data.lastSeenAt,lastInboundAt:a.source.last_inbound_at},peers,activities:[],orders:[],pending:[],templates:[],canReply:a.shiftReply,actorId:e.id};
   }
+  const entries=messages.flatMap((m:any)=>m.data?.journey?.adId?[m.data.journey]:[]);
+  if(entries.length)await matchRecordedAds(db,waEnvironment(),entries).catch(()=>{/* evidence stays reported */});
   const customerProgress=customerId?await readReceptionCustomerProgress(db,{...a.profile,id:customerId}):{records:[],opportunities:[],summary:null};
   const orders=customerProgress.records.filter(record=>record.kind==='order').map(record=>({...record,class_id:record.class?.id,student:record.learnerName,opportunity_id:record.opportunityId,created_at:record.createdAt}));
   const projected=peers.find((p:any)=>p.channel===ch&&p.id===id);
@@ -73,6 +78,18 @@ export async function receptionDetail(db:any,e:Employee,ch:ReceptionChannel,id:s
 export function mountReceptionRoutes(app:Express){
   const base='/api/crm/reception';
   const customerBase='/api/crm/leads/:leadId/conversation-history';
+  app.get(base+'/whatsapp/:id/journey-media/:message/:asset',wrap(async(q,r)=>{
+    r.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});
+    const e=await actor(q),thread=String(q.params.id);
+    const access=await receptionAccess(pool,e,'whatsapp',thread,false,true);
+    if(access.transcriptOnly)invalid('reception_not_found',404);
+    const row=(await pool.query(`SELECT data->'$.referral' AS referral FROM whatsapp_messages
+      WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='in'`,
+      [waEnvironment(),thread,String(q.params.message)])).rows[0];
+    const media=await loadJourneyAsset(row?.referral,q.params.asset as 'image'|'video'|'thumbnail').catch(()=>undefined);
+    if(!media)return r.status(404).end();
+    return r.type(media.type).send(media.body);
+  }));
   app.get(base+'/consultation-summary',wrap(async(q,r)=>{
     const e=await actor(q);const result=await listReception(pool,e,{...q.query,filter:'all'});
     r.set('Cache-Control','no-store').json({counts:result.consultationCounts,asOf:result.serverTime,timeZone:'Asia/Jakarta'});
@@ -112,7 +129,10 @@ export function mountReceptionRoutes(app:Express){
     const heartbeat=setInterval(()=>{if(!closed){if(r.writableLength>65536)r.end();else r.write(': heartbeat\n\n');}},20000);heartbeat.unref();
     r.on('close',()=>{closed=true;stopPresence();unsubscribe();untrack();clearInterval(heartbeat);if(batch)clearTimeout(batch);pending.clear();});
   }));
-  app.get(base+'/:channel/:id/history',wrap(async(q,r)=>{const e=await actor(q),ch=q.params.channel as ReceptionChannel,id=String(q.params.id);await receptionAccess(pool,e,ch,id,false,true);r.set('Cache-Control','no-store').json(await readReceptionHistory(pool,ch,id,q.query.before,q.query.around));}));
+  app.get(base+'/:channel/:id/history',wrap(async(q,r)=>{const e=await actor(q),ch=q.params.channel as ReceptionChannel,id=String(q.params.id);const access=await receptionAccess(pool,e,ch,id,false,true);
+    const history=await readReceptionHistory(pool,ch,id,q.query.before,q.query.around);
+    if(access.transcriptOnly)restrictJourneyEvidence(history.messages);
+    r.set('Cache-Control','no-store').json(history);}));
   app.get(base+'/:channel/:id/course-email',wrap(async(q,r)=>{
     const e=await actor(q),a=await receptionAccess(pool,e,q.params.channel as ReceptionChannel,String(q.params.id));if(!a.canReply)invalid('reception_forbidden',403);
     const record=await readConsultationRecord(pool,q.params.channel as ReceptionChannel,String(q.params.id));if(!record)invalid('consultation_unavailable',404);

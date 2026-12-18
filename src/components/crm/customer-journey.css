@@ -1,0 +1,29 @@
+.journey-card,.journey-detail,.journey-source,.journey-evidence{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere;font-size:14px;color:var(--admin-text)}
+.journey-card{padding:12px;border:1px solid var(--admin-border);border-radius:12px;margin-block:8px;background:var(--admin-surface)}
+.journey-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.journey-ad{display:flex;align-items:center;gap:10px;text-align:start;color:var(--admin-text);background:var(--admin-selected);border:1px solid var(--admin-border);border-radius:10px;padding:10px;min-width:0;max-width:100%;cursor:pointer;overflow-wrap:anywhere}
+.journey-ad>span{display:grid;gap:4px;min-width:0}
+.journey-ad img{width:64px;height:78px;object-fit:contain;flex:none}
+.journey-copy{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.journey-link{color:var(--admin-action);font-size:14px;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding-block:4px;overflow-wrap:anywhere}
+.journey-ad:focus-visible,.journey-link:focus-visible{outline:2px solid var(--admin-focus);outline-offset:2px}
+.journey-evidence,.journey-muted,.journey-copy,.journey-list time{font-size:13px;color:var(--admin-muted)}
+.journey-evidence{gap:3px}
+.journey-detail{gap:14px}
+.journey-detail>img,.journey-detail>video{width:100%;max-height:50vh;object-fit:contain}
+.journey-detail p{white-space:pre-wrap}
+.journey-warning{color:var(--admin-warning);background:var(--admin-warning-bg);padding:4px}
+.journey-list{margin:0;padding:0 0 0 10px;list-style:none}
+.journey-list li{position:relative;border-inline-start:2px solid var(--admin-border);padding:0 0 18px 18px}
+.journey-list li:before{content:"";position:absolute;inset-inline-start:-6px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--admin-action)}
+.journey-list time{display:block;margin-bottom:4px}
+.journey-list .journey-source{margin-block:6px}
+.journey-list li:last-child{padding-bottom:0}
+.journey-report{margin-block:16px;padding-block:10px;border-block:1px solid var(--admin-border);color:var(--admin-text)}
+.journey-report .journey-actions{margin-block:8px}
+.journey-report table{white-space:nowrap;font-variant-numeric:tabular-nums}
+.journey-report td,.journey-report th{padding:8px;text-align:end}
+.journey-report td:first-child,.journey-report th:first-child{text-align:start}
+.journey-report td .journey-link+.journey-link{margin-inline-start:12px}
+.journey-report p{margin:6px 0}
+.journey-scroll{overflow:auto;max-width:100%}

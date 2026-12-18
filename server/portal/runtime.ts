@@ -3,6 +3,7 @@ import {mountConsultationMonitorRoutes} from './consultationMonitorRoutes.ts';
 import {mountReceptionRoutes} from './receptionRoutes.ts';
 import {mountWhatsAppRoutes} from './whatsappRoutes.ts';
 import {attachEnrollmentApplicationSummaries} from './enrollmentIntentReporting.ts';
+import {readCustomerJourney} from './customerJourney.ts';
 import {metaEnvironment} from './metaConversionSettings.ts';
 import {readNotificationIssues} from './notificationIssues.ts';
 import {checkNotificationSettingsVersion,notificationGroupSettingsVersion,readNotificationSettingsReceipt,writeNotificationSettings} from './notificationSettingsOperations.ts';
@@ -977,6 +978,10 @@ export async function mountPortal(app: Express) {
     const {l}=await leadAccess(req);const kind=String(req.query.kind||''),ref=String(req.query.ref||'');
     if(!notificationTargetKinds.includes(kind as any)||!ref||ref.length>191)fail(400,'Invalid notification target');
     const target=await resolveNotificationTarget(pool,l.id,kind,ref);if(!target)fail(404,'Notification target unavailable');res.json({leadId:l.id,...target});
+  }));
+  app.get('/api/crm/leads/:id/journey',wrap(async(req,res)=>{
+    const {l}=await leadAccess(req);
+    res.set('Cache-Control','private, no-store').json(await tx(db=>readCustomerJourney(db,metaEnvironment(),l)));
   }));
   app.get(
     "/api/crm/leads/:id",

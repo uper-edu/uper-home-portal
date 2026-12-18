@@ -17,7 +17,7 @@ export function whatsAppSourceProjection(source:any,index:Map<string,any>){
       parameters.meta_campaign_id&&parameters.meta_campaign_id!==match.meta_campaign_id||
       parameters.meta_adset_id&&parameters.meta_adset_id!==match.meta_adset_id);
     const {clicks:_privateClicks,ctwa_clid:_privateCtwa,...publicTouch}=touch;
-    return {...publicTouch,hasAdClick:typeof _privateCtwa==='string'&&_privateCtwa.length>0,reportStatus:conflict?'conflict':match?'verified':'reported',...(match&&!conflict?{advertising:match}:{})};
+    return {...whatsAppPublicSource(publicTouch),hasAdClick:typeof _privateCtwa==='string'&&_privateCtwa.length>0,reportStatus:conflict?'conflict':match?'verified':'reported',...(match&&!conflict?{advertising:match}:{})};
   };
   return {first:project(source?.first),last:project(source?.last)};
 }
@@ -33,7 +33,11 @@ export function whatsAppSourcePlatform(source:any){
 /** CRM responses carry source evidence, never the private matching click or prefill material. */
 export function whatsAppPublicSource(source:any){
  if(!source||typeof source!=='object')return source;
- const {ctwa_clid,clicks,encryptedContact,...safe}=source;
+ const {ctwa_clid,clicks,encryptedContact,source_url,image_url,video_url,thumbnail_url,...safe}=source;
+ if(source.source_type==='ad'||source.source_type==='post'){
+   const {source_type,source_id,media_type,headline,body,observedAt,receivedAt,status}=source;
+   return {source_type,source_id,media_type,headline,body,observedAt,receivedAt,status,...(ctwa_clid?{hasAdClick:true}:{})};
+ }
  return {...safe,...(ctwa_clid?{hasAdClick:true}:{}),...(safe.first?{first:whatsAppPublicSource(safe.first)}:{}),...(safe.last?{last:whatsAppPublicSource(safe.last)}:{})};
 }
 export function whatsAppMessageProjection(message:any){

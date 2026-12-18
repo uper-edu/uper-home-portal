@@ -1,3 +1,4 @@
+import {JourneyDisclosure} from './CustomerJourney';
 import {CrmMetaSource} from './CrmMetaSource';
 import {formatCurrency} from '../../utils/currency';
 import {CrmCustomerInsights} from './CrmCustomerInsights';
@@ -54,6 +55,7 @@ function Facts({ items }: { items: Array<[string, React.ReactNode]> }) {
   );
 }
 export function CrmCustomerProfile({
+  isLight=true,
   lead,
   lang,
   timezone,
@@ -68,6 +70,7 @@ export function CrmCustomerProfile({
   onInsightsRefresh,
   onSignalTask,
 }: DetailProps & {
+  isLight?:boolean;
   ownership?: React.ReactNode;
   dynamicProfile?: React.ReactNode;
   basicActions?: (node: HTMLDivElement | null) => void;
@@ -232,6 +235,7 @@ export function CrmCustomerProfile({
               ...(hasValue(lead.tierUpdatedAt) ? [[t("Group updated", "分组更新时间"), knownDate(lead.tierUpdatedAt, timezone, lang)] as [string,React.ReactNode]] : []),
               ...trackingItems,
             ]}/>
+        <JourneyDisclosure key={lead.id} leadId={lead.id} lang={lang} isLight={isLight}/>
         <CrmMetaSource source={lead.metaAdvertisingSource} lang={lang}/>
         {(lead.promotionReview || lead.rawPromotionLinkId !== undefined || activityRecords.length > 0 || lead.attendanceConfirmed !== undefined) && <AdminDisclosure className="crm-acquisition-records" heading={t("Source and activity evidence", "来源与活动依据")}>
           <div className="crm-acquisition-body">

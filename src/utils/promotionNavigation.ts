@@ -1,3 +1,4 @@
+import {deliveryKeys,deliveryValue} from './deliveryEvidence.ts';
 import evergreenLinks from '../data/evergreenPromotionLinks.json';
 
 export const metaAdParameters = ['meta_campaign_id', 'meta_adset_id', 'meta_ad_id'] as const;
@@ -22,12 +23,13 @@ export function learnerSalesUrl(origin:string,path:string,link:LearnerSalesLink)
 }
 export const enrollmentConsultationSurfaces = ['/link', '/enrollment', '/chat', '/', '/hsk', '/faq', '/about', '/csca', '/consultancy', '/tours', '/contact', '/campaign', '/news'] as const;
 export type EnrollmentConsultationSurface = typeof enrollmentConsultationSurfaces[number];
-export const promotionParameters = ['p', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', ...metaAdParameters, ...otherAdParameters, enrollmentConsultationParameter] as const;
-export const promotionEvidenceKeys = ['p', 'lang', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'entry_point', ...metaAdParameters, ...otherAdParameters] as const;
+export const promotionParameters = ['p', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', ...metaAdParameters,...deliveryKeys, ...otherAdParameters, enrollmentConsultationParameter] as const;
+export const promotionEvidenceKeys = ['p', 'lang', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'entry_point', ...metaAdParameters,...deliveryKeys, ...otherAdParameters] as const;
 
 export function metaAdAttribution(params: URLSearchParams) {
-  return Object.fromEntries(metaAdParameters.flatMap(key => {
+  return Object.fromEntries([...metaAdParameters,...deliveryKeys].flatMap<[string,string]>(key => {
     const values = params.getAll(key);
+    if(key==='ad_site'||key==='ad_placement')return values.length===1&&deliveryValue(key,values[0])?[[key,values[0]]]:[];
     return values.length === 1 && /^[0-9]{1,32}$/.test(values[0]) ? [[key, values[0]]] : [];
   }));
 }
@@ -68,7 +70,7 @@ export function promotionIdentity(params: URLSearchParams) {
 
 export function promotionJourneyUrl(target: string, input: URLSearchParams, entry?: PromotionEntryPoint) {
   const url = new URL(target, 'https://uperedu.com');
-  const hasNewSource=['p','utm_source','utm_campaign',...metaAdParameters,...otherAdParameters].some(key=>url.searchParams.has(key));
+  const hasNewSource=['p','utm_source','utm_campaign',...metaAdParameters,...deliveryKeys,...otherAdParameters].some(key=>url.searchParams.has(key));
   // A new explicit entry must not be combined with IDs/codes from the previous
   // ad. The source journal independently preserves that earlier touch.
   const inherited=hasNewSource?['lang','entry_point']:[...promotionParameters,'wa_context',enrollmentSalesReferenceParameter];

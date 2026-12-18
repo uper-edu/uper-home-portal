@@ -310,6 +310,15 @@ test('dashboard routes reject unauthorized aggregate and financial reads before 
   mountOperationsDashboard(app,handler=>handler,async()=>actor);
   const res={} as Response;
   await assert.rejects(handlers.get('/api/crm/operations-dashboard')!({} as Request,res),{status:403});
+  const journey=handlers.get('/api/crm/operations-dashboard/journey')!;
+  await assert.rejects(journey({} as Request,res),{status:403});
+  actor={...manager,permissions:['crm.read','campaigns.manage'],grants:{'crm.read':['all'],'campaigns.manage':['own']}};
+  await assert.rejects(journey({} as Request,res),{status:403});
+  actor={...manager,permissions:['crm.read','campaigns.manage']};
+  for(const query of ['days=8','mode=preview','mode=creative','mode=placements','page=-1','page=1&page=2','segment=bad&ad=5']){
+    const originalUrl='/api/crm/operations-dashboard/journey?from=2025-01-01&to=2025-01-02&'+query;
+    await assert.rejects(journey({originalUrl} as Request,{set(){}} as unknown as Response),{status:400});
+  }
   actor=manager;
   await assert.rejects(handlers.get('/api/crm/operations-dashboard/cash')!({} as Request,res),{status:403});
   await assert.rejects(handlers.get('/api/crm/operations-dashboard/kpi')!({} as Request,res),{status:403});

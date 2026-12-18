@@ -1,10 +1,11 @@
+import {deliveryKeys,deliveryValue,deliveryEvidence} from './deliveryEvidence.ts';
 /** Meta source evidence is never an identity, permission, or a verified CRM campaign. */
 export type MetaEnvironment = 'dev'|'test'|'prod';
 export type MetaMode = 'simulation'|'test_events'|'live';
 export type MetaSettings = {revision:number;enabled:boolean;pixelEnabled?:boolean;mode:MetaMode;datasetId:string;testEventCode:string;generation:string;enabledAt:string|null;policyVersion:string};
 export const metaPolicyVersion='2026-12-03';
 export const metaRetentionMs=180*24*60*60*1000;
-export const metaSourceKeys=['p','utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_id','meta_campaign_id','meta_adset_id','meta_ad_id','google_campaign_id','google_adgroup_id','google_ad_id','tiktok_campaign_id','tiktok_adgroup_id','tiktok_ad_id'] as const;
+export const metaSourceKeys=['p',...deliveryKeys,'utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_id','meta_campaign_id','meta_adset_id','meta_ad_id','google_campaign_id','google_adgroup_id','google_ad_id','tiktok_campaign_id','tiktok_adgroup_id','tiktok_ad_id'] as const;
 export type MetaSource = {landingPath:string;parameters:Partial<Record<typeof metaSourceKeys[number],string>>;evidence?:{key:string;value:string}[];conflicts:string[];status:'reported'|'verified'|'conflict';platform?:'meta'|'google'|'tiktok';observedAt?:string;verifiedAccountId?:string;verifiedAt?:string};
 export const metaPublicPath=(path:string)=>path==='/'||path==='/chat'||path==='/enrollment'||/^\/hsk(?:\/[1-4])?$/.test(path)||/^\/enrollment\/[a-zA-Z0-9_-]+$/.test(path)&&!['mine','payment','assist','interest','help','recover'].includes(path.split('/')[2]);
 export function metaSource(input:string|URLSearchParams,path='/'):MetaSource {
@@ -14,9 +15,10 @@ export function metaSource(input:string|URLSearchParams,path='/'):MetaSource {
     const values=params.getAll(key);
     for(const value of values.slice(0,4))evidence.push({key,value:value.slice(0,191)});
     if(!values.length)continue;
-    if(values.length!==1||values[0].length>191||/[\x00-\x1f\x7f]/.test(values[0])||/^(meta|google|tiktok)_/.test(key)&&!/^\d{1,32}$/.test(values[0])){conflicts.push(key);continue;}
+    if(values.length!==1||deliveryKeys.some(k=>k===key)&&!deliveryValue(key,values[0])||values[0].length>191||/[\x00-\x1f\x7f]/.test(values[0])||/^(meta|google|tiktok)_/.test(key)&&!/^\d{1,32}$/.test(values[0])){conflicts.push(key);continue;}
     parameters[key]=values[0];
   }
+  if(deliveryEvidence(parameters).conflict)conflicts.push('ad_placement');
   const platform=Object.keys(parameters).some(k=>k.startsWith('meta_'))||/^(facebook|instagram|meta|fb|ig)$/i.test(parameters.utm_source||'')?'meta' as const:
     Object.keys(parameters).some(k=>k.startsWith('google_'))||/^(google|youtube)$/i.test(parameters.utm_source||'')?'google' as const:
     Object.keys(parameters).some(k=>k.startsWith('tiktok_'))||/^tiktok$/i.test(parameters.utm_source||'')?'tiktok' as const:undefined;
@@ -58,5 +60,5 @@ export function parseMetaBrowserView(body:unknown):MetaBrowserView|undefined{
 export type MetaEventState='suppressed'|'pending'|'sending'|'accepted'|'simulated'|'rejected'|'failed'|'unknown'|'cancelled'|'expired';
 export const metaEventStates:MetaEventState[]=['suppressed','pending','sending','accepted','simulated','rejected','failed','unknown','cancelled','expired'];
 export function metaAdLink(path:'/enrollment'|'/chat',language:'zh'|'en'|'id'){
-  return `https://uperedu.com${path}?lang=${language}&meta_campaign_id={{campaign.id}}&meta_adset_id={{adset.id}}&meta_ad_id={{ad.id}}&utm_source={{site_source_name}}&utm_medium=paid_social&utm_campaign={{campaign.id}}&utm_content={{ad.id}}`;
+  return `https://uperedu.com${path}?lang=${language}&meta_campaign_id={{campaign.id}}&meta_adset_id={{adset.id}}&meta_ad_id={{ad.id}}&utm_source={{site_source_name}}&ad_placement={{placement}}&utm_medium=paid_social&utm_campaign={{campaign.id}}&utm_content={{ad.id}}`;
 }

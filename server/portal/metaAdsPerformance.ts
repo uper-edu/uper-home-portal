@@ -1,3 +1,5 @@
+import {loadJourneyAsset,referralAsset} from './journeyMedia.ts';
+import {journeyText} from '../../src/utils/customerJourney.ts';
 import {reportFailure} from '../failures.ts';
 import {createHash} from 'node:crypto';
 import {dashboardAdSpendScale,dashboardDate,dashboardReportingDates} from '../../src/utils/crmOperationsDashboard.ts';
@@ -362,4 +364,42 @@ export async function readMetaPerformanceSelection(db:CredentialClient,env:Envir
     return {snapshot:today.snapshot,reported:today.reported,open:true};
   }
   return {...await readMetaPerformanceOpen(db,env,from,to),open:true};
+}
+
+/** Explicit, authenticated drilldown only. Aggregate delivery never enriches a person's source. */
+export async function journeyAdBreakdown(db:CredentialClient,env:Environment,snapshot:MetaPerformanceSnapshot,adId:string,request:typeof fetch=fetch){
+  const current=await activeCredential(db,env),account=current.accountId;
+  if(snapshot.accountId!==account||!snapshot.ads.some(ad=>ad.adId===adId)||!validMetaAdsAccountId(adId))return fail('report_invalid');
+  const params={level:'ad',fields:'account_id,ad_id,spend,impressions,inline_link_clicks',breakdowns:'publisher_platform,platform_position',
+    time_range:JSON.stringify({since:snapshot.from,until:snapshot.to}),limit:'500'};
+  const rows=await pages(account,current.key,adId+'/insights',params,request);
+  const results=rows.map(row=>{
+    if(row.account_id!==account||row.ad_id!==adId||row.date_start!==snapshot.from||row.date_stop!==snapshot.to)return fail('report_invalid');
+    return {adId,publisher:label(row.publisher_platform),position:label(row.platform_position),
+      spend:amount(String(row.spend)),impressions:count(String(row.impressions)),clicks:count(String(row.inline_link_clicks??'0'))};
+  });
+  if((await activeCredential(db,env)).version!==current.version)return fail('credential_changed');
+  return results;
+}
+async function readCreative(db:CredentialClient,env:Environment,snapshot:MetaPerformanceSnapshot,adId:string,request:typeof fetch=fetch){
+  const current=await activeCredential(db,env),account=current.accountId;
+  if(snapshot.accountId!==account||!snapshot.ads.some(ad=>ad.adId===adId)||!validMetaAdsAccountId(adId))return fail('report_invalid');
+  const row=await graphGet(account,current.key,adId,{fields:'id,account_id,creative{id,title,body,video_id,image_url,thumbnail_url,asset_feed_spec,object_story_spec}'},request);
+  if(row.id!==adId||row.account_id!==account||!row.creative)return fail('report_invalid');
+  const cr=row.creative,story=cr.object_story_spec??{};
+  if((await activeCredential(db,env)).version!==current.version)return fail('credential_changed');
+  const media={source_type:'ad',media_type:'image',image_url:cr.image_url};
+  if(!referralAsset(media,'image'))media.image_url=cr.thumbnail_url;
+  return {media,summary:{adId,creativeId:objectId(cr.id),hasPreview:!!referralAsset(media,'image'),title:journeyText(cr.title??story.link_data?.name??story.video_data?.title),
+    body:journeyText(cr.body??story.link_data?.message??story.video_data?.message,1200),
+    multiple:!!(cr.asset_feed_spec||story.link_data?.child_attachments?.length),
+    video:!!(cr.video_id||story.video_data)}};
+}
+export async function journeyCreative(db:CredentialClient,env:Environment,snapshot:MetaPerformanceSnapshot,adId:string,request:typeof fetch=fetch){
+  return (await readCreative(db,env,snapshot,adId,request)).summary;
+}
+export async function journeyCreativePreview(db:CredentialClient,env:Environment,snapshot:MetaPerformanceSnapshot,adId:string,creativeId:string,request:typeof fetch=fetch){
+  const {media,summary}=await readCreative(db,env,snapshot,adId,request);
+  if(summary.creativeId!==creativeId)return;
+  return loadJourneyAsset(media,'image',request);
 }
