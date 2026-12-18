@@ -149,6 +149,13 @@ test('WIB cohort windows, refunds, replays, cross-ad returns and old purchases r
   const props={...locale,data:snapshot as any,rows:snapshot.ads as any,onSelect:()=>{}};
   const html=renderToStaticMarkup(createElement(JourneyTable,{...props,report}));
   assert.match(html,/HSK 4 回访 1/);assert.match(html,/0.01×/);assert.match(html,/版位汇总/);
+  const repeating={...report,ads:[{...report.ads[0],buyers:3}]};
+  const cost=renderToStaticMarkup(createElement(JourneyTable,{...props,report:repeating}));
+  assert.match(cost,/Rp 33,333<\/td>/);
+  assert.doesNotMatch(cost,/33,333\.3/);
+  const usd=renderToStaticMarkup(createElement(JourneyTable,{...props,data:{...props.data,currency:'USD'},report:repeating}));
+  assert.match(usd,/USD 33,333\.33<\/td>/);
+  assert.doesNotMatch(usd,/×/);
   const interim=renderToStaticMarkup(createElement(JourneyTable,{...props,report:longer}));
   assert.match(interim,/暂不计算/);assert.doesNotMatch(interim,/×/);
 });

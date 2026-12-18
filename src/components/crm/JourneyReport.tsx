@@ -61,7 +61,7 @@ export function JourneyTable({report,data,rows,lang,onSelect}:Props&{report:Jour
           {journeySegments.map(k=><td key={k}>{ad[k]?<button className="journey-link" type="button" aria-label={[row.adName,names[k],ad[k]].join(' ')} onClick={()=>onSelect({ad:row.adId,mode:'crm',segment:k,page:0})}>{ad[k]}</button>:0}</td>)}
           <td>{ad.linkedPaid}</td><td>{ad.net==null?'—':formatCurrency(ad.net,lang,'IDR')}</td>
           <td>{spend==null?'—':formatCurrency(spend,lang,data.currency)}</td>
-          <td>{ready&&spend!=null&&ad.buyers?formatCurrency(spend/ad.buyers,lang,data.currency):'—'}</td>
+          <td>{ready&&spend!=null&&ad.buyers?formatCurrency(Number((spend/ad.buyers).toFixed(data.currency==='IDR'?0:2)),lang,data.currency):'—'}</td>
           <td>{ready&&ad.net!=null&&data.currency==='IDR'&&spend&&ad.acquired?(ad.net/spend).toFixed(2)+'×':'—'}</td>
           <td>{(['creative','placements'] as const).map(mode=><button key={mode} className="journey-link" type="button" onClick={()=>onSelect({ad:row.adId,mode,page:0})}>{names[mode]}</button>)}</td></tr>
       })}</tbody>
