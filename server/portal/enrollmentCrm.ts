@@ -1,3 +1,4 @@
+import {mountSalesIntake} from './salesIntake.ts';
 import {enrollmentSourceAttribution} from '../../src/utils/enrollmentSource.ts';
 import {metaEnvironment} from './metaConversionSettings.ts';
 import {customerEnrollmentProgress,type EnrollmentBusinessProgress} from '../../src/utils/crmEnrollmentProgress.ts';
@@ -563,7 +564,7 @@ export function mountEnrollmentCrm(app:Express,{ wrap, staff, transact, saveProg
   staff:(q:Request,permission:string)=>Promise<Employee>;
   transact:(fn:(c:Client)=>Promise<any>)=>Promise<any>;
   servicing:boolean;
-  saveProgress:(c:Client,leadId:string,actor:string,body:any,canWrite:(profile:any)=>boolean)=>Promise<any>;
+  saveProgress:typeof import('./simpleSalesWorkflow.ts').saveSimpleSalesWorkflow;
 }) {
   const read = (fn:(c:Client,q:Request,actor:Employee)=>Promise<unknown>) => wrap(async(q,r)=>{
     const actor=await staff(q,'crm.read');
@@ -571,6 +572,9 @@ export function mountEnrollmentCrm(app:Express,{ wrap, staff, transact, saveProg
     r.set('Cache-Control','no-store').json(data);
   });
   const readProfile=(actor:Employee,profile:any)=>profile && allowed(actor,profile);
+
+  mountSalesIntake(app,{wrap,staff,transact,saveProgress,createOpportunity:createEnrollmentOpportunity,
+    candidates:activeOpportunityCandidates,servicing});
 
   app.get('/api/crm/opportunities',read(async(c,q,actor)=>{
     const customerId=q.query.customerId;

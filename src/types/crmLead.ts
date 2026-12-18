@@ -136,6 +136,7 @@ export interface CrmLeadRecord {
   id: string; // Immutable internal ID (UUID for new leads; imported IDs stay unchanged).
   businessNumber?: string; // CRM display number, YYYYMMDD-NNN, daily in Operating Timezone.
   entryPoint: string;
+  manualIntake?: {actor:string;source:string;requestId:string};
   campaign: string;
   campaignId?: string;
   placement: string;

@@ -9,6 +9,8 @@ export const questionnaireOptions = {
 /** Validate supplied answers without filling omitted answers or accepting display labels. */
 export function validateQuestionnaireAnswers(value: any) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Object.assign(Error('Invalid questionnaire answers'),{status:400});
+  if (value.entryPoint === 'sales_manual' || value.manualIntake !== undefined)
+    throw Object.assign(Error('Sales intake requires staff access'),{status:400});
   for (const [field, options] of Object.entries(questionnaireOptions)) {
     if (value[field] !== undefined && (typeof value[field] !== 'string' || !(options as readonly string[]).includes(value[field])))
       throw Object.assign(Error('Invalid questionnaire option: '+field),{status:400});

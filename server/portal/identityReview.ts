@@ -51,11 +51,12 @@ export async function attachIdentity(c: any, employee: any, leads: any[], lock=f
     lead.identityReview = {pending:matches.length>0,count:new Set(matches.map((r: any)=>r.lead_id===lead.id?r.candidate_id:r.lead_id)).size,canReview:Boolean(canReviewIdentityRole(employee,controls)&&matches.some((r:any)=>permittedRecord(employee,r.source_profile,"crm.followup")&&permittedRecord(employee,r.candidate_profile,"crm.followup"))),blocked:matches.length>0,crossConflict:identityCrossConflict(matches.map((r:any)=>({id:r.candidate_id,basis:identityMatch(r.source_profile,r.candidate_profile)}))),...controls};
   }
 }
-export async function discoverIdentity(c:any,visitorId:string,leadId:string,profile:any){
+/** Pure lookup for intake previews. Writes must also hold the identity registry lock. */
+export async function matchingIdentityRoots(c:any,profile:any,leadId:string,lock:boolean){
   const email=typeof profile.email==='string'&&validContactEmail(profile.email)?profile.email.trim().toLowerCase():'';
   const phones=contactPhoneLookupDigits(profile.whatsapp);
-  if(!email&&!phones.length)return;
-  const rows=(await c.query("SELECT id,profile FROM portal_leads WHERE id<>:p1 AND ((:p2<>'' AND lower(TRIM(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.email')),'null')))=:p2) OR REGEXP_REPLACE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.whatsapp')),'null'),'[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones)) FOR UPDATE",[leadId,email,JSON.stringify(phones)])).rows;
+  if(!email&&!phones.length)return new Map<string,IdentityLead>();
+  const rows=(await c.query("SELECT id,profile FROM portal_leads WHERE id<>:p1 AND ((:p2<>'' AND lower(TRIM(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.email')),'null')))=:p2) OR REGEXP_REPLACE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(profile,'$.whatsapp')),'null'),'[^0-9]','') IN (SELECT phone FROM JSON_TABLE(:p3,'$[*]' COLUMNS(phone VARCHAR(40) PATH '$')) AS contact_phones))"+(lock?" FOR UPDATE":""),[leadId,email,JSON.stringify(phones)])).rows;
   const matches:IdentityLead[]=rows.filter((row:IdentityLead)=>identityMatch(profile,row.profile).length);
   const mergedTargetIds=[...new Set(matches.map(row=>row.profile.identityMergedInto).filter(Boolean))];
   const mergedTargets:IdentityLead[]=mergedTargetIds.length?(await c.query(`SELECT id,profile FROM portal_leads WHERE id IN (SELECT id FROM JSON_TABLE(:p1,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) AS targets)`,[JSON.stringify(mergedTargetIds)])).rows:[];
@@ -66,6 +67,10 @@ export async function discoverIdentity(c:any,visitorId:string,leadId:string,prof
     if(!root||root.profile.identityMergedInto)invalid('IDENTITY_TARGET_CHANGED',409);
     if(root.id!==leadId)roots.set(root.id,root);
   }
+  return roots;
+}
+export async function discoverIdentity(c:any,visitorId:string,leadId:string,profile:any){
+  const roots=await matchingIdentityRoots(c,profile,leadId,true);
   if(!roots.size)return 0;
 
   const {rows:decided}=await c.query("SELECT candidate_id FROM identity_candidates WHERE lead_id=:p1 AND decision IN ('different','shared')",[leadId]);

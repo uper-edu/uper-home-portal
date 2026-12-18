@@ -38,6 +38,8 @@ import {crmUiText} from '../utils/crmUiText';
 import {CrmHistoryAccess} from '../components/crm/CrmHistoryAccess';
 import {CrmEnrollmentNoticeTarget} from '../components/crm/CrmEnrollmentNoticeTarget';
 import {CrmCustomerOpportunities,CrmEnrollmentOpportunities} from '../components/crm/CrmEnrollmentOpportunities';
+import {CrmSalesIntake} from '../components/crm/CrmSalesIntake';
+import {canCreateSalesCustomer,type IntakeReceipt} from '../utils/crmSalesIntake';
 import {CrmOpenEnrollmentOpportunity,type PurchaseIntentResult} from '../components/crm/CrmOpenEnrollmentOpportunity';
 import {CrmPurchaseIntentReview,CrmPurchaseIntentReviewAction} from '../components/crm/CrmPurchaseIntentReview';
 import type {PurchaseIntentSuggestion} from '../utils/crmPurchaseIntentSuggestion';
@@ -406,6 +408,9 @@ function CrmWorkspace({
   const [intentReview,setIntentReview]=useState<{customerId:string;suggestion:PurchaseIntentSuggestion}>();
   const [intentRegistration,setIntentRegistration]=useState<PurchaseIntentSuggestion>();
   const [intentDismissed,setIntentDismissed]=useState<string>();
+  const [intakeOpen,setIntakeOpen]=useState(false),[intakeDirty,setIntakeDirty]=useState(false);
+  const canIntake=canCreateSalesCustomer(employee);
+  const [intakeReceipt,setIntakeReceipt]=useState<IntakeReceipt>();
   const [opportunityOpen,setOpportunityOpen]=useState(false),[opportunityDirty,setOpportunityDirty]=useState(false);
   const [purchaseIntentNotice,setPurchaseIntentNotice]=useState<(PurchaseIntentResult&{customerId:string})>();
   useEffect(()=>{
@@ -503,11 +508,14 @@ function CrmWorkspace({
     });return()=>cancelAnimationFrame(frame);
   },[profileNeedsFocus,activeDrawerTab,selectedLead?.id]);
 
-  const hasDraft = insertionDirty||rulesDirty||paymentDirty||opportunityDirty||enrollmentDirty||historyAmendDirty||ownerDirty||identityDirty||contactPreviewDirty||trustDirty||profileFieldsDirty||(isAddLogOpen && workflowDirty)||Boolean(selectedLead&&attendanceDirty);
+  const hasDraft = intakeDirty||insertionDirty||rulesDirty||paymentDirty||opportunityDirty||enrollmentDirty||historyAmendDirty||ownerDirty||identityDirty||contactPreviewDirty||trustDirty||profileFieldsDirty||(isAddLogOpen && workflowDirty)||Boolean(selectedLead&&attendanceDirty);
   const [pendingNavigation, setPendingNavigation] = useState<
     (() => void) | null
   >(null);
+  const closeIntake=()=>{setIntakeOpen(false);setIntakeDirty(false);};
+  useEffect(()=>{if(!canIntake){closeIntake();setIntakeReceipt(undefined);}},[canIntake]);
   const clearDraft = () => {
+    closeIntake();
     setPaymentOpen(false);setPaymentDirty(false);
     setOpportunityOpen(false);setOpportunityDirty(false);setIntentRegistration(undefined);setIntentReview(undefined);
     setEnrollmentTarget(null);setEnrollmentDirty(false);setHistoryAmendTarget(null);setHistoryAmendDirty(false);
@@ -516,7 +524,7 @@ function CrmWorkspace({
     setWorkflowDirty(false);setProfileFieldsDirty(false);setTrustDirty(false);setTrustReset(v=>v+1);
     setOwnerOpen(false);setOwnerDirty(false);setIsAddLogOpen(false);setFollowupCommand(undefined);setContactPreview(false);setContactPreviewDirty(false);
   };
-  const resumeDraft=()=>{setPendingNavigation(null);requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>(opportunityOpen?'.crm-enrollment-opportunity-editor textarea':ownerOpen?'.crm-owner-editor textarea':identityDirty?'.crm-identity-decision textarea':contactPreviewDirty?'.crm-contact-preview textarea':attendanceDirty?'.crm-attendance-editor textarea':'.crm-followup-processing textarea, .crm-workflow-form textarea, .crm-simple-form textarea, textarea[aria-label="补充／修正内容"]')?.focus());};
+  const resumeDraft=()=>{setPendingNavigation(null);requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>(intakeOpen?'.crm-sales-intake textarea':opportunityOpen?'.crm-enrollment-opportunity-editor textarea':ownerOpen?'.crm-owner-editor textarea':identityDirty?'.crm-identity-decision textarea':contactPreviewDirty?'.crm-contact-preview textarea':attendanceDirty?'.crm-attendance-editor textarea':'.crm-followup-processing textarea, .crm-workflow-form textarea, .crm-simple-form textarea, textarea[aria-label="补充／修正内容"]')?.focus());};
   const discardDraft = (proceed: () => void = () => {}) => {
     if (isSubmittingLog) return false;
     if (hasDraft) {
@@ -705,7 +713,7 @@ function CrmWorkspace({
       error:(error,channel)=>{
         const code=error instanceof CrmRefreshError?error.code:'unavailable';setRefreshProblem(code==='unauthorized'?code:channel==='changes'?'changes-'+code:code);
         if(code==='unauthorized'){
-          setLeads([]);setAccessibleLeadCount(null);setOwnerOptions([]);setProcessOverview(null);setNewActivity(null);
+          setLeads([]);closeIntake();setIntakeReceipt(undefined);setAccessibleLeadCount(null);setOwnerOptions([]);setProcessOverview(null);setNewActivity(null);
           // Preserve unsaved text, but remove customer data after access is revoked.
           const draft=Object.entries(draftCache.current).find(([,draft]:any)=>draft.summary||draft.action||draft.arrangementReason);
           if(draft)setRetainedDraft({id:draft[0],...draft[1]});
@@ -716,7 +724,7 @@ function CrmWorkspace({
     });
     poller.current=current;
     const visibility=()=>current.setVisible(document.visibilityState==='visible');
-    const accessChanged=()=>{setLeads([]);setAccessibleLeadCount(null);setOwnerOptions([]);setProcessOverview(null);cursorRef.current="";void current.refresh('access');};
+    const accessChanged=()=>{setLeads([]);closeIntake();setIntakeReceipt(undefined);setAccessibleLeadCount(null);setOwnerOptions([]);setProcessOverview(null);cursorRef.current="";void current.refresh('access');};
     document.addEventListener('visibilitychange',visibility);
     window.addEventListener('uper-access-changed',accessChanged);
     visibility();
@@ -903,7 +911,7 @@ function CrmWorkspace({
       taskEvidence?: any;
     }[] = [];
     // 1. Initial Intake / Ingestion Event (Client Form Submission)
-    if (selectedLead.submittedAt) {
+    if (selectedLead.submittedAt && selectedLead.entryPoint!=='sales_manual') {
       events.push({
         id: `intake-${selectedLead.id}`,
         timestamp: selectedLead.submittedAt,
@@ -1436,6 +1444,10 @@ function CrmWorkspace({
     >
       <PageMetadata lang={lang} options={{module:crmModule === "leads" && leadAnalysis ? "analysis" : crmModule}}/>
       {identitySelection&&<CrmIdentityComparison key={identitySelection.leadId} {...identitySelection} employee={employee} employees={employees} lang={lang} isLight={isLight} timezone={filterTimezone} onClose={closeIdentityReview} onDirty={setIdentityDirty} onBusy={setIsSubmittingLog} onCandidate={(candidateId:string)=>{const selection={...identitySelection,candidateId};setIdentitySelection(selection);const url=identityUrl(window.location.href,selection);window.history.replaceState({},"",url);lastWorkspaceUrl.current=url;}} onChanged={async()=>{refreshIdentityQueue();setDetailRefreshVersion(v=>v+1);void fetchLeads(true);if(selectedLead){const r=await fetch(`/api/crm/leads/${encodeURIComponent(selectedLead.id)}`);if(r.ok){const d=await r.json();setSelectedLead((v:any)=>identityReviewedDetail(v,selectedLead.id,d,employee.id));}}}}/>}
+      {intakeOpen&&canIntake&&crmModule==='leads'&&<CrmSalesIntake
+        lang={lang} isLight={isLight} ownerName={employee.displayName||employee.id}
+        onBusy={setIsSubmittingLog} onDirty={setIntakeDirty} onClose={()=>discardDraft()}
+        onSaved={result=>{closeIntake();setIntakeReceipt(result);void fetchLeads(true);}}/>}
       {pendingNavigation&&<AdminDiscardDialog isLight={isLight} title={t("Unsaved changes","修改尚未保存")} description={t("Keep editing, or discard your unsaved changes and continue. Saved records stay unchanged.","可以继续编辑，或放弃未保存的修改后继续；已保存记录保持不变。")} keepLabel={t("Keep editing","继续编辑")} discardLabel={t("Discard and continue","放弃并继续")} onKeep={resumeDraft} onDiscard={()=>{const action=pendingNavigation;setPendingNavigation(null);clearDraft();action();}}/>}
       {/* Top Apple-Style / Dark Navigation Bar - Stable 2-Row Architecture */}
       <a className="admin-skip-link" href="#crm-main">{lang==='zh'?'跳到工作区':lang==='id'?'Lewati ke ruang kerja':'Skip to workspace'}</a>
@@ -1467,7 +1479,16 @@ function CrmWorkspace({
                   loading={isLoading}
                   onClick={() => void fetchLeads()}
                 />
+                {!leadAnalysis&&canIntake&&<AdminPageAction variant="primary" icon={PlusCircle} aria-haspopup="dialog"
+                  label={adminText(lang,'Record customer','Catat pelanggan','录入客户')} onClick={()=>{setIntakeReceipt(undefined);setIntakeOpen(true);}}/>}
               </>}/>}
+        {canIntake&&intakeReceipt&&crmModule==='leads'&&!intentArea&&!leadPanel&&!leadAnalysis&&
+          <CrmSaveFeedback lang={lang} state="saved">
+            {intakeReceipt.customerCreated?adminText(lang,'Customer created','Pelanggan dibuat','客户已创建'):adminText(lang,'Record added','Catatan ditambahkan','记录已追加')}
+            {' · '}{intakeReceipt.businessNumber}
+            {intakeReceipt.opportunityId&&<> · {intakeReceipt.opportunityCreated?
+              adminText(lang,'Opportunity created','Peluang dibuat','已创建商机'):adminText(lang,'Linked to existing opportunity','Terhubung ke peluang lama','已关联已有商机')}</>}
+          </CrmSaveFeedback>}
         {crmModule === "whatsapp" ? (!isInboxPath(location.pathname)&&new URLSearchParams(location.search).get("legacy")==="1"?<CrmWhatsAppInbox lang={lang} isLight={isLight} actorId={employee.id} onDraftChange={setInsertionDirty}/>:<CrmReception lang={lang} isLight={isLight} actorId={employee.id} onDraftChange={setInsertionDirty}/>) : crmModule === "dashboard" ? <Suspense fallback={<p role="status">{adminText(lang,'Loading dashboard','Memuat dasbor','正在读取经营看板')}</p>}>
           <CrmOperationsDashboard key={employee.id} lang={lang} isLight={isLight} actor={employee}
             onNavigate={changeContentPage} onLocation={url=>{lastWorkspaceUrl.current=url;}}/>
