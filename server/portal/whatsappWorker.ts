@@ -221,7 +221,7 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
       model:result.usage?.filter(u=>u.status==='received').at(-1)?.model},clock):undefined;
     const lead=await canonicalIdentity(db,row.lead_id);
     const decision=consultationResult?.decision;
-    if(lead&&result&&decision?.qualification==='qualified'&&decision.subject!=='uncertain'&&!consultationResult.duplicate){
+    if(lead&&result&&decision?.qualification==='qualified'&&!consultationResult.duplicate){
       const evidenceMessageIds=[...new Set(decision.evidence.map(e=>e.messageId))];
       try{
         const current=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1 FOR UPDATE',[lead.id])).rows[0]?.profile;

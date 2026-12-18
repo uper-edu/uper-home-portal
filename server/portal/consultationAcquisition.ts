@@ -10,9 +10,10 @@ import {claimedMetaLead} from './metaLeadDelivery.ts';
  * Anonymous browsers remain anonymous; a matching name/email is never a merge key.
  */
 export async function recordConsultationAcquisition(db:ConsultationDb,record:ConsultationRecord,source:any,clock=new Date()){
- if(record.qualification!=='qualified'||record.data.subject==='uncertain')return;
+ if(record.qualification!=='qualified'||(record.channel==='web'&&record.data.subject==='uncertain'))return;
  if(source?.id!==record.conversation_id)throw Object.assign(Error('consultation_source_changed'),{status:409});
  const env=waEnvironment(),customer=record.lead_id?await canonicalIdentity(db,record.lead_id):undefined;
+ // WhatsApp identifies the enquirer. The person who will attend may still be unknown.
  if(record.channel==='whatsapp'){
   const owner=source.lead_id?await canonicalIdentity(db,source.lead_id):undefined;
   if(!customer||owner?.id!==customer.id)throw Object.assign(Error('consultation_source_changed'),{status:409});

@@ -20,7 +20,7 @@ export async function releaseWhatsAppLead(db:any,id:string,clock=new Date()){
   if(!conversation)return;
   const {readConsultationRecord}=await import('./consultationRecords.ts');
   const record=await readConsultationRecord(db,'whatsapp',conversation.id,true);
-  if(record?.qualification!=='qualified'||record.data.subject==='uncertain')return;
+  if(record?.qualification!=='qualified')return;
   const {recordConsultationAcquisition}=await import('./consultationAcquisition.ts');
   const occurred=record.first_qualified_at instanceof Date?record.first_qualified_at:crmInstant(String(record.first_qualified_at));
   if(!occurred||occurred>clock)return;

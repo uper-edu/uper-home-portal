@@ -89,6 +89,25 @@ test('first qualified contact wins across web chat, website registration and Wha
   assert.equal(f.state.acquisitions.size,1);
  }
 });
+test('a confirmed WhatsApp enquirer can ask before naming the learner, but uncertain intent never qualifies',async()=>{
+ const f=fixture(),ask=enquiry(f);
+ f.state.record.data.subject='uncertain';
+ f.state.record.qualification='uncertain';
+ await ask();
+ assert.equal(f.state.acquisitions.size,0);
+ f.state.record.qualification='qualified';
+ await ask();await ask();
+ assert.equal(f.state.acquisitions.size,1);
+ assert.equal(f.event('LeadSubmitted').event_name,'LeadSubmitted');
+ const pending=fixture();enquiry(pending);
+ pending.state.record.data.subject='uncertain';
+ await releaseWhatsAppLead(pending.db,'contact');
+ assert.equal(pending.state.acquisitions.size,1);
+ const website=fixture(),chat=enquiry(website,'web');
+ website.state.record.data.subject='uncertain';
+ await website.request(chat);
+ assert.equal(website.state.acquisitions.size,0);
+});
 test('a failed live website registration is still the first acquisition without a chat record',async()=>{
  const f=fixture();
  f.state.events.set('registration',{event_name:'Lead',business_key:'lead:contact',mode:'live',state:'failed'});

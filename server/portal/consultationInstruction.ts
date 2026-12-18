@@ -1,4 +1,6 @@
 import {contactUnderstandingInstruction} from './contactUnderstanding.ts';
+export const whatsAppQualificationInstruction=`
+WhatsApp acquisition: judge the customer's own current evidence independently of your reply and the ad. A greeting, vague request for more information, acknowledgement, job application or mistaken click alone is not_qualified, even if you give a course overview. Neither the ad nor an automated introduction can supply missing intent. A concrete course question (including price, schedule or registration) or a stated learning need in context can qualify immediately. The learner may be someone else or still unknown. If the enquiry itself is unclear, use uncertain.\n`;
 /** Included in the normal answer call on both channels, not a keyword pre-router. */
 export const unifiedConsultationInstruction=`
 Alongside your normal answer, include a top-level consultation object with this versioned contract:

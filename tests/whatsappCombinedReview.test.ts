@@ -39,7 +39,7 @@ function fixture(body='What is the tuition?'){
  const row={id:'demo',lead_id:'lead1',revision:1,control:'ai',owner_id:null};
  const evidence=[{messageId:msg.id,quote:body}];
  const decision:any={stop:'none',followup:'answer',service:true,evidence};
- const opts={late:false,suggest:false,override:undefined as unknown,missing:false,conflict:false,lost:false,failReply:false,failReview:false,during:()=>{}};
+ const opts={reference:false,late:false,suggest:false,override:undefined as unknown,missing:false,conflict:false,lost:false,failReply:false,failReview:false,during:()=>{}};
  const db:any={events:[] as string[],usage:[],providers:[{provider:'openai',model:'demo',url:'https://never.invalid',key:'unused'}],
   thread:{data:{contactReviewVersion:1},mode:'auto'},settings:1,lead:{id:'lead1',profile:{}},
   query:async(sql:string,params:any[])=>{
@@ -77,6 +77,8 @@ function fixture(body='What is the tuition?'){
   return whatsappConsultation(d,m,async (_url,req)=>{
    calls.push('consultation');
    if(opts.failReply)return new Response(null,{status:503});
+   if(opts.reference&&calls.length===1)return response({referenceTopic:'office_and_careers',stopContact:false,
+     consultation:{contactControl:{...decision,service:false,followup:'none'}}});
    assert.match(String(req?.body),/ALWAYS include consultation.contactControl/);
    assert.match(String(req?.body),/Never ask for promotional consent/);
    return response({...(opts.suggest?{permissionHint:{topic:'timetable',messageId:'m1'},receptionHelp:{needed:false,reason:''}}:{}),reply:'Let me check.',language:'en',humanRequested:false,courseEnquiry:false,contact:{},classIds:[],evidenceMessageIds:['m1'],
@@ -110,6 +112,13 @@ test('marketing refusal does not suppress a current service question',async()=>{
  const f=fixture('No more promotions. How much is HSK 1?');f.decision.stop='whatsapp_marketing';
  await f.run();assert.ok(f.db.lead.profile.contactPreferences.stops.whatsapp_marketing);
  assert.deepEqual(f.calls,['consultation']);assert.ok(f.db.events.includes('outbox'));
+});
+test('a reference lookup may refine a service request without manufacturing an opt-out',async()=>{
+ const f=fixture('Are there teaching vacancies?');f.opts.reference=true;
+ assert.equal((await f.run())?.state,'queued');
+ assert.deepEqual(f.calls,['consultation','consultation','review']);
+ assert.ok(f.db.events.includes('outbox'));
+ assert.ok(!f.db.events.includes('needs_review'));
 });
 test('missing control falls back once and reuses the generated reply',async()=>{
  const f=fixture();f.opts.missing=true;await f.run();

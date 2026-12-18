@@ -72,6 +72,23 @@ async function simulate(input:Awaited<ReturnType<typeof inbound>>,output:Record<
   return {prompt:calls[0],result,prepared,button:(prepared.data.interactive as any)?.action.parameters};
 }
 
+test('repairing an unrelated course field does not invent a contact conflict or discard a stop',async()=>{
+  const input=await inbound({body:'我想了解成人中文课，一期多少钱？'});
+  const evidence=[{messageId:input.message.id,quote:input.message.body}];
+  const repair={version:'consultation-v3',qualification:'qualified',subject:'uncertain',subjectChanged:false,
+    summary:'成人班学费',evidence,facts:[],nextAction:'continue',contactInvitation:'none'};
+  for(const stop of ['none','whatsapp']){
+    const contactControl={stop,service:stop==='none',followup:'none',evidence};
+    const {result}=await simulate(input,{stopContact:stop==='whatsapp',
+      consultation:{...repair,facts:[{field:'invalid'}],contactControl}},{combinedReview:true,repair});
+    assert.equal(result.contactConflict,false);
+    assert.equal(result.turnContact?.stop,stop);
+    assert.equal(result.stopContact,stop==='whatsapp');
+    assert.equal(result.consultation?.subject,'uncertain');
+    assert.equal(result.courseEnquiry,true);
+  }
+});
+
 test('only the configured whole prefill is excluded, even after repair or a repeat click',async()=>{
   const input=await inbound({body:'  HALO   Kak  ',existing:true});
   const {message}=input;
