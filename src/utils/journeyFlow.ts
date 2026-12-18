@@ -1,3 +1,4 @@
+import {journeyFacets,type JourneyPath,type JourneySlice} from './journeyReport.ts';
 import type {JourneyOverlap,JourneyReport,ReviewReport,ReviewStage,JourneyDimension} from './journeyReport';
 import type {MetaPerformanceView} from './metaAdsPerformance';
 
@@ -5,7 +6,7 @@ export type Population=Record<ReviewStage,number>&JourneyOverlap;
 export type PopulationRow=Population&{
   id:string;name:string;spend?:number|null;net?:number|null;
   ad?:MetaPerformanceView['rows'][number];match?:JourneyReport['ads'][number];
-  campaign?:string;adset?:string;
+  campaign?:string;adset?:string;combination?:JourneySlice;
 };
 const keys=['acquired','qualified','registered','buyers','orderedOnly','consultedOnly','registeredBuyers','qualifiedRegistered'] as const;
 export function sumPopulation(rows:Population[]):Population{
@@ -38,6 +39,34 @@ export function adPopulations(report:JourneyReport,ads:MetaPerformanceView['rows
 export function reviewPopulations(report:ReviewReport,name:(id:string)=>string):PopulationRow[]{
   return report.channels.map(row=>({...row,id:row.channel,name:row.label||name(row.channel)}))
     .sort((a,b)=>b.consultedOnly+b.orderedOnly-a.consultedOnly-a.orderedOnly);
+}
+
+export function matchesSlice(path:JourneyPath,slice:JourneySlice){
+  return journeyFacets.every(key=>slice[key]===undefined||path[key]===slice[key]);
+}
+
+export function pathCombination(path:JourneyPath):JourneySlice{
+  const {origin,advert,level,format}=path;
+  return {origin,...(advert?{advert}:{}),level,format};
+}
+
+export function pathPopulations(paths:JourneyPath[]){
+  const groups=new Map<string,Population>();
+  for(const path of paths){
+    const group=groups.get(path.group)??sumPopulation([]);
+    group.acquired+=path.count;
+    group.qualified+=path.qualified;
+    group.consultedOnly+=path.consultedOnly;
+    group.orderedOnly+=path.orderedOnly;
+    if(path.registered){
+      group.registered+=path.count;
+      group.qualifiedRegistered+=path.qualified;
+      if(path.paid)group.registeredBuyers+=path.count;
+    }
+    if(path.paid)group.buyers+=path.count;
+    groups.set(path.group,group);
+  }
+  return groups;
 }
 
 // The four links at each junction are the joint distribution, not a subtraction of unrelated totals.

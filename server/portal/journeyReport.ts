@@ -1,13 +1,14 @@
 import {jakartaInstant,type MetaPerformanceSnapshot} from '../../src/utils/metaAdsPerformance.ts';
 import {journeySource,matchJourneyAd,type JourneySource} from '../../src/utils/customerJourney.ts';
-import {reviewStages,reviewChannels,type ReviewStage,type ReviewChannel,type ReviewDimension,type ReviewReport,journeyDrillSegments,type JourneyReport,type JourneySegment} from '../../src/utils/journeyReport.ts';
+import {matchesSlice} from '../../src/utils/journeyFlow.ts';
+import {journeyFacets,type JourneySlice,type JourneyPath,reviewStages,reviewChannels,type ReviewStage,type ReviewChannel,type ReviewDimension,type ReviewReport,journeyDrillSegments,type JourneyReport,type JourneySegment} from '../../src/utils/journeyReport.ts';
 import {enrollmentFirstPaidSql} from './enrollmentFinancialFacts.ts';
 import {journeyTime,publicOrderSource,type JourneyDb} from './customerJourney.ts';
 
-type Entry={customer:string;businessNumber?:string;at:string;source:JourneySource;newCustomer:boolean};
+type Entry={customer:string;channel?:ReviewChannel;level?:string;intentLevel?:string;intentFormat?:string;businessNumber?:string;at:string;source:JourneySource;newCustomer:boolean};
 type Order={customer:string;order:string;at:string;paid:string;net:number;source:JourneySource};
 type Outcome={customer:string;qualified:string};
-export type JourneyFilter={days:7|30;finance?:boolean;operations?:boolean;adId?:string;rollup?:boolean;campaign?:string;adset?:string;segment?:JourneySegment;page?:number};
+export type JourneyFilter={days:7|30;finance?:boolean;operations?:boolean;slice?:JourneySlice;adId?:string;rollup?:boolean;campaign?:string;adset?:string;segment?:JourneySegment;page?:number};
 const day=86400000;
 const millis=(at:string)=>Date.parse(at);
 const limit=25000;
@@ -47,10 +48,54 @@ function combine(groups:Iterable<Segments>){
   for(const id of result.acquired.keys())result.returning.delete(id);
   return result;
 }
-function memberPage(segments:Segments,segment:JourneySegment,page:number|undefined,numbers:Map<string,string|undefined>){
+// Use a publisher only when the entry supplies evidence. Do not promote a destination to a publisher.
+function originFor(entry:Entry){
+  const s=entry.source;
+  if(s.status!=='conflict'){
+    if(s.site)return s.site;
+    const channel=s.channel?.toLowerCase();
+    if(channel==='google'||channel==='tiktok'||channel==='youtube')return channel;
+  }
+  return entry.channel??'unknown';
+}
+function newPathIndex(slice?:JourneySlice){
+  const bins=new Map<string,JourneyPath>(),allowed=slice?new Set<string>():undefined;
+  return {
+    allowed,
+    rows:()=>[...bins.values()],
+    record(entry:Entry,group:string,segments:Segments,advert?:string){
+      const id=entry.customer;
+      const level=entry.intentLevel??(entry.level&&/^HSK [1-9]$/.test(entry.level)?entry.level:'unknown');
+      const origin=originFor(entry),format=entry.intentFormat??'unknown';
+      const registered=segments.registered.has(id),paid=segments.buyers.has(id);
+      const key=JSON.stringify([group,origin,advert,level,format,registered,paid]);
+      let bin=bins.get(key);
+      if(!bin){
+        bin={group,origin,level,format,...(advert?{advert}:{}),registered,paid,count:0,qualified:0,consultedOnly:0,orderedOnly:0};
+        bins.set(key,bin);
+      }
+      bin.count++;
+      for(const stage of ['qualified','consultedOnly','orderedOnly'] as const)if(segments[stage].has(id))bin[stage]++;
+      if(allowed&&slice&&matchesSlice(bin,slice))allowed.add(id);
+    }
+  };
+}
+
+export function journeySlice(params:URLSearchParams){
+  const slice:JourneySlice={};
+  for(const key of journeyFacets){
+    const value=params.get('path_'+key);
+    if(value===null)continue;
+    if(!value.trim()||value.length>90||!/^[a-zA-Z0-9 +_-]+$/.test(value))return null;
+    slice[key]=value;
+  }
+  return Object.keys(slice).length?slice:undefined;
+}
+
+function memberPage(segments:Segments,segment:JourneySegment,page:number|undefined,numbers:Map<string,string|undefined>,allowed?:Set<string>){
   const offset=(page??0)*30;
   const oldestFirst=segment==='consultedOnly'||segment==='orderedOnly';
-  const members=[...segments[segment]].sort(([a,x],[b,y])=>
+  const members=[...segments[segment]].filter(([id])=>!allowed||allowed.has(id)).sort(([a,x],[b,y])=>
     (oldestFirst?x.localeCompare(y):y.localeCompare(x))||a.localeCompare(b));
   const pageMembers=members.slice(offset,offset+30).map(([id,at])=>({
     id,at,businessNumber:numbers.get(id),segments:journeyDrillSegments.filter(key=>segments[key].has(id))
@@ -81,10 +126,14 @@ export function projectJourneyReport(snapshot:MetaPerformanceSnapshot,filter:Jou
     if(o.paid&&millis(o.paid)<=now)g.linkedPaid++;
   }
   const numbers=new Map(entries.filter(e=>e.businessNumber).map(e=>[e.customer,e.businessNumber]));
-  const acquired=new Set<string>();
+  const acquired=new Set<string>(),paths=newPathIndex(filter.slice);
   for(const entry of [...entries].sort((a,b)=>a.at.localeCompare(b.at))){
     const {customer,at,source:s}=entry;
     if(!customer||!inPeriod(at))continue;
+    // Reserve the first confirmed entry before inspecting ad evidence. A later ad cannot
+    // reclaim a customer whose original source was missing, conflicting or organic.
+    const first=entry.newCustomer&&!acquired.has(customer);
+    if(first)acquired.add(customer);
     const source=matchJourneyAd(s,campaigns.get(s.adId??''),snapshot.accountId);
     if(source.status==='conflict'){evidence.conflicts++;continue;}
     if(!source.adId){evidence.unknown++;continue;}
@@ -98,11 +147,12 @@ export function projectJourneyReport(snapshot:MetaPerformanceSnapshot,filter:Jou
       if(!g.segments.acquired.has(customer)&&!g.segments.returning.has(customer))g.segments.returning.set(customer,at);
       continue;
     }
-    if(acquired.has(customer))continue;
-    acquired.add(customer);g.segments.acquired.set(customer,at);g.segments.returning.delete(customer);
+    if(!first)continue;
+    g.segments.acquired.set(customer,at);g.segments.returning.delete(customer);
     g.net+=recordProgress(g.segments,customer,at,span,now,qualified.get(customer),byCustomer.get(customer)??[]);
+    paths.record(entry,source.adId,g.segments,source.adId);
   }
-  const report:JourneyReport={from:snapshot.from,to:snapshot.to,accountId:snapshot.accountId,days:filter.days,
+  const report:JourneyReport={paths:filter.segment?undefined:paths.rows(),from:snapshot.from,to:snapshot.to,accountId:snapshot.accountId,days:filter.days,
     mature:now>=end+span,asOf:new Date(now).toISOString(),evidence,ads:[]};
   for(const [adId,g] of groups){
     const {acquired,returning,qualified,registered,buyers,linkedOrders}=g.segments;
@@ -111,12 +161,12 @@ export function projectJourneyReport(snapshot:MetaPerformanceSnapshot,filter:Jou
       buyers:buyers.size,linkedOrders:linkedOrders.size,net:filter.finance?g.net:null,linkedPaid:g.linkedPaid,headlines:[...g.headlines],
       placementKnown:g.placementKnown,matches:g.matches});
     if(filter.adId===adId&&filter.segment){
-      Object.assign(report,memberPage(g.segments,filter.segment,filter.page,numbers));
+      Object.assign(report,memberPage(g.segments,filter.segment,filter.page,numbers,paths.allowed));
     }
   }
   if(filter.rollup&&filter.segment){
     const scoped=snapshot.ads.filter(a=>(!filter.campaign||a.campaignId===filter.campaign)&&(!filter.adset||a.adsetId===filter.adset));
-    Object.assign(report,memberPage(combine(scoped.map(a=>groups.get(a.adId)!.segments)),filter.segment,filter.page,numbers));
+    Object.assign(report,memberPage(combine(scoped.map(a=>groups.get(a.adId)!.segments)),filter.segment,filter.page,numbers,paths.allowed));
   }
   return report;
 }
@@ -136,7 +186,7 @@ async function readFacts(db:JourneyDb,env:string,snapshot:{from:string;to:string
   const withOwner=filter.operations&&filter.segment;
   const facet=(withOwner||filter.dimension==='owner'?`c.profile->>'$.owner' AS owner_id,
     (SELECT u.display_name FROM crm_users u WHERE u.id=c.profile->>'$.owner') AS owner_name,`:'')+
-    (withOwner||filter.dimension==='level'?"c.profile->>'$.targetHskLevel' AS target_level,":'');
+    "c.profile->>'$.targetHskLevel' AS target_level,";
   const wa=await bounded(`SELECT c.id AS customer,c.profile->>'$.businessNumber' AS business_number,${facet}m.created_at AS at_time,
     m.data->'$.referral' AS referral,m.data->'$.journeyEntry' AS entry_data,
     (l.id=c.id AND (m.data->>'$.journeyNew'='true' OR
@@ -180,24 +230,31 @@ async function readFacts(db:JourneyDb,env:string,snapshot:{from:string;to:string
     FROM consultation_records q JOIN portal_leads l ON l.id=q.lead_id ${customers}
     WHERE q.environment=:p1 AND q.first_qualified_at IS NOT NULL AND ${confirmed} AND c.id IN
       (SELECT picked.id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked) GROUP BY c.id`,[env,JSON.stringify(ids)]):[];
-  const interests=new Map<string,string>();
-  if(ids.length&&(filter.dimension==='format'||filter.dimension==='level')){
-    const path=filter.dimension==='format'?'$.facts.current.format.fact.value':'$.facts.current.level.fact.value';
-    const values=await bounded(`SELECT c.id AS customer,q.data->'${path}' AS preference
+  const intents=new Map<string,{intentLevel?:string;intentFormat?:string}>();
+  if(ids.length){
+    const values=await bounded(`SELECT c.id AS customer,q.data->'$.facts.current.level.fact.value' AS interest_level,
+      q.data->'$.facts.current.format.fact.value' AS interest_format
       FROM consultation_records q JOIN portal_leads l ON l.id=q.lead_id ${customers}
       WHERE q.environment=:p1 AND ${confirmed} AND c.id IN
         (SELECT picked.id FROM JSON_TABLE(:p2,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked)
-        AND JSON_TYPE(q.data->'${path}')='ARRAY' ORDER BY q.updated_at DESC,q.id DESC`,[env,JSON.stringify(ids)]);
-    for(const row of values){
-      if(interests.has(row.customer))continue;
-      const values=typeof row.preference==='string'?JSON.parse(row.preference):row.preference;
-      if(!Array.isArray(values))continue;
-      const normalized=[...new Set<string>(values.filter((v:unknown)=>typeof v==='string'&&
-        (filter.dimension==='format'?['small','standard','one-on-one'].includes(v):/^HSK [1-9]$/.test(v))))].sort();
-      if(normalized.length)interests.set(row.customer,normalized.join('+'));
+        AND (JSON_TYPE(q.data->'$.facts.current.level.fact.value')='ARRAY'
+          OR JSON_TYPE(q.data->'$.facts.current.format.fact.value')='ARRAY')
+      ORDER BY q.updated_at DESC,q.id DESC`,[env,JSON.stringify(ids)]);
+    function preference(raw:unknown,pattern:RegExp){
+      let choices=raw;
+      if(typeof choices==='string'){
+        try{choices=JSON.parse(choices)}catch{return}
+      }
+      if(!Array.isArray(choices))return;
+      return [...new Set(choices.filter(v=>typeof v==='string'&&pattern.test(v)))].sort().join('+')||undefined;
     }
+    // Never manufacture a level/format pair by joining two unrelated conversations.
+    for(const row of values)if(!intents.has(row.customer))intents.set(row.customer,{
+      intentLevel:preference(row.interest_level,/^HSK [1-9]$/),
+      intentFormat:preference(row.interest_format,/^(small|standard|one-on-one)$/)
+    });
   }
-  return {entries,interests,orders:orders.map(o=>({customer:o.customer,order:o.id,
+  return {entries:entries.map(entry=>({...entry,...intents.get(entry.customer)})),orders:orders.map(o=>({customer:o.customer,order:o.id,
     at:journeyTime(o.created_at),paid:journeyTime(o.paid_at),net:Number(o.net),source:publicOrderSource(o).source})),
     outcomes:qualified.map(q=>({customer:q.customer,qualified:journeyTime(q.qualified)}))};
 }
@@ -224,8 +281,8 @@ export async function readJourneyReport(db:JourneyDb,env:string,snapshot:MetaPer
 
 // Operations can review confirmed new entries without ad management, ad metadata or financial access.
 export async function readChannelReview(db:JourneyDb,env:string,range:{from:string;to:string},
-  filter:{days:7|30;dimension?:ReviewDimension;channel?:string;segment?:ReviewStage;page:number},now:number):Promise<ReviewReport>{
-  const {entries,orders,outcomes,interests}=await readFacts(db,env,range,{byChannel:true,operations:true,segment:filter.segment,dimension:filter.dimension});
+  filter:{days:7|30;dimension?:ReviewDimension;slice?:JourneySlice;snapshot?:MetaPerformanceSnapshot;channel?:string;segment?:ReviewStage;page:number},now:number):Promise<ReviewReport>{
+  const {entries,orders,outcomes}=await readFacts(db,env,range,{byChannel:true,operations:true,segment:filter.segment,dimension:filter.dimension});
   const qualified=new Map<string,string>(outcomes.map(q=>[q.customer,q.qualified]));
   const history=new Map<string,Order[]>();
   for(const order of orders){
@@ -233,6 +290,8 @@ export async function readChannelReview(db:JourneyDb,env:string,range:{from:stri
     list.push(order);history.set(order.customer,list);
   }
   const numbers=new Map<string,string|undefined>();
+  const paths=newPathIndex(filter.slice);
+  const ads=filter.snapshot&&new Map(filter.snapshot.ads.map(ad=>[ad.adId,ad]));
   const groups=new Map<string,Segments>();
   const labels=new Map<string,string>();
   if(!filter.dimension||filter.dimension==='channel')for(const ch of reviewChannels)groups.set(ch,emptySegments());
@@ -241,7 +300,7 @@ export async function readChannelReview(db:JourneyDb,env:string,range:{from:stri
     numbers.set(entry.customer,entry.businessNumber);
     let key:string=entry.channel;
     if(filter.dimension==='level'||filter.dimension==='format'){
-      key=interests.get(entry.customer)??(filter.dimension==='level'&&entry.level&&/^HSK [1-9]$/.test(entry.level)?entry.level:'unknown');
+      key=filter.dimension==='level'?entry.intentLevel??(entry.level&&/^HSK [1-9]$/.test(entry.level)?entry.level:'unknown'):entry.intentFormat??'unknown';
     }else if(filter.dimension==='owner'){
       key=entry.owner&&entry.owner!=='null'?'owner:'+entry.owner:'unknown';
       if(entry.ownerName)labels.set(key,entry.ownerName);
@@ -251,11 +310,14 @@ export async function readChannelReview(db:JourneyDb,env:string,range:{from:stri
     segments.acquired.set(entry.customer,entry.at);
     recordProgress(segments,entry.customer,entry.at,filter.days*day,now,
       qualified.get(entry.customer),history.get(entry.customer)??[]);
+    const match=ads&&matchJourneyAd(entry.source,ads.get(entry.source.adId??''),filter.snapshot?.accountId);
+    const advert=match?.status==='matched'?match.adId:match?(match.adId||match.status==='conflict'?'unmatched':'none'):undefined;
+    paths.record(entry,key,segments,advert);
   }
-  const result:ReviewReport={from:range.from,to:range.to,asOf:new Date(now).toISOString(),days:filter.days,
+  const result:ReviewReport={paths:filter.segment?undefined:paths.rows(),from:range.from,to:range.to,asOf:new Date(now).toISOString(),days:filter.days,
     channels:[...groups].map(([channel,segments])=>({channel,label:labels.get(channel),...overlap(segments),
       ...Object.fromEntries(reviewStages.map(stage=>[stage,segments[stage].size])) as Record<ReviewStage,number>})),
-    ...(filter.segment&&filter.channel?memberPage(filter.channel==='all'?combine(groups.values()):groups.get(filter.channel)??emptySegments(),filter.segment,filter.page,numbers):{})};
+    ...(filter.segment&&filter.channel?memberPage(filter.channel==='all'?combine(groups.values()):groups.get(filter.channel)??emptySegments(),filter.segment,filter.page,numbers,paths.allowed):{})};
   addMemberContext(result,entries);
   return result;
 }

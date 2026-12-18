@@ -1,9 +1,10 @@
 import {ChartNoAxesColumn,Images,ChevronLeft,ChevronRight} from 'lucide-react';
 import {AdminCountRate,adminCountRate} from '../admin/AdminCountRate';
-import {adPopulations,reviewPopulations,sumPopulation,populationLinks,isAdDimension,type Population,type PopulationRow} from '../../utils/journeyFlow';
+import {JourneyMap,JourneySelection,pathLabels} from './JourneyMap';
+import {pathCombination,pathPopulations,matchesSlice,adPopulations,reviewPopulations,sumPopulation,populationLinks,isAdDimension,type Population,type PopulationRow} from '../../utils/journeyFlow';
 import {consultationFactText} from '../../utils/consultationPresentation';
 import {useState,useEffect,type CSSProperties,type ReactNode} from 'react';
-import {reviewDimensions,type JourneyDimension,type ReviewStage,type ReviewReport,type JourneyReport,type JourneySegment,type AdBreakdown,type CreativeVersion} from '../../utils/journeyReport';
+import {journeyFacets,type JourneySlice,reviewDimensions,type JourneyDimension,type ReviewStage,type ReviewReport,type JourneyReport,type JourneySegment,type AdBreakdown,type CreativeVersion} from '../../utils/journeyReport';
 import {metaPerformanceMoney,type MetaPerformanceView} from '../../utils/metaAdsPerformance';
 import {formatCurrency} from '../../utils/currency';
 import {formatCrmOperatingTime} from '../../utils/crmOperatingTime';
@@ -15,7 +16,7 @@ import {JourneyButton,journeyT} from './CustomerJourney';
 
 const wib=(value:string)=>formatCrmOperatingTime(value,'Asia/Jakarta').slice(0,16);
 type Props={data:MetaPerformanceView;rows:MetaPerformanceView['rows'];lang:CrmLanguage;isLight:boolean};
-type Detail={ad:string;name?:string;campaign?:string;adset?:string;rollup?:boolean;mode:'crm'|'placements'|'creative';segment?:JourneySegment;page:number};
+type Detail={ad:string;slice?:JourneySlice;name?:string;campaign?:string;adset?:string;rollup?:boolean;mode:'crm'|'placements'|'creative';segment?:JourneySegment;page:number};
 function Read<T>({query,children,lang,review=false}:{query:string;review?:boolean;children:(value:T)=>ReactNode;lang:CrmLanguage}){
   const [result,set]=useState<{query:string;value?:T;error?:number}>();
   const [attempt,retry]=useState(0),t=journeyT(lang);
@@ -112,7 +113,7 @@ const coreStages=['acquired','qualified','registered','buyers'] as const;
 const gaps=['consultedOnly','orderedOnly'] as const;
 function dimensionLabels(lang:CrmLanguage){
   const t=journeyT(lang);
-  return {channel:t('首次渠道','First channel','Kanal awal'),level:t('意向级别','Target level','Target level'),
+  return {path:t('完整路径','Full paths','Alur lengkap'),channel:t('接待入口','Entry channel','Kanal masuk'),level:t('意向级别','Target level','Target level'),
     format:t('意向班型','Preferred format','Jenis kelas'),owner:t('当前负责人','Current owner','Penanggung jawab'),
     ad:t('广告','Ad','Iklan'),campaign:t('广告系列','Campaign','Kampanye'),adset:t('广告组','Ad set','Set iklan')};
 }
@@ -139,20 +140,46 @@ function flowGraphic(row:Population,lang:CrmLanguage){
 }
 type MatrixProps=Pick<Props,'lang'|'isLight'>&{report:JourneyReport|ReviewReport;rows?:Row[];data?:MetaPerformanceView;
   dimension?:JourneyDimension;onSelect:SelectDetail;onDrill?:(row:PopulationRow)=>void};
-export function JourneyTable({report,data,rows=[],dimension='ad',lang,onSelect,onDrill}:MatrixProps){
+export function JourneyTable({report,data,rows=[],dimension='ad',lang,isLight,onSelect,onDrill}:MatrixProps){
   const t=journeyT(lang),names=labels(lang),titles=dimensionLabels(lang);
   const [focus,setFocus]=useState(''),[page,setPage]=useState(0);
   const adMode='ads' in report;
-  const entries=adMode?adPopulations(report,rows,dimension):reviewPopulations(report,id=>{
+  const [slice,setSlice]=useState<JourneySlice>({});
+  const sliced=Object.keys(slice).length>0;
+  const labelsForMap=pathLabels(lang,new Map(rows.map(r=>[r.adId,r.adName])));
+  const complete=dimension==='path'&&!adMode&&Boolean(report.paths?.length);
+  const sourceRows=adMode?adPopulations(report,rows,dimension):reviewPopulations(report,id=>{
     if(id==='unknown')return dimension==='owner'?t('未分配','Unassigned','Belum ditugaskan'):t('未记录','Not recorded','Belum tercatat');
     if(dimension==='format')return consultationFactText('format',id.split('+'),lang);
     if(dimension==='channel')return id==='whatsapp'?'WhatsApp':t('网站','Website','Situs web');
     return id.replaceAll('+',' / ').replace(/^owner:/,'');
   });
-  const stages:readonly ReviewStage[]=adMode?coreStages:[...coreStages,...gaps];
+  const byAd=new Map(rows.map(r=>[r.adId,dimension==='campaign'?r.campaignId:dimension==='adset'?r.adsetId:r.adId]));
+  const paths=report.paths?.flatMap(path=>{
+    const group=complete?JSON.stringify(pathCombination(path)):adMode?byAd.get(path.group):path.group;
+    return group&&matchesSlice(path,slice)?[{...path,group}]:[];
+  })??[];
+  const populations=pathPopulations(paths);
+  const combinations=new Map<string,PopulationRow>();
+  if(complete)for(const path of paths){
+    if(combinations.has(path.group))continue;
+    const combination=pathCombination(path);
+    const name=journeyFacets.flatMap(key=>combination[key]?[labelsForMap.name(key,combination[key])]:[]).join(' · ');
+    combinations.set(path.group,{...populations.get(path.group)!,id:path.group,name,combination});
+  }
+  const entries=complete?[...combinations.values()].sort((a,b)=>b.acquired-a.acquired||b.buyers-a.buyers||a.name.localeCompare(b.name)):
+    sliced?sourceRows.flatMap(row=>{
+      const subset=populations.get(row.id);
+      return subset?[{...row,...subset}]:[];
+    }):sourceRows;
+  const showSpend=adMode&&!sliced;
+  const stages:readonly ReviewStage[]=showSpend?coreStages:[...coreStages,...gaps];
   const total=sumPopulation(entries),chosen=entries.find(r=>r.id===focus);
-  const flow=chosen??total,scopeName=chosen?.name??(adMode?t('Meta 广告','Meta ads','Iklan Meta'):t('全部新客','All new customers','Semua pelanggan baru'));
-  const finance=adMode&&entries.length>0&&entries.every(a=>a.net!=null);
+  const chartPaths=chosen?paths.filter(p=>p.group===chosen.id):paths;
+  const flow=chosen??total,baseName=chosen?.name??(sliced?t('所选路径','Selected paths','Alur terpilih'):adMode?t('Meta 广告','Meta ads','Iklan Meta'):t('全部新客','All new customers','Semua pelanggan baru'));
+  const selectedLabels=journeyFacets.flatMap(k=>slice[k]?[labelsForMap.name(k,slice[k])]:[]);
+  const scopeName=[baseName,...selectedLabels].join(' · ');
+  const finance=showSpend&&entries.length>0&&entries.every(a=>a.net!=null);
   const synced=data&&!data.partial&&!data.unsynced;
   const ready=adMode&&report.mature&&synced;
   const cash=(v:number)=>formatCurrency(v,lang,data!.currency);
@@ -161,27 +188,44 @@ export function JourneyTable({report,data,rows=[],dimension='ad',lang,onSelect,o
   const spend=(a:PopulationRow)=>a.spend==null?null:a.spend/metaPerformanceMoney;
   const spent=chosen?spend(chosen):entries.length&&entries.every(r=>r.spend!=null)?entries.reduce((n,r)=>n+r.spend!,0)/metaPerformanceMoney:null;
   const costName=t('首购成本','Cost per buyer','Biaya per pembeli'),spendName=t('花费','Spend','Biaya');
-  const review=(key:ReviewStage,row?:PopulationRow):Detail=>({ad:row?.id??'all',name:row?.name??scopeName,mode:'crm',page:0,segment:key,
-    rollup:adMode&&!row?.ad,campaign:row?.campaign,adset:row?.adset});
+  const review=(key:ReviewStage,row?:PopulationRow):Detail=>({
+    ad:row?.combination?'all':row?.id??'all',
+    name:row?.combination?row.name:row?[row.name,...selectedLabels].join(' · '):scopeName,
+    slice:row?.combination??slice,mode:'crm',page:0,segment:key,rollup:adMode&&!row?.ad,campaign:row?.campaign,adset:row?.adset
+  });
   const scopeLabel=adMode?t('仅计已匹配广告的新客','Matched new customers only','Hanya pelanggan baru yang cocok'):
     t('已关联新客，含非广告来源','Linked new customers, including non-ad sources','Pelanggan baru tertaut, termasuk noniklan');
   const available=adMode?new Set(report.ads.map(a=>a.adId)):null;
   if(available&&rows.some(r=>!available.has(r.adId)))return <p role="alert">{t('广告数据已更新，请刷新','Refresh ad data','Muat ulang data iklan')}</p>;
   if(!entries.length||(!adMode&&!total.acquired))return <p>{t('所选范围内暂无记录','No records in this selection','Belum ada data untuk pilihan ini')}</p>;
   const missing=[t('未记录有效咨询','No qualified enquiry','Tanpa konsultasi valid'),t('未报名','No registration','Belum mendaftar'),t('未首购','No first purchase','Belum membeli')];
-  const size=5,last=Math.ceil(entries.length/size),current=Math.min(page,last-1);
+  const size=complete?3:paths.length?4:5,last=Math.ceil(entries.length/size),current=Math.min(page,last-1);
   const visible=entries.slice(current*size,(current+1)*size);
   const changePage=(index:number)=>{setPage(index);setFocus('')};
+  const updateSlice=(next:JourneySlice)=>{setSlice(next);setPage(0)};
   const inProgress=Date.parse(report.asOf)<Date.parse(report.to+'T00:00:00+07:00')+(report.days+1)*86400000;
   return <>
-    <div className="conversion-context" aria-live="polite">
-      <div><b>{scopeName}</b>{chosen&&<button className="journey-link" type="button" onClick={()=>setFocus('')}>{t('查看全部','Show all','Lihat semua')}</button>}
-        <span>{scopeLabel}</span></div>
-      {adMode&&<div><span>{spendName}</span><b>{spent==null?'—':cash(spent)}</b><span>{costName}</span><b>{cost(spent,flow.buyers)}</b></div>}
-    </div>
-    {chosen?.ad&&chosen.match&&<SelectedAd row={chosen.ad} match={chosen.match} lang={lang} onSelect={onSelect}/>}
-    {chosen&&!chosen.ad&&adMode&&onDrill&&<button type="button" className="journey-link" onClick={()=>onDrill(chosen)}>{t('展开广告','See ads','Lihat iklan')} <ChevronRight size={14}/></button>}
-    <div className="conversion-insight">
+    {(!complete||chosen||sliced||inProgress)&&<div className="conversion-context" aria-live="polite">
+      <div><b>{baseName}</b>
+        <JourneySelection slice={slice} onChange={updateSlice} labels={labelsForMap} lang={lang}/>
+        {(chosen||sliced)&&<button className="journey-link" type="button" onClick={()=>{setFocus('');updateSlice({})}}>{t('查看全部','Show all','Lihat semua')}</button>}
+        {!sliced&&<span>{scopeLabel}</span>}
+        {inProgress&&<span>{t('观察期未满','Window open','Periode berlangsung')}</span>}</div>
+      {showSpend&&<div><span>{spendName}</span><b>{spent==null?'—':cash(spent)}</b><span>{costName}</span><b>{cost(spent,flow.buyers)}</b></div>}
+    </div>}
+    {!sliced&&chosen?.ad&&chosen.match&&<SelectedAd row={chosen.ad} match={chosen.match} lang={lang} onSelect={onSelect}/>}
+    {chosen&&!chosen.ad&&showSpend&&onDrill&&<button type="button" className="journey-link" onClick={()=>onDrill(chosen)}>{t('展开广告','See ads','Lihat iklan')} <ChevronRight size={14}/></button>}
+    {chartPaths.length>0?<div className="conversion-paths">
+      <div className="journey-path-totals">
+        {[...coreStages,...gaps].map(k=><button type="button" key={k} disabled={!flow[k]} aria-haspopup="dialog"
+          aria-label={[scopeName,names[k],flow[k]].join(' ')} onClick={()=>onSelect(review(k,chosen))}>
+          <span>{(k==='orderedOnly'||k==='consultedOnly')&&t('当前','Now · ','Kini · ')}{names[k]}{(k==='orderedOnly'||k==='consultedOnly')&&<ChevronRight size={14}/>}</span>
+          <div><strong>{flow[k]}</strong>{k!=='acquired'&&<small>{adminCountRate(flow[k],flow[rateBase[k]])}</small>}</div>
+        </button>)}
+      </div>
+      <JourneyMap paths={chartPaths} labels={labelsForMap} slice={slice} lang={lang} isLight={isLight} onChange={updateSlice}
+        onOpen={key=>onSelect(review(key,chosen))}/>
+    </div>:<div className="conversion-insight">
       <section className="conversion-map" aria-label={t('新客阶段分布','Stage distribution','Distribusi tahap')}>
         <div className="conversion-head">{coreStages.map(k=><div key={k}>
           <span>{names[k]}</span><strong>{flow[k]}</strong>{k!=='acquired'&&<small>{adminCountRate(flow[k],flow.acquired)}</small>}
@@ -200,30 +244,31 @@ export function JourneyTable({report,data,rows=[],dimension='ad',lang,onSelect,o
           <AdminCountRate count={flow[k]} base={flow[rateBase[k]]}><strong>{flow[k]}</strong></AdminCountRate><ChevronRight size={16}/>
         </button>)}
       </aside>
-    </div>
-    {adMode&&!ready&&<p className="journey-warning">{t('观察期未满或花费未同步，暂不计算首购成本和 ROAS。','Window open or spend not synced. Costs and ROAS withheld.','Periode belum selesai atau biaya belum sinkron. Biaya per pembeli dan ROAS belum tersedia.')}</p>}
-    <div className="conversion-helper"><span>{flow.registered>flow.qualifiedRegistered&&<b>{t('报名但无有效咨询记录','Registered without a qualified enquiry','Pendaftar tanpa konsultasi valid')} {flow.registered-flow.qualifiedRegistered}　·　</b>}
-      {t('咨询、报名和首购均占新客。点名称看路径，点人数看名单。','Enquiry, registration and purchase rates use new customers. Select a name for paths or counts for people.','Konsultasi, pendaftaran dan pembelian dihitung dari pelanggan baru. Klik nama untuk alur atau jumlah untuk daftar.')}</span>
+    </div>}
+    {showSpend&&!ready&&<p className="journey-warning">{t('观察期未满或花费未同步，暂不计算首购成本和 ROAS。','Window open or spend not synced. Costs and ROAS withheld.','Periode belum selesai atau biaya belum sinkron. Biaya per pembeli dan ROAS belum tersedia.')}</p>}
+    <div className="conversion-helper"><span>{!chartPaths.length&&flow.registered>flow.qualifiedRegistered&&<b>{t('报名但无有效咨询记录','Registered without a qualified enquiry','Pendaftar tanpa konsultasi valid')} {flow.registered-flow.qualifiedRegistered}　·　</b>}
+      {chartPaths.length?t('咨询、报名、首购均占新客。当前待核对比例分别以有效咨询、报名为分母，已排除后续转化。','Enquiries, registrations and first payments use new customers. Outstanding shares use qualified enquiries and registrations respectively, excluding later progress.','Konsultasi, pendaftaran, dan pembelian dari pelanggan baru. Tindak lanjut dari konsultasi valid dan pendaftaran, di luar konversi lanjutan.'):t('咨询、报名和首购均占新客。点名称看路径，点人数看名单。','Enquiry, registration and purchase rates use new customers. Select a name for paths or counts for people.','Konsultasi, pendaftaran dan pembelian dihitung dari pelanggan baru. Klik nama untuk alur atau jumlah untuk daftar.')}</span>
       {last>1&&<div><button className="journey-link" type="button" disabled={!current} onClick={()=>changePage(current-1)} aria-label={t('上一页','Previous','Sebelumnya')}><ChevronLeft size={16}/></button>
         {current+1} / {last}<button className="journey-link" type="button" disabled={current+1>=last} onClick={()=>changePage(current+1)} aria-label={t('下一页','Next','Berikutnya')}><ChevronRight size={16}/></button></div>}
     </div>
-    <div className="journey-scroll" tabIndex={0}><table className="journey-grid conversion-grid">
-      <thead><tr><th>{titles[dimension]}</th>{adMode&&<th>{spendName}</th>}
+    <div className="journey-scroll" tabIndex={0}><table className="journey-grid conversion-grid" data-complete={complete||undefined}>
+      <thead><tr><th>{complete?t('来源与意向','Source and interests','Sumber dan minat'):titles[dimension]}</th>{showSpend&&<th>{spendName}</th>}
         {stages.map(k=><th key={k} scope="col" data-gap={k==='consultedOnly'||k==='orderedOnly'||undefined}>{names[k]}</th>)}
-        {adMode&&<><th>{costName}</th>{finance&&<th>ROAS · {t('净实收','Net','Bersih')}</th>}</>}
+        {showSpend&&<><th>{costName}</th>{finance&&<th>ROAS · {t('净实收','Net','Bersih')}</th>}</>}
       </tr></thead>
       <tbody>{visible.map(row=>{
         const amount=spend(row),picked=chosen?.id===row.id;
         return <tr key={row.id} data-selected={picked}>
-          <th scope="row"><button type="button" className="conversion-name" aria-pressed={picked} onClick={()=>setFocus(picked?'':row.id)}>
-            <ChartNoAxesColumn size={15}/>{row.name}</button>
+          <th scope="row"><button type="button" className="conversion-name" aria-pressed={picked} title={row.name}
+            onClick={()=>row.combination?updateSlice(row.combination):setFocus(picked?'':row.id)}>
+            {row.combination?<span>{row.name}</span>:<><ChartNoAxesColumn size={15}/>{row.name}</>}</button>
           </th>
-          {adMode&&<td>{amount==null?'—':cash(amount)}</td>}
+          {showSpend&&<td>{amount==null?'—':cash(amount)}</td>}
           {stages.map(k=><td key={k} data-segment={k} data-gap={k==='consultedOnly'||k==='orderedOnly'||undefined}
             style={k!=='acquired'&&k!=='consultedOnly'&&k!=='orderedOnly'&&row.acquired?{'--conversion-share':percent(row[k],row.acquired)} as CSSProperties:undefined}>
             {stageValue(row,k,row[k]?<button className="journey-count" type="button" aria-haspopup="dialog" aria-label={[row.name,names[k],row[k]].join(' ')}
               onClick={()=>onSelect(review(k,row))}>{row[k]}</button>:0)}</td>)}
-          {adMode&&<><td>{cost(amount,row.buyers)}</td>
+          {showSpend&&<><td>{cost(amount,row.buyers)}</td>
             {finance&&<td>{ready&&data?.currency==='IDR'&&amount&&row.acquired?(row.net!/amount).toFixed(2)+'×':'—'}
               <small>{formatCurrency(row.net!,lang,'IDR')}</small></td>}</>}
         </tr>
@@ -231,10 +276,11 @@ export function JourneyTable({report,data,rows=[],dimension='ad',lang,onSelect,o
     </table></div>
     <AdminDisclosure density="compact" heading={t('统计口径','How we count','Cara penghitungan')+(adMode?
       ' · '+t('全账户未匹配入口','Unmatched entries across account','Entri akun belum cocok')+' '+report.evidence.unmatched+' · '+t('冲突','Conflicts','Konflik')+' '+report.evidence.conflicts:'')+' · '+wib(report.asOf)+' WIB'}>
+      {chartPaths.length>0&&<p>{t('来源优先采用入口记录中的平台，缺失时显示 WhatsApp 或网站。意向来自最近有记录的同一次咨询，级别缺失时参考客户目标。多选组合计一人。报名和首购按新客统计，未核实是否购买了意向班型。选择意向后不拆分广告费。','Source uses the recorded platform or the entry channel. Interests use one recent consultation with profile level as fallback. Multiple choices count once. Purchases may differ from the intended class. Spend is not split by interest.','Sumber dari platform tercatat atau kanal masuk. Minat dari satu konsultasi terbaru, dengan level profil sebagai cadangan. Pilihan ganda dihitung sekali. Kelas yang dibeli dapat berbeda. Biaya tidak dibagi berdasarkan minat.')}</p>}
       {adMode&&<JourneyCoverage report={report} lang={lang}/>}
       <p>{t('连线宽度表示相邻两项中同一批客户的人数。每项独立统计，可能跳过咨询直接报名。图中为观察期内记录，待核对名单按查询时的最新进展排除已转化客户，可能包含取消订单。联系前请核对进展和许可。','Bands count shared customers at adjacent stages, not a required sequence. Lists remove later conversions and may include cancellations. Check progress and consent first.','Pita menunjukkan pelanggan yang sama di dua tahap. Daftar mengecualikan konversi lanjutan dan mungkin mencakup pembatalan. Cek progres dan izin dahulu.')}</p>
       {adMode?<p>{t('回访按广告去重。关联下单按订单来源，包含老客。首购成本按首购人数分摊。ROAS 下方为印尼盾净实收，含观察期内创建的订单并扣除截至查询时的净退款。','Returns are unique per ad. Linked orders include returning customers. Cost uses first buyers. Net IDR below ROAS includes orders in the window less refunds to date.','Kembali dihitung per iklan. Pesanan terkait termasuk pelanggan lama. Biaya per pembeli pertama. Bersih IDR di bawah ROAS dikurangi pengembalian.')}</p>:
-        <p>{t('级别和班型使用最近记录的咨询意向，级别缺失时使用客户资料。多选按组合计一次。负责人为当前归属。','Latest stated interests, with profile level as fallback. Multiple preferences count once as a combination. Owner is current.','Minat terbaru, dengan level profil sebagai cadangan. Gabungan pilihan dihitung sekali. Penanggung jawab saat ini.')}</p>}
+        !chartPaths.length&&<p>{t('级别和班型使用最近记录的咨询意向，级别缺失时使用客户资料。多选按组合计一次。负责人为当前归属。','Latest stated interests, with profile level as fallback. Multiple preferences count once as a combination. Owner is current.','Minat terbaru, dengan level profil sebagai cadangan. Gabungan pilihan dihitung sekali. Penanggung jawab saat ini.')}</p>}
     </AdminDisclosure>
   </>
 }
@@ -291,8 +337,8 @@ export function JourneyMembers({report,detail,select,lang,isLight}:{report:Journ
 type WorkspaceProps=Pick<Props,'lang'|'isLight'>&{data?:MetaPerformanceView;from:string;to:string;canReview:boolean;refresh?:string};
 export function JourneyReportPanel({data,from,to,canReview,lang,isLight,refresh}:WorkspaceProps){
   const t=journeyT(lang),names=labels(lang),titles=dimensionLabels(lang);
-  const dimensions:JourneyDimension[]=[...(canReview?reviewDimensions:[]),...(data?['ad','adset','campaign'] as const:[])];
-  const [choice,choose]=useState<JourneyDimension>(canReview?'channel':'ad');
+  const dimensions:JourneyDimension[]=[...(canReview?['path' as const,...reviewDimensions]:[]),...(data?['ad','adset','campaign'] as const:[])];
+  const [choice,choose]=useState<JourneyDimension>(canReview?'path':'ad');
   const dimension=dimensions.includes(choice)?choice:dimensions[0];
   const [days,change]=useState('7'),[detail,select]=useState<Detail>();
   const [campaign,setCampaign]=useState(''),[adset,setAdset]=useState('');
@@ -303,8 +349,8 @@ export function JourneyReportPanel({data,from,to,canReview,lang,isLight,refresh}
   const activeSet=sets.has(adset)?adset:'';
   const rows=data?.rows.filter(r=>(!activeCampaign||r.campaignId===activeCampaign)&&(!activeSet||r.adsetId===activeSet))??[];
   const params=new URLSearchParams({from,to,days});
-  if(ads&&data){params.set('account',data.accountId);params.set('digest',data.digest??'')}
-  if(!ads)params.set('dimension',dimension);
+  if(data&&(ads||data.available&&data.accountId&&data.digest&&data.from===from&&data.to===to)){params.set('account',data.accountId);params.set('digest',data.digest??'')}
+  if(!ads)params.set('dimension',dimension==='path'?'channel':dimension);
   const query=params.toString(),selection=[query,dimension,activeCampaign,activeSet,refresh].join('|');
   useEffect(()=>{select(undefined)},[selection]);
   if(!dimensions.length)return <p role="status">{t('这段时间没有可用的 Meta 数据。','No Meta data for these dates.','Data Meta belum tersedia untuk tanggal ini.')}</p>;
@@ -312,6 +358,7 @@ export function JourneyReportPanel({data,from,to,canReview,lang,isLight,refresh}
   if(detail){
     target.set('page',String(detail.page));
     if(detail.segment)target.set('segment',detail.segment);
+    for(const key of journeyFacets)if(detail.slice?.[key])target.set('path_'+key,detail.slice[key]);
     if(!ads)target.set('channel',detail.ad);
     else if(detail.rollup){
       target.set('rollup','1');
@@ -332,7 +379,7 @@ export function JourneyReportPanel({data,from,to,canReview,lang,isLight,refresh}
       <div className="conversion-heading"><h2>{t('获客与转化','Acquisition & conversion','Akuisisi dan konversi')}</h2>
         <span>{from} – {to} · WIB</span></div>
       <div className="conversion-controls">
-        <AdminSingleSelect label={t('分析维度','Group by','Kelompokkan')} value={dimension} lang={lang} isLight={isLight}
+        <AdminSingleSelect label={t('对比方式','Compare by','Bandingkan')} value={dimension} lang={lang} isLight={isLight}
           options={dimensions.map(value=>({value,label:titles[value]}))} onChange={value=>{
             choose(value as JourneyDimension);setAdset('');setCampaign('');
           }}/>
@@ -345,7 +392,10 @@ export function JourneyReportPanel({data,from,to,canReview,lang,isLight,refresh}
           options={['7','30'].map(value=>({label:t('进入后 ','First ','Awal ')+value+t(' 天',' days',' hari'),value}))} onChange={change}/>
       </div>
     </header>
-    {ads&&data?.unsynced&&<p role="status" className="journey-warning">{t('Meta 暂未同步，沿用上次保存的数据。','Showing last saved Meta figures.','Menampilkan data Meta tersimpan.')}</p>}
+    {data?.unsynced&&<p role="status" className="journey-warning">{t('Meta 暂未同步，沿用上次保存的数据。','Showing last saved Meta figures.','Menampilkan data Meta tersimpan.')}</p>}
+    {!ads&&data&&(!data.available||!data.digest||data.from!==from||data.to!==to)&&<p role="status" className="journey-muted">
+      {t('所选期间没有可核对的广告数据，保留渠道和课程意向。','Ad data is unavailable for these dates. Sources and interests remain visible.','Data iklan belum tersedia. Sumber dan minat tetap ditampilkan.')}
+    </p>}
     {!validData?<p role="status">{t('这段时间没有可用的 Meta 数据。','No Meta data for these dates.','Data Meta belum tersedia untuk tanggal ini.')}</p>:
       <Read<JourneyReport|ReviewReport> key={refresh} lang={lang} query={query} review={!ads}>{report=><>
         <JourneyTable key={selection} {...{data,lang,isLight,rows,report,dimension}} onSelect={select} onDrill={drill}/>

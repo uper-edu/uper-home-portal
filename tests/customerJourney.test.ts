@@ -20,7 +20,9 @@ import {projectJourneyReport,readJourneyReport,readChannelReview} from '../serve
 import {whatsAppPublicSource} from '../server/portal/whatsappAttribution.ts';
 import {JourneyTimeline,ReceptionJourney} from '../src/components/crm/CustomerJourney.tsx';
 import {AdminCountRate,adminCountRate} from '../src/components/admin/AdminCountRate.tsx';
-import {populationLinks,adPopulations,sumPopulation} from '../src/utils/journeyFlow.ts';
+import {layoutJourney,traceJourney} from '../src/utils/journeyMap.ts';
+import {journeySlice} from '../server/portal/journeyReport.ts';
+import {pathPopulations,matchesSlice,populationLinks,adPopulations,sumPopulation} from '../src/utils/journeyFlow.ts';
 import {JourneyTable,SelectedAd} from '../src/components/crm/JourneyReport.tsx';
 import {metaPerformanceMoney,type MetaPerformanceSnapshot} from '../src/utils/metaAdsPerformance.ts';
 import {journeySegments} from '../src/utils/journeyReport.ts';
@@ -346,10 +348,10 @@ test('advertising rates share a cell with each count and totals use filtered new
   const props={...locale,report,data:snapshot as any,onSelect:()=>{}};
   const render=(rows:any)=>renderToStaticMarkup(createElement(JourneyTable,{...props,rows}));
   const html=render(snapshot.ads);
-  assert.match(html,/首购<\/span><strong>1<\/strong><small>25.0%/);
+  assert.match(html,/首购<\/span><div><strong>1<\/strong><small>25.0%/);
   assert.match(html,/data-segment="buyers"[^>]*><span class="admin-count-rate"><button[^>]+>1<\/button> <span class="admin-count-rate-share">33.3%<\/span><\/span><\/td>/);
   assert.match(html,/data-segment="buyers"[^>]*><span class="admin-count-rate">0 <span class="admin-count-rate-share">0.0%/);
-  assert.match(render([ad]),/首购<\/span><strong>1<\/strong><small>33.3%/);
+  assert.match(render([ad]),/首购<\/span><div><strong>1<\/strong><small>33.3%/);
   assert.doesNotMatch(html,/净实收 · IDR|<th>ROAS/);
 });
 
@@ -412,9 +414,10 @@ test('customer intent and ownership are exclusive, keep unknowns and never expos
     if(sql.includes('FROM whatsapp_messages'))return {rows:[{...row('a'),owner_id:'42',owner_name:'Ana'},row('b')]};
     if(sql.includes('FROM meta_conversion_touches'))return {rows:[{...row('a'),at_time:at(1)},{...row('c'),target_level:'HSK 3'}]};
     if(sql.includes('FROM enrollment_orders'))return {rows:[{customer:'a',id:'p',created_at:at(1),paid_at:at(2)}]};
-    if(sql.includes('AS preference'))return {rows:sql.includes('current.level')?[
-      {customer:'a',preference:['HSK 2','HSK 1','HSK 1']},{customer:'a',preference:['HSK 4']},{customer:'b',preference:['free text']}
-    ]:[{customer:'a',preference:'["small","standard"]'},{customer:'b',preference:['standard','small']}]};
+    if(sql.includes('AS interest_level'))return {rows:[
+      {customer:'a',interest_level:['HSK 2','HSK 1','HSK 1'],interest_format:'["small","standard"]'},
+      {customer:'a',interest_level:['HSK 4']},{customer:'b',interest_level:['free text'],interest_format:['standard','small']}
+    ]};
     if(sql.includes('FROM consultation_records'))return {rows:[{customer:'a',qualified:at(1)},{customer:'b',qualified:at(1)}]};
     throw Error(sql);
   }};
@@ -435,4 +438,104 @@ test('customer intent and ownership are exclusive, keep unknowns and never expos
   assert.deepEqual((await read('owner')).channels.map(r=>[r.label,r.acquired]),[['Ana',1],[undefined,2]]);
   assert.equal((await read('owner','owner:missing')).total,0);
   assert.deepEqual((await read('channel')).members?.map(m=>[m.ownerName,m.targetLevel]),[['Ana',undefined],[null,undefined],[null,'HSK 3']]);
+});
+
+test('the same path filters apply before member pagination, including unrecorded and combined interests',async()=>{
+  const db={async query(sql:string,args:any[]=[]){
+    bindSql(sql,args);
+    const web=(customer:string,source:any)=>({customer,at_time:at(0),new_customer:1,entry_data:source});
+    const ig={parameters:{utm_source:'ig',meta_ad_id:ad.adId}};
+    if(sql.includes('FROM whatsapp_messages'))return {rows:[]};
+    if(sql.includes('FROM meta_conversion_touches'))return {rows:[
+      ...Array.from({length:32},(_,i)=>web('buyer-'+i,ig)),web('buyer-0',ig),
+      web('fb',{parameters:{utm_source:'fb',meta_ad_id:ad.adId}}),web('another',{parameters:{utm_source:'ig',meta_ad_id:second.adId}}),
+      web('direct',{}),web('conflict',{parameters:{utm_source:'ig',ad_site:'fb',meta_ad_id:ad.adId}}),
+      {...web('direct',ig),at_time:at(1)},web('missing',{parameters:{meta_ad_id:'9000000'}})
+    ]};
+    if(sql.includes('FROM enrollment_orders'))return {rows:[
+      ...Array.from({length:32},(_,i)=>({customer:'buyer-'+i,id:String(i),created_at:at(1),paid_at:at(3)})),
+      {customer:'fb',id:'fb-order',created_at:at(1),paid_at:at(8)},
+      {customer:'direct',id:'other-order',created_at:at(1),paid_at:at(2)}
+    ]};
+    if(sql.includes('AS interest_level')){
+      assert.doesNotMatch(sql,/recommendations/);
+      return {rows:[...Array.from({length:32},(_,i)=>({customer:'buyer-'+i,interest_level:['HSK 1'],interest_format:['small']})),
+        {customer:'fb',interest_level:['HSK 1'],interest_format:['small']},
+        {customer:'another',interest_level:['HSK 2','HSK 1'],interest_format:['standard','small','small']},
+        {customer:'direct',interest_level:['HSK 4'],interest_format:'invalid'},{customer:'direct',interest_format:['one-on-one']}]};
+    }
+    if(sql.includes('MIN(q.first_qualified_at)'))return {rows:[{customer:'another',qualified:at(1)}]};
+    throw Error(sql);
+  }};
+  const slice={origin:'Instagram',advert:ad.adId,level:'HSK 1',format:'small'};
+  const opts={days:7 as const,dimension:'channel' as const,page:0};
+  const now=base+14*day;
+  const review=await readChannelReview(db,'dev',snapshot,{...opts,snapshot},now);
+  const paths=review.paths!;
+  assert.deepEqual(sumPopulation([...pathPopulations(paths).values()]),sumPopulation(review.channels));
+  assert.equal(paths.reduce((n,p)=>n+p.count,0),37);
+  assert.equal(paths.filter(p=>p.advert==='unmatched').reduce((n,p)=>n+p.count,0),2);
+  assert.equal(paths.find(p=>p.advert==='none')?.format,'unknown');
+  assert.equal(paths.find(p=>p.advert===second.adId)?.level,'HSK 1+HSK 2');
+  assert.equal(paths.find(p=>p.advert===second.adId)?.format,'small+standard');
+  assert.equal(paths.find(p=>p.origin==='Facebook')?.orderedOnly,0);
+  assert.equal(paths.find(p=>p.origin==='Facebook')?.paid,false);
+  assert.doesNotMatch(JSON.stringify(paths),/buyer-|fb-order|direct|businessNumber/);
+  const withoutAds=await readChannelReview(db,'dev',snapshot,opts,now);
+  assert.ok(withoutAds.paths?.every(p=>!('advert' in p)));
+  assert.doesNotMatch(JSON.stringify(withoutAds),new RegExp(ad.adId));
+  const chart=renderToStaticMarkup(createElement(JourneyTable,{...locale,report:review,data:snapshot as any,
+    dimension:'path',rows:snapshot.ads as any,onSelect:()=>{}}));
+  assert.equal(chart.match(/class="journey-column"/g)?.length,6);
+  assert.equal(chart.match(/<table/g)?.length,1);
+  assert.match(chart,/Instagram · HSK 1 · HSK 1 · 小班/);
+  const marketing=await readJourneyReport(db,'dev',snapshot,opts,now);
+  assert.equal(marketing.paths!.reduce((n,p)=>n+p.count,0),34);
+  assert.equal(marketing.paths!.find(p=>matchesSlice(p,slice))?.count,32);
+  const ids=new Set<string>();
+  for(const page of [0,1]){
+    const row={...opts,segment:'buyers' as const,slice,page};
+    const byAd=await readJourneyReport(db,'dev',snapshot,{...row,rollup:true,campaign:ad.campaignId},now);
+    const bySource=await readChannelReview(db,'dev',snapshot,{...row,snapshot,channel:'all'},now);
+    assert.equal(bySource.total,32);assert.equal(byAd.total,32);
+    assert.deepEqual(bySource.members!.map(m=>m.id),byAd.members!.map(m=>m.id));
+    for(const m of byAd.members!)ids.add(m.id);
+    assert.equal(bySource.paths,undefined);
+  }
+  assert.equal(ids.size,32);
+  const empty=await readChannelReview(db,'dev',snapshot,{...opts,channel:'all',segment:'buyers',snapshot,slice:{...slice,origin:'Facebook'}},now);
+  assert.equal(empty.total,0);
+  assert.deepEqual(journeySlice(new URLSearchParams({path_level:'HSK 1+HSK 2',path_format:'small+standard'})),{level:'HSK 1+HSK 2',format:'small+standard'});
+});
+
+test('ribbon totals and highlighted subsets conserve real customers, including the grouped tail',()=>{
+  const paths=Array.from({length:39},(_,i)=>({
+    group:'web',origin:i%3?'Instagram':'Facebook',advert:String(i%8),level:'HSK '+(1+i%9),
+    format:i%3?'small':'standard',registered:i%2===0,paid:i%6===0,count:i+1,qualified:0,consultedOnly:0,orderedOnly:0
+  }));
+  const {columns,unit,height,total}=layoutJourney(paths);
+  assert.equal(columns.length,6);assert.ok(unit>0);
+  const trace=traceJourney(columns,paths,{origin:'Facebook',format:'standard'});
+  const chosen=paths.filter(p=>p.origin==='Facebook').reduce((n,p)=>n+p.count,0);
+  assert.equal(traceJourney(columns,paths,{origin:'Facebook',format:'small'}).bands.size,0);
+  for(const [i,col] of columns.entries()){
+    assert.ok(col.nodes.length<=5);
+    assert.equal(col.nodes.reduce((n,node)=>n+node.count,0),total);
+    assert.equal(col.nodes.reduce((n,node)=>n+(trace.nodes.get(node)?.count??0),0),chosen);
+    if(col.extra.length)assert.equal(col.nodes.at(-1)?.count,col.extra.reduce((sum,n)=>sum+n.count,0));
+    if(i===columns.length-1)continue;
+    assert.equal(col.bands.reduce((n,b)=>n+b.count,0),total);
+    assert.equal(col.bands.reduce((n,b)=>n+(trace.bands.get(b)??0),0),chosen);
+    for(const band of col.bands){
+      assert.ok(Math.min(band.y1,band.y2)>=-1e-7);
+      assert.ok(Math.max(band.y1,band.y2)+band.count*unit<height+1e-7);
+      assert.ok((trace.bands.get(band)??0)<=band.count);
+    }
+    for(const n of col.nodes)assert.equal(col.bands.filter(b=>b.from===n).reduce((sum,b)=>sum+b.count,0),n.count);
+    for(const n of columns[i+1].nodes)assert.equal(col.bands.filter(b=>b.to===n).reduce((sum,b)=>sum+b.count,0),n.count);
+  }
+  assert.equal(layoutJourney([]).columns.length,0);
+  assert.equal(layoutJourney(paths.map(p=>({...p,advert:undefined}))).columns.length,5);
+  const single=layoutJourney([paths[0]]);
+  assert.equal(single.columns.at(-1)?.nodes[0].buyers,1);
 });

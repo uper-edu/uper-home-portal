@@ -1,5 +1,5 @@
-import {readChannelReview,readJourneyReport} from './journeyReport.ts';
-import {reviewStages,reviewChannels,reviewDimensions,journeyDrillSegments} from '../../src/utils/journeyReport.ts';
+import {journeySlice,readChannelReview,readJourneyReport} from './journeyReport.ts';
+import {journeyFacets,reviewStages,reviewChannels,reviewDimensions,journeyDrillSegments} from '../../src/utils/journeyReport.ts';
 import {journeyCreative,journeyCreativePreview,journeyAdBreakdown} from './metaAdsPerformance.ts';
 import {reportFailure} from '../failures.ts';
 import {readOrderProgress} from './enrollmentOrderProgress.ts';
@@ -670,12 +670,21 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
     if(!dimension||(channel&&channel!=='all'&&
       (channel.length>256||dimension==='channel'&&!reviewChannels.some(c=>c===channel))))invalid('dashboard_invalid_filters');
     const segment=reviewStages.find(s=>s===params.get('segment'));
+    const slice=journeySlice(params);
+    const withAds=params.has('account')||params.has('digest');
+    if(withAds&&!dashboardScopes(actor).marketing)invalid('dashboard_forbidden',403);
+    if(slice===null||slice&&!segment||slice?.advert&&!withAds||
+      withAds&&(!params.get('account')||!params.get('digest')))invalid('dashboard_invalid_filters');
     const days=Number(params.get('days')??7),page=Number(params.get('page')??0);
-    if([...params.keys()].some(k=>!['from','to','days','page','channel','segment','dimension'].includes(k)||params.getAll(k).length>1)
+    if([...params.keys()].some(k=>!['from','to','days','page','channel','segment','dimension',...journeyFacets.map(key=>'path_'+key)].includes(k)||params.getAll(k).length>1)
       ||![7,30].includes(days)||!Number.isSafeInteger(page)||page<0||page>1000
       ||((params.has('channel')||params.has('segment'))&&(!channel||!segment)))invalid('dashboard_invalid_filters');
     const env=trafficEnvironment(process.env.PORTAL_ENV??'dev');
-    r.json(await tx(c=>readChannelReview(c,env,{from,to},{days:days as 7|30,segment,channel,page,dimension},now)));
+    r.json(await tx(async c=>{
+      const snapshot=withAds?(await readMetaPerformanceSelection(c,env,from,to,now)).snapshot:undefined;
+      if(withAds&&(!snapshot||snapshot.accountId!==params.get('account')||snapshot.digest!==params.get('digest')))invalid('journey_snapshot_missing',404);
+      return readChannelReview(c,env,{from,to},{days:days as 7|30,segment,channel,page,dimension,slice,snapshot:snapshot??undefined},now);
+    }));
   }));
   app.get('/api/crm/operations-dashboard/journey',wrap(async(q,r)=>{
     const actor=await staff(q,'crm.read');
@@ -688,6 +697,9 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
     const adId=params.get('ad')||undefined,days=Number(params.get('days')??7),page=Number(params.get('page')??0);
     const segment=journeyDrillSegments.find(key=>key===params.get('segment'));
     const mode=params.get('mode')??'crm';
+    const slice=journeySlice(params);
+    if(slice===null||slice&&(mode!=='crm'||!reviewStages.some(k=>k===segment))||
+      [...params.keys()].some(k=>k.startsWith('path_')&&!journeyFacets.some(key=>k==='path_'+key)))invalid('dashboard_invalid_filters');
     const rollup=params.get('rollup')==='1',campaign=params.get('campaign')||undefined,adset=params.get('adset')||undefined;
     if((params.has('rollup')&&(!rollup||params.has('ad')||!segment||mode!=='crm'))||
       ['campaign','adset'].some(k=>params.has(k)&&(!rollup||!/^\d{1,32}$/.test(params.get(k)!)))||
@@ -707,7 +719,7 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
       const data=mode==='placements'?await journeyAdBreakdown(pool,env,snapshot,adId!):await journeyCreative(pool,env,snapshot,adId!);
       r.json(data);return;
     }
-    r.json(await tx(c=>readJourneyReport(c,env,snapshot,{days:days as 7|30,finance:dashboardScopes(actor).finance,operations:dashboardScopes(actor).operations,adId,segment,page,rollup,campaign,adset},now)));
+    r.json(await tx(c=>readJourneyReport(c,env,snapshot,{days:days as 7|30,finance:dashboardScopes(actor).finance,operations:dashboardScopes(actor).operations,adId,segment,page,rollup,campaign,adset,slice},now)));
   }));
   app.get('/api/crm/operations-dashboard/meta-performance',wrap(async(q,r)=>{
     const actor=await staff(q,'crm.read');
