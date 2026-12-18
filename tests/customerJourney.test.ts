@@ -16,7 +16,7 @@ import {metaSource,metaAdLink} from '../src/utils/metaConversions.ts';
 import {promotionJourneyUrl} from '../src/utils/promotionNavigation.ts';
 import {inboundSource,loadJourneyAsset,referralAsset} from '../server/portal/journeyMedia.ts';
 import {publicOrderSource,readCustomerJourney,matchRecordedAds} from '../server/portal/customerJourney.ts';
-import {projectJourneyReport,readJourneyReport} from '../server/portal/journeyReport.ts';
+import {projectJourneyReport,readJourneyReport,readChannelReview} from '../server/portal/journeyReport.ts';
 import {whatsAppPublicSource} from '../server/portal/whatsappAttribution.ts';
 import {JourneyTimeline,ReceptionJourney} from '../src/components/crm/CustomerJourney.tsx';
 import {JourneyTable} from '../src/components/crm/JourneyReport.tsx';
@@ -268,4 +268,46 @@ test('scoped WhatsApp history generates its own media path and removes all ad ev
   restrictJourneyEvidence(messages);
   assert.doesNotMatch(JSON.stringify(messages),/journey|referral|enrollmentBrowseContext|HSK 1/);
   assert.equal(messages[0].body,'hello');
+});
+
+test('follow-up lists use customer histories, exclude later progress and keep the original window intact',()=>{
+  const entries=['ask','lateOrder','open','latePaid','direct','buyer','prior'].map((id,i)=>({...entry(id),businessNumber:'UP-'+i}));
+  const outcomes=['ask','lateOrder','open','latePaid','buyer','prior'].map(customer=>({customer,qualified:at(1)}));
+  const unpaid=(id:string,time:number)=>({...order(id,id,time,time,0),paid:''});
+  const orders=[unpaid('open',3),unpaid('direct',2),unpaid('lateOrder',8),order('latePaid','late',1,9,1000),
+    order('buyer','paid',1,2,800),order('prior','old',-1,-1,800)];
+  const drill=(segment:'consultedOnly'|'orderedOnly',days=11)=>projectJourneyReport(snapshot,
+    {days:7,adId:ad.adId,segment},entries,orders,outcomes,base+days*day);
+  const ask=drill('consultedOnly'),open=drill('orderedOnly');
+  assert.equal(ask.ads[0].qualified,6);
+  assert.equal(ask.ads[0].registered,4);
+  assert.equal(ask.ads[0].buyers,1);
+  assert.deepEqual(ask.members?.map(m=>m.businessNumber),['UP-0']);
+  assert.deepEqual(open.members?.map(m=>m.id),['direct','open']);
+  assert.equal(ask.ads[0].consultedOnly,ask.total);
+  assert.equal(open.ads[0].orderedOnly,open.total);
+  assert.equal(drill('consultedOnly',6).total,2);
+  assert.equal(drill('orderedOnly',6).total,3);
+  const html=renderToStaticMarkup(createElement(JourneyTable,{...locale,report:open,followUp:true,
+    data:snapshot as any,rows:snapshot.ads as any,onSelect:()=>{}}));
+  assert.match(html,/HSK 1 咨询未报名 1/);
+  assert.match(html,/HSK 1 报名未首购 2/);
+  assert.doesNotMatch(html,/ROAS|净实收|首购成本|广告信息/);
+});
+
+test('operations review includes non-ad entries once, oldest first and discloses no financial or ad details',async()=>{
+  const db={async query(sql:string,args:any[]=[]){
+    bindSql(sql,args);assert.equal(args[0],'dev');assert.doesNotMatch(sql,/enrollment_refund_returns/);
+    const row=(customer:string,d:number)=>({customer,business_number:'UP-'+customer,at_time:at(d),new_customer:1});
+    if(sql.includes('FROM whatsapp_messages'))return {rows:[row('one',0),row('two',0),{...row('old',1),new_customer:0}]};
+    if(sql.includes('FROM meta_conversion_touches'))return {rows:[row('two',1),{...row('three',0),entry_data:native}]};
+    if(sql.includes('FROM enrollment_orders'))return {rows:[{customer:'three',id:'o',created_at:at(1),paid_at:null}]};
+    if(sql.includes('FROM consultation_records'))return {rows:[{customer:'one',qualified:at(2)},{customer:'two',qualified:at(1)}]};
+    throw Error(sql);
+  }};
+  const result=await readChannelReview(db,'dev',{from:snapshot.from,to:snapshot.to},
+    {days:7,channel:'whatsapp',segment:'consultedOnly',page:0},base+12*day);
+  assert.equal(result.channels[0].consultedOnly,2);assert.equal(result.channels[1].orderedOnly,1);
+  assert.equal(result.total,2);assert.deepEqual(result.members?.map(m=>m.businessNumber),['UP-two','UP-one']);
+  assert.doesNotMatch(JSON.stringify(result),/creative|net|adId|headline|source_id|spend|accountId/);
 });

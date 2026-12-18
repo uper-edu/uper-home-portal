@@ -16,6 +16,7 @@ import {AdminPageAction} from '../admin/AdminPageAction';
 import {AdminRefreshAction} from '../admin/AdminRefreshAction';
 import {AdminSingleSelect} from '../admin/AdminSingleSelect';
 import {MetaAdsSpendDashboard} from './MetaAdsSpendDashboard';
+import {ChannelReview} from './JourneyReport';
 import {MetaAdsPerformanceDashboard} from './MetaAdsPerformanceDashboard';
 import {AdminDateField} from '../admin/AdminDateField';
 import {AdminDisclosure} from '../admin/AdminDisclosure';
@@ -1173,11 +1174,12 @@ function AcquisitionReservations({outcomes,t,lang,isLight}:{outcomes:DashboardSn
   </Panel>;
 }
 
-function Acquisition({data,t,lang,isLight,canManageCampaigns,filtered,metaToday,metaView,metaLoading,metaFailed,onMetaRange}:{data:DashboardSnapshot;t:Translate;lang:CrmLanguage;
-  isLight:boolean;canManageCampaigns:boolean;filtered:boolean;metaToday:string;metaView:MetaPerformanceView|null;metaLoading:boolean;metaFailed:boolean;onMetaRange?:(from:string,to:string)=>void}){
+function Acquisition({data,t,lang,isLight,canReview,canManageCampaigns,filtered,metaToday,metaView,metaLoading,metaFailed,onMetaRange}:{data:DashboardSnapshot;t:Translate;lang:CrmLanguage;
+  isLight:boolean;canReview:boolean;canManageCampaigns:boolean;filtered:boolean;metaToday:string;metaView:MetaPerformanceView|null;metaLoading:boolean;metaFailed:boolean;onMetaRange?:(from:string,to:string)=>void}){
   const {current}=data;
   const cohorts:[DashboardWord,number][]=[['completedWindow',current.mature],['paidInTime',current.paidWithinWindow],['observing',current.observing]];
   return <>
+    {canReview&&<ChannelReview key={data.asOf} from={data.period.from} to={data.period.to} lang={lang} isLight={isLight}/>}
     <AcquisitionTraffic data={data.traffic} t={t} filtered={filtered}/>
     {data.intentJourney&&<EnrollmentIntentJourney data={data.intentJourney} lang={lang} isLight={isLight}/>}
     <AcquisitionEnrollmentFunnel data={data.enrollmentFunnel} t={t} lang={lang} filtered={filtered}/>
@@ -1431,7 +1433,7 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
 
   function panels(data:DashboardSnapshot){
     if(topic==='acquisition')return <Acquisition data={data} t={t} lang={lang} isLight={isLight} filtered={Boolean(filter.level||filter.format)}
-      canManageCampaigns={sections.marketing} metaToday={dashboardDate(Date.now())} metaView={metaView} metaLoading={metaLoading} metaFailed={metaFailed} onMetaRange={queryMeta}/>;
+      canReview={sections.operations} canManageCampaigns={sections.marketing} metaToday={dashboardDate(Date.now())} metaView={metaView} metaLoading={metaLoading} metaFailed={metaFailed} onMetaRange={queryMeta}/>;
     if(topic==='sales')return <><CrmSalesDailyReport query={query} revision={revision} lang={lang}/><AdminDisclosure heading={lang==='zh'?'既有销售与跟进分析':lang==='id'?'Analisis penjualan yang ada':'Existing sales and follow-up analysis'} density="compact"><Sales data={data} t={t}/></AdminDisclosure></>;
     if(topic==='classes')return <Classes data={data} filter={filter} t={t} lang={lang} onNavigate={onNavigate}/>;
     if(topic==='finance')return <Finance key={query} data={data} filter={filter} lang={lang} t={t} onNavigate={onNavigate}/>;

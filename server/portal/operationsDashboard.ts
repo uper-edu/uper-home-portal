@@ -1,5 +1,5 @@
-import {readJourneyReport} from './journeyReport.ts';
-import {journeySegments} from '../../src/utils/journeyReport.ts';
+import {readChannelReview,readJourneyReport} from './journeyReport.ts';
+import {reviewStages,reviewChannels,journeyDrillSegments} from '../../src/utils/journeyReport.ts';
 import {journeyCreative,journeyCreativePreview,journeyAdBreakdown} from './metaAdsPerformance.ts';
 import {reportFailure} from '../failures.ts';
 import {readOrderProgress} from './enrollmentOrderProgress.ts';
@@ -658,6 +658,22 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
     if(reportTopic==='acquisition'&&dashboardScopes(actor).marketing)await ensureMetaPerformanceSnapshots(filters,now,metaRange??metaPerformanceDefaultRange(now));
     r.set('Cache-Control','private, no-store').json(await tx(c=>readOperationsDashboardSnapshot(c,actor,filters,now,reportTopic,metaRange??metaPerformanceDefaultRange(now))));
   }));
+  app.get('/api/crm/operations-dashboard/journey-review',wrap(async(q,r)=>{
+    const actor=await staff(q,'crm.read');
+    if(!dashboardScopes(actor).operations)invalid('dashboard_forbidden',403);
+    r.set('Cache-Control','private, no-store');
+    const params=new URL('http://localhost'+q.originalUrl).searchParams,now=Date.now();
+    const from=params.get('from')??'',to=params.get('to')??'';
+    try{metaPerformanceSelection(from,to,now);}catch{invalid('dashboard_invalid_period');}
+    const channel=reviewChannels.find(c=>c===params.get('channel'));
+    const segment=reviewStages.find(s=>s===params.get('segment'));
+    const days=Number(params.get('days')??7),page=Number(params.get('page')??0);
+    if([...params.keys()].some(k=>!['from','to','days','page','channel','segment'].includes(k)||params.getAll(k).length>1)
+      ||![7,30].includes(days)||!Number.isSafeInteger(page)||page<0||page>1000
+      ||((params.has('channel')||params.has('segment'))&&(!channel||!segment)))invalid('dashboard_invalid_filters');
+    const env=trafficEnvironment(process.env.PORTAL_ENV??'dev');
+    r.json(await tx(c=>readChannelReview(c,env,{from,to},{days:days as 7|30,segment,channel,page},now)));
+  }));
   app.get('/api/crm/operations-dashboard/journey',wrap(async(q,r)=>{
     const actor=await staff(q,'crm.read');
     if(!dashboardScopes(actor).marketing)invalid('dashboard_forbidden',403);
@@ -667,7 +683,7 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
     try{metaPerformanceSelection(from,to,now);}catch{invalid('dashboard_invalid_period');}
     const env=trafficEnvironment(process.env.PORTAL_ENV??'dev');
     const adId=params.get('ad')||undefined,days=Number(params.get('days')??7),page=Number(params.get('page')??0);
-    const segment=journeySegments.find(key=>key===params.get('segment'));
+    const segment=journeyDrillSegments.find(key=>key===params.get('segment'));
     const mode=params.get('mode')??'crm';
     if([...params.keys()].some(key=>params.getAll(key).length>1)||!['crm','placements','creative','preview'].includes(mode)||![7,30].includes(days)||!Number.isSafeInteger(page)||page<0||page>1000||
       (params.has('segment')&&(!segment||!adId))||(mode!=='crm'&&!adId))invalid('dashboard_invalid_filters');

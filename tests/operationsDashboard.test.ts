@@ -310,7 +310,16 @@ test('dashboard routes reject unauthorized aggregate and financial reads before 
   mountOperationsDashboard(app,handler=>handler,async()=>actor);
   const res={} as Response;
   await assert.rejects(handlers.get('/api/crm/operations-dashboard')!({} as Request,res),{status:403});
+  const review=handlers.get('/api/crm/operations-dashboard/journey-review')!;
+  await assert.rejects(review({} as Request,res),{status:403});
   const journey=handlers.get('/api/crm/operations-dashboard/journey')!;
+  actor={...manager,permissions:['crm.read','crm.operations.manage']};
+  await assert.rejects(journey({} as Request,res),{status:403});
+  for(const query of ['segment=consultedOnly','channel=web','channel=web&segment=linkedOrders','mode=creative','page=-1','days=17']){
+    const originalUrl='/api/crm/operations-dashboard/journey-review?from=2025-01-01&to=2025-01-02&'+query;
+    await assert.rejects(review({originalUrl} as Request,{set(){}} as unknown as Response),{status:400});
+  }
+  actor=sales;
   await assert.rejects(journey({} as Request,res),{status:403});
   actor={...manager,permissions:['crm.read','campaigns.manage'],grants:{'crm.read':['all'],'campaigns.manage':['own']}};
   await assert.rejects(journey({} as Request,res),{status:403});
