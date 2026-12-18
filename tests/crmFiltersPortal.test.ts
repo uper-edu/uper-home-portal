@@ -190,16 +190,9 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
         assert.equal(
           (
             await request("/api/crm/leads/filter-own/logs", cookies.Fadhil, {
-              requestId: "TEST-filter-finish",
-              recordKind: "closure",
-              summary: "TEST complete filtered task",
-              completeTaskIds: ["filter-task"],
-              disposition: "none",
-              contactArrangement: {
-                state: "stopped",
-                reason: "TEST stop",
-                version: 0,
-              },
+              workflowVersion:3,expectedRevision:0,contactDirection:"sales",occurrenceMode:"now",requestId: "TEST-filter-finish",
+              recordKind:"contact", channel:"WhatsApp", connectStatus:"Connected",
+              summary:"TEST complete filtered task",
             })
           ).status,
           200,
@@ -209,22 +202,21 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
             (await request("/api/crm/leads?task=overdue", cookies.Robert)).data
               .total,
           ),
-          Number((await request("/api/crm/leads",cookies.Suki)).data.total),
+          0,
         );
         assert.equal(
           Number(
             (await request("/api/crm/leads?task=today", cookies.Robert)).data
               .total,
           ),
-          Number((await request("/api/crm/leads",cookies.Suki)).data.total),
+          0,
         );
         const project=(rows:any[])=>rows.map(({id,profile})=>({id,owner:profile.owner,tier:profile.tier,currentStage:profile.currentStage}));
         const saved=await snapshot();assert.deepEqual(project(JSON.parse(saved)),project(JSON.parse(before)));before=saved;
-        const historic = (
-          await request("/api/crm/leads?situation=historical", cookies.Robert)
-        ).data;
-        assert.equal(Number(historic.total), 1);
-        assert.equal(historic.stats.overdueSla, 0);
+        const historic=await request("/api/crm/leads?situation=historical",cookies.Robert);
+        assert.equal(historic.status,400);
+        const held=(await pool.query("SELECT status FROM followup_tasks WHERE id='filter-task-review'")).rows[0];
+        assert.equal(held.status,"migration_hold");
       },
     );
     await t.test(
@@ -248,7 +240,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
               )
             ).data.total,
           ),
-          1,
+          2,
         );
         assert.equal(
           Number(

@@ -248,7 +248,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
       [
         name,
         oldHashes[name],
-        JSON.stringify(roles),
+        JSON.stringify(roles.filter(role=>role!=="access_admin")),
         JSON.stringify(
           roles.includes("crm_leader" as never)
             ? ["sales", "ops", "supervisors"]
@@ -298,6 +298,15 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   }
   async function login(name: string, password = name) {
     return request("/api/crm/auth/login", "", { loginId: name, password });
+  }
+  async function activate(name:string,password:string) {
+    const first=await login(name,password);
+    assert.equal(first.data.employee.passwordChangeRequired,true);
+    const changed=await request("/api/crm/auth/password",first.cookie,{
+      currentPassword:password,newPassword:password+"-Aa1!",
+    });
+    assert.equal(changed.status,200,JSON.stringify(changed.data));
+    return login(name,password+"-Aa1!");
   }
   let admin = (await login("Robert")).cookie;
   const sales = (await login("Fadhil")).cookie,
@@ -415,7 +424,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           ).status,
           200,
         );
-        const cookie = (await login("TESTDelegated", "TEST-delegated-password"))
+        const cookie = (await activate("TESTDelegated", "TEST-delegated-password"))
           .cookie;
         assert.equal(
           (
@@ -525,7 +534,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
             ],
           );
         }
-        const cookie = (await login("TESTInquiry", "TEST-inquiry-password"))
+        const cookie = (await activate("TESTInquiry", "TEST-inquiry-password"))
           .cookie;
         const result = await request("/api/staff/submissions", cookie);
         assert.equal(result.status, 200);
@@ -583,7 +592,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
         });
         assert.equal(create.status, 200);
         userId = create.data.user.id;
-        const auth = await login("testscoped", "TEST-password-2026");
+        const auth = await activate("testscoped", "TEST-password-2026");
         assert.equal(auth.status, 200);
         userCookie = auth.cookie;
         assert.equal(auth.data.employee.roles.includes("sales"), false);
@@ -729,7 +738,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           401,
         );
         await initializeLocalAccounts();
-        const updated = (await login("TESTScoped", "TEST-password-2026")).data
+        const updated = (await login("TESTScoped", "TEST-password-2026-Aa1!")).data
           .employee;
         assert.deepEqual(updated.permissions, []);
         assert.deepEqual(
@@ -764,7 +773,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           200,
         );
         assert.equal(
-          (await login("TESTScoped", "TEST-password-2026")).status,
+          (await login("TESTScoped", "TEST-password-2026-Aa1!")).status,
           401,
         );
         assert.equal(

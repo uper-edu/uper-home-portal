@@ -67,7 +67,9 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
   const [schema,system,accounts,threads]=await Promise.all(files.map(file=>readFile(join(root,'sql',file),'utf8')));
   const startupIncrements=await Promise.all(manualStartupReleaseVersions.map(version=>
     readFile(join(root,'releases',version,'test','sql','full.sql'),'utf8')));
-  const remarkIncrement=startupIncrements.at(-1);
+  const remarkIndex=manualStartupReleaseVersions.indexOf('v20261208193124');
+  assert.ok(remarkIndex>=0);
+  const remarkIncrement=startupIncrements[remarkIndex];
   const forward="SET @uper_threads_direction='forward';\n"+threads;
   const reverse="SET @uper_threads_direction='reverse';\n"+threads;
   const sha=value=>createHash('sha256').update(value).digest('hex');
@@ -284,7 +286,8 @@ test('manual empty MySQL bootstrap, recovery and academic permissions',{
   assert.equal(persisted(primary),initial);
 
   await t.test('manual remark migration refuses schema drift and keeps historical records on replay',async()=>{
-    for(const increment of startupIncrements.slice(0,-1))run(primary,increment);
+    // Leave only the payment remark migration absent, so its own startup guard is reached.
+    for(const [i,increment] of startupIncrements.entries())if(i!==remarkIndex)run(primary,increment);
     await refuses(/missing or incompatible table enrollment_receipt_evidences/);
     await useSchema(primary);
     await admin.query('ALTER TABLE enrollment_orders ADD INDEX enrollment_order_payment_remark (id)');

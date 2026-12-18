@@ -22,15 +22,15 @@ test(
       await import("../server/campaignStorage.ts");
     try {
       assert.deepEqual(loadCampaigns(), []);
-      assert.equal(
-        (await pool.query("SELECT id FROM trial_campaigns")).rows.length,
-        0,
+      assert.deepEqual(
+        (await pool.query("SELECT id FROM trial_campaigns ORDER BY id")).rows.map(row=>row.id),
+        ["organic", "social-bio"],
       );
       const created = await saveCampaign({name: "TEST empty", savePhase: "basics", requestId: "TEST-empty-create"}, {kind: "create"});
       await deleteCampaign(created.id);
-      assert.equal(
-        (await pool.query("SELECT id FROM trial_campaigns")).rows.length,
-        0,
+      assert.deepEqual(
+        (await pool.query("SELECT id FROM trial_campaigns ORDER BY id")).rows.map(row=>row.id),
+        ["organic", "social-bio"],
       );
       assert.deepEqual(loadCampaigns(), []);
     } finally {

@@ -331,7 +331,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
               "/api/crm/leads/account-legacy",
               cookies.Suki,
               "PATCH",
-              { currentStage: "Contacted", expectedStage:"New",stageReason:"TEST confirmed conversation" },
+              { communicationLanguage:"zh" },
             )
           ).status,
           200,
@@ -340,7 +340,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           "/api/crm/leads/account-b",
           cookies.Robert,
           "PATCH",
-          { owner: "Tester" },
+          {owner:"Tester",expectedOwner:"Zainul",expectedOwnerChangedAt:null,ownerChangeRequestId:crypto.randomUUID(),ownerChangeReason:"TEST transfer"},
         );
         assert.equal(r.status, 200);
         assert.equal(r.data.lead.owner, "Tester");
@@ -392,7 +392,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           cookies.Fadhil,
           "POST",
           {
-            requestId: "TEST-actor",
+            workflowVersion:3,expectedRevision:0,contactDirection:"sales",occurrenceMode:"now",requestId: "TEST-actor",
             recordKind: "contact",
             connectStatus: "Connected",
             channel: "WhatsApp",
@@ -637,7 +637,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
               cookies.Fadhil,
               "POST",
               {
-                requestId: "TEST-claimed",
+                workflowVersion:3,expectedRevision:0,contactDirection:"sales",occurrenceMode:"now",requestId: "TEST-claimed",
                 recordKind: "contact",
                 connectStatus: "Connected",
                 channel: "WhatsApp",
@@ -653,14 +653,15 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
         assert.equal(
           (await request("/api/crm/leads", cookies.Fadhil)).data.leads.find(
             (l: any) => l.id === "account-unassigned",
-          ).attention.latest.source,
-          "crm_assignment",
+          ).owner,
+          "Fadhil",
         );
         const event = (
           await pool.query(
-            "SELECT id FROM outbox WHERE lead_id='account-unassigned' AND NULLIF(JSON_UNQUOTE(JSON_EXTRACT(payload,'$.assignmentChanged')),'null')='true' ORDER BY created_at DESC LIMIT 1",
+            "SELECT id,payload FROM outbox WHERE lead_id='account-unassigned' AND NULLIF(JSON_UNQUOTE(JSON_EXTRACT(payload,'$.assignmentChanged')),'null')='true' ORDER BY created_at DESC LIMIT 1",
           )
         ).rows[0];
+        assert.equal(event.payload.source,"crm_assignment");
         assert.deepEqual(
           (
             await pool.query(

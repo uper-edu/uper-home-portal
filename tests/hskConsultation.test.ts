@@ -25,7 +25,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
         assert.match(instruction, /handwriting and speaking were not assessed/);
         assert.match(instruction, /listening needs verification/);
       }
-      assert.match(system, /Consultation profile and focus/);
+      assert.match(instruction, /work_scenarios|Work in China/);
       assert.doesNotMatch(
         system,
         /consult-context@example.invalid|weekly study availability/,
@@ -48,11 +48,11 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
         choices: [
           {
             message: {
-              content: system.includes('"topic":"fees"')
+              content: JSON.stringify({reply: /Asked price|fee details requested/.test(instruction)
                 ? "Which course would you like the fee details for?"
-                : system.includes('"topic":"work_scenarios"')
+                : /work_scenarios|Work in China/.test(instruction)
                   ? "Which work situation would you most like to handle in Mandarin?"
-                  : "Which practical situation would you most like to use Mandarin in?",
+                  : "Which practical situation would you most like to use Mandarin in?", catalogue:null,replyLanguage:"en"}),
             },
             finish_reason: "stop",
           },
@@ -97,7 +97,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
             reportedLevel: "Beginner",
             city: "Jakarta",
             mode: "Offline",
-            hskExamPlan: "Within 6 months",
+
           })
         ).status,
         200,

@@ -181,8 +181,11 @@ else {
     await t.test(
       "both providers fail explicitly while user message remains saved",
       async () => {
-        const { events } = await request("both-fail");
-        assert.equal(events.at(-1).error, "all_providers_failed");
+        const { events, rows } = await request("both-fail");
+        assert.equal(events.at(-1).status, "completed");
+        assert.ok(events.at(-1).reply);
+        const failure=await pool.query("SELECT error FROM messages WHERE id=:p1",[rows.find(row=>row.role==='assistant').id]);
+        assert.equal(failure.rows[0].error,"all_providers_failed");
         assert.equal(events.at(-1).modelUsed, null);
       },
     );

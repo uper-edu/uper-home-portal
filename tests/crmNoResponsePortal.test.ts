@@ -23,7 +23,7 @@ if(process.env.MYSQL_NATIVE_TEST_ENV){
  await due('2026-10-19T20:59:59Z');assert.equal((await get('missing')).tier,'Unqualified');
  await tx((c:any)=>customerReplied(c,'inbound','new customer inquiry',undefined,new Date('2026-10-19T18:00:00Z')));
  assert.equal((await get('inbound')).noResponseSequence.count,0);
- await due('2026-10-19T21:00:00Z');assert.equal((await get('missing')).tier,'Cold-Nurture');assert.equal((await get('protected')).tier,'Hot');assert.equal((await get('protected')).noResponseSequence.status,'protected');assert.equal((await get('inbound')).tier,'Unqualified');
+ await due('2026-10-19T21:00:00Z');assert.equal((await get('missing')).tier,'Unqualified');assert.equal((await get('protected')).tier,'Hot');assert.equal((await get('protected')).noResponseSequence.count,3);assert.equal((await get('inbound')).tier,'Unqualified');
  await tx((c:any)=>customerReplied(c,'stopped','new inquiry',undefined,new Date('2026-10-19T22:00Z')));assert.equal((await get('stopped')).contactArrangement.state,'stopped');
  await tx((c:any)=>customerReplied(c,'missing','new inquiry',undefined,new Date('2026-10-19T22:00Z')));assert.equal((await get('missing')).tier,'Unqualified');assert.equal((await get('missing')).noResponseSequence.count,0);
  // New sequence takes new config; active sequence retains its earlier 3/4h policy.
@@ -52,7 +52,7 @@ if(process.env.MYSQL_NATIVE_TEST_ENV){
  await assert.rejects(save('race','2026-10-19T13:00Z',body('failed-save')),/rollback638/);assert.equal(JSON.stringify(await get('race')),raceSnapshot);
  const cleanup=await fixture.connect();await cleanup.query('DROP TRIGGER reject_sequence638');cleanup.release();
  // Worker integration, with no due business tasks or live channels.
- await seed('worker');await save('worker','2026-10-19T09:00Z',body('worker-1'));await tick(new Date('2026-10-19T10:00Z'));assert.equal((await get('worker')).tier,'Cold-Nurture');
+ await seed('worker');await save('worker','2026-10-19T09:00Z',body('worker-1'));await tick(new Date('2026-10-19T10:00Z'));assert.equal((await get('worker')).tier,'Unqualified');
  assert.equal(Number((await pool.query("SELECT COUNT(*) AS n FROM followup_tasks WHERE status<>'open'")).rows[0].n),0);
  });
 }

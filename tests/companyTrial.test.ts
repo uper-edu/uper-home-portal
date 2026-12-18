@@ -13,6 +13,7 @@ import mysql from 'mysql2/promise';
 import {parse as parseEnvironment} from 'dotenv';
 import {companyConfiguration,companyOrigin,exactPrivateProxy,productionConfiguration,productionOrigin} from '../server/companyTrial.ts';
 import {configureAccessTransport} from '../server/portal/accessTransport.ts';
+import {applyManualSchema} from './helpers/mysql.mjs';
 import {openTrialDatabase} from '../cloud/mysql/database.mjs';
 import {resolveMetadata,publicPages} from '../src/utils/siteMetadata.ts';
 import {acquireCompanyRuntimeLease,companyRuntimeLock} from '../cloud/mysql/company-maintenance.mjs';
@@ -73,7 +74,12 @@ test('company browser metadata stays noindex across public pages and all three l
 async function freePort(){const s=net.createServer();s.listen(0,'127.0.0.1');await new Promise<void>(r=>s.once('listening',r));const port=(s.address() as any).port;await new Promise<void>(r=>s.close(()=>r()));return port;}
 async function stop(child:any){if(!child||child.exitCode!==null)return;const done=new Promise<void>(r=>child.once('exit',()=>r()));child.kill('SIGTERM');await Promise.race([done,new Promise<void>(r=>setTimeout(()=>{child.kill('SIGKILL');r();},10000).unref())]);}
 if(process.env.MYSQL_NATIVE_TEST_ENV)await test('company packaged application: independent MySQL TLS, canonical HTTPS proxy, permissions and notification closure',{timeout:120000},async t=>{
- execFileSync(process.execPath,['scripts/build-company-trial.mjs','.local-backups/company-trial-20261014/package'],{stdio:'ignore'});
+ let prepared=false;
+ try {
+  try {await fs.copyFile('.env.test.example','.env.test',fs.constants.COPYFILE_EXCL);prepared=true;}
+  catch(error:any){if(error.code!=='EEXIST')throw error;}
+  execFileSync(process.execPath,['scripts/build-company-trial.mjs','.local-backups/company-trial-20261014/package']);
+ } finally {if(prepared)await fs.unlink('.env.test');}
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'uper-company-'));await fs.chmod(dir,0o700);
  let daemon:any,app:any,proxy:any,db:any,portalPool:any,appLog:any;
  const caKey=path.join(dir,'ca-key.pem'),caCert=path.join(dir,'ca.pem');
@@ -98,6 +104,7 @@ if(process.env.MYSQL_NATIVE_TEST_ENV)await test('company packaged application: i
  await root.query('CREATE DATABASE '+name+' CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin');
  await root.query("CREATE USER 'trial'@'localhost' IDENTIFIED BY ? REQUIRE SSL",[password]);
  await root.query("GRANT ALL ON "+name+".* TO 'trial'@'localhost'");await root.end();
+ applyManualSchema(socket,name,"test");
  const users=['Suki','Robert','Fadhil','Zainul','Wigar','Tester','Fenny','Ethan','Monite'],passwords=Object.fromEntries(users.map(u=>[u,'TEST-'+u+'-'+crypto.randomBytes(10).toString('hex')]));
  const initial=path.join(dir,'initial.json');await fs.writeFile(initial,JSON.stringify(passwords),{mode:0o600});
  const env:any={...process.env,...valid,PORTAL_ENV:'test',PORTAL_ENV_SOURCE:'injected',PORT:String(appPort),ACCESS_TRUSTED_PROXIES:'127.0.0.1',MYSQL_CA_PEM:await fs.readFile(caCert,'utf8'),MYSQL_TRIAL_URL:`mysql://trial:${password}@localhost:${sqlPort}/${name}`,TRIAL_FRONTEND_DIRECTORY:path.resolve('.local-backups/company-trial-20261014/package/web'),ACCESS_INITIAL_PASSWORDS_FILE:initial,PORTAL_ENROLLMENT_SIMULATION_DATABASE:name};
@@ -111,6 +118,11 @@ if(process.env.MYSQL_NATIVE_TEST_ENV)await test('company packaged application: i
  await assert.rejects(async()=>{const p=await openTrialDatabase(env);try{await p.query('SELECT 1');}finally{await p.end();}});
  await fs.writeFile(sqlCert.cert,originalCert);await fs.writeFile(sqlCert.key,originalKey);await tlsAdmin.query('ALTER INSTANCE RELOAD TLS');await tlsAdmin.end();
  db=await openTrialDatabase(env);const [ssl]=await db.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'");assert.ok(ssl[0].Value);
+ execFileSync(process.execPath,['--import','tsx','--input-type=module','-e',`
+   import {initializeLocalAccounts} from './server/portal/localAuth.ts';
+   import {pool} from './server/portal/store.ts';
+   await initializeLocalAccounts(); await pool.end();
+ `],{env});
  appLog=await fs.open(path.join(dir,'app.log'),'a',0o600);
  app=spawn(process.execPath,[path.resolve('.local-backups/company-trial-20261014/package/runtime/server.mjs')],{cwd:dir,env,stdio:['ignore',appLog.fd,appLog.fd]});
  for(let n=0;n<100;n++){if(app.exitCode!==null)throw Error('Packaged app exited: '+await fs.readFile(path.join(dir,'app.log'),'utf8'));try{await new Promise<void>((resolve,reject)=>{const s=net.connect(appPort,'127.0.0.1',()=>{s.destroy();resolve();});s.on('error',reject);});break;}catch{await new Promise(r=>setTimeout(r,100));}}
@@ -138,7 +150,7 @@ if(process.env.MYSQL_NATIVE_TEST_ENV)await test('company packaged application: i
   assert.equal(blocked.status,403);
   assert.equal(blocked.data.error,'password_change_required');
   const newPassword = 'TEST-changed-'+crypto.randomBytes(12).toString('hex');
-  assert.equal((await c.call('/api/crm/auth/password',{currentPassword:passwords[id],newPassword})).status,200);
+  assert.equal((await c.call('/api/crm/auth/password',{currentPassword:passwords[id],newPassword,operationId:crypto.randomUUID()})).status,200);
   passwords[id]=newPassword;
  }
  assert.equal((await anon.call('/api/admin/access')).status,401);
@@ -149,14 +161,18 @@ if(process.env.MYSQL_NATIVE_TEST_ENV)await test('company packaged application: i
  const monite=(await manager.call('/api/admin/access')).data.users.find((u:any)=>u.id==='Monite');assert.equal((await manager.call('/api/admin/access/users/Monite/password',{temporaryPassword:'Monite',revision:monite.revision,operationId:crypto.randomUUID(),reason:'TEST retired exception must not allow short password'})).status,400);
  // The API consumes CMS writes through /api/content; authenticated read-only public content stays public.
  const conversation=(await anon.call('/api/portal/conversations',{source:'standalone_chat',campaign:'TEST-company-trial'})).data.conversationId;assert.ok(conversation);
- const reg=await anon.call('/api/portal/register',{fullName:'TEST Company Trial Learner',phone:'000771122',email:'company-trial@example.invalid'});assert.equal(reg.status,200,JSON.stringify(reg.data));const leadId=reg.data.lead.id;
+ const reg=await anon.call('/api/portal/register',{fullName:'TEST Company Trial Learner',phone:'+628127771122',email:'company-trial@example.invalid'});assert.equal(reg.status,200,JSON.stringify(reg.data));const leadId=reg.data.lead.id;
  assert.equal((await sales.call('/api/crm/leads/'+leadId+'/claim',{})).status,200);
  assert.ok([403,404].includes((await other.call('/api/crm/leads/'+leadId)).status));
  assert.equal((await sales.call('/api/crm/leads/'+leadId,{owner:'Wigar'},{method:'PATCH'})).status,403);
  const tasks=(await sales.call('/api/crm/leads/'+leadId+'/tasks')).data;assert.ok(tasks.length);
- const body={requestId:crypto.randomUUID(),recordKind:'contact',channel:'WhatsApp',connectStatus:'No Response',summary:'TEST no response; retain existing arrangement',completeTaskIds:[],disposition:'keep'};
+ const linked=crypto.randomUUID(),firstEvent=crypto.randomUUID();
+ await db.execute("INSERT INTO outbox(id,type,lead_id,payload,processed_at) VALUES(?,'lead.created',?,'{}',UTC_TIMESTAMP(6))",[firstEvent,leadId]);
+ await db.execute("INSERT INTO notification_jobs(id,event_id,rule_id,version,channel,recipient,state,due_at,snapshot) VALUES(?,?,'lead.created',1,'inapp','Fadhil','pending',UTC_TIMESTAMP(6)+INTERVAL 1 day,?)",
+   [linked,firstEvent,JSON.stringify({payload:{taskId:tasks[0].id}})]);
+ const body={workflowVersion:3,expectedRevision:0,contactDirection:'sales',occurrenceMode:'now',requestId:crypto.randomUUID(),recordKind:'contact',channel:'WhatsApp',connectStatus:'No Response',summary:'TEST no response; retain existing arrangement',completeTaskIds:[],disposition:'keep'};
  const saved=await sales.call('/api/crm/leads/'+leadId+'/logs',body);assert.equal(saved.status,200,JSON.stringify(saved.data));assert.equal((await sales.call('/api/crm/leads/'+leadId+'/logs',body)).status,200);
- const [afterTasks]=await db.execute('SELECT id,due_at,status FROM followup_tasks WHERE lead_id=?',[leadId]);assert.equal(afterTasks.length,tasks.length);for(const task of afterTasks){assert.notEqual(task.status,'completed');}
+ const [afterTasks]=await db.execute('SELECT id,due_at,status FROM followup_tasks WHERE lead_id=?',[leadId]);assert.equal(afterTasks.length,tasks.length);for(const task of afterTasks){assert.equal(task.status,'completed');}
  // Direct HTTP or a forged host cannot bypass the canonical HTTPS transport gate.
  const direct=await fetch('http://127.0.0.1:'+appPort+'/api/health');assert.equal(direct.status,403);
  const wrongHost=await fetch('http://127.0.0.1:'+appPort+'/api/health',{headers:{Host:'evil.invalid','X-Forwarded-Proto':'https'}});assert.equal(wrongHost.status,403);
@@ -173,6 +189,7 @@ if(process.env.MYSQL_NATIVE_TEST_ENV)await test('company packaged application: i
  try{for(let i=0;i<4;i++)await tick();}finally{globalThis.fetch=native;}
  const state=async(id:string)=>(await db.execute('SELECT state,attempts,result FROM notification_jobs WHERE id=?',[id]))[0][0];
  assert.equal((await state(inbox)).state,'accepted');assert.equal((await state(simulated)).state,'simulated');assert.equal((await state(missing)).state,'failed');assert.equal((await state(held)).state,'pending');assert.equal(calls,0);
+ await db.execute("INSERT INTO portal_settings(id,value) VALUES('lark_delivery:test',?) ON DUPLICATE KEY UPDATE value=VALUES(value)",[JSON.stringify({enabled:true})]);
  process.env.LARK_GROUP_CRM='https://open.larksuite.com/open-apis/bot/v2/hook/TEST_COMPANY_ONLY';
  await db.execute('UPDATE notification_channels SET config=? WHERE id=?',[JSON.stringify({mode:'live',groupName:'CRM Bot',secretRef:'LARK_GROUP_CRM',signingEnabled:false,maxPerHour:1000}),group]);
 
@@ -184,8 +201,8 @@ if(process.env.MYSQL_NATIVE_TEST_ENV)await test('company packaged application: i
  const [inboxRows]=await db.execute('SELECT id FROM notification_inbox WHERE id=?',[inbox]);assert.equal(inboxRows.length,1);
  const untouchedTask=crypto.randomUUID();await db.execute("INSERT INTO followup_tasks(id,lead_id,kind,status,owner_id,due_at) VALUES(?,?,'booking','open','Fadhil',UTC_TIMESTAMP(6)+INTERVAL 2 day)",[untouchedTask,leadId]);
  const [originalDeadline]=await db.execute('SELECT due_at FROM followup_tasks WHERE id=?',[untouchedTask]);
- const linked=await makeJob('inapp','Fadhil');await db.execute("UPDATE notification_jobs SET due_at=UTC_TIMESTAMP(6)+INTERVAL 1 day,snapshot=JSON_SET(snapshot,'$.payload.taskId',?) WHERE id=?",[tasks[0].id,linked]);
- const closure=await sales.call('/api/crm/leads/'+leadId+'/logs',{requestId:crypto.randomUUID(),recordKind:'closure',summary:'TEST close selected task; retain unrelated booking',completeTaskIds:[tasks[0].id],disposition:'none',contactArrangement:{state:'stopped',reason:'TEST internal verification only',version:0}});assert.equal(closure.status,200,JSON.stringify(closure.data));
+ const closure=await sales.call('/api/crm/leads/'+leadId+'/logs',{workflowVersion:3,expectedRevision:1,requestId:crypto.randomUUID(),recordKind:'internal',summary:'TEST stop; retain unrelated booking',contactState:'stopped',contactReason:'TEST internal verification only'});
+ assert.equal(closure.status,200,JSON.stringify(closure.data));
  assert.equal((await state(linked)).state,'cancelled');
  const [untouched]=await db.execute('SELECT due_at,status FROM followup_tasks WHERE id=?',[untouchedTask]);assert.equal(untouched[0].due_at,originalDeadline[0].due_at);assert.equal(untouched[0].status,'open');
  const backupFile=path.join(dir,'test-backup.sql');const {backup}=await import('../cloud/mysql/backup.mjs');assert.ok((await backup({...env,MYSQL_BIN_DIRECTORY:binary},backupFile)).bytes>0);

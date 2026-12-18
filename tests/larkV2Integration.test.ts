@@ -130,7 +130,7 @@ if(!process.env.MYSQL_NATIVE_TEST_ENV){test('Lark V2 integration requires approv
  await pool.query("UPDATE notification_channels SET config=:p1 WHERE id='qa'",[{mode:'live',encryptedWebhook:syntheticGroupWebhook('qa',process.env.TEST_LARK_V2!)}]);
  globalThis.fetch=async(_url,options)=>{cards.push(JSON.parse(String(options?.body)));return new Response(JSON.stringify({code:0}),{status:200});};
  await tick(new Date('2030-01-06T12:00:00Z'));await tick(new Date('2030-01-06T12:01:00Z'));
- assert.equal(cards.length,1);const text=cards[0].card.elements[0].text.content;assert.ok(text.includes('当日新增客户：1'));assert.ok(text.includes('需求沟通中：1'));assert.ok(text.includes('按本通知规则筛选'));assert.ok(!text.includes('"count"'));
+ assert.equal(cards.length,1);const text=cards[0].card.elements[0].text.content;assert.match(text,/新增客户／商机／申请／订单.{0,20}1 \/ 0 \/ 0 \/ 0/);assert.ok(text.includes('2030-01-06'));assert.ok(!text.includes('"count"'));
  assert.deepEqual((await pool.query('SELECT channel FROM notification_jobs')).rows.map(v=>v.channel),['lark']);
  });
  await test('missing or cross-customer request cannot send the new request card',async()=>{

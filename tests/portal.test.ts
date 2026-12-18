@@ -59,7 +59,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
       await pool.end();
     });
     await t.test(
-      "stable message sequence and retry failed assistant without duplicating user",
+      "provider failure preserves the message, records the error and replays a stable receipt",
       async () => {
         const native = globalThis.fetch;
         let failure = true;
@@ -72,7 +72,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
                   : JSON.stringify({
                       choices: [
                         {
-                          message: { content: "Recovered" },
+                          message: { content: JSON.stringify({reply:"Recovered",catalogue:null,replyLanguage:"en"}) },
                           finish_reason: "stop",
                         },
                       ],
@@ -98,15 +98,14 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
             content: "Retry original message",
             stream: false,
           };
-          assert.equal(
-            (await request("/api/chat", body)).data.error,
-            "all_providers_failed",
-          );
-          failure = false;
-          assert.equal(
-            (await request("/api/chat", body)).data.reply,
-            "Recovered",
-          );
+          const failed=(await request("/api/chat",body)).data;
+          assert.equal(failed.status,"completed");
+          assert.equal(failed.modelUsed,null);
+          assert.ok(failed.reply);
+          const stored=(await pool.query("SELECT error FROM messages WHERE conversation_id=:p1 AND role='assistant'",[conv])).rows;
+          assert.equal(stored[0].error,"all_providers_failed");
+          failure=false;
+          assert.equal((await request("/api/chat",body)).data.reply,failed.reply);
           const rows = (await request("/api/portal/conversations/" + conv)).data
             .messages;
           assert.deepEqual(
@@ -191,7 +190,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
             calls++;
             const count = (
               await pool.query(
-                "SELECT count(*) FROM messages WHERE role='user'",
+                "SELECT COUNT(*) AS count FROM messages WHERE role='user' AND request_id IN ('repeat-1','repeat-2')",
               )
             ).rows[0].count;
             assert.ok(Number(count) > 0);
@@ -200,7 +199,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           if (String(url).includes("api.deepseek.com"))
             return Response.json({
               choices: [
-                { message: { content: "Backup reply" }, finish_reason: "stop" },
+                { message: { content: JSON.stringify({reply:"Backup reply",catalogue:null,replyLanguage:"en"}) }, finish_reason: "stop" },
               ],
             });
           return native(url, opts);
@@ -214,22 +213,25 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           ).data.conversationId;
           const first = await request("/api/chat", {
             conversationId: conv,
-            messageId: "repeat-1",
+            lang:"en",messageId: "repeat-1",
             content: "Same text",
           });
           assert.equal(first.data.modelUsed, "deepseek-v4-pro");
+          const initialCalls=calls;
+          assert.ok(initialCalls>0);
           for (let i = 0; i < 10; i++)
             await request("/api/chat", {
               conversationId: conv,
-              messageId: "repeat-1",
+              lang:"en",messageId: "repeat-1",
               content: "Same text",
             });
+          assert.equal(calls,initialCalls,"retries must not invoke a provider again");
           await request("/api/chat", {
             conversationId: conv,
-            messageId: "repeat-2",
+            lang:"en",messageId: "repeat-2",
             content: "Same text",
           });
-          assert.equal(calls, 2);
+          assert.ok(calls>initialCalls);
           assert.equal(
             Number(
               (
@@ -245,7 +247,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
             (
               await request("/api/chat", {
                 conversationId: conv,
-                messageId: "repeat-1",
+                lang:"en",messageId: "repeat-1",
                 content: "Different",
               })
             ).status,
@@ -259,6 +261,10 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
     await t.test(
       "outbox workers do not duplicate inbox and reading does not complete follow-up",
       async () => {
+        const lid=(await pool.query("SELECT id FROM portal_leads WHERE profile->>'$.email'='test@example.invalid'")).rows[0].id;
+        await pool.query("UPDATE portal_leads SET profile=JSON_SET(profile,'$.owner','test-admin') WHERE id=:p1",[lid]);
+        await pool.query("UPDATE notification_rules SET enabled=true,config=:p1 WHERE id='conversation.updated'",[{...defaults,event:'conversation.updated',channels:['inapp'],recipient:'owner'}]);
+        await pool.query("INSERT INTO outbox(id,type,lead_id,payload) VALUES('TEST-inbox','conversation.updated',:p1,'{}')",[lid]);
         for (let i = 0; i < 10; i++) await tick();
         const inbox = (await request("/api/crm/notifications")).data;
         assert.ok(inbox.length > 0);
@@ -309,7 +315,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
             return new Response(
               "data: " +
                 JSON.stringify({
-                  choices: [{ delta: { content: "COMPLETE" } }],
+                  choices: [{ delta: { content: JSON.stringify({reply:"COMPLETE",catalogue:null,replyLanguage:"en"}) } }],
                 }) +
                 "\n\ndata: [DONE]\n\n",
               { headers: { "content-type": "text/event-stream" } },
@@ -328,7 +334,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
             headers: { cookie, "Content-Type": "application/json" },
             body: JSON.stringify({
               conversationId: conv,
-              messageId: "stream",
+              lang:"en",messageId: "stream",
               content: "Question",
               stream: true,
             }),
@@ -358,7 +364,11 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
     );
     await t.test(
       "Lark HTTP success with business error is failed, timeout is unknown",
-      async () => {
+      async (t) => {
+        const dataset=process.env.TRIAL_DATASET;
+        const previous=globalThis.fetch;
+        t.after(()=>{process.env.TRIAL_DATASET=dataset; globalThis.fetch=previous;});
+        process.env.TRIAL_DATASET="local-crm";
         const native = globalThis.fetch;
         process.env.TEST_LARK =
           "https://open.larksuite.com/open-apis/bot/v2/hook/test";
@@ -393,7 +403,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
               if (scenario === "timeout") throw Error("Timeout");
               return Response.json({ code: 19001 });
             }
-            return native(url, opts);
+            throw Error("Unexpected external request");
           };
           await tick();
           assert.equal(
@@ -452,9 +462,11 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
       },
     );
     await t.test('reading endpoints are gone and customer reads do not change first requirement',async()=>{
-      const lead=(await request('/api/portal/register',{fullName:'Nadia Putri',phone:'+6281234567890',email:'nadia@example.invalid'})).data.lead;
+      const registered=await request('/api/portal/register',{fullName:'Nadia Putri',phone:'+6281234567890',email:'nadia@example.invalid'},'');
+      assert.equal(registered.status,200);
+      const lead=registered.data.lead;
       const before=(await request('/api/crm/leads/'+lead.id+'/tasks')).data;
-      assert.equal((await request('/api/crm/leads/'+lead.id+'/read',{})).status,404);
+      assert.equal((await request('/api/crm/leads/'+lead.id+'/read',{})).status,501);
       const listed=(await request('/api/crm/leads')).data.leads.find((l:any)=>l.id===lead.id);
       assert.ok(!Object.hasOwn(listed.attention,'unreadCount'));
       assert.deepEqual((await request('/api/crm/leads/'+lead.id+'/tasks')).data,before);
@@ -501,7 +513,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
                 readThrough: new Date().toISOString(),
               })
             ).status,
-            404,
+            501,
           );
           assert.equal(
             (await request("/api/crm/tasks/" + taskId + "/complete", {}))
@@ -538,7 +550,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           String(url).includes("api.openai.com")
             ? Response.json({
                 choices: [
-                  { message: { content: "OK" }, finish_reason: "stop" },
+                  { message: { content: JSON.stringify({reply:"OK",catalogue:null,replyLanguage:"en"}) }, finish_reason: "stop" },
                 ],
               })
             : native(url, opts);
@@ -554,7 +566,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
               for (let j = 0; j < 5; j++) {
                 const r = await request("/api/chat", {
                   conversationId: c,
-                  messageId: `load-${i}-${j}`,
+                  lang:"en",messageId: `load-${i}-${j}`,
                   content: "Load",
                 });
                 assert.equal(r.status, 200);

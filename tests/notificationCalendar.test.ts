@@ -91,6 +91,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   const fixture = await setupNativeTest("notificationCalendar");
   process.env.PLATFORM_MODE = "mock";
   const { pool } = await import("../server/portal/store.ts");
+  const {platform}=await import("../server/portal/identity.ts");
   const { mountPortal } = await import("../server/portal/runtime.ts");
   const { tick } = await import("../server/portal/worker.ts");
   const app = express();
@@ -512,6 +513,12 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
         assert.equal(row.connection.status, "simulation");
         assert.equal(row.config.secretRef, undefined);
         assert.equal(row.config.team, undefined);
+        assert.equal((await api("notification-channels/mode-qa",{mode:"live",webhook:"https://example.invalid/forbidden"})).status,403);
+        const authenticate=platform.authenticate.bind(platform);
+        t.mock.method(platform,"authenticate",async (req:any)=>{
+          const e=await authenticate(req);
+          return e && {...e,roles:[...e.roles,"access_admin"],permissions:[...e.permissions,"access.read","access.roles","access.users","access.sessions","access.audit"]};
+        });
         assert.equal(
           (await api("notification-channels/mode-qa", { mode: "live" })).status,
           400,

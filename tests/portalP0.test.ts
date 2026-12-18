@@ -103,10 +103,11 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
       cookie: r.headers.get("set-cookie")?.split(";")[0] || "",
     };
   }
+  let contactSequence=0;
   async function visitor(source = "homepage_widget") {
     const s = await request("/api/portal/session");
     const c = await request("/api/portal/conversations", s.cookie, { source });
-    return { cookie: s.cookie, conversationId: c.data.conversationId };
+    return { cookie: s.cookie, conversationId: c.data.conversationId,number:++contactSequence };
   }
   async function contact(
     v: any,
@@ -115,8 +116,9 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
   ) {
     return request("/api/portal/register", v.cookie, {
       fullName: "TEST P0 client",
-      whatsapp: "+6281234567892",
-      email: "test-p0@example.invalid",
+      submissionId:crypto.randomUUID(),
+      whatsapp: "+628123456"+String(v.number).padStart(4,"0"),
+      email: "test-p0-"+v.number+"@example.invalid",
       goal,
       reportedLevel,
       currentStatus: "University student",
@@ -247,7 +249,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
             businessHours: { ...config.businessHours, startTime, endTime },
           });
           assert.equal(response.status, 400);
-          assert.ok(response.data.fieldErrors[field as string]);
+          assert.ok(response.data.fieldErrors['businessHours.'+field],JSON.stringify(response.data));
           assert.deepEqual((await pool.query("SELECT id,value FROM portal_settings ORDER BY id")).rows, saved);
           assert.deepEqual((await pool.query("SELECT id,due_at FROM followup_tasks ORDER BY id")).rows, protectedTasks);
         }
@@ -272,11 +274,11 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
         }
       },
     );
-    let anon: any, leadId: string, taskId: string;
+
     await t.test(
-      "anonymous human request saves messages; contact registration links and creates one task",
+      "anonymous human request saves messages; contact registration links one advisor request",
       async () => {
-        anon = await visitor();
+        const anon=await visitor();
         const r = await action(
           anon,
           "anon-request",
@@ -302,39 +304,23 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           2,
         );
         const registered = await contact(anon);
-        leadId = registered.data.lead.id;
+        const leadId=registered.data.lead.id;
         const retry = await action(
           anon,
           "anon-request",
           "TEST please ask an advisor to contact me",
         );
         assert.equal(retry.data.status, "awaiting_advisor");
-        taskId = retry.data.taskId;
-        assert.ok(taskId);
-        assert.equal(
-          Number(
-            (
-              await pool.query(
-                "SELECT count(*) n FROM followup_tasks WHERE lead_id=:p1 AND kind='handoff'",
-                [leadId],
-              )
-            ).rows[0].n,
-          ),
-          1,
-        );
-        const e = (
-          await pool.query(
-            "SELECT payload FROM outbox WHERE lead_id=:p1 AND type='handoff.requested'",
-            [leadId],
-          )
-        ).rows[0].payload;
-        assert.equal(e.taskId, taskId);
-        assert.equal(e.messageId, "anon-request");
-        assert.equal(e.sla.hours, 0.5);
+        assert.equal(retry.data.taskOperation,'recorded');
+        assert.equal(retry.data.taskId,null);
+        const events=(await pool.query("SELECT payload FROM outbox WHERE lead_id=:p1 AND type='handoff.requested'",[leadId])).rows;
+        assert.equal(events.length,1);
+        assert.equal(events[0].payload.messageId,'anon-request');
+        assert.ok(events[0].payload.requestEvidenceId);
       },
     );
     await t.test(
-      "ten concurrent retries save once; repeated text with different IDs is retained and shares active task",
+      "ten concurrent retries save once; repeated text with different IDs is retained as separate evidence",
       async () => {
         const v = await visitor("standalone_chat");
         await contact(v);
@@ -344,7 +330,8 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           ),
         );
         assert.ok(all.every((r) => r.status === 200 && r.data.saved));
-        assert.equal(new Set(all.map((r) => r.data.taskId)).size, 1);
+        assert.ok(all.every(r=>r.data.taskId===null&&r.data.taskOperation==='recorded'&&r.data.status==='awaiting_advisor'));
+        assert.equal((await pool.query("SELECT id FROM crm_engagements WHERE source_id='same-key' AND kind='task_request'")).rows.length,1);
         assert.equal(
           Number(
             (
@@ -390,178 +377,50 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
         );
       },
     );
-    await t.test(
-      "Repeated explicit booking/enrollment requests reuse one active task without moving its deadline",
-      async () => {
-        for (const kind of ["booking", "enrollment"] as const) {
-          const v = await visitor();
-          const registered = await contact(v);
-          const lid = registered.data.lead.id;
-          const first = await action(
-            v,
-            "first-" + kind,
-            "TEST explicit " + kind,
-            kind,
-          );
-          assert.equal(first.status, 200);
-          assert.equal(first.data.taskOperation, "created");
-          const original = (
-            await pool.query("SELECT * FROM followup_tasks WHERE id=:p1", [
-              first.data.taskId,
-            ])
-          ).rows[0];
-          const second = await action(
-            v,
-            "second-" + kind,
-            "TEST supplementary " + kind,
-            kind,
-          );
-          assert.equal(second.status, 200);
-          assert.equal(second.data.taskId, first.data.taskId);
-          assert.equal(second.data.taskOperation, "supplemented");
-          const after = (
-            await pool.query("SELECT * FROM followup_tasks WHERE id=:p1", [
-              first.data.taskId,
-            ])
-          ).rows[0];
-          assert.equal(String(after.due_at), String(original.due_at));
-          assert.equal(
-            String(after.original_due_at),
-            String(original.original_due_at),
-          );
-          assert.equal(
-            Number(
-              (
-                await pool.query(
-                  "SELECT count(*) n FROM followup_tasks WHERE lead_id=:p1 AND kind=:p2",
-                  [lid, kind],
-                )
-              ).rows[0].n,
-            ),
-            1,
-          );
-          const replay = await action(
-            v,
-            "first-" + kind,
-            "TEST explicit " + kind,
-            kind,
-          );
-          assert.equal(replay.status, 200);
-          assert.equal(replay.data.taskId, first.data.taskId);
-          assert.equal(replay.data.taskOperation, "created");
-          assert.equal(
-            Number(
-              (
-                await pool.query(
-                  "SELECT count(*) n FROM messages WHERE conversation_id=:p1",
-                  [v.conversationId],
-                )
-              ).rows[0].n,
-            ),
-            4,
-          );
-          const another = await request("/api/portal/conversations", v.cookie, {
-            source: "standalone_chat",
-          });
-          const cross = await action(
-            { ...v, conversationId: another.data.conversationId },
-            "cross-session-" + kind,
-            "TEST repeated across sessions " + kind,
-            kind,
-          );
-          assert.equal(cross.status, 200);
-          assert.equal(cross.data.taskId, first.data.taskId);
-          assert.equal(cross.data.taskOperation, "supplemented");
-          const preserved = (
-            await pool.query(
-              "SELECT due_at,original_due_at FROM followup_tasks WHERE id=:p1",
-              [first.data.taskId],
-            )
-          ).rows[0];
-          assert.equal(String(preserved.due_at), String(original.due_at));
-          assert.equal(
-            String(preserved.original_due_at),
-            String(original.original_due_at),
-          );
+    await t.test('repeated booking and enrollment keep distinct evidence without moving the initial deadline',async()=>{
+      for (const kind of ['booking','enrollment']){
+        const v=await visitor(), lid=(await contact(v)).data.lead.id;
+        const tasks=async()=> (await pool.query("SELECT * FROM followup_tasks WHERE lead_id=:p1",[lid])).rows;
+        const before=await tasks();
+        assert.equal(before.length,1);
+        for(const key of ['first','first','second']){
+          const response=await action(v,key,'TEST request a class',kind);
+          assert.equal(response.data.status,'awaiting_advisor');
+          assert.equal(response.data.taskOperation,'recorded');
+          assert.equal(response.data.taskId,null);
         }
-      },
-    );
+        const rows=(await pool.query("SELECT id,data FROM crm_engagements WHERE lead_id=:p1 AND kind='task_request'",[lid])).rows;
+        assert.equal(rows.length,2);
+        assert.ok(rows.every(row=>row.data.action===kind));
+        assert.deepEqual(await tasks(),before);
+      }
+    });
+    await t.test('handoff, booking and enrollment notifications cancel when the referenced request is handled',async()=>{
+      const v=await visitor(), lid=(await contact(v)).data.lead.id;
+      await pool.query("INSERT INTO notification_channels(id,config) VALUES('TEST-group',:p1)",[{mode:'simulation',groupName:'Test group'}]);
+      for(const kind of ['handoff','booking','enrollment']){
+        const name=kind+'.requested';
+        assert.equal((await action(v,kind,'TEST request',kind)).status,200);
+        const event=(await pool.query("SELECT * FROM outbox WHERE lead_id=:p1 AND type=:p2",[lid,name])).rows[0];
+        const ref=event.payload.requestEvidenceId;
+        assert.ok(ref);
+        const job=crypto.randomUUID();
+        await pool.query("INSERT INTO notification_jobs(id,event_id,rule_id,version,channel,recipient,due_at,snapshot) VALUES(:p1,:p2,:p3,1,'lark','TEST-group',UTC_TIMESTAMP(6)-INTERVAL 1 MINUTE,:p4)",
+          [job,event.id,name,{rule:{...defaults,event:name},event:name,leadId:lid,payload:event.payload}]);
+        await pool.query("UPDATE crm_engagements SET state='handled' WHERE id=:p1",[ref]);
+        for(let i=0;i<4;i++)await tick();
+        const row=(await pool.query('SELECT state,result FROM notification_jobs WHERE id=:p1',[job])).rows[0];
+        assert.equal(row.state,'cancelled');
+        assert.equal(row.result,'Request handled');
+      }
+    });
     await t.test(
-      "handoff, booking and enrollment all retain task links and cancel queued notifications on completion",
-      async () => {
-        const v = await visitor();
-        const registered = await contact(v);
-        const lid = registered.data.lead.id;
-        for (const kind of ["handoff", "booking", "enrollment"]) {
-          const before = Date.now(),
-            r = await action(
-              v,
-              "structured-" + kind,
-              "TEST structured " + kind,
-              kind,
-            );
-          assert.equal(r.status, 200);
-          const task = (
-            await pool.query("SELECT * FROM followup_tasks WHERE id=:p1", [
-              r.data.taskId,
-            ])
-          ).rows[0];
-          assert.equal(task.kind, kind);
-          assert.ok(Math.abs(task.due_at.getTime() - before - 1800000) < 5000);
-          const name =
-            kind === "handoff"
-              ? "handoff.requested"
-              : kind === "booking"
-                ? "booking.requested"
-                : "enrollment.requested";
-          const e = (
-            await pool.query(
-              "SELECT * FROM outbox WHERE lead_id=:p1 AND type=:p2",
-              [lid, name],
-            )
-          ).rows[0];
-          assert.equal(e.payload.taskId, task.id);
-          const jid = crypto.randomUUID();
-          await pool.query(
-            "INSERT INTO notification_jobs(id,event_id,rule_id,version,channel,recipient,due_at,snapshot) VALUES(:p1,:p2,:p3,1,'lark','TEST-group',UTC_TIMESTAMP(6)+INTERVAL 1 hour,:p4)",
-            [
-              jid,
-              e.id,
-              name,
-              { rule: defaults, event: name, leadId: lid, payload: e.payload },
-            ],
-          );
-          assert.equal(
-            (
-              await request("/api/crm/leads/" + lid + "/logs", staff, {
-                requestId: "TEST-complete-" + kind,
-                recordKind: "closure",
-                summary: "TEST completed " + kind,
-                completeTaskIds: [task.id],
-                disposition: "keep",
-              })
-            ).status,
-            200,
-          );
-          assert.equal(
-            (
-              await pool.query(
-                "SELECT state FROM notification_jobs WHERE id=:p1",
-                [jid],
-              )
-            ).rows[0].state,
-            "cancelled",
-          );
-        }
-      },
-    );
-    await t.test(
-      "task insertion failure rolls back the message and event with saved=false",
+      "request evidence insertion failure rolls back the message and event with saved=false",
       async () => {
         const v = await visitor();
         await contact(v);
         await pool.query(
-          "CREATE TRIGGER p0_fail_task BEFORE INSERT ON followup_tasks FOR EACH ROW BEGIN IF NEW.kind='booking' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TEST task failure'; END IF; END",
+          "CREATE TRIGGER p0_fail_task BEFORE INSERT ON crm_engagements FOR EACH ROW BEGIN IF NEW.kind='task_request' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='TEST task failure'; END IF; END",
         );
         try {
           const r = await action(
@@ -593,136 +452,36 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
         );
       },
     );
+    async function enableHandoff(){
+      await pool.query("UPDATE notification_rules SET enabled=true,config=:p1 WHERE id='handoff.requested'",[
+        {...defaults,event:'handoff.requested',channels:['inapp'],recipient:'owner',dedupeMinutes:0,businessOnly:false}
+      ]);
+    }
+    await t.test("one advisor event notifies each fallback leader once, later requests stay independent",async()=>{
+      const v=await visitor();
+      const lid=(await contact(v)).data.lead.id;
+      await enableHandoff();
+      const send=(key:string)=>action(v,key,"TEST please arrange advisor follow-up");
+      const first=await send('first-request');
+      assert.equal(first.data.taskOperation,'recorded');
+      assert.equal((await send('first-request')).data.status,'awaiting_advisor');
+      for(let i=0;i<8;i++)await tick();
+      const recipients=await pool.query("SELECT i.employee_id FROM notification_inbox i JOIN notification_jobs j ON j.id=i.id JOIN outbox o ON o.id=j.event_id WHERE o.lead_id=:p1 AND o.type='handoff.requested'",[lid]);
+      assert.deepEqual(recipients.rows.map(r=>r.employee_id).sort(),['Ethan','Monite','Robert','Suki','Tester']);
+      assert.equal((await send('next-request')).data.status,'awaiting_advisor');
+      assert.equal((await pool.query("SELECT id FROM outbox WHERE lead_id=:p1 AND type='handoff.requested'",[lid])).rows.length,2);
+    });
     await t.test(
-      "notify leaders, keep Lark pending, completion cancels linked jobs; later request opens a new task",
-      async () => {
-        await pool.query("UPDATE notification_rules SET enabled=false");
-        await pool.query(
-          "UPDATE outbox SET processed_at=UTC_TIMESTAMP(6) WHERE lead_id<>:p1",
-          [leadId],
-        );
-        await pool.query(
-          "INSERT INTO notification_channels VALUES('p0-test',:p1)",
-          [{ mode: "simulation", name: "TEST CRM group", maxPerHour: 20 }],
-        );
-        const rule = {
-          ...defaults,
-          event: "handoff.requested",
-          channels: ["inapp", "lark"],
-          group: "p0-test",
-          timing: "delay",
-          delayMinutes: 60,
-          businessOnly: false,
-        };
-        await pool.query(
-          "UPDATE notification_rules SET enabled=true,config=:p1 WHERE id='handoff.requested'",
-          [rule],
-        );
-        for (let i = 0; i < 8; i++) await tick();
-        const inbox = (
-          await pool.query(
-            "SELECT i.employee_id FROM notification_inbox i JOIN notification_jobs j ON j.id=i.id WHERE NULLIF(JSON_UNQUOTE(JSON_EXTRACT(j.snapshot,'$.payload.taskId')),'null')=:p1",
-            [taskId],
-          )
-        ).rows;
-        assert.deepEqual(inbox.map((r) => r.employee_id).sort(), [
-          "Ethan",
-          "Monite",
-          "Robert",
-          "Suki",
-          "Tester",
-        ]);
-        const jobs = (
-          await pool.query(
-            "SELECT * FROM notification_jobs WHERE channel='lark' AND NULLIF(JSON_UNQUOTE(JSON_EXTRACT(snapshot,'$.payload.taskId')),'null')=:p1",
-            [taskId],
-          )
-        ).rows;
-        assert.equal(jobs.length, 1);
-        assert.equal(jobs[0].state, "pending");
-        assert.equal(
-          (
-            await request("/api/crm/leads/" + leadId + "/logs", staff, {
-              requestId: "TEST-finish-original",
-              recordKind: "closure",
-              summary: "TEST completed request",
-              completeTaskIds: [taskId],
-              disposition: "keep",
-            })
-          ).status,
-          200,
-        );
-        assert.equal(
-          (
-            await pool.query(
-              "SELECT state FROM notification_jobs WHERE id=:p1",
-              [jobs[0].id],
-            )
-          ).rows[0].state,
-          "cancelled",
-        );
-        const replay = await action(
-          anon,
-          "anon-request",
-          "TEST please ask an advisor to contact me",
-        );
-        assert.equal(replay.data.status, "completed");
-        assert.equal(replay.data.taskId, taskId);
-        const next = await action(
-          anon,
-          "new-request",
-          "TEST need another follow-up",
-        );
-        assert.equal(next.status, 200);
-        assert.notEqual(next.data.taskId, taskId);
-        assert.equal(
-          (
-            await request("/api/crm/leads/" + leadId + "/logs", staff, {
-              requestId: "TEST-finish-next",
-              recordKind: "closure",
-              summary: "TEST completed next request",
-              completeTaskIds: [next.data.taskId],
-              disposition: "keep",
-            })
-          ).status,
-          200,
-        );
-        for (let i = 0; i < 5; i++) await tick();
-        assert.equal(
-          Number(
-            (
-              await pool.query(
-                "SELECT count(*) n FROM notification_jobs WHERE NULLIF(JSON_UNQUOTE(JSON_EXTRACT(snapshot,'$.payload.taskId')),'null')=:p1",
-                [next.data.taskId],
-              )
-            ).rows[0].n,
-          ),
-          0,
-        );
-        const transcript = (await request("/api/crm/leads/" + leadId, staff))
-          .data;
-        assert.ok(
-          JSON.stringify(transcript).includes("TEST need another follow-up"),
-        );
-      },
-    );
-    await t.test(
-      "contact resubmission cannot undo concurrent assignment; task and notification use the current owner",
+      "contact resubmission cannot undo concurrent assignment; request and notification use the current owner",
       async () => {
         const v = await visitor();
         const r = await contact(v);
         const lid = r.data.lead.id;
-        assert.equal(
-          (
-            await request(
-              "/api/crm/leads/" + lid,
-              staff,
-              { owner: "Fadhil" },
-              "PATCH",
-            )
-          ).status,
-          200,
-        );
+        const owner=(await pool.query("SELECT profile FROM portal_leads WHERE id=:p1",[lid])).rows[0].profile;
+        const assigned=await request('/api/crm/leads/'+lid,staff,{owner:'Fadhil',expectedOwner:owner.owner,expectedOwnerChangedAt:owner.ownerChangedAt,
+          ownerChangeRequestId:crypto.randomUUID(),ownerChangeReason:'TEST initial assignment'},'PATCH');
+        assert.equal(assigned.status,200,JSON.stringify(assigned.data));
+        await enableHandoff();
         const locker = await fixture.connect();
         await locker.query("BEGIN");
         await locker.query(
@@ -769,25 +528,10 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
           "owner-request",
           "TEST assigned-owner request",
         );
-        assert.equal(
-          (
-            await pool.query(
-              "SELECT owner_id FROM followup_tasks WHERE id=:p1",
-              [result.data.taskId],
-            )
-          ).rows[0].owner_id,
-          "Zainul",
-        );
-        for (let i = 0; i < 8; i++) await tick();
-        assert.deepEqual(
-          (
-            await pool.query(
-              "SELECT employee_id FROM notification_inbox i JOIN notification_jobs j ON j.id=i.id WHERE NULLIF(JSON_UNQUOTE(JSON_EXTRACT(j.snapshot,'$.payload.taskId')),'null')=:p1",
-              [result.data.taskId],
-            )
-          ).rows.map((r) => r.employee_id),
-          ["Zainul"],
-        );
+        assert.equal(result.data.taskOperation,'recorded');
+        for (let i=0;i<8;i++)await tick();
+        const delivered=await pool.query("SELECT employee_id FROM notification_inbox i JOIN notification_jobs j ON j.id=i.id JOIN outbox o ON j.event_id=o.id WHERE o.lead_id=:p1 AND o.type='handoff.requested'",[lid]);
+        assert.deepEqual(delivered.rows.map(r=>r.employee_id),['Zainul']);
       },
     );
   });

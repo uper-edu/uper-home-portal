@@ -5,16 +5,18 @@ import {createServer} from 'node:net';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {openTrialDatabase} from '../cloud/mysql/database.mjs';
-import {migrate} from '../cloud/mysql/migrate.mjs';
 import {campaignPromotionPath} from '../src/utils/campaignPromotion';
 import {instagramBioCampaign} from '../src/utils/instagramBioCampaign';
-import {setupNativeTest} from './helpers/mysql.mjs';
+import {prepareNativeStartup,setupNativeTest} from './helpers/mysql.mjs';
 import {disposeNativeTest} from './helpers/disposeNativeTest.mjs';
 
 test('fresh installs and process restarts retire the Instagram Bio seed and preserve historical attribution', {
   skip: !process.env.MYSQL_NATIVE_TEST_ENV,
 }, async () => {
-  const fixture = await setupNativeTest('instagram_bio_startup', {initializeSystemDefaults:true});
+  const fixture = await setupNativeTest('instagram_bio_startup');
+  process.env.PLATFORM_MODE='local';
+  const {pool} = await import('../server/portal/store.ts');
+  await prepareNativeStartup();
   const db = await openTrialDatabase(process.env);
   const campaign = instagramBioCampaign('2026-11-02T00:00:00.000Z');
   campaign.stats.impressions = 17;
@@ -72,7 +74,7 @@ test('fresh installs and process restarts retire the Instagram Bio seed and pres
       })]);
     await db.execute('INSERT INTO campaign_source_reviews(id,raw_code,status,campaign_id,config) VALUES(?,?,?,?,?)',
       ['historical-instagram-source', 'old-instagram-alias', 'linked', campaign.id, '{}']);
-    await migrate(db, fixture.name);
+    for (const link of links) await db.execute('INSERT INTO campaign_promotion_index(p,campaign_id) VALUES(?,?)',[link.id,campaign.id]);
     const before = await historicalRows();
     assert.deepEqual(before.map(rows => rows.length), [1, 3, 1, 1]);
     await withApplication(async () => {
@@ -92,6 +94,7 @@ test('fresh installs and process restarts retire the Instagram Bio seed and pres
     });
   } finally {
     await db.end();
+    await pool.end();
     await disposeNativeTest(fixture);
   }
 });

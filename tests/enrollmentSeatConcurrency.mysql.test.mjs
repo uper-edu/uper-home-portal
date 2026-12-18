@@ -71,7 +71,7 @@ test('one final seat, idempotent reservations and cross-class credit from a veri
     const invoke=async(handler,body={},params={})=>{
       let output;
       const res={set:()=>res,json:value=>{output=value;}};
-      await handler({body,params,headers,protocol:'https',is:type=>type==='application/json',get:name=>headers[name.toLowerCase()]},res);
+      await handler({body,params,headers,protocol:'https',is:type=>[type].flat().includes('application/json'),get:name=>headers[name.toLowerCase()]},res);
       assert.ok(output);
       return output;
     };

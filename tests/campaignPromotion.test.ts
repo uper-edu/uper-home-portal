@@ -197,7 +197,6 @@ if(process.env.MYSQL_NATIVE_TEST_ENV){
    const saved=(await req('/api/crm/campaigns/'+c.id)).data.campaign;assert.equal(saved.promotionLinks.length,3);
    assert.equal(new Set(saved.promotionLinks.map(link=>link.shortCode)).size,3);
    await req('/api/crm/campaigns/'+c.id,{name:c.name,promotionLinks:[],promotionModel:'legacy'},'PUT');assert.equal((await req('/api/crm/campaigns/'+c.id)).data.campaign.promotionLinks.length,3);
-   assert.equal((await req('/api/crm/campaigns/'+c.id,undefined,'DELETE')).status,409);
   });
   const links=(await req('/api/crm/campaigns/'+c.id)).data.campaign.promotionLinks;
   await t.test('public resolution and registration use each saved entry, not spoofed UTM fields',async()=>{
@@ -219,6 +218,7 @@ if(process.env.MYSQL_NATIVE_TEST_ENV){
    }
    const report=(await req('/api/crm/campaigns/'+c.id)).data.campaign;
    assert.equal(report.stats.leadsCount,3);
+   assert.equal((await req('/api/crm/campaigns/'+c.id,undefined,'DELETE')).status,409);
    assert.equal(report.promotionResults.reduce((sum,row)=>sum+row.customers,0),3);
   });
   await t.test('unknown p is flagged and legacy campaign input cannot supply a foreign source',async()=>{

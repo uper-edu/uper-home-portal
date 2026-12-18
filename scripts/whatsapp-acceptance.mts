@@ -42,6 +42,12 @@ const payload=(id:string,sender='ID.synthetic-'+id,time=Date.now())=>({object:'w
   messages:[{id:'wamid.synthetic-'+id,from_user_id:sender,timestamp:String(Math.floor(time/1000)),type:'text',text:{body:'I would like an HSK 1 weekend course.'},
     referral:{source_type:'ad',source_id:'987654321',ctwa_clid:'SYNTHETIC_CLICK_'+id}}],
 }}]}]});
+// Synthetic customers ask for a course, with no opt-out or new follow-up permission.
+const contactReview=async()=>({stop:'none' as const,service:false,followup:'none' as const,evidence:[]});
+async function reviewBeforeReply(conversationId:string){
+  const review=await processWhatsApp({transaction:work=>tx(work),conversationId,contactReview});
+  assert.equal(review?.state,'contact_reviewed');
+}
 let main:any;
 try{
   await test('connection settings default to simulation; no real credentials copied',async()=>{
@@ -76,6 +82,8 @@ try{
   });
   await test('human send is idempotent and simulation does not call the provider',async()=>{
     const input={requestId:randomUUID(),revision:main.revision,text:'TEST human reply'};
+    await assert.rejects(tx(db=>whatsappReply(db,actor(main.owner_id),main.id,{...input,requestId:randomUUID()})),/contact_review_required/);
+    await reviewBeforeReply(main.id);
     const a=await tx(db=>whatsappReply(db,actor(main.owner_id),main.id,input));
     const b=await tx(db=>whatsappReply(db,actor(main.owner_id),main.id,input));
     assert.equal(a.messageId,b.messageId);
@@ -100,7 +108,7 @@ try{
     const row=(await pool.query('SELECT * FROM whatsapp_conversations ORDER BY updated_at DESC LIMIT 1')).rows[0];
     let release!:(value:any)=>void,entered!:(value?:unknown)=>void;
     const ready=new Promise(r=>entered=r),waiting=new Promise<any>(r=>release=r);
-    const processing=processWhatsApp({transaction:work=>tx(work),consult:async()=>{entered();return waiting;}});
+    const processing=processWhatsApp({transaction:work=>tx(work),contactReview,consult:async()=>{entered();return waiting;}});
     await ready;
     await tx(db=>whatsappAction(db,actor('agent-a'),row.id,{requestId:randomUUID(),revision:row.revision,action:'claim'}));
     release({reply:'TEST stale AI answer',humanRequested:false,courseEnquiry:false,stopContact:false,classIds:[],evidenceMessageIds:[]});
@@ -113,7 +121,7 @@ try{
       const inbound=payload(randomUUID());await tx(db=>receiveWhatsApp(db,inbound));
       const outcomes=await Promise.allSettled([
         tx(async db=>{const current=await readWhatsAppSettings(db,true);await saveWhatsAppSettings(db,{...current,mode:round%2?'simulation':'test',testRecipients:[inbound.entry[0].changes[0].value.messages[0].from_user_id]},'synthetic-fixture');}),
-        processWhatsApp({transaction:work=>tx(work),consult:async()=>({reply:'TEST concurrent finalization',humanRequested:false,courseEnquiry:true,stopContact:false,classIds:[],evidenceMessageIds:[]})}),
+        processWhatsApp({transaction:work=>tx(work),contactReview,consult:async()=>({reply:'TEST concurrent finalization',humanRequested:false,courseEnquiry:true,stopContact:false,classIds:[],evidenceMessageIds:[]})}),
         dispatchWhatsApp({transaction:work=>tx(work),request:async()=>{throw Error('No provider while configuration changes');}}),
       ]);
       for(const outcome of outcomes)if(outcome.status==='rejected')throw outcome.reason;
@@ -178,17 +186,19 @@ try{
     const row=(await pool.query('SELECT * FROM whatsapp_conversations ORDER BY updated_at DESC LIMIT 1')).rows[0];
     const claimed=await tx(db=>whatsappAction(db,actor('agent-a'),row.id,{requestId:randomUUID(),revision:row.revision,action:'claim'}));
     const input={requestId:randomUUID(),revision:claimed.revision,text:'TEST'};
+    await reviewBeforeReply(row.id);
     await assert.rejects(tx(db=>whatsappReply(db,actor('agent-a'),row.id,input)),/template_required/);
-    await assert.rejects(tx(db=>whatsappReply(db,actor('agent-a'),row.id,{...input,requestId:randomUUID(),template:{name:'synthetic_help',language:'en',parameters:['TEST']}})),/followup_permission_required/);
+    await assert.rejects(tx(db=>whatsappReply(db,actor('agent-a'),row.id,{...input,requestId:randomUUID(),template:{name:'synthetic_help',language:'en',purpose:'answer',parameters:['TEST']}})),/customer_request_required/);
   });
   await test('unknown delivery is never replayed and a delayed receipt can reconcile it',async()=>{
     await pool.query("UPDATE whatsapp_jobs SET state='done'");await pool.query("UPDATE whatsapp_messages SET state='cancelled' WHERE state='pending'");
-    const p=payload(randomUUID());await tx(db=>receiveWhatsApp(db,p));
-    const row=(await pool.query('SELECT * FROM whatsapp_conversations ORDER BY updated_at DESC LIMIT 1')).rows[0];
-    const sender=p.entry[0].changes[0].value.messages[0].from_user_id;
+    const p=payload(randomUUID());const sender=p.entry[0].changes[0].value.messages[0].from_user_id;
     await tx(async db=>{const settings=await readWhatsAppSettings(db);await saveWhatsAppSettings(db,{...settings,mode:'test',testRecipients:[sender]},'synthetic-fixture');});
+    await tx(db=>receiveWhatsApp(db,p));
+    const row=(await pool.query('SELECT * FROM whatsapp_conversations ORDER BY updated_at DESC LIMIT 1')).rows[0];
     const current=(await pool.query('SELECT revision FROM whatsapp_conversations WHERE id=:p1',[row.id])).rows[0];
     const claimed=await tx(db=>whatsappAction(db,actor('agent-a'),row.id,{requestId:randomUUID(),revision:current.revision,action:'claim'}));
+    await reviewBeforeReply(row.id);
     const message=await tx(db=>whatsappReply(db,actor('agent-a'),row.id,{requestId:randomUUID(),revision:claimed.revision,text:'TEST mock timeout'}));
     let calls=0;const request:typeof fetch=async()=>{calls++;throw Error('Synthetic network loss');};
     assert.equal((await dispatchWhatsApp({transaction:work=>tx(work),request}))?.state,'unknown');
@@ -211,8 +221,8 @@ try{
       await db.query("INSERT INTO enrollment_customer_records(kind,record_id,lead_id,created_at) VALUES('order',:p1,:p2,UTC_TIMESTAMP(6))",[order,person]);
       await db.query("INSERT INTO whatsapp_enrollment_contexts(environment,id,token_hash,conversation_id,class_id,source,expires_at,created_at) VALUES('test',:p1,:p2,:p3,'synthetic-class-a',:p4,TIMESTAMPADD(DAY,7,UTC_TIMESTAMP(6)),UTC_TIMESTAMP(6))",[randomUUID(),waContextHash(token),main.id,{}]);
       await attachWhatsAppEnrollment(db,token,'order',order);
-      assert.equal(Number((await db.query('SELECT COUNT(*) AS n FROM whatsapp_enrollment_links WHERE record_id=:p1',[order])).rows[0].n),0);
-      await db.query("UPDATE enrollment_orders SET class_id='synthetic-class-a' WHERE id=:p1",[order]);
+      const links=(await db.query('SELECT class_id,conversation_id FROM whatsapp_enrollment_links WHERE record_id=:p1',[order])).rows;
+      assert.deepEqual(links,[{class_id:'synthetic-class-b',conversation_id:main.id}]);
       const {recordEnrollmentAttribution}=await import('../server/portal/enrollmentAttribution.ts');
       // Exercise the real order caller, including SAVEPOINT on MySQL's prepared protocol.
       await recordEnrollmentAttribution(db,'order',order,'wa_context='+encodeURIComponent(token));
@@ -260,7 +270,9 @@ try{
     });
     for(const text of ['请介绍HSK 1课程','Please explain the HSK 1 course','Tolong jelaskan kursus HSK 1']){
       const mid=randomUUID();let calls=0;
-      const request:typeof fetch=async(_url,init)=>{calls++;const input=JSON.parse(String(init?.body));assert.match(input.messages[0].content,/Channel: WhatsApp/);assert.match(input.messages[0].content,/publishedClasses/);return Response.json({model:'gpt-6-luna',choices:[{message:{content:JSON.stringify({reply:'TEST UPER AI adviser',humanRequested:false,courseEnquiry:true,stopContact:false,classIds:[],evidenceMessageIds:[mid]})},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:20}});};
+      const request:typeof fetch=async(_url,init)=>{calls++;const input=JSON.parse(String(init?.body));assert.match(input.messages[0].content,/Channel: WhatsApp/);assert.match(input.messages[0].content,/publishedClasses/);return Response.json({model:'gpt-6-luna',choices:[{message:{content:JSON.stringify({reply:'TEST UPER AI adviser',humanRequested:false,courseEnquiry:false,stopContact:false,classIds:[],evidenceMessageIds:[mid],
+        consultation:{version:'consultation-v3',qualification:'qualified',subject:'contact',subjectChanged:false,
+          summary:text,evidence:[{messageId:mid,quote:text}],facts:[],nextAction:'continue',contactInvitation:'none'}})},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:20}});};
       const result=await whatsappConsultation(pool,[{id:mid,direction:'in',kind:'text',body:text}],request);assert.equal(result.courseEnquiry,true);assert.equal(calls,1);assert.equal(result.usage?.[0].input,100);
       await assert.rejects(whatsappConsultation(pool,[{id:mid,direction:'in',kind:'text',body:text}],async()=>Response.json({model:'gpt-6-luna',choices:[{message:{content:JSON.stringify({...result,classIds:['invented-unpublished-class']})},finish_reason:'stop'}]})),/ai_unavailable/);
     }
@@ -293,6 +305,7 @@ try{
     const c=(await pool.query('SELECT * FROM whatsapp_conversations ORDER BY updated_at DESC LIMIT 1')).rows[0];
     const assigned=await tx(db=>whatsappAction(db,manager,c.id,{requestId:randomUUID(),revision:c.revision,action:'assign',ownerId:staff.id}));
     assert.equal(assigned.ownerId,staff.id);
+    await reviewBeforeReply(c.id);
     await tx(db=>whatsappReply(db,staff,c.id,{requestId:randomUUID(),revision:assigned.revision,text:'TEST scoped staff reply'}));
     const revoked={...staff,permissions:['crm.read'],grants:{'crm.read':['all']}};
     await assert.rejects(tx(db=>whatsappAction(db,revoked,c.id,{requestId:randomUUID(),revision:assigned.revision,action:'resume_ai'})),/control_forbidden/);
@@ -320,11 +333,13 @@ try{
   });
   await test('explicit rate rejection retries at most three times; no accepted or unknown send is replayed',async()=>{
     await pool.query("UPDATE whatsapp_messages SET state='cancelled' WHERE state='pending'");
-    const p=payload(randomUUID());await tx(db=>receiveWhatsApp(db,p));const sender=p.entry[0].changes[0].value.messages[0].from_user_id;
-    const c=(await pool.query('SELECT * FROM whatsapp_conversations ORDER BY updated_at DESC LIMIT 1')).rows[0];
+    const p=payload(randomUUID());const sender=p.entry[0].changes[0].value.messages[0].from_user_id;
     await tx(async db=>{const settings=await readWhatsAppSettings(db);await saveWhatsAppSettings(db,{...settings,mode:'test',testRecipients:[sender]},'synthetic-fixture');});
+    await tx(db=>receiveWhatsApp(db,p));
+    const c=(await pool.query('SELECT * FROM whatsapp_conversations ORDER BY updated_at DESC LIMIT 1')).rows[0];
     const current=(await pool.query('SELECT revision FROM whatsapp_conversations WHERE id=:p1',[c.id])).rows[0];
     const claim=await tx(db=>whatsappAction(db,actor('agent-a'),c.id,{requestId:randomUUID(),revision:current.revision,action:'claim'}));
+    await reviewBeforeReply(c.id);
     await tx(db=>whatsappReply(db,actor('agent-a'),c.id,{requestId:randomUUID(),revision:claim.revision,text:'TEST rate-limited reply'}));
     let calls=0;const request:typeof fetch=async()=>{calls++;return Response.json({error:{code:130429}},{status:429});};
     const start=Date.now();for(let n=0;n<4;n++)await dispatchWhatsApp({transaction:work=>tx(work),request,clock:new Date(start+n*600000)});

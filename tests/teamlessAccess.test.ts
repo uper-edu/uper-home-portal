@@ -75,6 +75,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
     t.after(() => pool.end());
     process.env.PLATFORM_MODE = "local";
     await initializeLocalAccounts();
+    await pool.query("DELETE FROM access_state WHERE id='teamless'");
     await pool.query("UPDATE access_roles SET config=:p2 WHERE id=:p1", [
       "sales",
       {

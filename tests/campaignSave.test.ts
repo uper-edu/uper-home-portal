@@ -102,7 +102,7 @@ if (!process.env.MYSQL_NATIVE_TEST_ENV) {
     );
     let original: any;
     await t.test(
-      "server generates the code and binds UTM and draft material links to the committed value",
+      "server generates the code and binds UTM and preserves unbound draft placeholders",
       async () => {
         const assets = synthesizeCampaignAiAssets({ name: "TEST asset" });
         assert.ok(assets.socialCopy.includes("{{campaign_link}}"));
@@ -120,10 +120,9 @@ if (!process.env.MYSQL_NATIVE_TEST_ENV) {
           original.aiAssets.socialCopy,
           original.aiAssets.enAssets.whatsappInvitation,
         ]) {
-          assert.ok(
-            copy.includes("http://localhost:3000/chat?c=" + original.code),
-          );
-          assert.ok(!copy.includes("{{campaign_link}}"));
+          // Drafts keep the placeholder until a specific promotion entry is selected.
+          assert.ok(copy.includes("{{campaign_link}}"));
+          assert.ok(!copy.includes("c=undefined"));
         }
       },
     );

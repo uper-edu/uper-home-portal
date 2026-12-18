@@ -21,6 +21,8 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
     // Representative pre-access fixture: remove every later table before rolling
     // migration metadata back. Keeping a v12 table while declaring v5 is invalid.
     const postV5Tables = [
+      "crm_payment_analytics",
+      "crm_payment_ledgers", "crm_payment_references", "crm_courses", "crm_payment_images",
       "crm_ai_extractions",
       "campaign_source_reviews",
       "crm_facts",
@@ -31,6 +33,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
       "access_roles",
       "access_state",
     ];
+    await source.query('ALTER TABLE cms_media DROP INDEX idx_cms_media_storage, DROP COLUMN storage_type, DROP COLUMN cos_url, DROP COLUMN object_key, DROP COLUMN byte_size, MODIFY COLUMN content MEDIUMBLOB NOT NULL');
     for (const table of postV5Tables) await source.query("DROP TABLE " + table);
     await source.query(
       "ALTER TABLE crm_users DROP COLUMN email_key, DROP COLUMN email, DROP COLUMN access_revision",

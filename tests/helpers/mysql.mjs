@@ -19,8 +19,16 @@ const manualSchemaFiles = [
 export const manualStartupReleaseVersions = [
   'v20261203071737', // Meta conversion schema
   'v20261204205333', // Enrollment intent schema
+  'v20261205032613',
   'v20261205072931', // Guest enrollment schema
+  'v20261206101950',
+  'v20261207042502',
   'v20261208193124', // Enrollment payment remark schema
+  'v20261209091002',
+  'v20261209155407',
+  'v20261211000322',
+  'v20261211060410',
+  'v20261211204926',
 ];
 /** MySQL 8.0 clients (production runs 8.0.44) lack --no-login-paths; newer ones have it. Use it whenever available so
  * ~/.mylogin.cnf cannot change the login of a test client. */
@@ -29,7 +37,7 @@ export function loginPathFlags(client) {
     ? ["--no-login-paths"] : [];
 }
 
-function applyManualSchema(socket, name, environment) {
+export function applyManualSchema(socket, name, environment) {
   const bin = process.env.MYSQL_BIN_DIRECTORY;
   if (!bin)
     throw Error("Native MySQL tests need MYSQL_BIN_DIRECTORY (the mysql client) to apply the manual v20 SQL");

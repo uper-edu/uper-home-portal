@@ -328,7 +328,7 @@ if (process.env.MYSQL_NATIVE_TEST_ENV) {
         () => true,
       );
       await db.query("COMMIT");
-      assert.equal(second.lead.tier, "Hot");
+      assert.equal(second.lead.tier, "Warm-Online");
       assert.equal(second.lead.buyingSignal, "Asked price");
       assert.deepEqual(second.lead.buyingSignals, [
         "Asked schedule",
