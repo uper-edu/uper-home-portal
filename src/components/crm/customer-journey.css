@@ -166,7 +166,9 @@
 .journey-report .journey-adkey .crm-disclosure-heading{color:var(--admin-text);font-size:14px}
 .journey-report .journey-adkey .crm-disclosure-heading:hover{color:var(--admin-action)}
 .journey-age{margin-inline-start:14px;font-size:13px;color:var(--admin-action)}
-.journey-percent{display:inline-block;min-width:52px}
+.journey-grid .journey-basis{display:block;font-size:12px;font-weight:400;margin:2px 0 0}
+.journey-grid:has(.journey-basis) thead th{vertical-align:top}
+.journey-grid:has(.journey-basis) :is(td,th){padding-inline:clamp(8px, .8vw, 14px)}
 .journey-spend{display:block;width:100%;max-width:112px;height:4px;background:var(--admin-border);margin:4px 0 0 auto;border-radius:4px}
 .journey-spend i{display:block;height:100%;background:var(--admin-action);opacity:.72;border-radius:4px}
 .journey-clock{margin:14px 0 6px;display:flex;gap:8px;flex-wrap:wrap}

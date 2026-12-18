@@ -11,7 +11,7 @@ export type JourneyReport={
 export type AdBreakdown={adId:string;publisher:string;position:string;spend:number;impressions:number;clicks:number};
 export type CreativeVersion={adId:string;creativeId:string;hasPreview:boolean;title?:string;body?:string;video:boolean;multiple:boolean};
 
-export const reviewStages=['qualified','consultedOnly','registered','orderedOnly','buyers'] as const;
+export const reviewStages=['acquired','qualified','consultedOnly','registered','orderedOnly','buyers'] as const;
 export const reviewChannels=['whatsapp','web'] as const;
 export type ReviewChannel=typeof reviewChannels[number];
 export type ReviewStage=typeof reviewStages[number];

@@ -1,7 +1,8 @@
 import {ChartNoAxesColumn,Images,ScanSearch,TrendingUp} from 'lucide-react';
+import {AdminCountRate,adminCountRate} from '../admin/AdminCountRate';
 import {AdminDetailTabs} from '../admin/AdminDetailTabs';
 import {useState,useEffect,useId,type ReactNode} from 'react';
-import {reviewStages,type ReviewReport,type JourneyReport,type JourneySegment,type AdBreakdown,type CreativeVersion} from '../../utils/journeyReport';
+import {reviewStages,type ReviewStage,type ReviewReport,type JourneyReport,type JourneySegment,type AdBreakdown,type CreativeVersion} from '../../utils/journeyReport';
 import {metaPerformanceMoney,type MetaPerformanceView} from '../../utils/metaAdsPerformance';
 import {formatCurrency} from '../../utils/currency';
 import {formatCrmOperatingTime} from '../../utils/crmOperatingTime';
@@ -48,6 +49,24 @@ type Row=Props['rows'][number];
 type Match=JourneyReport['ads'][number];
 type SelectDetail=(d:Detail)=>void;
 const percent=(value:number,base:number)=>base?(100*value/base).toFixed(1)+'%':'—';
+// Registration and purchase can bypass consultation, so these are independent shares of new customers.
+const rateBase={
+  qualified:'acquired',registered:'acquired',buyers:'acquired',consultedOnly:'qualified',orderedOnly:'registered'
+} as const;
+type RateStage=keyof typeof rateBase;
+function stageHeading(key:JourneySegment,lang:CrmLanguage){
+  const t=journeyT(lang),names=labels(lang);
+  const basis={acquired:t('占新客','of new','dari pelanggan baru'),qualified:t('占有效咨询','of qualified','dari konsultasi valid'),
+    registered:t('占报名','of registered','dari pendaftar')};
+  return <th key={key} scope="col" data-segment={key}>{names[key]}
+    {key in rateBase&&<small className="journey-basis">{basis[rateBase[key as RateStage]]}</small>}
+  </th>
+}
+function stageValue(row:Record<ReviewStage,number>,key:JourneySegment,count:ReactNode){
+  if(!(key in rateBase))return count;
+  const stage=key as RateStage,base=row[rateBase[stage]];
+  return <AdminCountRate count={row[stage]} base={base}>{count}</AdminCountRate>
+}
 function linkedCount(row:Row,ad:Match,key:JourneySegment,lang:CrmLanguage,onSelect:SelectDetail){
   return ad[key]?<button className="journey-count" type="button" aria-haspopup="dialog"
     aria-label={[row.adName,labels(lang)[key],ad[key]].join(' ')}
@@ -122,15 +141,15 @@ export function JourneyTable({report,data,rows,lang,onSelect,followUp=false}:Pro
   const totalSpend=synced&&rows.every(r=>r.spend!=null)?rows.reduce((v,r)=>v+r.spend!,0)/metaPerformanceMoney:null;
   const costName=t('首购成本','Cost per buyer','Biaya per pembeli');
   const spendName=t('花费','Spend','Biaya');
+  const metric=(key:RateStage)=>[names[key],sum(key),adminCountRate(sum(key),sum(rateBase[key]))];
   const metrics=followUp?[
-    [names.qualified,sum('qualified')],[names.consultedOnly,sum('consultedOnly')],
-    [names.registered,sum('registered')],[names.orderedOnly,sum('orderedOnly')]
+    metric('qualified'),metric('consultedOnly'),metric('registered'),metric('orderedOnly')
   ]:[
     [spendName,totalSpend==null?'—':formatCurrency(totalSpend,lang,data.currency)],
-    [names.acquired,sum('acquired')],[names.buyers,sum('buyers'),percent(sum('buyers'),sum('acquired'))],
+    [names.acquired,sum('acquired')],metric('buyers'),
     [costName,cost(totalSpend,sum('buyers'))]
   ];
-  const columns:readonly JourneySegment[]=followUp?reviewStages:['acquired','returning','buyers'];
+  const columns:readonly JourneySegment[]=followUp?reviewStages:['acquired','returning','qualified','registered','buyers'];
   const pending=(id:string)=>(byId.get(id)?.consultedOnly??0)+(byId.get(id)?.orderedOnly??0);
   const maxSpend=rows.reduce((max,r)=>Math.max(max,r.spend??0),0);
   const sorted=[...rows].sort((a,b)=>followUp?pending(b.adId)-pending(a.adId):(b.spend??-1)-(a.spend??-1));
@@ -143,20 +162,19 @@ export function JourneyTable({report,data,rows,lang,onSelect,followUp=false}:Pro
     {!followUp&&!ready&&<p className="journey-warning">{t('观察期未满或花费未同步，暂不计算 CAC 和 ROAS。','Window open or spend not synced. CAC and ROAS withheld.','Periode belum selesai atau biaya belum sinkron. CAC dan ROAS belum tersedia.')}</p>}
     <p className="journey-muted">{followUp?
       t('按待核对人数排序。两列高亮名单已排除后续完成对应步骤的新客，联系前请核对进展与许可。','Sorted by customers to review. New customers only. Later progress clears each list. Check status and consent before contact.','Diurutkan berdasarkan jumlah yang perlu ditinjau. Khusus pelanggan baru. Periksa progres dan izin sebelum menghubungi.'):
-      t('按花费排序。首购率按新客计算，点击人数查看客户路径。','Sorted by spend. First buyers as a share of new customers. Open counts for journeys.','Urut menurut biaya. Persentase pembeli pertama dari pelanggan baru. Klik jumlah untuk melihat perjalanan.')}</p>
+      t('按花费排序。点击人数查看客户路径。','Sorted by spend. Open counts for journeys.','Urut menurut biaya. Klik jumlah untuk melihat perjalanan.')}</p>
     <div className="journey-scroll" tabIndex={0}><table className="journey-grid">
       <thead><tr><th>{t('广告','Ad','Iklan')}</th>{!followUp&&<th>{spendName}</th>}
-        {columns.map(k=><th key={k} data-segment={k}>{names[k]}</th>)}
+        {columns.map(k=>stageHeading(k,lang))}
         {!followUp&&<><th>{costName}</th>{finance&&<><th>{t('净实收','Net receipts','Bersih')} · IDR</th><th>ROAS</th></>}</>}
       </tr></thead>
       <tbody>{sorted.map(row=>{
         const ad=byId.get(row.adId),spend=row.spend==null?null:row.spend/metaPerformanceMoney;
-        if(!ad)return <tr key={row.adId}><td>{row.adName}</td><td colSpan={followUp||!finance?5:7}>{t('快照已更新，请重新查询','Refresh snapshot','Muat ulang data')}</td></tr>;
+        if(!ad)return <tr key={row.adId}><td>{row.adName}</td><td colSpan={columns.length+(followUp?0:finance?4:2)}>{t('快照已更新，请重新查询','Refresh snapshot','Muat ulang data')}</td></tr>;
         return <tr key={row.adId}>{adCell(row,ad,lang,followUp?undefined:onSelect)}
           {!followUp&&<td>{spend==null?'—':formatCurrency(spend,lang,data.currency)}
             {maxSpend>0&&row.spend!=null&&<span className="journey-spend" aria-hidden="true"><i style={{width:percent(row.spend,maxSpend)}}/></span>}</td>}
-          {columns.map(k=><td key={k} data-segment={k}>{linkedCount(row,ad,k,lang,onSelect)}
-            {!followUp&&k==='buyers'&&ad.acquired>0&&<small className="journey-percent">{percent(ad.buyers,ad.acquired)}</small>}</td>)}
+          {columns.map(k=><td key={k} data-segment={k}>{stageValue(ad,k,linkedCount(row,ad,k,lang,onSelect))}</td>)}
           {!followUp&&<><td>{cost(spend,ad.buyers)}</td>
             {finance&&<><td>{formatCurrency(ad.net!,lang,'IDR')}</td>
               <td>{ready&&data.currency==='IDR'&&spend&&ad.acquired?(ad.net!/spend).toFixed(2)+'×':'—'}</td></>}</>}
@@ -272,22 +290,22 @@ export function ChannelReview({lang,isLight,from,to}:Pick<Props,'lang'|'isLight'
       <AdminSingleSelect label={t('观察期','Window','Periode')} lang={lang} isLight={isLight} value={days} options={['7','30'].map(value=>({label:value+t(' 天内',' days',' hari'),value}))} onChange={v=>{change(v);select(undefined)}}/>
     </div>
     <Read<ReviewReport> review lang={lang} query={query}>{report=>{
-      const counts=(key:'orderedOnly'|'consultedOnly')=>report.channels.reduce((n,r)=>n+r[key],0);
+      const counts=(key:ReviewStage)=>report.channels.reduce((n,r)=>n+r[key],0);
       const rows=[...report.channels].sort((a,b)=>(b.orderedOnly+b.consultedOnly)-(a.orderedOnly+a.consultedOnly));
       return <>
         <div className="journey-kpis journey-review">
           {(['consultedOnly','orderedOnly'] as const).map(k=><div key={k} data-gap>
-            <span>{names[k]}</span><strong>{counts(k)}</strong>
+            <span>{names[k]}</span><strong>{counts(k)}</strong><small>{adminCountRate(counts(k),counts(rateBase[k]))}</small>
             <small>{k==='consultedOnly'?t('核对课程需求和可选时段','Check needs and availability','Cek kebutuhan dan jadwal'):
               t('核对付款、取消和退款记录','Check payments, cancellations and refunds','Cek pembayaran, pembatalan dan pengembalian dana')}</small>
           </div>)}
         </div>
         <div className="journey-scroll" tabIndex={0}><table className="journey-grid">
-          <thead><tr><th>{t('首次渠道','First channel','Kanal awal')}</th>{reviewStages.map(k=><th key={k} data-segment={k}>{names[k]}</th>)}</tr></thead>
+          <thead><tr><th>{t('首次渠道','First channel','Kanal awal')}</th>{reviewStages.map(k=>stageHeading(k,lang))}</tr></thead>
           <tbody>{rows.map(row=><tr key={row.channel}><th scope="row">{channelName(row.channel)}</th>
-            {reviewStages.map(k=><td key={k} data-segment={k}>{row[k]?
+            {reviewStages.map(k=><td key={k} data-segment={k}>{stageValue(row,k,row[k]?
               <button type="button" className="journey-count" aria-haspopup="dialog" aria-label={[channelName(row.channel),names[k],row[k]].join(' ')}
-                onClick={()=>select({ad:row.channel,segment:k,mode:'crm',page:0})}>{row[k]}</button>:0}</td>)}
+                onClick={()=>select({ad:row.channel,segment:k,mode:'crm',page:0})}>{row[k]}</button>:0)}</td>)}
           </tr>)}</tbody>
         </table></div>
         <div className="journey-muted">{t('各阶段按新客进入后所选天数统计。待核对名单排除后来已报名或首购的人。','Stages use the selected window after entry. Later progress clears the review lists.','Tahap dihitung sejak masuk dalam periode pilihan. Progres lanjutan menghapus pelanggan dari daftar terkait.')} · {wib(report.asOf)} WIB</div>

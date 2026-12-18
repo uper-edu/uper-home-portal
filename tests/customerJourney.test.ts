@@ -19,6 +19,7 @@ import {publicOrderSource,readCustomerJourney,matchRecordedAds} from '../server/
 import {projectJourneyReport,readJourneyReport,readChannelReview} from '../server/portal/journeyReport.ts';
 import {whatsAppPublicSource} from '../server/portal/whatsappAttribution.ts';
 import {JourneyTimeline,ReceptionJourney} from '../src/components/crm/CustomerJourney.tsx';
+import {AdminCountRate,adminCountRate} from '../src/components/admin/AdminCountRate.tsx';
 import {JourneyTable} from '../src/components/crm/JourneyReport.tsx';
 import {metaPerformanceMoney,type MetaPerformanceSnapshot} from '../src/utils/metaAdsPerformance.ts';
 import {journeySegments} from '../src/utils/journeyReport.ts';
@@ -291,6 +292,10 @@ test('follow-up lists use customer histories, exclude later progress and keep th
   const html=renderToStaticMarkup(createElement(JourneyTable,{...locale,report:open,followUp:true,
     data:snapshot as any,rows:snapshot.ads as any,onSelect:()=>{}}));
   assert.match(html,/HSK 1 咨询未报名 1/);
+  assert.match(html,/占有效咨询/);assert.match(html,/占报名/);
+  assert.match(html,/咨询未报名 1"[^>]*>1<\/button> <span class="admin-count-rate-share">16.7%/);
+  assert.match(html,/报名未首购 2"[^>]*>2<\/button> <span class="admin-count-rate-share">50.0%/);
+  assert.match(html,/报名 4"[^>]*>4<\/button> <span class="admin-count-rate-share">57.1%/);
   assert.match(html,/HSK 1 报名未首购 2/);
   assert.doesNotMatch(html,/ROAS|净实收|首购成本|广告信息/);
 });
@@ -307,7 +312,31 @@ test('operations review includes non-ad entries once, oldest first and discloses
   }};
   const result=await readChannelReview(db,'dev',{from:snapshot.from,to:snapshot.to},
     {days:7,channel:'whatsapp',segment:'consultedOnly',page:0},base+12*day);
+  assert.deepEqual(result.channels.map(row=>row.acquired),[2,1]);
   assert.equal(result.channels[0].consultedOnly,2);assert.equal(result.channels[1].orderedOnly,1);
   assert.equal(result.total,2);assert.deepEqual(result.members?.map(m=>m.businessNumber),['UP-two','UP-one']);
   assert.doesNotMatch(JSON.stringify(result),/creative|net|adId|headline|source_id|spend|accountId/);
+});
+
+test('shared conversion cells distinguish missing data from zero and preserve the count action',()=>{
+  assert.equal(adminCountRate(0,6),'0.0%');
+  assert.equal(adminCountRate(6,6),'100.0%');
+  assert.equal(adminCountRate(5,15),'33.3%');
+  for(const base of [0,undefined,null,NaN,Infinity,-1])assert.equal(adminCountRate(0,base),'—');
+  assert.equal(adminCountRate(9,2),'—');
+  assert.equal(renderToStaticMarkup(createElement(AdminCountRate,{count:null,base:8})),'—');
+  assert.match(renderToStaticMarkup(createElement(AdminCountRate,{count:0,base:0})),/>0 <span[^>]*>—/);
+});
+
+test('advertising rates share a cell with each count and totals use filtered new customers',()=>{
+  const entries=[entry('one'),entry('two'),entry('three'),entry('four',true,next)];
+  const report=projectJourneyReport(snapshot,{days:7},entries,[order('one','o',1,1,50)],[],base+12*day);
+  const props={...locale,report,data:snapshot as any,onSelect:()=>{}};
+  const render=(rows:any)=>renderToStaticMarkup(createElement(JourneyTable,{...props,rows}));
+  const html=render(snapshot.ads);
+  assert.match(html,/首购<\/span><strong>1<\/strong><small>25.0%/);
+  assert.match(html,/data-segment="buyers"><span class="admin-count-rate"><button[^>]+>1<\/button> <span class="admin-count-rate-share">33.3%<\/span><\/span><\/td>/);
+  assert.match(html,/data-segment="buyers"><span class="admin-count-rate">0 <span class="admin-count-rate-share">0.0%/);
+  assert.match(render([ad]),/首购<\/span><strong>1<\/strong><small>33.3%/);
+  assert.doesNotMatch(html,/净实收 · IDR|<th>ROAS/);
 });

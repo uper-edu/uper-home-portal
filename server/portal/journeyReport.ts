@@ -183,7 +183,9 @@ export async function readChannelReview(db:JourneyDb,env:string,range:{from:stri
   for(const entry of entries.sort((a,b)=>a.at.localeCompare(b.at))){
     if(!entry.newCustomer||!entry.customer||numbers.has(entry.customer)||!(millis(entry.at)<=now))continue;
     numbers.set(entry.customer,entry.businessNumber);
-    recordProgress(groups.get(entry.channel)!,entry.customer,entry.at,filter.days*day,now,
+    const segments=groups.get(entry.channel)!;
+    segments.acquired.set(entry.customer,entry.at);
+    recordProgress(segments,entry.customer,entry.at,filter.days*day,now,
       qualified.get(entry.customer),history.get(entry.customer)??[]);
   }
   return {from:range.from,to:range.to,asOf:new Date(now).toISOString(),days:filter.days,

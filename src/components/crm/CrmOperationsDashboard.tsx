@@ -16,6 +16,7 @@ import {AdminPageAction} from '../admin/AdminPageAction';
 import {AdminRefreshAction} from '../admin/AdminRefreshAction';
 import {AdminSingleSelect} from '../admin/AdminSingleSelect';
 import {MetaAdsSpendDashboard} from './MetaAdsSpendDashboard';
+import {AdminCountRate} from '../admin/AdminCountRate';
 import {ChannelReview} from './JourneyReport';
 import {MetaAdsPerformanceDashboard} from './MetaAdsPerformanceDashboard';
 import {AdminDateField} from '../admin/AdminDateField';
@@ -738,12 +739,12 @@ function AcquisitionEnrollmentFunnel({data,t,lang,filtered}:{data:DashboardEnrol
         {t('enrollmentFunnelMissing')} · {number.format(data.missingSessionViews)}
       </p>}
       {data.campaigns.length>0&&<AdminDisclosure heading={t('enrollmentFunnelByCampaign')} density="compact">
-        <Table headers={[t('source'),t('enrollmentFunnelCampaign'),...steps.map(([,label])=>t(label)),t('tvApplicationRate')]}>
+        <Table headers={[t('source'),t('enrollmentFunnelCampaign'),...steps.map(([,label])=>t(label))]}>
           {data.campaigns.map(row=><tr key={JSON.stringify([row.source,row.medium,row.campaignId||row.campaign])}>
             <th scope="row">{gaSourceTitle(row,t)}</th>
             <td>{[row.campaign,row.campaignId].filter((value,index,values)=>value&&values.indexOf(value)===index).join(' · ')||'—'}</td>
-            {steps.map(([step])=><td key={step}>{number.format(row[step])}</td>)}
-            <td>{row.landed?percent.format(row.started/row.landed):'—'}</td>
+            {steps.map(([step])=><td key={step}>{step==='landed'?number.format(row.landed):
+              <AdminCountRate count={row[step]} base={row.landed}>{number.format(row[step])}</AdminCountRate>}</td>)}
           </tr>)}
         </Table>
         {data.campaignsOmitted>0&&<p className="ops-dash-caption">{t('enrollmentFunnelOmitted')} · {number.format(data.campaignsOmitted)}</p>}
@@ -1151,7 +1152,6 @@ function AcquisitionReservations({outcomes,t,lang,isLight}:{outcomes:DashboardSn
   const [group,setGroup]=useState<'entries'|'languages'>('entries');
   const rows=outcomes[group];
   const languageLabels:Record<string,string>={en:'English',id:'Bahasa Indonesia',zh:'中文'};
-  const rate=new Intl.NumberFormat(languageTag[lang],{style:'percent',maximumFractionDigits:1});
   const observing=rows.reduce((sum,row)=>sum+row.observing,0);
   const timingUnknown=rows.reduce((sum,row)=>sum+row.timingUnknown,0);
   return <Panel title={t('reservationOutcomes')}>
@@ -1161,11 +1161,13 @@ function AcquisitionReservations({outcomes,t,lang,isLight}:{outcomes:DashboardSn
         onChange={value=>setGroup(value==='languages'?'languages':'entries')}/>
     </div>
     {rows.length?<Table headers={[t(group==='entries'?'entry':'reservationLanguage'),t('orders'),t('paymentEligible'),
-      t('proofInWindow'),t('paidAfterProof'),t('paidWithoutPriorProof'),t('sevenDayConversion')]}>
+      t('proofInWindow'),t('paidAfterProof'),t('paidWithoutPriorProof'),t('paidInTime')]}>
       {rows.map(row=><tr key={row.key}>
         <th scope="row">{group==='entries'?entryTitle(row.key,t):languageLabels[row.key]??t('unknownReservationLanguage')}</th>
-        <td>{row.orders}</td><td>{row.eligible}</td><td>{row.proof}</td><td>{row.paidAfterProof}</td><td>{row.paidWithoutPriorProof}</td>
-        <td>{row.eligible?rate.format((row.paidAfterProof+row.paidWithoutPriorProof)/row.eligible):'—'}</td>
+        <td>{row.orders}</td><td>{row.eligible}</td>
+        {(['proof','paidAfterProof','paidWithoutPriorProof'] as const).map(key=>
+          <td key={key}><AdminCountRate count={row[key]} base={row.eligible}/></td>)}
+        <td><AdminCountRate count={row.paidAfterProof+row.paidWithoutPriorProof} base={row.eligible}/></td>
       </tr>)}
     </Table>:<p>{t('noSamples')}</p>}
     <p className="ops-dash-caption">{t('reservationOutcomeBasis')}</p>
