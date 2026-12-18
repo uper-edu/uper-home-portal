@@ -15,18 +15,24 @@ export async function releaseWhatsAppLead(db:any,id:string,clock=new Date()){
   await assertIdentitySalesAllowed(db,lead.id);
   const conversation=(await db.query(`SELECT c.* FROM whatsapp_conversations c JOIN portal_leads l ON l.id=c.lead_id
     WHERE c.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)
-    AND l.profile->>'$.whatsappQualification'='pending_identity' AND l.profile->'$.whatsappEnquiryEvidence' IS NOT NULL
+    AND l.profile->>'$.whatsappQualification'='pending_identity' AND l.profile->>'$.whatsappEnquiryEvidence.conversationId'=c.id
     ORDER BY c.updated_at LIMIT 1`,[waEnvironment(),lead.id])).rows[0];
   if(!conversation)return;
-  await db.query("UPDATE portal_leads SET profile=JSON_SET(profile,'$.whatsappQualification','qualified','$.whatsappQualifiedAt',:p2) WHERE id=:p1",[lead.id,clock.toISOString()]);
-  await queueWhatsAppLead(db,lead.id,conversation,clock);
+  const {readConsultationRecord}=await import('./consultationRecords.ts');
+  const record=await readConsultationRecord(db,'whatsapp',conversation.id,true);
+  if(record?.qualification!=='qualified'||record.data.subject==='uncertain')return;
+  const {recordConsultationAcquisition}=await import('./consultationAcquisition.ts');
+  const occurred=record.first_qualified_at instanceof Date?record.first_qualified_at:crmInstant(String(record.first_qualified_at));
+  if(!occurred||occurred>clock)return;
+  await recordConsultationAcquisition(db,record,conversation,occurred);
+  await db.query("UPDATE portal_leads SET profile=JSON_SET(profile,'$.whatsappQualification','qualified','$.whatsappQualifiedAt',:p2) WHERE id=:p1",[lead.id,lead.profile.whatsappQualifiedAt??occurred.toISOString()]);
 }
 /** The locked customer is the shared qualification key, independent of Meta event spelling. */
-export async function queueWhatsAppLead(db:any,leadId:string,conversation:any,clock=new Date()){
+export async function queueWhatsAppLead(db:any,leadId:string,conversation:any,clock=new Date(),acquisitionId?:string){
   const env=waEnvironment(),settings=await readWhatsAppSettings(db);
   const lead=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1 FOR UPDATE',[leadId])).rows[0];
   if(!lead||lead.profile.identityLifecycle==='pending')return;
-  if(await claimedMetaLead(db,env,leadId,'whatsapp'))return;
+  if(await claimedMetaLead(db,env,leadId,acquisitionId))return;
   const contact=metaContact({email:lead.profile.email,phone:lead.profile.whatsapp,age:lead.profile.age}),external=metaContactId(env,contact);
   let click:string|undefined,clickObservedAt:string|undefined;
   for(const referral of [conversation.source?.last,conversation.source]){

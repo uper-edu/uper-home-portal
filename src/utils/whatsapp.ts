@@ -13,19 +13,26 @@ export type WhatsAppSettings = {
   workerRevision:number;
   revision:number; mode:WhatsAppMode; businessId:string; appId:string; wabaId:string; pageId:string;
   phoneNumberId:string; displayNumber:string; apiVersion:string; testRecipients:string[];
-  messagingDatasetId:string; messagingTestCode:string;
+  messagingDatasetId:string; messagingTestCode:string; adPrefilledMessage:string;
   enrollmentOrigin:string; websiteDestination:'legacy'|'cloud_api'; enrollmentNotices:EnrollmentWhatsAppSettings; aiTemplateSendingEnabled:boolean;
 };
 export const emptyWhatsAppSettings = ():WhatsAppSettings => ({
   workerConcurrency:defaultWorkerConcurrency,
   workerRevision:0,
   revision:0,mode:'simulation',businessId:'',appId:'',wabaId:'',pageId:'',phoneNumberId:'',displayNumber:'',
-  apiVersion:'v27.0',testRecipients:[],messagingDatasetId:'',messagingTestCode:'',
+  apiVersion:'v27.0',testRecipients:[],messagingDatasetId:'',messagingTestCode:'',adPrefilledMessage:'Hi',
   enrollmentOrigin:'https://uperedu.com',websiteDestination:'legacy',enrollmentNotices:enrollmentWhatsAppDefaults(),aiTemplateSendingEnabled:false,
 });
 export const waIdPattern=/^[A-Za-z0-9._:-]{1,191}$/;
+// Compare whole messages only. A greeting followed by a question still needs review.
+export function matchesAdPrefill(body:string,template:string){
+  const normalize=(s:string)=>s.normalize('NFC').trim().replace(/\s+/gu,' ').toLowerCase();
+  return !!template && normalize(body)===normalize(template);
+}
 export function whatsAppSettings(input:unknown):WhatsAppSettings {
   const x=input as WhatsAppSettings;
+  if(x?.adPrefilledMessage!==undefined&&(typeof x.adPrefilledMessage!=='string'||!x.adPrefilledMessage.trim()||x.adPrefilledMessage.length>80||/[\r\n]/.test(x.adPrefilledMessage)))
+    throw Object.assign(Error('whatsapp_ad_prefill_invalid'),{status:400});
   if(x?.workerConcurrency!==undefined&&workerLimit(x.workerConcurrency)!==x.workerConcurrency)throw Object.assign(Error('whatsapp_settings_invalid'),{status:400});
   if(x?.aiTemplateSendingEnabled!==undefined&&typeof x.aiTemplateSendingEnabled!=='boolean')throw Object.assign(Error('whatsapp_ai_template_settings_invalid'),{status:400});
   if(x?.testRecipients!==undefined&&(!Array.isArray(x.testRecipients)||x.testRecipients.length>30||x.testRecipients.some(v=>typeof v!=='string'||!waIdPattern.test(v))))throw Object.assign(Error('whatsapp_test_recipients_invalid'),{status:400});
@@ -44,7 +51,7 @@ export function whatsAppSettings(input:unknown):WhatsAppSettings {
   if(x.mode!=='simulation'&&(!x.businessId||!x.appId||!x.wabaId||!x.phoneNumberId||x.mode==='test'&&!x.testRecipients.length))
     throw Object.assign(Error('whatsapp_connection_incomplete'),{status:400});
   let enrollmentNotices:EnrollmentWhatsAppSettings;try{enrollmentNotices=enrollmentWhatsAppSettings(x.enrollmentNotices);}catch{throw Object.assign(Error('whatsapp_enrollment_settings_invalid'),{status:400});}
-  return {...emptyWhatsAppSettings(),...x,enrollmentNotices,websiteDestination:x.websiteDestination??'legacy',testRecipients:[...new Set(x.testRecipients)]};
+  return {...emptyWhatsAppSettings(),...x,enrollmentNotices,adPrefilledMessage:x.adPrefilledMessage?.trim()??emptyWhatsAppSettings().adPrefilledMessage,websiteDestination:x.websiteDestination??'legacy',testRecipients:[...new Set(x.testRecipients)]};
 }
 export function customerWindow(lastInbound:unknown,now=Date.now()){
   const at=lastInbound instanceof Date?lastInbound.getTime():typeof lastInbound==='string'?Date.parse(lastInbound.includes('T')?lastInbound:lastInbound.replace(' ','T')+'Z'):NaN;

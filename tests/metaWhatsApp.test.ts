@@ -7,7 +7,8 @@ import {metaRequestContext,metaContact,recordMetaApplicationIntent,recordMetaCus
 import {dispatchMetaConversions} from '../server/portal/metaConversionDispatch.ts';
 import {makeCredentialVersion,credentialSlot} from '../server/portal/integrationCredentials.ts';
 import {metaCredentialTarget} from '../server/portal/metaConversionSettings.ts';
-import {queueWhatsAppLead} from '../server/portal/whatsappConversions.ts';import {claimedMetaLead} from '../server/portal/metaLeadDelivery.ts';
+import {recordConsultationAcquisition} from '../server/portal/consultationAcquisition.ts';
+import {releaseWhatsAppLead,queueWhatsAppLead} from '../server/portal/whatsappConversions.ts';import {claimedMetaLead} from '../server/portal/metaLeadDelivery.ts';
 import {whatsAppSourceProjection,whatsAppPublicSource,whatsAppMessageProjection} from '../server/portal/whatsappAttribution.ts';
 const old={env:process.env.PORTAL_ENV,ring:process.env.PORTAL_CREDENTIAL_KEYRING_FILE};let directory:string;
 before(()=>{directory=mkdtempSync(join(tmpdir(),'uper-ctwa-'));createPrivateFile(join(directory,'ring.json'),JSON.stringify({environment:'dev',active:'fixture',keys:{fixture:'a'.repeat(64)}}));process.env.PORTAL_ENV='dev';process.env.PORTAL_CREDENTIAL_KEYRING_FILE=join(directory,'ring.json');});
@@ -17,7 +18,8 @@ function fixture(){
  const now=new Date(),observed=new Date(now.getTime()-60000).toISOString(),referral={source_type:'ad',source_id:'300',ctwa_clid:'CTWA_synthetic_unique',observedAt:observed};
  const source={first:{...referral},last:{...referral}},lead={id:'contact',profile:{fullName:'Synthetic Contact',email,whatsapp:phone,identityLifecycle:'independent',whatsappQualification:'qualified'}};
  const settings={...emptyMetaSettings(),revision:1,datasetId:'1234567890',mode:'test_events',generation:'site:1',testEventCode:'TEST_SYNTHETIC'},wa={revision:1,wabaId:'9876543210',messagingDatasetId:settings.datasetId,mode:'test',messagingTestCode:'TEST_SYNTHETIC',pageId:'111'};
- const state={source,lead,other:null as any,conflicts:[] as any[],identityPhone:'628000001234',touches:new Map<string,any>(),events:new Map<string,any>(),queries:[] as string[],audit:[] as any[],contextAvailable:true,wa,settings,now,attempts:[] as any[]};
+ const acquisitions=new Map<string, {id:string;leadId:string;eventId:string}>();
+ const state={source,lead,acquisitions,registered:false,record:null as any,other:null as any,conflicts:[] as any[],identityPhone:'628000001234',touches:new Map<string,any>(),events:new Map<string,any>(),queries:[] as string[],audit:[] as any[],contextAvailable:true,wa,settings,now,attempts:[] as any[]};
  const order={id:'order',lead_id:lead.id,email,data:{name:'Learner',phone},price:100000,meta_class_id:'class',meta_course_id:'course',meta_class_data:{level:'HSK 1',format:'small',teacherType:'local'}};
  const db={query:async(sql:string,a:any[]=[])=>{state.queries.push(sql);let rows:any[]=[];
   if(sql.startsWith('SELECT t.lead_id,l.profile')||sql.startsWith('SELECT l.id lead_id'))rows=[{lead_id:lead.id,profile:lead.profile,canonical_profile:lead.profile,conflict:state.conflicts.length}];
@@ -30,9 +32,15 @@ function fixture(){
   else if(sql.startsWith('SELECT id,profile FROM portal_leads'))rows=a[0]===lead.id?[lead]:state.other?.id===a[0]?[state.other]:[];
   else if(sql.startsWith('SELECT profile FROM portal_leads'))rows=[{profile:lead.profile}];
   else if(sql.startsWith('SELECT id FROM portal_leads'))rows=[{id:a[0]}];
-  else if(sql.startsWith('SELECT e.id FROM consultation_acquisitions'))rows=[];
+  else if(sql.startsWith('SELECT e.id FROM consultation_acquisitions'))rows=[...acquisitions.values()].filter(v=>(v.leadId===a[1]||v.leadId===state.other?.id&&state.other.profile.identityMergedInto===a[1])&&v.id!==a[2]);
+  else if(sql.startsWith('SELECT l.id FROM portal_leads l WHERE'))rows=state.registered?[{id:lead.id}]:[];
+  else if(sql.startsWith('INSERT INTO consultation_acquisitions')){if(!acquisitions.has(a[2]))acquisitions.set(a[2],{id:a[1],leadId:a[4],eventId:a[5]});}
+  else if(sql.startsWith('SELECT id FROM consultation_acquisitions'))rows=acquisitions.has(a[1])?[acquisitions.get(a[1])]:[];
+  else if(sql.startsWith('SELECT c.* FROM whatsapp_conversations'))rows=[{id:'conversation',lead_id:lead.id,source}];
+  else if(sql.startsWith('SELECT * FROM consultation_records'))rows=state.record?[state.record]:[];
+  else if(sql.startsWith('UPDATE portal_leads SET profile=JSON_SET'))Object.assign(lead.profile,{whatsappQualification:'qualified'});
   else if(sql.includes('FROM identity_candidates'))rows=state.conflicts;
-  else if(sql.includes('JOIN portal_leads l ON e.business_key'))rows=[...state.events.values()].filter(e=>e.business_key==='lead:'+a[1]&&['Lead','LeadSubmitted'].includes(e.event_name)&&['pending','sending','accepted','unknown'].includes(e.state)&&(a[2]==='either'||a[2]==='website'&&e.event_name==='LeadSubmitted'||a[2]==='whatsapp'&&e.event_name==='Lead'));
+  else if(sql.includes('JOIN portal_leads l ON e.business_key'))rows=[...state.events.values()].filter(e=>e.business_key==='lead:'+a[1]&&['Lead','LeadSubmitted'].includes(e.event_name)&&(['pending','sending','accepted','unknown'].includes(e.state)||e.mode==='live'));
   else if(sql.startsWith('SELECT * FROM meta_conversion_touches'))rows=state.touches.has(a[1]+':'+a[2])?[state.touches.get(a[1]+':'+a[2])]:[];
   else if(sql.startsWith('INSERT INTO meta_conversion_touches')){const k=a[2]+':'+a[3],prior=state.touches.get(k);state.touches.set(k,{id:a[1],business_kind:a[2],business_id:a[3],lead_id:a[4],first_source:prior?.first_source??a[5],last_source:a[6],payload:a[8]});}
   else if(sql.startsWith('INSERT INTO meta_conversion_events')){
@@ -60,6 +68,54 @@ function fixture(){
  const event=(name:string)=>{const row=[...state.events.values()].find(e=>e.event_name===name);assert.ok(row,name+' was enqueued');return JSON.parse(openMetaData('dev',row.id,row.payload).event);};
  return {db,state,lead,order,request,event};
 }
+function enquiry(f:ReturnType<typeof fixture>,channel:'web'|'whatsapp'='whatsapp'){
+ const record={environment:'dev',id:'record',channel,conversation_id:'conversation',visitor_scope:null,lead_id:'contact',
+   qualification:'qualified',first_qualified_at:f.state.now,latest_message_id:'m',revision:1,data:{subject:'contact'},created_at:f.state.now,updated_at:f.state.now};
+ f.state.record=record;
+ return ()=>recordConsultationAcquisition(f.db,record,{id:'conversation',lead_id:'contact',source:channel==='web'?'chat':f.state.source},f.state.now);
+}
+test('first qualified contact wins across web chat, website registration and WhatsApp even when delivery fails',async()=>{
+ for(const channel of ['web','whatsapp'] as const){
+  const f=fixture(),first=enquiry(f,channel);
+  await f.request(first);
+  assert.equal(f.state.acquisitions.size,1);
+  assert.equal(f.state.events.size,1);
+  const event=[...f.state.events.values()][0];
+  assert.equal(event.event_name,channel==='web'?'Lead':'LeadSubmitted');
+  event.state='failed';
+  await f.request(enquiry(f,channel==='web'?'whatsapp':'web'));
+  await f.request(()=>recordMetaCustomer(f.db,'contact',{email,phone,isNew:true,pending:false}));
+  assert.equal(f.state.events.size,1);
+  assert.equal(f.state.acquisitions.size,1);
+ }
+});
+test('a failed live website registration is still the first acquisition without a chat record',async()=>{
+ const f=fixture();
+ f.state.events.set('registration',{event_name:'Lead',business_key:'lead:contact',mode:'live',state:'failed'});
+ await enquiry(f)();
+ assert.equal(f.state.acquisitions.size,0);
+ assert.deepEqual([...f.state.events.keys()],['registration']);
+});
+test('a registered customer or a merged acquisition cannot be claimed again, but a contact alone can',async()=>{
+ const existing=fixture();existing.state.registered=true;await enquiry(existing)();
+ assert.equal(existing.state.events.size,0);
+ const merged=fixture();merged.state.other={id:'alias',profile:{identityMergedInto:'contact'}};
+ merged.state.acquisitions.set('alias',{id:'old',leadId:'alias',eventId:'old-event'});
+ await enquiry(merged)();assert.equal(merged.state.events.size,0);
+ const fresh=fixture();await enquiry(fresh)();assert.equal(fresh.state.events.size,1);
+});
+test('identity release uses qualified consultation evidence and the original time once',async()=>{
+ const f=fixture();const later=new Date(f.state.now.getTime()+30000);
+ await releaseWhatsAppLead(f.db,'contact',later);
+ assert.equal(f.state.events.size,0);
+ enquiry(f);await releaseWhatsAppLead(f.db,'contact',later);await releaseWhatsAppLead(f.db,'contact',later);
+ assert.equal(f.state.acquisitions.size,1);
+ assert.equal(f.event('LeadSubmitted').event_time,Math.floor(f.state.now.getTime()/1000));
+ const web=fixture();await web.request(()=>recordMetaCustomer(web.db,'contact',{email,phone,isNew:true,pending:false}));
+ enquiry(web);await releaseWhatsAppLead(web.db,'contact',later);
+ assert.equal(web.state.acquisitions.size,0);
+ assert.deepEqual([...web.state.events.values()].map(e=>e.event_name),['Lead']);
+});
 test('CTWA source resolves only to the canonical non-conflicting submitting contact, without a CRM promotion link',async()=>{
  const f=fixture(),matched=await readWhatsAppConversionAttribution(f.db,{query:'wa_context='+token,leadId:'contact',phoneHash:metaContact({phone}).ph});
  assert.equal(matched?.status,'confirmed');assert.equal(matched?.matching.ctwa_clid,f.state.source.last.ctwa_clid);assert.equal(matched?.last.parameters.meta_ad_id,'300');assert.equal(matched?.last.parameters.p,undefined);
@@ -82,10 +138,10 @@ test('intent → contact → order → finance event retains CTWA and browser id
  assert.equal([...f.state.events.values()].filter(e=>e.event_name==='Purchase').length,1);assert.equal([...f.state.events.values()].filter(e=>e.event_name==='LeadSubmitted'||e.event_name==='Lead').length,1);
  assert.equal(f.state.touches.get('order:order').first_source.parameters.meta_campaign_id,'100');assert.equal(JSON.stringify(f.state.audit).includes('CTWA_synthetic_unique'),false);
 });
-test('only a confirmed, inflight or unknown cross-channel lead blocks; definitively unsent records never revive',async()=>{
+test('legacy rows without a business claim or live delivery block only confirmed, inflight or unknown leads',async()=>{
  for(const status of ['pending','sending','accepted','unknown','suppressed','failed','cancelled','expired','rejected','simulated']){
   const f=fixture();f.state.events.set('old',{id:'old',event_name:'LeadSubmitted',business_key:'lead:contact',state:status,payload:null});
-  const blocked=['pending','sending','accepted','unknown'].includes(status);assert.equal(await claimedMetaLead(f.db,'dev','contact','website'),blocked);
+  const blocked=['pending','sending','accepted','unknown'].includes(status);assert.equal(await claimedMetaLead(f.db,'dev','contact'),blocked);
   const touch={id:'lead-touch',payload:sealMetaData('dev','lead-touch',{...metaContact({email,phone}),userAgent:'Synthetic browser'}),last_source:metaSource('')};
   await queueMetaEvent(f.db,'Lead','lead:contact',touch);assert.equal([...f.state.events.values()].some(e=>e.event_name==='Lead'),!blocked);assert.equal(f.state.events.get('old').state,status);assert.equal(f.state.events.get('old').payload,null);
  }

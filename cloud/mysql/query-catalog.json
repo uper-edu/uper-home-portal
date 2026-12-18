@@ -2664,8 +2664,8 @@
       "cloud/mysql/runtime.mjs"
     ]
   },
-  "SELECT c.* FROM whatsapp_conversations c JOIN portal_leads l ON l.id=c.lead_id\n    WHERE c.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n    AND l.profile->>'$.whatsappQualification'='pending_identity' AND l.profile->'$.whatsappEnquiryEvidence' IS NOT NULL\n    ORDER BY c.updated_at LIMIT 1": {
-    "sql": "SELECT c.* FROM whatsapp_conversations c JOIN portal_leads l ON l.id=c.lead_id\n    WHERE c.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n    AND l.profile->>'$.whatsappQualification'='pending_identity' AND l.profile->'$.whatsappEnquiryEvidence' IS NOT NULL\n    ORDER BY c.updated_at LIMIT 1",
+  "SELECT c.* FROM whatsapp_conversations c JOIN portal_leads l ON l.id=c.lead_id\n    WHERE c.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n    AND l.profile->>'$.whatsappQualification'='pending_identity' AND l.profile->>'$.whatsappEnquiryEvidence.conversationId'=c.id\n    ORDER BY c.updated_at LIMIT 1": {
+    "sql": "SELECT c.* FROM whatsapp_conversations c JOIN portal_leads l ON l.id=c.lead_id\n    WHERE c.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n    AND l.profile->>'$.whatsappQualification'='pending_identity' AND l.profile->>'$.whatsappEnquiryEvidence.conversationId'=c.id\n    ORDER BY c.updated_at LIMIT 1",
     "sources": [
       "server/portal/whatsappConversions.ts"
     ]
@@ -3384,14 +3384,14 @@
       "server/portal/enrollmentInterests.ts"
     ]
   },
-  "SELECT e.id FROM consultation_acquisitions a JOIN meta_conversion_events e ON e.environment=a.environment AND e.id=a.event_id\n  JOIN portal_leads l ON l.id=a.lead_id WHERE a.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n  AND (:p3='either' OR (:p3='website' AND e.event_name='LeadSubmitted') OR (:p3='whatsapp' AND e.event_name='Lead'))\n  AND e.state IN ('pending','sending','accepted','unknown','simulated') LIMIT 1 FOR SHARE": {
-    "sql": "SELECT e.id FROM consultation_acquisitions a JOIN meta_conversion_events e ON e.environment=a.environment AND e.id=a.event_id\n  JOIN portal_leads l ON l.id=a.lead_id WHERE a.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n  AND (:p3='either' OR (:p3='website' AND e.event_name='LeadSubmitted') OR (:p3='whatsapp' AND e.event_name='Lead'))\n  AND e.state IN ('pending','sending','accepted','unknown','simulated') LIMIT 1 FOR SHARE",
+  "SELECT e.id FROM consultation_acquisitions e JOIN portal_leads l ON l.id=e.lead_id\n  WHERE e.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n  AND e.id<>:p3 LIMIT 1 FOR SHARE": {
+    "sql": "SELECT e.id FROM consultation_acquisitions e JOIN portal_leads l ON l.id=e.lead_id\n  WHERE e.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n  AND e.id<>:p3 LIMIT 1 FOR SHARE",
     "sources": [
       "server/portal/metaLeadDelivery.ts"
     ]
   },
-  "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)\n  WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n  AND (:p3='either' OR (:p3='website' AND e.event_name='LeadSubmitted') OR (:p3='whatsapp' AND e.event_name='Lead'))\n  AND e.state IN ('pending','sending','accepted','unknown') LIMIT 1 FOR SHARE": {
-    "sql": "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)\n  WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n  AND (:p3='either' OR (:p3='website' AND e.event_name='LeadSubmitted') OR (:p3='whatsapp' AND e.event_name='Lead'))\n  AND e.state IN ('pending','sending','accepted','unknown') LIMIT 1 FOR SHARE",
+  "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)\n  WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n  AND (e.state IN ('pending','sending','accepted','unknown') OR e.mode='live') LIMIT 1 FOR SHARE": {
+    "sql": "SELECT e.id FROM meta_conversion_events e JOIN portal_leads l ON e.business_key=CONCAT('lead:',l.id)\n  WHERE e.environment=:p1 AND e.event_name IN ('Lead','LeadSubmitted') AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n  AND (e.state IN ('pending','sending','accepted','unknown') OR e.mode='live') LIMIT 1 FOR SHARE",
     "sources": [
       "server/portal/metaLeadDelivery.ts"
     ]
@@ -3723,12 +3723,6 @@
     "sql": "SELECT id FROM campaign_source_reviews WHERE campaign_id=:p1 LIMIT 1",
     "sources": [
       "server/portal/mysqlCampaignStorage.ts"
-    ]
-  },
-  "SELECT id FROM consultation_acquisitions WHERE environment=:p1 AND lead_id=:p2 LIMIT 1 FOR UPDATE": {
-    "sql": "SELECT id FROM consultation_acquisitions WHERE environment=:p1 AND lead_id=:p2 LIMIT 1 FOR UPDATE",
-    "sources": [
-      "server/portal/consultationAcquisition.ts"
     ]
   },
   "SELECT id FROM consultation_acquisitions WHERE environment=:p1 AND subject_key=:p2 FOR UPDATE": {
@@ -5179,6 +5173,12 @@
     "sql": "SELECT kind,subject_id,payload FROM enrollment_notification_receipts WHERE event_key=:p1",
     "sources": [
       "server/portal/enrollmentMail.ts"
+    ]
+  },
+  "SELECT l.id FROM portal_leads l WHERE (l.id=:p1 OR l.profile->>'$.identityMergedInto'=:p1)\n   AND (EXISTS(SELECT 1 FROM crm_facts f WHERE f.lead_id=l.id AND f.kind='questionnaire.submitted')\n    OR EXISTS(SELECT 1 FROM enrollment_customer_records r JOIN enrollment_orders o ON o.id=r.record_id\n      WHERE r.lead_id=l.id AND r.kind='order' AND o.state IN ('paid','recovered','refunding','refunded'))) LIMIT 1": {
+    "sql": "SELECT l.id FROM portal_leads l WHERE (l.id=:p1 OR l.profile->>'$.identityMergedInto'=:p1)\n   AND (EXISTS(SELECT 1 FROM crm_facts f WHERE f.lead_id=l.id AND f.kind='questionnaire.submitted')\n    OR EXISTS(SELECT 1 FROM enrollment_customer_records r JOIN enrollment_orders o ON o.id=r.record_id\n      WHERE r.lead_id=l.id AND r.kind='order' AND o.state IN ('paid','recovered','refunding','refunded'))) LIMIT 1",
+    "sources": [
+      "server/portal/consultationAcquisition.ts"
     ]
   },
   "SELECT l.id lead_id,l.profile,c.profile canonical_profile,\n   EXISTS(SELECT 1 FROM identity_candidates i WHERE (i.lead_id=c.id OR i.candidate_id=c.id) AND i.decision IN ('pending','shared')) conflict\n   FROM portal_leads l LEFT JOIN portal_leads c ON c.id=COALESCE(NULLIF(l.profile->>'$.identityMergedInto','null'),l.id) WHERE l.id=:p1": {

@@ -224,9 +224,14 @@ try{
   });
   await test('identity resolution releases exactly one captured messaging qualification',async()=>{
     const {releaseWhatsAppLead}=await import('../server/portal/whatsappConversions.ts');
-    const p=payload(randomUUID());await tx(db=>receiveWhatsApp(db,p));
+    const p=payload(randomUUID());const [messageId]=await tx(db=>receiveWhatsApp(db,p));
     const c=(await pool.query('SELECT * FROM whatsapp_conversations ORDER BY updated_at DESC LIMIT 1')).rows[0];
-    await pool.query("UPDATE portal_leads SET profile=JSON_SET(profile,'$.identityLifecycle','pending','$.whatsappQualification','pending_identity','$.whatsappEnquiryEvidence',JSON_OBJECT('conversationId',:p2,'messageIds',JSON_ARRAY('synthetic-evidence'))) WHERE id=:p1",[c.lead_id,c.id]);
+    const {recordConsultationDecision}=await import('../server/portal/consultationRecords.ts');
+    const quote=p.entry[0].changes[0].value.messages[0].text.body;
+    await tx(db=>recordConsultationDecision(db,{channel:'whatsapp',conversationId:c.id,currentMessageIds:[messageId],
+      value:{version:'consultation-v3',qualification:'qualified',subject:'contact',subjectChanged:false,
+        summary:quote,evidence:[{messageId,quote}],facts:[],nextAction:'continue',contactInvitation:'none'}}));
+    await pool.query("UPDATE portal_leads SET profile=JSON_SET(profile,'$.identityLifecycle','pending','$.whatsappQualification','pending_identity','$.whatsappEnquiryEvidence',JSON_OBJECT('conversationId',:p2,'messageIds',JSON_ARRAY(:p3))) WHERE id=:p1",[c.lead_id,c.id,messageId]);
     await tx(db=>queueWhatsAppLead(db,c.lead_id,c));
     assert.equal(Number((await pool.query('SELECT COUNT(*) AS n FROM meta_conversion_events WHERE business_key=:p1',['lead:'+c.lead_id])).rows[0].n),0);
     await pool.query("UPDATE portal_leads SET profile=JSON_SET(profile,'$.identityLifecycle','independent') WHERE id=:p1",[c.lead_id]);

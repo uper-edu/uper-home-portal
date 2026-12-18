@@ -30,6 +30,16 @@ test('worker resizing preserves delivery revisions and rejects stale administrat
  const updated=await saveWhatsAppSettings(database,{...resized,workerConcurrency:2,aiTemplateSendingEnabled:true},'admin');
  assert.equal(updated.revision,1);
  assert.equal(updated.workerRevision,2);
+ assert.equal(updated.adPrefilledMessage,'Hi');
+ const {adPrefilledMessage,...legacy}=updated;
+ assert.equal(whatsAppSettings(legacy).adPrefilledMessage,'Hi');
+ for(const invalid of ['','   ','x'.repeat(81),false,null])assert.throws(()=>whatsAppSettings({...updated,adPrefilledMessage:invalid}),/ad_prefill_invalid/);
+ const changed=await saveWhatsAppSettings(database,{...updated,adPrefilledMessage:'  Halo Kak  '},'admin');
+ assert.equal(changed.revision,updated.revision);
+ assert.equal((await readWhatsAppSettings(database)).adPrefilledMessage,'Halo Kak');
+ await assert.rejects(saveWhatsAppSettings(database,updated,'admin'),/revision_conflict/);
+ const preserved=await saveWhatsAppSettings(database,{...legacy,workerRevision:changed.workerRevision},'admin');
+ assert.equal(preserved.adPrefilledMessage,'Halo Kak');
 });
 import {sendWhatsApp} from '../server/portal/whatsappDelivery.ts';
 

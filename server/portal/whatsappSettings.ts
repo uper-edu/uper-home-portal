@@ -26,6 +26,7 @@ export async function whatsAppVerifySource(db:CredentialClient,saved?:Awaited<Re
 
 export async function saveWhatsAppSettings(db:CredentialClient,input:unknown,actor:string){
   const next=whatsAppSettings(input),old=await readWhatsAppSettings(db,true);
+  if(!Object.hasOwn(input as object,'adPrefilledMessage'))next.adPrefilledMessage=old.adPrefilledMessage;
   if(!Object.hasOwn(input as object,'workerConcurrency')){
     next.workerConcurrency=old.workerConcurrency;
     next.workerRevision=old.workerRevision;
@@ -38,9 +39,10 @@ export async function saveWhatsAppSettings(db:CredentialClient,input:unknown,act
     throw Object.assign(Error('whatsapp_phone_has_conversations'),{status:409});
   if(next.mode!=='simulation'&&!await whatsAppCredential(db,next))throw Object.assign(Error('whatsapp_credential_required'),{status:409});
   if(next.enrollmentNotices.enabled){const {readEnrollmentWhatsAppTemplateStatus}=await import('./whatsappTemplates.ts');if(!(await readEnrollmentWhatsAppTemplateStatus(db,next)).some(t=>t.compatible&&Object.values(next.enrollmentNotices.templates).some(v=>v.name===t.name&&v.language===t.language)))throw Object.assign(Error('whatsapp_enrollment_template_required'),{status:409});}
-  const resizing=next.workerConcurrency!==old.workerConcurrency;
-  const capacityOnly=resizing&&isDeepStrictEqual({...next,workerConcurrency:old.workerConcurrency},old);
-  const saved={...next,revision:capacityOnly?old.revision:old.revision+1,workerRevision:old.workerRevision+Number(resizing)};
+  // Local processing changes must not invalidate queued messages or conversions.
+  const processingChanged=next.workerConcurrency!==old.workerConcurrency||next.adPrefilledMessage!==old.adPrefilledMessage;
+  const processingOnly=processingChanged&&isDeepStrictEqual({...next,workerConcurrency:old.workerConcurrency,adPrefilledMessage:old.adPrefilledMessage},old);
+  const saved={...next,revision:processingOnly?old.revision:old.revision+1,workerRevision:old.workerRevision+Number(processingChanged)};
   await db.query('INSERT INTO portal_settings(id,value) VALUES(:p1,:p2) ON DUPLICATE KEY UPDATE value=:p2',[waSettingsKey(),saved]);
   await db.query('INSERT INTO portal_audit(actor,action,data) VALUES(:p1,:p2,:p3)',[actor,'whatsapp.settings',{before:old,after:saved}]);
   if(old.mode!==saved.mode){

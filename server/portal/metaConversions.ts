@@ -153,10 +153,10 @@ const browserEvent=(event:MetaEventName):event is MetaBrowserEvent=>event==='Pag
 function browserSnapshot(env:string,id:string,path:string){
  try{return {id,payload:sealMetaData(env,id,anonymousRequestMatching()),last_source:metaSource('',path)};}catch(error){reportFailure('meta.anonymous_matching_failed',error,'warn');return undefined;}
 }
-export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string;anonymousConsultation?:boolean;eventId?:string;path?:string}={}){
+export async function queueMetaEvent(db:MetaDb,event:MetaEventName,key:string,touch:any,options:{amount?:number;courseId?:string;course?:MetaCourseContext;occurredAt?:Date;actionSource?:string;anonymousConsultation?:boolean;acquisitionId?:string;eventId?:string;path?:string}={}){
   if(event==='Lead'&&key.startsWith('lead:')){
     await db.query('SELECT id FROM portal_leads WHERE id=:p1 FOR UPDATE',[key.slice(5)]);
-    if(await claimedMetaLead(db,metaEnvironment(),key.slice(5),'either'))return;
+    if(await claimedMetaLead(db,metaEnvironment(),key.slice(5),options.acquisitionId))return;
   }
   const config=await installed(db);if(!config)return;
   const {env,settings}=config,at=options.occurredAt??new Date(),id=options.eventId??metaEventId(env,event,key);
@@ -207,7 +207,7 @@ export async function recordMetaBrowserEvent(db:MetaDb,view:MetaBrowserView){
  * Matching may use this visitor's explicit self-contact facts, never a proposed
  * CRM identity match or another visitor's profile. This grants no order access.
  */
-export async function recordMetaConsultationLead(db:MetaDb,record:import('./consultationRecords.ts').ConsultationRecord,conversation:any,key:string,clock=new Date()){
+export async function recordMetaConsultationLead(db:MetaDb,record:import('./consultationRecords.ts').ConsultationRecord,conversation:any,key:string,clock=new Date(),acquisitionId?:string){
  const config=await installed(db),req=context.getStore();if(!config||!req?.publicRequest)return;
  const customer=record.lead_id?await (await import('./identityConsolidation.ts')).canonicalIdentity(db,record.lead_id):undefined;
  if(customer?.profile.identityLifecycle==='pending'||typeof customer?.profile.age==='number'&&customer.profile.age<18)return;
@@ -220,7 +220,7 @@ export async function recordMetaConsultationLead(db:MetaDb,record:import('./cons
  for(const identifier of ['fbc','fbp'] as const)if(!usableMetaIdentifier(browser[identifier],identifier)&&journal?.matching[identifier])browser[identifier]=journal.matching[identifier];
  const source=await verifyMetaSource(db,config.env,hasMetaSource(req.source)?req.source:journal?.last??metaSource(conversation.source??'','chat'));
  const touch=await writeTouch(db,'consultation',record.id,customer?.id??null,source,null,{...contact,...browser},config.env,journal?.first,journal?.projection);
- await queueMetaEvent(db,'Lead',key,touch,{occurredAt:clock,actionSource:'website',anonymousConsultation:!customer});
+ await queueMetaEvent(db,'Lead',key,touch,{occurredAt:clock,actionSource:'website',anonymousConsultation:!customer,acquisitionId});
  return metaEventId(config.env,'Lead',key);
 }
 async function linkedWhatsAppSource(db:MetaDb,env:MetaEnvironment,source:MetaSource,linked:Awaited<ReturnType<typeof readWhatsAppConversionAttribution>>){
@@ -292,9 +292,8 @@ export async function releaseMetaCustomer(db:MetaDb,id:string){
   // Only a previously captured website registration is eligible; existing CRM records are not backfilled.
   const touch=(await db.query("SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind='lead' AND business_id=:p2",[config.env,id])).rows[0];
   if(!touch)return;
-  const previous=await claimedMetaLead(db,config.env,id,'either');
   let course:MetaCourseContext={};if(touch.payload)try{course=capturedCourse(openMetaData(config.env,touch.id,touch.payload));}catch(error){reportFailure('meta.course_unreadable',error,'warn');/* keep the existing matching failure classification */}
-  if(!previous)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
+  await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
 }
 async function metaOrder(db:MetaDb,orderId:string){
   return (await db.query(`SELECT o.*,r.lead_id,b.id AS meta_class_id,b.course_id AS meta_course_id,b.data AS meta_class_data

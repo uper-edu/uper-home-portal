@@ -220,7 +220,9 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
     const consultationResult=result&&coveredIds.length?await recordConsultationDecision(db,{channel:'whatsapp',conversationId:row.id,currentMessageIds:coveredIds,value:result.consultation,
       model:result.usage?.filter(u=>u.status==='received').at(-1)?.model},clock):undefined;
     const lead=await canonicalIdentity(db,row.lead_id);
-    if(lead&&result?.consultation?.qualification==='qualified'){
+    const decision=consultationResult?.decision;
+    if(lead&&result&&decision?.qualification==='qualified'&&decision.subject!=='uncertain'&&!consultationResult.duplicate){
+      const evidenceMessageIds=[...new Set(decision.evidence.map(e=>e.messageId))];
       try{
         const current=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1 FOR UPDATE',[lead.id])).rows[0]?.profile;
         if(current)lead.profile=current;
@@ -232,15 +234,15 @@ export async function processWhatsApp({transaction,consult=whatsappConsultation,
             await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,lead.profile]);
           }
         }
-        lead.profile={...lead.profile,whatsappEnquiryEvidence:{conversationId:row.id,messageIds:result.evidenceMessageIds,at:clock.toISOString()},
+        lead.profile={...lead.profile,whatsappEnquiryEvidence:{conversationId:row.id,messageIds:evidenceMessageIds,at:clock.toISOString()},
           ...(lead.profile.identityLifecycle==='pending'?{whatsappQualification:'pending_identity'}:{})};
         await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,lead.profile]);
         await assertIdentitySalesAllowed(db,lead.id);
         const profile={...lead.profile,whatsappQualification:'qualified',whatsappQualifiedAt:lead.profile.whatsappQualifiedAt??clock.toISOString()};
         // Model extraction is an attributed proposal; it never overwrites a human-entered contact field.
         await db.query('UPDATE portal_leads SET profile=:p2 WHERE id=:p1',[lead.id,profile]);
-        await fact(db,lead.id,'whatsapp.course_enquiry','ai',{conversationId:row.id,evidenceMessageIds:result.evidenceMessageIds,proposedContact:result.contact});
-        if(consultationResult?.record)await recordConsultationAcquisition(db,consultationResult.record,row,clock);
+        await fact(db,lead.id,'whatsapp.course_enquiry','ai',{conversationId:row.id,evidenceMessageIds,proposedContact:result.contact});
+        await recordConsultationAcquisition(db,consultationResult.record,row,clock);
       }catch(e){if((e as any).status!==409)throw e;}
     }
 

@@ -41,6 +41,7 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
   useEffect(()=>{void load();},[]);
   async function save(){
     if(busy||pending||!saved||readFailure)return;
+    if(!draft.adPrefilledMessage.trim()||draft.adPrefilledMessage.length>80){setError('whatsapp_ad_prefill_invalid');setFeedback('error');return;}
     if(draft.testRecipients.length>30||draft.testRecipients.some(v=>!waIdPattern.test(v))){setError('whatsapp_test_recipients_invalid');setFeedback('error');return;}
     setBusy(true);setError('');setFeedback('saving');const requestId=crypto.randomUUID();
     try{
@@ -66,7 +67,7 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
   }
   const blocked=busy||loading||!!pending||!!readFailure;
   const edit=(key:keyof WhatsAppSettings,value:unknown)=>{setDraft(current=>({...current,[key]:value}));setError('');setFeedback(undefined);};
-  const field=(key:keyof WhatsAppSettings,label:string,fullWidth=false,required=false)=><AdminField key={key} required={required} data-admin-full-width={fullWidth||undefined}>{label}<input className="admin-text-input" value={String(draft[key])} disabled={blocked} maxLength={key==='displayNumber'?64:100} onChange={e=>edit(key,e.target.value)}/></AdminField>;
+  const field=(key:keyof WhatsAppSettings,label:string,fullWidth=false,required=false)=><AdminField key={key} required={required} data-admin-full-width={fullWidth||undefined}>{label}<input className="admin-text-input" value={String(draft[key])} disabled={blocked} maxLength={key==='adPrefilledMessage'?80:key==='displayNumber'?64:100} onChange={e=>edit(key,e.target.value)}/></AdminField>;
   const accountReady=!!(saved?.appId&&saved.wabaId&&saved.phoneNumberId)&&
     saved.businessId===draft.businessId&&saved.appId===draft.appId&&saved.wabaId===draft.wabaId&&saved.phoneNumberId===draft.phoneNumberId;
   const requiredConnection=draft.mode!=='simulation';
@@ -144,7 +145,9 @@ export function WhatsAppIntegrationPanel({lang,isLight,onDraftChange,onBusyChang
         </AdminFormSection>
         <AdminDisclosure heading={t('Messaging conversions','Konversi perpesanan','消息转化回传')} density="compact">
           <p className="integration-note">{t('Use a Dataset associated with this WABA. Website events and ad groups are unchanged.','Gunakan Dataset yang terkait dengan WABA ini. Peristiwa situs dan grup iklan tidak berubah.','使用与本 WABA 关联的数据源；网站事件和广告组保持不变。')}</p>
+          <p className="integration-note">{t('Use the same neutral greeting in every ad, e.g. Hi. This text alone does not count as a lead. Saving here does not edit Meta ads.','Gunakan sapaan netral yang sama di semua iklan, misalnya Hi. Sapaan ini saja tidak dihitung sebagai prospek. Menyimpan di sini tidak mengubah iklan Meta.','请与所有广告的预填消息保持一致，例如 Hi。单独发送这句问候不计为获客。此处保存不会修改 Meta 广告。')}</p>
           <AdminFormGrid>
+            {field('adPrefilledMessage',t('Default ad pre-filled message','Pesan bawaan iklan','广告默认预填消息'),true,true)}
             {field('messagingDatasetId',t('Messaging Dataset ID','ID Dataset perpesanan','消息转化 Dataset ID'))}
             {field('pageId','Facebook Page ID')}
             {field('messagingTestCode',t('CAPI test event code','Kode peristiwa uji CAPI','CAPI 测试事件代码'),true)}

@@ -1,6 +1,6 @@
 import {observeWhatsAppPost} from '../observability/whatsappWebhook.ts';
 import {failureTrace} from '../failures.ts';
-import {whatsAppBusinessPhoneDigits} from '../../src/utils/whatsapp.ts';
+import {matchesAdPrefill,whatsAppBusinessPhoneDigits} from '../../src/utils/whatsapp.ts';
 import {adConsultationNumber} from '../../src/utils/publicWhatsAppEntry.ts';
 import {log} from '../logger.ts';
 import {recordBillingReceipt} from './whatsappBilling.ts';
@@ -125,7 +125,9 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
           String(message[message.type]?.caption??message.interactive?.button_reply?.title??message.interactive?.list_reply?.title??'').slice(0,16000);
         progress?.('store_message');
         const mid=randomUUID(),media=message[message.type];
-        await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",[env,mid,conversation.id,message.id,message.type,body,{businessPhoneLast4:businessPhone?.slice(-4),...(webhookAt?{webhookAt}:{}),...(firstAdEntry?{firstAdEntry:true}:{}),contactReview:{state:body.trim()?'pending':'not_needed'},handling:{version:receptionServicePolicy,state:'pending',receivedAt:now.toISOString()},media:media?.id?{id:media.id,mime:media.mime_type,filename:media.filename}:undefined,referral:message.referral??null,interactive:message.interactive??null,replyTo:typeof message.context?.id==='string'?message.context.id:undefined},new Date(at)]);
+        // Capture the match at receipt so a later settings change cannot reclassify this turn.
+        const adPrefill=message.type==='text'&&matchesAdPrefill(body,settings.adPrefilledMessage);
+        await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",[env,mid,conversation.id,message.id,message.type,body,{businessPhoneLast4:businessPhone?.slice(-4),...(webhookAt?{webhookAt}:{}),...(firstAdEntry?{firstAdEntry:true}:{}),...(adPrefill?{adPrefill:true}:{}),contactReview:{state:body.trim()?'pending':'not_needed'},handling:{version:receptionServicePolicy,state:'pending',receivedAt:now.toISOString()},media:media?.id?{id:media.id,mime:media.mime_type,filename:media.filename}:undefined,referral:message.referral??null,interactive:message.interactive??null,replyTo:typeof message.context?.id==='string'?message.context.id:undefined},new Date(at)]);
         const captured=message.referral?{...message.referral,status:'reported'}:await resolveWhatsAppEntry(db,body,sender.key,settings.phoneNumberId);
         const referral=captured?{...captured,observedAt:captured.kind==='first_party_entry'?captured.observedAt:new Date(at).toISOString(),receivedAt:now.toISOString()}:null;
         const source={first:conversation.source?.first??referral??{kind:'direct'},last:referral??conversation.source?.last??{kind:'direct'}};

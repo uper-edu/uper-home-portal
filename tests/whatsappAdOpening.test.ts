@@ -12,7 +12,7 @@ const hooks=stubModules([
   ['/server/portal/enrollmentCatalog.ts',`export const readPublicEnrollmentClasses=async db=>db.classes;`],
   ['/server/portal/chatEnrollmentOfferings.ts',`export const readEnrollmentCourseOffers=async db=>db.offers;`],
   ['/server/portal/enrollmentRules.ts',`export const readEnrollmentRules=async db=>({enrollmentEnabled:db.enabled});`],
-  ['/server/portal/whatsappSettings.ts',`export const waEnvironment=()=>'dev',readWhatsAppSettings=async()=>({wabaId:'waba',phoneNumberId:'phone',businessId:'biz',enrollmentOrigin:'http://localhost:3000'}),whatsAppCredential=()=>{},whatsAppVerifySource=()=>{},waCredentialTarget=()=>{},waSettingsKey=()=>{},saveWhatsAppSettings=()=>{};`],
+  ['/server/portal/whatsappSettings.ts',`export const waEnvironment=()=>'dev',readWhatsAppSettings=async()=>({adPrefilledMessage:'Halo Kak',wabaId:'waba',phoneNumberId:'phone',businessId:'biz',enrollmentOrigin:'http://localhost:3000'}),whatsAppCredential=()=>{},whatsAppVerifySource=()=>{},waCredentialTarget=()=>{},waSettingsKey=()=>{},saveWhatsAppSettings=()=>{};`],
   ['/server/portal/identityConsolidation.ts',`export const lockIdentityRegistry=async()=>{};`],
   ['/server/portal/identityReview.ts',`export const discoverIdentity=async()=>false;`],
   ['/server/portal/reception.ts',`export const receptionInbound=async()=>{},receptionThread=async()=>null,markReceptionDelivery=()=>{},raiseReceptionHelp=()=>{};`],
@@ -71,6 +71,28 @@ async function simulate(input:Awaited<ReturnType<typeof inbound>>,output:Record<
   const prepared=await prepareWhatsAppClassMessage(db,{id:'thread',source},result,replyId,clock,{history:messages});
   return {prompt:calls[0],result,prepared,button:(prepared.data.interactive as any)?.action.parameters};
 }
+
+test('only the configured whole prefill is excluded, even after repair or a repeat click',async()=>{
+  const input=await inbound({body:'  HALO   Kak  ',existing:true});
+  const {message}=input;
+  assert.equal(message.data.adPrefill,true);
+  assert.equal(message.body,'  HALO   Kak  ');
+  const qualification={version:'consultation-v3',qualification:'qualified',subject:'contact',subjectChanged:false,
+    summary:'Course enquiry',evidence:[{messageId:message.id,quote:'HALO   Kak'}],facts:[],nextAction:'continue',contactInvitation:'none'};
+  const {result}=await simulate(input,{consultation:undefined},{repair:qualification});
+  assert.equal(result.courseEnquiry,false);
+  assert.equal(result.consultation?.qualification,'uncertain');
+  assert.ok(result.reply);
+  const extra={id:'more',direction:'in',kind:'text',body:'Berapa harga HSK 1?'};
+  const proof={messageId:extra.id,quote:extra.body};
+  const batch=await simulate(input,{consultation:{...qualification,evidence:[...qualification.evidence,proof]}},{more:[extra]});
+  assert.equal(batch.result.courseEnquiry,true);
+  assert.deepEqual(batch.result.consultation?.evidence,[proof]);
+  const first=await inbound({body:'Halo Kak, berapa harga HSK 1?'});
+  assert.equal(first.message.data.adPrefill,undefined);
+  const direct=await simulate(first,{consultation:{...qualification,evidence:[{messageId:first.message.id,quote:first.message.body}]}});
+  assert.equal(direct.result.courseEnquiry,true);
+});
 
 test('new direct ad on 1317 gets one source-preserving CTA and safe course facts without forcing qualification',async()=>{
   const input=await inbound();
