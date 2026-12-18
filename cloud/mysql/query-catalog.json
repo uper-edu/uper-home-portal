@@ -3263,8 +3263,8 @@
       "server/portal/operationsDashboardTeaching.ts"
     ]
   },
-  "SELECT data->>'$.referral.ctwa_clid' AS click,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_TYPE(data->'$.referral.ctwa_clid')='STRING' AND data->>'$.referral.source_type'='ad' AND created_at>:p3 ORDER BY created_at DESC,id DESC LIMIT 1": {
-    "sql": "SELECT data->>'$.referral.ctwa_clid' AS click,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_TYPE(data->'$.referral.ctwa_clid')='STRING' AND data->>'$.referral.source_type'='ad' AND created_at>:p3 ORDER BY created_at DESC,id DESC LIMIT 1",
+  "SELECT data->>'$.referral.ctwa_clid' AS click,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_TYPE(data->'$.referral.ctwa_clid')='STRING' AND data->>'$.referral.source_type'='ad' AND created_at>:p3 AND created_at<=:p4 ORDER BY created_at DESC,id DESC LIMIT 1": {
+    "sql": "SELECT data->>'$.referral.ctwa_clid' AS click,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_TYPE(data->'$.referral.ctwa_clid')='STRING' AND data->>'$.referral.source_type'='ad' AND created_at>:p3 AND created_at<=:p4 ORDER BY created_at DESC,id DESC LIMIT 1",
     "sources": [
       "server/portal/whatsappConversions.ts"
     ]

@@ -1,5 +1,9 @@
 # 数据库增量 SQL 目录
 
+## v20261217223159 — WhatsApp 历史首次获客复核
+
+2026-12-18 02:27:20（本地），MySQL 8 v20 + WhatsApp、统一咨询、Meta 回传。三个环境均为 `releases/v20261217223159/{dev,test,prod}/sql/increments/v20261218022720_whatsapp_history.sql`。无 DDL，仅在获批时按[本版手册](../releases/v20261217223159/README.md)用脚本预览、逐条备份和手工执行。核对原始消息、首次获客、事件状态和 portal_audit。无投递且无后续获客才可按备份回退，不重放。
+
 ## v20261212192159 — WhatsApp 身份查重
 
 2026-12-12 19:21:59 UTC+8，MySQL 8 v20 + WhatsApp。手动执行 `releases/v20261212192159/{dev,test,prod}/sql/increments/v20261212192159_identity_evidence.sql`，仅解除旧官网访客外键，核对主键、客户外键与重复号码入站。见[门禁与回退](../releases/v20261212192159/README.md)。

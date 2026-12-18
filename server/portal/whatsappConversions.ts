@@ -33,27 +33,36 @@ export async function queueWhatsAppLead(db:any,leadId:string,conversation:any,cl
   const lead=(await db.query('SELECT profile FROM portal_leads WHERE id=:p1 FOR UPDATE',[leadId])).rows[0];
   if(!lead||lead.profile.identityLifecycle==='pending')return;
   if(await claimedMetaLead(db,env,leadId,acquisitionId))return;
-  const contact=metaContact({email:lead.profile.email,phone:lead.profile.whatsapp,age:lead.profile.age}),external=metaContactId(env,contact);
+  const {eventId,reason,sealed}=await prepareWhatsAppLead(db,leadId,lead.profile,conversation,settings,clock,new Date(clock.getTime()+60000));
+  await db.query(`INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)
+    VALUES(:p1,:p2,'LeadSubmitted',:p3,NULL,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p7,:p7) ON DUPLICATE KEY UPDATE id=id`,
+    [env,eventId,'lead:'+leadId,'wa:'+settings.revision,settings.messagingDatasetId,settings.mode==='simulation'?'simulation':settings.mode==='test'?'test_events':'live',clock,
+      reason?'suppressed':'pending',reason,sealed]);
+}
+
+export const whatsappEventWindowMs=7*86400000;
+
+/** Shared with the manual history review. Building a payload never queues or sends it. */
+export async function prepareWhatsAppLead(db:any,leadId:string,profile:any,conversation:any,settings:Awaited<ReturnType<typeof readWhatsAppSettings>>,clock:Date,clickCutoff=clock){
+  const env=waEnvironment();
+  const contact=metaContact({email:profile.email,phone:profile.whatsapp,age:profile.age}),external=metaContactId(env,contact);
   let click:string|undefined,clickObservedAt:string|undefined;
   for(const referral of [conversation.source?.last,conversation.source]){
     const at=crmInstant(referral?.observedAt)?.getTime();
-    if(referral?.source_type==='ad'&&validCtwaClick(referral.ctwa_clid)&&at!==undefined&&at<=clock.getTime()+60000&&clock.getTime()-at<metaRetentionMs){click=referral.ctwa_clid;clickObservedAt=new Date(at).toISOString();break;}
+    if(referral?.source_type==='ad'&&validCtwaClick(referral.ctwa_clid)&&at!==undefined&&at<=clickCutoff.getTime()&&clock.getTime()-at<metaRetentionMs){click=referral.ctwa_clid;clickObservedAt=new Date(at).toISOString();break;}
   }
   if(!click){
-    const previous=(await db.query("SELECT data->>'$.referral.ctwa_clid' AS click,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_TYPE(data->'$.referral.ctwa_clid')='STRING' AND data->>'$.referral.source_type'='ad' AND created_at>:p3 ORDER BY created_at DESC,id DESC LIMIT 1",[env,conversation.id,new Date(clock.getTime()-metaRetentionMs)])).rows[0];
+    const previous=(await db.query("SELECT data->>'$.referral.ctwa_clid' AS click,created_at FROM whatsapp_messages WHERE environment=:p1 AND conversation_id=:p2 AND direction='in' AND JSON_TYPE(data->'$.referral.ctwa_clid')='STRING' AND data->>'$.referral.source_type'='ad' AND created_at>:p3 AND created_at<=:p4 ORDER BY created_at DESC,id DESC LIMIT 1",[env,conversation.id,new Date(clock.getTime()-metaRetentionMs),clickCutoff])).rows[0];
     const at=crmInstant(previous?.created_at)?.getTime();
-    if(validCtwaClick(previous?.click)&&at!==undefined&&at<=clock.getTime()+60000&&clock.getTime()-at<metaRetentionMs){click=previous.click;clickObservedAt=new Date(at).toISOString();}
+    if(validCtwaClick(previous?.click)&&at!==undefined&&at<=clickCutoff.getTime()&&clock.getTime()-at<metaRetentionMs){click=previous.click;clickObservedAt=new Date(at).toISOString();}
   }
   const payload={event_name:'LeadSubmitted',event_id:metaEventId(env,'LeadSubmitted','lead:'+leadId),event_time:Math.floor(clock.getTime()/1000),
     action_source:'business_messaging',messaging_channel:'whatsapp',
     user_data:{whatsapp_business_account_id:settings.wabaId,...(!click&&settings.pageId?{page_id:settings.pageId}:{}),...(typeof click==='string'&&click.length<=2000?{ctwa_clid:click}:{}),...contact,...(external?{external_id:external}:{})}};
-  const reason=typeof lead.profile.age==='number'&&lead.profile.age<18?'known_child':!settings.messagingDatasetId?'whatsapp_dataset_missing':settings.mode==='test'&&!settings.messagingTestCode?'test_code_missing':!click&&!settings.pageId?'whatsapp_page_id_missing':!click&&!contact.em&&!contact.ph?'matching_information_missing':null;
+  const reason=typeof profile.age==='number'&&profile.age<18?'known_child':!settings.messagingDatasetId?'whatsapp_dataset_missing':settings.mode==='test'&&!settings.messagingTestCode?'test_code_missing':!click&&!settings.pageId?'whatsapp_page_id_missing':!click&&!contact.em&&!contact.ph?'matching_information_missing':null;
   let sealed:string|null=null;
   if(!reason)try{sealed=sealMetaData(env,payload.event_id,{event:JSON.stringify(payload),...(clickObservedAt?{ctwaObservedAt:clickObservedAt}:{})});}catch(error){reportFailure('whatsapp.conversion_seal_failed',error);/* The diagnostic stays local; never silently send plaintext. */}
-  await db.query(`INSERT INTO meta_conversion_events(environment,id,event_name,business_key,touch_id,consent_id,generation,dataset_id,mode,occurred_at,state,reason,payload,created_at,next_at)
-    VALUES(:p1,:p2,'LeadSubmitted',:p3,NULL,NULL,:p4,:p5,:p6,:p7,:p8,:p9,:p10,:p7,:p7) ON DUPLICATE KEY UPDATE id=id`,
-    [env,payload.event_id,'lead:'+leadId,'wa:'+settings.revision,settings.messagingDatasetId,settings.mode==='simulation'?'simulation':settings.mode==='test'?'test_events':'live',clock,
-      reason||!sealed?'suppressed':'pending',reason??(!sealed?'matching_unavailable':null),sealed]);
+  return {eventId:payload.event_id,reason:reason??(!sealed?'matching_unavailable':null),sealed};
 }
 export async function dispatchWhatsAppConversions({transaction,request=fetch,clock=new Date()}:{transaction:<T>(fn:(db:any)=>Promise<T>)=>Promise<T>;request?:typeof fetch;clock?:Date}){
   const env=waEnvironment();
@@ -93,7 +102,7 @@ export async function dispatchWhatsAppConversions({transaction,request=fetch,clo
     const identity=await conversionDeliveryIdentity(db,env,row);
     if(identity){state='pending';reason=identity;}
     else if(env!=='prod'&&settings.mode==='live'){state='cancelled';reason='live_requires_production';}
-    else if(clock.getTime()-occurred>7*86400000){state='expired';reason='event_too_old';}
+    else if(clock.getTime()-occurred>whatsappEventWindowMs){state='expired';reason='event_too_old';}
     else if(row.generation==='wa:'+settings.revision&&row.dataset_id===settings.messagingDatasetId&&row.payload){
       if(settings.mode==='simulation'){state='simulated';reason=null;}
       else if(!credential?.accessToken){state='failed';reason='credential_unavailable';}
