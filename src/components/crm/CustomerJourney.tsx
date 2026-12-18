@@ -167,10 +167,10 @@ export function JourneyBody({leadId,lang,isLight}:{leadId:string}&Locale){
   if(result.data)return <JourneyTimeline data={result.data} lang={lang} isLight={isLight}/>;
   return <p role="alert">{[401,403,404].includes(result.error??0)?t('无权查看或记录不存在','No access or missing record','Tidak ada akses atau catatan'):t('路径读取失败','Unable to load journey','Gagal memuat perjalanan')} <button type="button" className="journey-link" onClick={()=>retry(n=>n+1)}>{t('重试','Retry','Coba lagi')}</button></p>
 }
-export function JourneyButton({leadId,lang,isLight}:{leadId:string}&Locale){
+export function JourneyButton({leadId,lang,isLight,customerLabel}:{leadId:string;customerLabel?:string}&Locale){
   const [open,setOpen]=useState(''),title=journeyT(lang)('查看客户路径','View customer journey','Lihat perjalanan pelanggan');
   return leadId?<><button className="journey-link journey-path" type="button" aria-haspopup="dialog" onClick={()=>setOpen(leadId)}><Route aria-hidden="true" size={15}/>{title}<ChevronRight size={14}/></button>
-    {open===leadId&&<CrmOperationLayer title={title} customerContext={false} lang={lang} isLight={isLight} onClose={()=>setOpen('')}>
+    {open===leadId&&<CrmOperationLayer title={customerLabel?customerLabel+' · '+title:title} customerContext={false} lang={lang} isLight={isLight} onClose={()=>setOpen('')}>
       <JourneyBody leadId={leadId} lang={lang} isLight={isLight}/>
     </CrmOperationLayer>}</>:null
 }

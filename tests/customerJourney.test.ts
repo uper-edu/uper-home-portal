@@ -20,7 +20,8 @@ import {projectJourneyReport,readJourneyReport,readChannelReview} from '../serve
 import {whatsAppPublicSource} from '../server/portal/whatsappAttribution.ts';
 import {JourneyTimeline,ReceptionJourney} from '../src/components/crm/CustomerJourney.tsx';
 import {AdminCountRate,adminCountRate} from '../src/components/admin/AdminCountRate.tsx';
-import {JourneyTable} from '../src/components/crm/JourneyReport.tsx';
+import {populationLinks,adPopulations,sumPopulation} from '../src/utils/journeyFlow.ts';
+import {JourneyTable,SelectedAd} from '../src/components/crm/JourneyReport.tsx';
 import {metaPerformanceMoney,type MetaPerformanceSnapshot} from '../src/utils/metaAdsPerformance.ts';
 import {journeySegments} from '../src/utils/journeyReport.ts';
 
@@ -149,8 +150,12 @@ test('WIB cohort windows, refunds, replays, cross-ad returns and old purchases r
   assert.equal(longer.mature,false);assert.equal(longer.ads[0].buyers,2);assert.equal(longer.ads[0].net,1900);
   const props={...locale,data:snapshot as any,rows:snapshot.ads as any,onSelect:()=>{}};
   const html=renderToStaticMarkup(createElement(JourneyTable,{...props,report}));
-  assert.match(html,/HSK 4 回访 1/);assert.match(html,/0.01×/);assert.match(html,/版位汇总/);
-  const repeating={...report,ads:[{...report.ads[0],buyers:3}]};
+  assert.match(html,/0.01×/);
+  assert.doesNotMatch(html,/版位汇总|广告详情/);
+  assert.equal(html.match(/<table/g)?.length,1);
+  const details=renderToStaticMarkup(createElement(SelectedAd,{...locale,row:second as any,match:report.ads[1],onSelect:()=>{}}));
+  assert.match(details,/HSK 4 回访 1/);assert.match(details,/版位汇总/);
+  const repeating={...report,ads:[{...report.ads[0],buyers:3,registeredBuyers:2},report.ads[1]]};
   const cost=renderToStaticMarkup(createElement(JourneyTable,{...props,report:repeating}));
   assert.match(cost,/Rp 33,333<\/td>/);
   assert.doesNotMatch(cost,/33,333\.3/);
@@ -170,7 +175,7 @@ test('same-time customer pages have stable boundaries, oversized reports fail cl
 test('report read limits order and qualified data to confirmed IDs and uses order facts independently of ad entries',async()=>{
   const db={async query(sql:string,args:any[]=[]){
     bindSql(sql,args);assert.match(sql,/^SELECT/);assert.match(sql,/identityLifecycle/);assert.equal(args[0],'dev');
-    if(sql.includes('FROM whatsapp_messages'))return {rows:[{customer:'a',at_time:at(0),new_customer:1,referral:native}]};
+    if(sql.includes('FROM whatsapp_messages'))return {rows:[{customer:'a',at_time:at(0),new_customer:1,referral:native,owner_name:'Ana',target_level:'HSK 1'}]};
     if(sql.includes('FROM meta_conversion_touches'))return {rows:[]};
     if(sql.includes('FROM enrollment_orders')){
       assert.match(sql,/own.lead_id=w.lead_id/);assert.match(sql,/enrollment_refund_returns/);
@@ -182,6 +187,10 @@ test('report read limits order and qualified data to confirmed IDs and uses orde
   const report=await readJourneyReport(db,'dev',snapshot,{days:7,finance:true},base+10*day);
   assert.equal(report.ads[0].net,25000);assert.equal(report.ads[0].buyers,1);
   assert.equal(report.ads[0].qualified,1);assert.equal(report.ads[1].linkedPaid,1);
+  const read=(operations:boolean)=>readJourneyReport(db,'dev',snapshot,{days:7,finance:true,operations,adId:ad.adId,segment:'buyers'},base+10*day);
+  assert.doesNotMatch(JSON.stringify((await read(false)).members),/ownerName|targetLevel|Ana/);
+  const [member]=(await read(true)).members!;
+  assert.equal(member.ownerName,'Ana');assert.equal(member.targetLevel,'HSK 1');
 });
 
 test('explicit Graph read pins the account, dates, ad and creative, hides credentials and signed URLs, and never assigns placement to individuals',async t=>{
@@ -289,14 +298,17 @@ test('follow-up lists use customer histories, exclude later progress and keep th
   assert.equal(open.ads[0].orderedOnly,open.total);
   assert.equal(drill('consultedOnly',6).total,2);
   assert.equal(drill('orderedOnly',6).total,3);
-  const html=renderToStaticMarkup(createElement(JourneyTable,{...locale,report:open,followUp:true,
-    data:snapshot as any,rows:snapshot.ads as any,onSelect:()=>{}}));
-  assert.match(html,/HSK 1 咨询未报名 1/);
+  const {from,to,days,asOf}=open;
+  const report={from,to,days,asOf,channels:[{...open.ads[0],channel:'whatsapp'}]};
+  const html=renderToStaticMarkup(createElement(JourneyTable,{...locale,report,dimension:'channel',onSelect:()=>{}}));
+  assert.match(html,/全部新客 咨询未报名 1/);
+  assert.match(html,/WhatsApp 咨询未报名 1"[^>]*>1<\/button> <span class="admin-count-rate-share">16.7%/);
+  assert.match(html,/WhatsApp 报名未首购 2"[^>]*>2<\/button> <span class="admin-count-rate-share">50.0%/);
   assert.match(html,/占有效咨询/);assert.match(html,/占报名/);
-  assert.match(html,/咨询未报名 1"[^>]*>1<\/button> <span class="admin-count-rate-share">16.7%/);
-  assert.match(html,/报名未首购 2"[^>]*>2<\/button> <span class="admin-count-rate-share">50.0%/);
+  assert.match(html,/咨询未报名 1"[^>]*>.*?<strong>1<\/strong> <span class="admin-count-rate-share">16.7%/);
+  assert.match(html,/报名未首购 2"[^>]*>.*?<strong>2<\/strong> <span class="admin-count-rate-share">50.0%/);
   assert.match(html,/报名 4"[^>]*>4<\/button> <span class="admin-count-rate-share">57.1%/);
-  assert.match(html,/HSK 1 报名未首购 2/);
+  assert.match(html,/全部新客 报名未首购 2/);
   assert.doesNotMatch(html,/ROAS|净实收|首购成本|广告信息/);
 });
 
@@ -335,8 +347,92 @@ test('advertising rates share a cell with each count and totals use filtered new
   const render=(rows:any)=>renderToStaticMarkup(createElement(JourneyTable,{...props,rows}));
   const html=render(snapshot.ads);
   assert.match(html,/首购<\/span><strong>1<\/strong><small>25.0%/);
-  assert.match(html,/data-segment="buyers"><span class="admin-count-rate"><button[^>]+>1<\/button> <span class="admin-count-rate-share">33.3%<\/span><\/span><\/td>/);
-  assert.match(html,/data-segment="buyers"><span class="admin-count-rate">0 <span class="admin-count-rate-share">0.0%/);
+  assert.match(html,/data-segment="buyers"[^>]*><span class="admin-count-rate"><button[^>]+>1<\/button> <span class="admin-count-rate-share">33.3%<\/span><\/span><\/td>/);
+  assert.match(html,/data-segment="buyers"[^>]*><span class="admin-count-rate">0 <span class="admin-count-rate-share">0.0%/);
   assert.match(render([ad]),/首购<\/span><strong>1<\/strong><small>33.3%/);
   assert.doesNotMatch(html,/净实收 · IDR|<th>ROAS/);
+});
+
+test('flow bands conserve identities even when registration skips an enquiry and first payment has no in-window order',()=>{
+  const row={acquired:9,qualified:4,registered:5,buyers:3,qualifiedRegistered:2,registeredBuyers:2,consultedOnly:2,orderedOnly:3};
+  const links=populationLinks(row);
+  const stages=[9,4,5,3];
+  for(let step=0;step<3;step++){
+    const here=links.filter(l=>l.step===step);
+    assert.equal(here.reduce((n,l)=>n+l.count,0),row.acquired);
+    assert.equal(here.reduce((n,l)=>n+(l.from?l.count:0),0),stages[step]);
+    assert.equal(here.reduce((n,l)=>n+(l.to?l.count:0),0),stages[step+1]);
+    for(const endpoint of ['start','end'] as const){
+      let upto=0;
+      for(const link of [...here].sort((a,b)=>a[endpoint]-b[endpoint])){
+        assert.equal(link[endpoint],upto);
+        upto+=link.count;
+      }
+    }
+  }
+  assert.deepEqual(links.filter(l=>!l.from&&l.to).map(l=>l.count),[3,1]);
+  assert.deepEqual(populationLinks({...row,registeredBuyers:4}),[]);
+  assert.deepEqual(populationLinks(sumPopulation([])),[]);
+});
+
+test('ad groups and filtered member lists agree, including multiple visits, returns and a later registration',()=>{
+  const different={...second,adsetId:'200002'};
+  const ads=[ad,different,{...second,adId:'1209000000000000003',campaignId:'300002',adsetId:'200003'}];
+  const third=journeySource({source_type:'ad',source_id:ads[2].adId});
+  const entries=[entry('a'),entry('b',true,next),entry('a',true,next,1),entry('c',true,third),entry('return',false,next)];
+  const orders=[order('a','paid',1,2,500),order('b','late',8,9,400)];
+  const outcomes=[{customer:'b',qualified:at(1)},{customer:'c',qualified:at(1)}];
+  const run=(filter:Parameters<typeof projectJourneyReport>[1])=>projectJourneyReport({...snapshot,ads},filter,entries,orders,outcomes,base+15*day);
+  const report=run({days:7,finance:true});
+  const campaigns=adPopulations(report,ads as any,'campaign');
+  assert.deepEqual(campaigns.map(r=>[r.acquired,r.registered,r.buyers,r.consultedOnly,r.net]),[[2,1,1,0,500],[1,0,0,1,0]]);
+  assert.equal(campaigns[0].spend,200000*metaPerformanceMoney);
+  assert.equal(sumPopulation(campaigns).acquired,3);
+  assert.equal(sumPopulation(campaigns).qualifiedRegistered,0);
+  assert.equal(sumPopulation(campaigns).registeredBuyers,1);
+  for(const dim of ['campaign','adset'] as const){
+    for(const row of adPopulations(report,ads as any,dim)){
+      for(const segment of ['acquired','qualified','registered','buyers','consultedOnly','orderedOnly'] as const){
+        const page=run({days:7,rollup:true,campaign:row.campaign,adset:row.adset,segment});
+        assert.equal(page.total,row[segment]);
+        assert.equal(page.total,new Set(page.members?.map(m=>m.id)).size);
+      }
+    }
+  }
+  assert.deepEqual(run({days:7,rollup:true,segment:'consultedOnly'}).members?.map(m=>m.id),['c']);
+  assert.equal(run({days:7,rollup:true,segment:'acquired',adset:'200002',campaign:'300002'}).total,0);
+  assert.equal(adPopulations(run({days:7}),ads as any,'campaign')[0].net,null);
+});
+
+test('customer intent and ownership are exclusive, keep unknowns and never expose ad or finance fields',async()=>{
+  const db={async query(sql:string,args:any[]=[]){
+    bindSql(sql,args);
+    assert.doesNotMatch(sql,/enrollment_refund_returns|enrollment_record_attribution/);
+    const row=(customer:string)=>({customer,new_customer:1,at_time:at(0)});
+    if(sql.includes('FROM whatsapp_messages'))return {rows:[{...row('a'),owner_id:'42',owner_name:'Ana'},row('b')]};
+    if(sql.includes('FROM meta_conversion_touches'))return {rows:[{...row('a'),at_time:at(1)},{...row('c'),target_level:'HSK 3'}]};
+    if(sql.includes('FROM enrollment_orders'))return {rows:[{customer:'a',id:'p',created_at:at(1),paid_at:at(2)}]};
+    if(sql.includes('AS preference'))return {rows:sql.includes('current.level')?[
+      {customer:'a',preference:['HSK 2','HSK 1','HSK 1']},{customer:'a',preference:['HSK 4']},{customer:'b',preference:['free text']}
+    ]:[{customer:'a',preference:'["small","standard"]'},{customer:'b',preference:['standard','small']}]};
+    if(sql.includes('FROM consultation_records'))return {rows:[{customer:'a',qualified:at(1)},{customer:'b',qualified:at(1)}]};
+    throw Error(sql);
+  }};
+  const read=(dimension:'level'|'owner'|'format'|'channel',channel='all')=>readChannelReview(db,'dev',snapshot,
+    {days:7,dimension,channel,segment:'acquired',page:0},base+12*day);
+  for(const d of ['channel','level','format','owner'] as const){
+    const result=await read(d);
+    assert.equal(result.total,3);
+    assert.deepEqual(result.members?.map(m=>m.id),['a','b','c']);
+    assert.equal(sumPopulation(result.channels).acquired,3);
+    assert.equal(sumPopulation(result.channels).qualifiedRegistered,1);
+    assert.equal(sumPopulation(result.channels).registeredBuyers,1);
+    assert.doesNotMatch(JSON.stringify(result),/accountId|creative|net|adId|spend|free text/);
+    for(const row of result.channels)assert.equal((await read(d,row.channel)).total,row.acquired);
+  }
+  assert.deepEqual((await read('level')).channels.map(r=>r.channel),['HSK 1+HSK 2','unknown','HSK 3']);
+  assert.deepEqual((await read('format')).channels.map(r=>[r.channel,r.acquired]),[['small+standard',2],['unknown',1]]);
+  assert.deepEqual((await read('owner')).channels.map(r=>[r.label,r.acquired]),[['Ana',1],[undefined,2]]);
+  assert.equal((await read('owner','owner:missing')).total,0);
+  assert.deepEqual((await read('channel')).members?.map(m=>[m.ownerName,m.targetLevel]),[['Ana',undefined],[null,undefined],[null,'HSK 3']]);
 });

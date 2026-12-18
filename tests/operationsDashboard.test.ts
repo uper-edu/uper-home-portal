@@ -315,7 +315,7 @@ test('dashboard routes reject unauthorized aggregate and financial reads before 
   const journey=handlers.get('/api/crm/operations-dashboard/journey')!;
   actor={...manager,permissions:['crm.read','crm.operations.manage']};
   await assert.rejects(journey({} as Request,res),{status:403});
-  for(const query of ['segment=consultedOnly','channel=web','channel=web&segment=linkedOrders','mode=creative','page=-1','days=17']){
+  for(const query of ['segment=consultedOnly','channel=web','channel=web&segment=linkedOrders','mode=creative','page=-1','days=17','dimension=unknown','dimension=owner&dimension=level','channel=garbage&segment=registered']){
     const originalUrl='/api/crm/operations-dashboard/journey-review?from=2025-01-01&to=2025-01-02&'+query;
     await assert.rejects(review({originalUrl} as Request,{set(){}} as unknown as Response),{status:400});
   }
@@ -324,7 +324,9 @@ test('dashboard routes reject unauthorized aggregate and financial reads before 
   actor={...manager,permissions:['crm.read','campaigns.manage'],grants:{'crm.read':['all'],'campaigns.manage':['own']}};
   await assert.rejects(journey({} as Request,res),{status:403});
   actor={...manager,permissions:['crm.read','campaigns.manage']};
-  for(const query of ['days=8','mode=preview','mode=creative','mode=placements','page=-1','page=1&page=2','segment=bad&ad=5']){
+  for(const query of ['days=8','mode=preview','mode=creative','mode=placements','page=-1','page=1&page=2','segment=bad&ad=5',
+    'rollup=1','rollup=1&segment=linkedOrders','rollup=1&segment=qualified&ad=',
+    'rollup=1&segment=buyers&campaign=','rollup=1&segment=buyers&adset=x','campaign=55']){
     const originalUrl='/api/crm/operations-dashboard/journey?from=2025-01-01&to=2025-01-02&'+query;
     await assert.rejects(journey({originalUrl} as Request,{set(){}} as unknown as Response),{status:400});
   }
