@@ -845,7 +845,7 @@ export async function mountPortal(app: Express) {
                   )
                 ).rows[0];
             const status = !taskId
-              ? (answer.metadata.taskOperation==='review_required'&&c.lead_id?"awaiting_advisor":"contact_required")
+              ? (current.lead_id && ['recorded', 'review_required'].includes(answer.metadata.taskOperation) ? "awaiting_advisor" : "contact_required")
               : task?.status === "completed"
                 ? "completed"
                 : "awaiting_advisor";

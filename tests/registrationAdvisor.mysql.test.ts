@@ -12,6 +12,22 @@ else{
   let contact=0;const profile=()=>({submissionId:randomUUID(),fullName:'Sari Wulandari',whatsapp:'+628121235'+String(++contact).padStart(4,'0'),email:'sari-'+contact+'@ga.example.invalid'});
   const anonymous=async(action='handoff')=>{const call=client();await call('/api/portal/session');const c=await call('/api/portal/conversations',{source:'homepage_widget'}),messageId=randomUUID(),content='原始隔离验收请求，请安排顾问联系我。';const r=await call('/api/portal/actions',{conversationId:c.data.conversationId,messageId,content,action,language:'zh'});assert.equal(r.status,200);assert.equal(r.data.status,'contact_required');return{call,conversationId:c.data.conversationId,messageId,content};};
   const count=async(sql:string,params:any[]=[])=>Number((await pool.query(sql,params)).rows[0].n);
+  for(const action of ['handoff','booking','enrollment'])await t.test(action+' retries use saved request evidence without a task',async()=>{
+   const a=await anonymous(action);
+   const retry=()=>a.call('/api/portal/actions',{conversationId:a.conversationId,messageId:a.messageId,content:a.content,action,language:'zh'});
+   assert.equal((await retry()).data.status,'contact_required');
+   const saved=await a.call('/api/portal/register',profile());
+   assert.equal(saved.status,200);
+   for(let i=0;i<2;i++){
+    const result=await retry();
+    assert.equal(result.status,200);
+    assert.equal(result.data.status,'awaiting_advisor');
+    assert.equal(result.data.taskOperation,'recorded');
+    assert.equal(result.data.taskId,null);
+   }
+   assert.equal(await count("SELECT COUNT(*) n FROM crm_engagements WHERE lead_id=:p1 AND kind='task_request'",[saved.data.lead.id]),1);
+   assert.equal(await count("SELECT COUNT(*) n FROM outbox WHERE lead_id=:p1 AND type=:p2",[saved.data.lead.id,action+'.requested']),1);
+  });
   await t.test('newly attached request survives duplicate submission and result query, with no extra tasks or events',async()=>{
    const a=await anonymous(),p=profile();const saved=await a.call('/api/portal/register',p);assert.equal(saved.status,200);
    const receipt=saved.data.advisorRequests;assert.deepEqual(receipt,[{leadId:saved.data.lead.id,messageId:a.messageId,action:'handoff',status:'awaiting_advisor',taskOperation:'recorded'}]);
