@@ -20,6 +20,10 @@ Canonical repository: `uper-edu/uper-home-portal` (private).
 
 只读查询和文档维护按实际差异核对。推送、部署、执行 SQL 和新增基础设施环境变量仍须遵守各自的授权要求。
 
+## 官网更新记录
+
+用户要求「帮我生成发版记录」「生成更新记录」「增加版本更新」「写本次发布通告」等官网更新中心任务时，使用 [uper-release-notes](.agents/skills/uper-release-notes/SKILL.md)。默认按上次记录已覆盖的版本到最新 `origin/release` 核对代码，完成三语记录、功能分支、`main`、`release` 和 Jenkins 生产发布验收。遵从当次指定的范围、预览、只读或停止点，并遵守适用的授权要求。这里指面向各部门的产品更新页，与内部验收补记分开。查询历史、普通代码发布、讨论或维护技能本身不触发新增记录。
+
 ## 生产发布分支
 
 - 生产发布分支固定为 `release`。Jenkins 生产构建、镜像和 TKE 发布只取 `release` 的已推送提交，不从 `main`、功能分支或本地未推送提交发布。
