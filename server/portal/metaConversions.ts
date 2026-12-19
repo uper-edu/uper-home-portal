@@ -119,10 +119,11 @@ async function conversionHistory(db:MetaDb,leadId:string,contact:Record<string,s
   if(bind&&req?.publicRequest&&req.visitorToken)await bindBrowserJourney(db,req.visitorToken,leadId,contact);
   return await customerConversionHistory(db,leadId,contact);
 }
-async function writeTouch(db:MetaDb,kind:string,id:string,leadId:string|null,source:MetaSource,consent:any,contact:Record<string,string>,env:MetaEnvironment,snapshotFirst?:MetaSource,sourceProjection?:ConversionSourceProjection){
+async function writeTouch(db:MetaDb,kind:string,id:string,leadId:string|null,source:MetaSource,consent:any,contact:Record<string,string>,env:MetaEnvironment,snapshotFirst?:MetaSource,sourceProjection?:ConversionSourceProjection,newCustomer?:boolean){
   const old=(await db.query('SELECT * FROM meta_conversion_touches WHERE environment=:p1 AND business_kind=:p2 AND business_id=:p3 FOR UPDATE',[env,kind,id])).rows[0];
   const initial=context.getStore()?.firstSource;
-  const first=old?.first_source??snapshotFirst??(context.getStore()?.publicRequest&&initial&&hasMetaSource(initial)?await verifyMetaSource(db,env,initial):source);
+  const capturedFirst=old?.first_source??snapshotFirst??(context.getStore()?.publicRequest&&initial&&hasMetaSource(initial)?await verifyMetaSource(db,env,initial):source);
+  const first=!old&&kind==='lead'&&typeof newCustomer==='boolean'?{...capturedFirst,journeyNew:newCustomer}:capturedFirst;
   const last={...(hasMetaSource(source)?source:old?.last_source??source),...(context.getStore()?.captureState?{browserCaptureState:context.getStore()!.captureState}:{})} as MetaSource&{whatsappMatchingExpiresAt?:string};
   const consentId=null;
   const touchId=old?.id??randomUUID();
@@ -282,7 +283,7 @@ export async function recordMetaCustomer(db:MetaDb,id:string,input:{email?:unkno
     preserveCtwaMatching(matching,previous);
   }catch(error){reportFailure('meta.snapshot_unreadable',error,'warn');/* An unavailable snapshot cannot replace current verified contact data. */}
   const selectedSource=hasMetaSource(acquisition.last)?acquisition.last:intent?.last_source??history.last??acquisition.last;
-  const touch=await writeTouch(db,'lead',id,id,selectedSource,consent,withCourse(matching,course),config.env,firstConversionSource(intent?.first_source,history.first,acquisition.first),history.projection);
+  const touch=await writeTouch(db,'lead',id,id,selectedSource,consent,withCourse(matching,course),config.env,firstConversionSource(intent?.first_source,history.first,acquisition.first),history.projection,input.isNew);
   if(input.isNew&&!pending)await queueMetaEvent(db,'Lead','lead:'+id,touch,{course});
 }
 export async function releaseMetaCustomer(db:MetaDb,id:string){

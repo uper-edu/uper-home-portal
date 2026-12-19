@@ -32,7 +32,7 @@ export type MetaPerformanceSnapshot={
 
 export type MetaReportedCounts={leads:number;checkouts:number;purchases:number};
 export type MetaPerformanceView={
-  from:string;to:string;available:boolean;currency:string;accountId:string;
+  from:string;to:string;digest?:string;available:boolean;currency:string;accountId:string;
   totals:{
     spend:number|null;impressions:number|null;linkClicks:number|null;cpm:string|null;ctr:string|null;cpc:string|null;
     landingPageViews:number|null;contentViews:number|null;leads:number|null;checkouts:number|null;messagingConversations:number|null;purchases:number|null;
@@ -104,7 +104,7 @@ export function presentMetaPerformance(snapshot:MetaPerformanceSnapshot|null,rep
       leads:metric(ad.actions,'leads'),checkouts:metric(ad.actions,'checkoutsInitiated'),
       messagingConversations:metric(ad.actions,'messagingConversations'),purchases:metric(ad.actions,'purchases'),our};
   });
-  return {from:snapshot.from,to:snapshot.to,available:true,currency:snapshot.currency,accountId:snapshot.accountId,rows,unassigned:reported.unassigned,ourTotals,totals:{
+  return {from:snapshot.from,to:snapshot.to,digest:snapshot.digest,available:true,currency:snapshot.currency,accountId:snapshot.accountId,rows,unassigned:reported.unassigned,ourTotals,totals:{
     spend:snapshot.accountSpend,impressions:snapshot.impressions,linkClicks:snapshot.linkClicks,cpm:snapshot.cpm,ctr:snapshot.ctr,cpc:snapshot.cpc,
     landingPageViews:metric(snapshot.actions,'landingPageViews'),contentViews:metric(snapshot.actions,'contentViews'),
     leads:metric(snapshot.actions,'leads'),checkouts:metric(snapshot.actions,'checkoutsInitiated'),

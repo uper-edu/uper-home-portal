@@ -1,3 +1,4 @@
+import {journeyText} from '../../src/utils/customerJourney.ts';
 import {firstQualifiedByReview} from '../../src/utils/historicalConsultation.ts';
 import {allowed,salesInboxReader,type Employee} from './identity.ts';
 import {canonicalIdentity} from './identityConsolidation.ts';
@@ -27,6 +28,8 @@ export async function* receptionIndex(db:Db,e:Employee,customerId?:string,search
    const searchable=wa?"m.direction IN ('in','out') AND m.kind<>'reaction'":"m.role IN ('user','assistant') AND (m.role='user' AND m.status='saved' OR m.role='assistant' AND m.status='completed')";
    const manual=wa?"m.direction='out' AND m.actor NOT IN ('service','ai','enrollment','system')":"m.role='assistant' AND m.metadata->>'$.humanService'='true'";
    const rows=(await db.query(`SELECT c.id,c.lead_id,c.updated_at,${wa?'c.control':'NULL AS control'},${wa?'NULL AS source':'c.source'},
+    ${wa?`(SELECT IF(m.data->>'$.referral.source_type'='ad',LEFT(m.data->>'$.referral.headline',70),NULL) FROM whatsapp_messages m WHERE m.environment=c.environment
+      AND m.conversation_id=c.id AND m.direction='in' AND m.kind<>'reaction' ORDER BY m.created_at DESC,m.id DESC LIMIT 1)`:'NULL'} AS entry_headline,
     EXISTS(SELECT 1 FROM ${source} m WHERE ${scope}m.conversation_id=c.id AND ${manual}) AS manual_contact,
     JSON_OBJECT('owner',l.profile->'$.owner','fullName',l.profile->'$.fullName','email',l.profile->'$.email','whatsapp',l.profile->'$.whatsapp','identityLifecycle',l.profile->'$.identityLifecycle','identityMergedInto',l.profile->'$.identityMergedInto') AS profile,
     (SELECT SUBSTRING(m.${body},1,240) FROM ${source} m WHERE ${scope}m.conversation_id=c.id ${wa?"AND m.direction<>'note' AND m.kind<>'reaction'":''} ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS preview,
@@ -58,6 +61,7 @@ export async function* receptionIndex(db:Db,e:Employee,customerId?:string,search
     const auto=typeof item.latest_auto==='string'?JSON.parse(item.latest_auto):item.latest_auto;
     const lastRead=state?.data?.reads?.[e.id],readId=state?.data?.readIds?.[e.id];
     yield {...queue,consultation:consultation?{id:consultation.id,qualification:consultation.qualification,qualifiedAt:consultation.first_qualified_at,firstQualifiedByReview:firstQualifiedByReview(consultation.data?.historicalReview),decisionAt:consultation.data?.lastDecisionAt,identityLinkedAt:consultation.data?.identityLinkedAt,summary:consultation.data?.summary??'',facts:consultation.data?.facts?.current??{},reachable:channel==='whatsapp'||!!p.email||!!p.whatsapp||!!contact?.email||!!contact?.whatsapp,followup:followupRecords.has(consultation.id)&&consultation.data?.invitation?.state!=='stopped',invitation:consultation.data?.invitation?.state??'none',declined:consultation.data?.invitation?.state==='declined',stopped:consultation.data?.invitation?.state==='stopped'}:null,identityPending:p.identityLifecycle==='pending'||consultation?.data?.identityReview?.state==='pending',automation:state?.data?.automation,control:item.control,channel,id:item.id,leadId:item.lead_id,customerKey:item.lead_id??'visitor:'+item.id,
+     entryHeadline:allowed(e,p)?journeyText(item.entry_headline,70):undefined,
      source:channel==='web'?item.source:'whatsapp',name:p.fullName??'Anonymous visitor',email:p.email,phone:p.whatsapp,preview:String(item.preview??''),historyMatch:Number(item.history_match)===1,updatedAt:queue.lastActivityAt??item.updated_at,lastInboundAt:item.last_inbound_at,
      manualContact:Number(item.manual_contact)===1,mode:state?.mode??'auto',ownerId:state?.owner_id??null,help,revision:state?.revision??0,
      service:receptionServiceState({channel,mode:state?.mode,ownerId:state?.owner_id,control:item.control,help,automation:state?.data?.automation}),
@@ -95,7 +99,7 @@ export async function listReception(db:Db,e:Employee,query:any={}){
   if(item.inboundId===null&&!item.manualContact&&!item.ownerId&&!hasTask&&item.consultation?.qualification!=='qualified')continue;
   const target=receptionFollowTarget([item]);if(target&&(!followTarget||(crmInstant(target.lastAutoReplyAt)?.getTime()??0)>(crmInstant(followTarget.lastAutoReplyAt)?.getTime()??0)))followTarget=target;
   if(query.channel&&query.channel!==item.channel)continue;
-  if(search&&!item.historyMatch&&![item.name,item.email,item.phone,...(item.help?.issues??[]).map((i:any)=>i.reason)].some(v=>String(v??'').toLowerCase().includes(search)))continue;
+  if(search&&!item.historyMatch&&![item.name,item.email,item.phone,item.entryHeadline,...(item.help?.issues??[]).map((i:any)=>i.reason)].some(v=>String(v??'').toLowerCase().includes(search)))continue;
   if(query.level&&!item.consultation?.facts?.level?.fact?.value?.includes(query.level))continue;
   if(query.format&&!item.consultation?.facts?.format?.fact?.value?.includes(query.format))continue;
   if(query.period&&!item.consultation?.facts?.schedule?.fact?.value?.periods?.includes(query.period))continue;

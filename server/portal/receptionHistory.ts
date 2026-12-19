@@ -1,3 +1,4 @@
+import {inboundSource} from './journeyMedia.ts';
 import {billingStoredMessageProjection} from '../../src/utils/whatsappBilling.ts';
 import {billingMessageProjection} from './whatsappBilling.ts';
 import {waEnvironment} from './whatsappSettings.ts';
@@ -5,6 +6,14 @@ import {whatsAppMessageProjection} from './whatsappAttribution.ts';
 import {invalid} from './trustWorkflow.ts';
 type Db={query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
 const limit=50;
+export function restrictJourneyEvidence(messages:any[]){
+  for(const m of messages)if(m.data){
+    delete m.data.journey;
+    delete m.data.journeyEntry;
+    delete m.data.referral;
+    delete m.data.enrollmentBrowseContext;
+  }
+}
 export function receptionHistoryCursor(channel:string,id:string,value:unknown){
  if(value===undefined||value==='')return null;
  if(typeof value!=='string'||value.length>1500||!/^[A-Za-z0-9_-]+$/.test(value))invalid('reception_history_cursor_invalid');
@@ -59,5 +68,13 @@ export async function readReceptionHistory(db:Db,channel:'web'|'whatsapp',id:str
  if(channel==='whatsapp'&&rows.length){const fees=(await db.query('SELECT * FROM whatsapp_billing_messages WHERE environment=:p1 AND conversation_id=:p2 AND JSON_CONTAINS(:p3,JSON_QUOTE(message_id))',[waEnvironment(),id,JSON.stringify(rows.map(m=>m.id))])).rows;const byMessage=new Map(fees.map(f=>[f.message_id,f] as const));for(const m of rows){const fee=byMessage.get(m.id);if(fee)m.billing=billingMessageProjection(fee);else{const stored=billingStoredMessageProjection(m);if(stored)m.billing=stored;}}}
  const oldest=rows.at(-1);
  const nextBefore=hasOlder&&oldest?Buffer.from(JSON.stringify({channel,thread:id,at:oldest.cursor_at,key:oldest.sort_key})).toString('base64url'):null;
- return {messages:rows.reverse().map(({sort_key,cursor_at,...m})=>{const row={...m,historyKey:sort_key,historyAt:cursor_at};return channel==='whatsapp'?whatsAppMessageProjection(row):row;}),hasOlder,nextBefore};
+ return {messages:rows.reverse().map(({sort_key,cursor_at,...m})=>{const row={...m,historyKey:sort_key,historyAt:cursor_at};if(channel!=='whatsapp'){
+      if(m.data?.journey){const {journey,...data}=m.data;return {...row,data};}
+      return row;
+    }
+    const entry=m.data?.referral??m.data?.journeyEntry;
+    const projected=whatsAppMessageProjection(row);
+    if(projected.data){delete projected.data.journey;delete projected.data.journeyEntry;delete projected.data.journeyNew;}
+    if(entry&&m.direction==='in')projected.data.journey=inboundSource(entry,id,m.id);
+    return projected;}),hasOlder,nextBefore};
 }

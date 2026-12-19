@@ -2,7 +2,7 @@
 export type AssistedAttributionFacts={
   promotionId?:string;promotionName?:string;campaignId?:string;campaign?:string;
   source?:string;medium?:string;landingPath?:string;
-  metaAds?:Partial<Record<'meta_campaign_id'|'meta_adset_id'|'meta_ad_id',string>>;
+  metaAds?:Partial<Record<'meta_campaign_id'|'meta_adset_id'|'meta_ad_id'|'ad_site'|'ad_placement',string>>;
 };
 export type AssistedAttributionSource=AssistedAttributionFacts&{
   status:'verified'|'recorded'|'unknown'|'conflicting'|'unverified';

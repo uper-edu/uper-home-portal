@@ -6,6 +6,7 @@ import {CrmWhatsAppInbox} from '../components/crm/CrmWhatsAppInbox';
 import {CrmCustomerAreas,CrmEnrollmentIntents} from '../components/crm/CrmEnrollmentIntents';
 import {lazyWithRetry} from '../utils/lazyWithRetry';
 import '../components/crm/crm-detail-workspace.css';
+import '../components/crm/customer-journey.css';
 import '../components/crm/campaign-workspace.css';
 import {AdminSavedReadError} from '../components/AdminFormLayout';
 import {AdminRefreshAction} from '../components/admin/AdminRefreshAction';
@@ -1299,7 +1300,7 @@ function CrmWorkspace({
           {activeDrawerTab === "profile" && (
             <>
 
-            <CrmCustomerProfile
+            <CrmCustomerProfile isLight={isLight}
               onInsightsRefresh={()=>void fetchLeads(true)}
               onInsightSource={e=>openCustomerHistory({id:e.root?.id||e.sourceId,quote:e.quote})}
               signalFocus={signalFocus}

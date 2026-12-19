@@ -6,7 +6,7 @@ type Client={query:(sql:string,params?:unknown[])=>Promise<{rows:any[]}>};
 const text=(value:unknown)=>typeof value==='string'&&value.trim()?value.trim().slice(0,200):undefined;
 function facts(a:any){
   const params=new URLSearchParams();
-  for(const key of ['meta_campaign_id','meta_adset_id','meta_ad_id'])if(typeof a?.metaAds?.[key]==='string')params.set(key,a.metaAds[key]);
+  for(const key of ['meta_campaign_id','meta_adset_id','meta_ad_id','ad_site','ad_placement'])if(typeof a?.metaAds?.[key]==='string')params.set(key,a.metaAds[key]);
   const metaAds=metaAdAttribution(params);
   return {promotionId:text(a?.promotionId),promotionName:text(a?.promotionName),campaignId:text(a?.campaignId),
     campaign:text(a?.campaign),source:text(a?.source),medium:text(a?.medium),

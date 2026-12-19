@@ -16,12 +16,14 @@ import {AdminPageAction} from '../admin/AdminPageAction';
 import {AdminRefreshAction} from '../admin/AdminRefreshAction';
 import {AdminSingleSelect} from '../admin/AdminSingleSelect';
 import {MetaAdsSpendDashboard} from './MetaAdsSpendDashboard';
+import {AdminCountRate} from '../admin/AdminCountRate';
+import {JourneyReportPanel} from './JourneyReport';
 import {MetaAdsPerformanceDashboard} from './MetaAdsPerformanceDashboard';
 import {AdminDateField} from '../admin/AdminDateField';
 import {AdminDisclosure} from '../admin/AdminDisclosure';
 import {CrmDashboardKpiList} from './CrmDashboardKpiList';
 import {CrmLanguageSelect} from './CrmLanguageSelect';
-import {canManageDashboardKpi,dashboardAdSpendScale,dashboardChannelKey,dashboardDate,dashboardFormats,dashboardKpiMonthProgress,dashboardLandingPages,dashboardLevels,dashboardPath,dashboardPeriods,dashboardScopes,dashboardTopics,readDashboardFilters,
+import {canManageDashboardKpi,dashboardAdSpendScale,dashboardChannelKey,dashboardFormats,dashboardKpiMonthProgress,dashboardLandingPages,dashboardLevels,dashboardPath,dashboardPeriods,dashboardScopes,dashboardTopics,readDashboardFilters,
   dashboardChannelLeaders,dashboardPaymentSampleIssue,dashboardRateComparisonMinimum,dashboardSupply,
   type DashboardAdSpend,type DashboardCash,type DashboardEconomicsRow,type DashboardEnrollmentFunnel,type DashboardFilters,type DashboardKpiTarget,type DashboardLandingPage,type DashboardMovementPage,
   type EnrollmentFunnelCounts,
@@ -35,7 +37,7 @@ import {crmInstant,formatCrmEventTime,formatCrmOperatingTime} from '../../utils/
 import {formatCurrency} from '../../utils/currency';
 import {promotionKindForMedium} from '../../utils/promotionNavigation';
 import {dashboardLabel,type DashboardWord} from './crmOperationsDashboardText';
-import type {MetaPerformanceView} from '../../utils/metaAdsPerformance';
+import {journeyT} from './CustomerJourney';
 import {salesWallboardApi,type SalesWallboardSnapshot,type WallboardClass} from '../../utils/salesWallboard';
 import {readAdminLanguage} from '../../utils/adminLanguagePreference';
 import './crm-language-switch.css';
@@ -50,12 +52,12 @@ type CashComponent=typeof cashComponents[number];
 const readLocation=()=>{
   const p=new URLSearchParams(window.location.search);
   const topic=dashboardTopics.find(topic=>topic===p.get('dashboardTopic'))??'overview';
-  return {topic,filter:readDashboardFilters(p),kpiList:topic==='overview'&&p.get('dashboardKpi')==='plans'};
-};
-const readMetaRange=()=>{
-  const params=new URLSearchParams(window.location.search);
-  const from=params.get('metaFrom')??'',to=params.get('metaTo')??'';
-  return from&&to?{from,to}:null;
+  const filter=readDashboardFilters(p);
+  // Existing bookmarked Meta ranges open the same dates throughout acquisition.
+  if(topic==='acquisition'&&p.get('metaFrom')&&p.get('metaTo')){
+    filter.period='custom';filter.from=p.get('metaFrom')!;filter.to=p.get('metaTo')!;
+  }
+  return {topic,filter,kpiList:topic==='overview'&&p.get('dashboardKpi')==='plans'};
 };
 const filterDefaults=readDashboardFilters(new URLSearchParams());
 const periodOptions:DashboardWord[]=['month','week','days','custom'];
@@ -642,11 +644,11 @@ function AcquisitionSources({data,t,lang,canManageCampaigns}:{data:DashboardSnap
   const orderCoverage=sourceCoverage(data.sources,'orders');
   const firstCoverage=sourceCoverage(data.sources,'first');
   const previous=new Map(data.compareSources.filter(row=>row.first).map(row=>[row.key,row]));
-  const labels=new Map([...previous,...data.sources.filter(row=>row.first).map(row=>[row.key,row] as const)]);
-  const current=new Map(data.sources.map(row=>[row.key,row.first]));
-  const first=[...labels.values()].map(row=>({row,current:current.get(row.key)??0,previous:previous.get(row.key)?.first??0}))
-    .sort((a,b)=>b.current-a.current||b.previous-a.previous||a.row.key.localeCompare(b.row.key));
-  const orders=data.sources.filter(row=>row.orders).sort((a,b)=>b.orders-a.orders||a.key.localeCompare(b.key));
+  const current=new Map(data.sources.map(row=>[row.key,row]));
+  const sources=[...new Map([...previous,...current]).values()].map(row=>({
+    row,now:current.get(row.key),prior:previous.get(row.key)?.first??0
+  })).filter(({now,prior})=>now?.orders||now?.first||prior)
+    .sort((a,b)=>(b.now?.first??0)-(a.now?.first??0)||(b.now?.orders??0)-(a.now?.orders??0)||a.row.key.localeCompare(b.row.key));
   const percent=new Intl.NumberFormat(languageTag[lang],{style:'percent',maximumFractionDigits:1});
   const name=(row:DashboardSources)=>{
     const label=sourceTitle(row,t);
@@ -654,28 +656,18 @@ function AcquisitionSources({data,t,lang,canManageCampaigns}:{data:DashboardSnap
   };
   const totals=(coverage:ReturnType<typeof sourceCoverage>)=>
     <b>{coverage.verified} / {coverage.total}{coverage.total>0&&' · '+percent.format(coverage.verified/coverage.total)}</b>;
-  return <div className="ops-dash-grid">
-    <Panel title={t('byOrderSource')} className="ops-dash-sources">
-      {orders.length?<Table headers={[t('source'),t('orders'),t('sevenDayConversion')]}>
-        {orders.map(row=><tr key={row.key}>
-          <th scope="row">{name(row)}</th><td>{row.orders}</td>
-          <td>{row.mature?<>{percent.format(row.paidWithinWindow/row.mature)} <small className="ops-dash-subvalue">({row.paidWithinWindow}/{row.mature})</small></>:'—'}</td>
-        </tr>)}
-      </Table>:<p>{t('noSamples')}</p>}
-      <p className="ops-dash-caption">{t('sourceCoverage')} {totals(orderCoverage)}</p>
-      <p className="ops-dash-caption">{t('sourceCohortBasis')}</p>
-    </Panel>
-    <Panel title={t('byFirstSource')} aside={canManageCampaigns?<Link href="/crm?tab=campaigns&campaignArea=sources">{t('sourceReview')}</Link>:undefined}>
-      {first.length?<Table headers={[t('source'),t('firstThisPeriod'),t('firstPreviousPeriod'),t('versus')]}>
-        {first.map(({row,current,previous})=><tr key={row.key}>
-          <th scope="row">{name(row)}</th><td>{current}</td><td>{previous}</td>
-          <td><DashboardDelta value={current-previous}/></td>
-        </tr>)}
-      </Table>:<p>{t('noSamples')}</p>}
-      <p className="ops-dash-caption">{t('sourceCoverage')} {totals(firstCoverage)}</p>
-      {data.current.identityUnknown>0&&<p className="ops-dash-caption">{t('missingIdentity')} · {data.current.identityUnknown}</p>}
-    </Panel>
-  </div>;
+  return <Panel title={t('byOrderSource')} className="ops-dash-sources" aside={canManageCampaigns?<Link href="/crm?tab=campaigns&campaignArea=sources">{t('sourceReview')}</Link>:undefined}>
+    {sources.length?<Table headers={[t('source'),t('orders'),t('completedWindow'),t('sevenDayConversion'),t('firstThisPeriod'),t('firstPreviousPeriod'),t('versus')]}>
+      {sources.map(({row,now,prior})=><tr key={row.key}>
+        <th scope="row">{name(row)}</th><td>{now?.orders??0}</td><td>{now?.mature??0}</td>
+        <td>{now?.mature?<AdminCountRate count={now.paidWithinWindow} base={now.mature}/>:'—'}</td>
+        <td>{now?.first??0}</td><td>{prior}</td><td><DashboardDelta value={(now?.first??0)-prior}/></td>
+      </tr>)}
+    </Table>:<p>{t('noSamples')}</p>}
+    <p className="ops-dash-caption">{t('sourceCoverage')} · {t('orders')} {totals(orderCoverage)} · {t('firstThisPeriod')} {totals(firstCoverage)}
+      {data.current.identityUnknown>0&&<> · {t('missingIdentity')} {data.current.identityUnknown}</>}</p>
+    <p className="ops-dash-caption">{t('sourceCohortBasis')}</p>
+  </Panel>;
 }
 
 function AcquisitionTraffic({data,t,filtered}:{data:DashboardTraffic|null|undefined;t:Translate;filtered:boolean}){
@@ -737,12 +729,12 @@ function AcquisitionEnrollmentFunnel({data,t,lang,filtered}:{data:DashboardEnrol
         {t('enrollmentFunnelMissing')} · {number.format(data.missingSessionViews)}
       </p>}
       {data.campaigns.length>0&&<AdminDisclosure heading={t('enrollmentFunnelByCampaign')} density="compact">
-        <Table headers={[t('source'),t('enrollmentFunnelCampaign'),...steps.map(([,label])=>t(label)),t('tvApplicationRate')]}>
+        <Table headers={[t('source'),t('enrollmentFunnelCampaign'),...steps.map(([,label])=>t(label))]}>
           {data.campaigns.map(row=><tr key={JSON.stringify([row.source,row.medium,row.campaignId||row.campaign])}>
             <th scope="row">{gaSourceTitle(row,t)}</th>
             <td>{[row.campaign,row.campaignId].filter((value,index,values)=>value&&values.indexOf(value)===index).join(' · ')||'—'}</td>
-            {steps.map(([step])=><td key={step}>{number.format(row[step])}</td>)}
-            <td>{row.landed?percent.format(row.started/row.landed):'—'}</td>
+            {steps.map(([step])=><td key={step}>{step==='landed'?number.format(row.landed):
+              <AdminCountRate count={row[step]} base={row.landed}>{number.format(row[step])}</AdminCountRate>}</td>)}
           </tr>)}
         </Table>
         {data.campaignsOmitted>0&&<p className="ops-dash-caption">{t('enrollmentFunnelOmitted')} · {number.format(data.campaignsOmitted)}</p>}
@@ -1150,7 +1142,6 @@ function AcquisitionReservations({outcomes,t,lang,isLight}:{outcomes:DashboardSn
   const [group,setGroup]=useState<'entries'|'languages'>('entries');
   const rows=outcomes[group];
   const languageLabels:Record<string,string>={en:'English',id:'Bahasa Indonesia',zh:'中文'};
-  const rate=new Intl.NumberFormat(languageTag[lang],{style:'percent',maximumFractionDigits:1});
   const observing=rows.reduce((sum,row)=>sum+row.observing,0);
   const timingUnknown=rows.reduce((sum,row)=>sum+row.timingUnknown,0);
   return <Panel title={t('reservationOutcomes')}>
@@ -1160,11 +1151,13 @@ function AcquisitionReservations({outcomes,t,lang,isLight}:{outcomes:DashboardSn
         onChange={value=>setGroup(value==='languages'?'languages':'entries')}/>
     </div>
     {rows.length?<Table headers={[t(group==='entries'?'entry':'reservationLanguage'),t('orders'),t('paymentEligible'),
-      t('proofInWindow'),t('paidAfterProof'),t('paidWithoutPriorProof'),t('sevenDayConversion')]}>
+      t('proofInWindow'),t('paidAfterProof'),t('paidWithoutPriorProof'),t('paidInTime')]}>
       {rows.map(row=><tr key={row.key}>
         <th scope="row">{group==='entries'?entryTitle(row.key,t):languageLabels[row.key]??t('unknownReservationLanguage')}</th>
-        <td>{row.orders}</td><td>{row.eligible}</td><td>{row.proof}</td><td>{row.paidAfterProof}</td><td>{row.paidWithoutPriorProof}</td>
-        <td>{row.eligible?rate.format((row.paidAfterProof+row.paidWithoutPriorProof)/row.eligible):'—'}</td>
+        <td>{row.orders}</td><td>{row.eligible}</td>
+        {(['proof','paidAfterProof','paidWithoutPriorProof'] as const).map(key=>
+          <td key={key}><AdminCountRate count={row[key]} base={row.eligible}/></td>)}
+        <td><AdminCountRate count={row.paidAfterProof+row.paidWithoutPriorProof} base={row.eligible}/></td>
       </tr>)}
     </Table>:<p>{t('noSamples')}</p>}
     <p className="ops-dash-caption">{t('reservationOutcomeBasis')}</p>
@@ -1173,19 +1166,33 @@ function AcquisitionReservations({outcomes,t,lang,isLight}:{outcomes:DashboardSn
   </Panel>;
 }
 
-function Acquisition({data,t,lang,isLight,canManageCampaigns,filtered,metaToday,metaView,metaLoading,metaFailed,onMetaRange}:{data:DashboardSnapshot;t:Translate;lang:CrmLanguage;
-  isLight:boolean;canManageCampaigns:boolean;filtered:boolean;metaToday:string;metaView:MetaPerformanceView|null;metaLoading:boolean;metaFailed:boolean;onMetaRange?:(from:string,to:string)=>void}){
-  const {current}=data;
+function Acquisition({data,t,lang,isLight,canReview,canManageCampaigns,filtered,analysis}:{data:DashboardSnapshot;t:Translate;lang:CrmLanguage;
+  isLight:boolean;canReview:boolean;canManageCampaigns:boolean;filtered:boolean;analysis:string}){
+  const {current}=data,translate=journeyT(lang);
   const cohorts:[DashboardWord,number][]=[['completedWindow',current.mature],['paidInTime',current.paidWithinWindow],['observing',current.observing]];
   return <>
-    <AcquisitionTraffic data={data.traffic} t={t} filtered={filtered}/>
-    {data.intentJourney&&<EnrollmentIntentJourney data={data.intentJourney} lang={lang} isLight={isLight}/>}
-    <AcquisitionEnrollmentFunnel data={data.enrollmentFunnel} t={t} lang={lang} filtered={filtered}/>
-    {canManageCampaigns&&(metaView||data.metaPerformance)&&<MetaAdsPerformanceDashboard rangeApplied={!!metaView} data={metaView??data.metaPerformance!} lang={lang} isLight={isLight} today={metaToday} onRange={onMetaRange} querying={metaLoading} queryFailed={metaFailed}/>}
-    {canManageCampaigns&&data.metaAds&&<MetaAdsSpendDashboard data={data.metaAds} lang={lang} isLight={isLight}/>}
-    {canManageCampaigns&&(!data.metaAds||data.adSpend)&&<AcquisitionAdSpend data={data.adSpend??null} t={t} lang={lang} filtered={filtered}/>}
+    {(canReview||canManageCampaigns)&&<div hidden={analysis!=='journey'} className="acquisition-main">
+      <JourneyReportPanel refresh={data.asOf} from={data.period.from} to={data.period.to} lang={lang} isLight={isLight}
+        data={canManageCampaigns?data.metaPerformance:undefined} canReview={canReview}/>
+    </div>}
+    {analysis==='site'&&<>
+      <AcquisitionEnrollmentFunnel data={data.enrollmentFunnel} t={t} lang={lang} filtered={filtered}/>
+      {data.traffic&&<AdminDisclosure density="compact" heading={t('sessions')+' · '+data.traffic.sessions}>
+        <AcquisitionTraffic data={data.traffic} t={t} filtered={filtered}/>
+      </AdminDisclosure>}
+    </>}
+    {analysis==='intent'&&data.intentJourney&&<EnrollmentIntentJourney data={data.intentJourney} lang={lang} isLight={isLight}/>}
+    {analysis==='meta'&&canManageCampaigns&&<>
+      {data.metaPerformance&&<MetaAdsPerformanceDashboard data={data.metaPerformance} lang={lang} isLight={isLight}/>}
+      {!data.metaPerformance?.available&&data.metaAds&&<MetaAdsSpendDashboard data={data.metaAds} lang={lang} isLight={isLight}/>}
+      {data.adSpend&&<AdminDisclosure density="compact" heading={translate('核对推广活动与花费归属','Check campaign spend mapping','Periksa pemetaan biaya kampanye')}>
+        <AcquisitionAdSpend data={data.adSpend} t={t} lang={lang} filtered={filtered}/>
+      </AdminDisclosure>}
+      {!data.metaPerformance&&!data.metaAds&&!data.adSpend&&<p>{t('noSamples')}</p>}
+    </>}
+    {analysis==='payment'&&<>
     <AcquisitionSources data={data} t={t} lang={lang} canManageCampaigns={canManageCampaigns}/>
-    <AcquisitionReservations outcomes={data.reservationOutcomes} t={t} lang={lang} isLight={isLight}/>
+    <AdminDisclosure density="compact" heading={t('orderStates')+' · '+t('paymentCohorts')}>
     <div className="ops-dash-grid">
       <Panel title={t('funnel')}>
         <ul className="ops-dash-stages">{cohorts.map(([label,value])=><li key={label}><span>{t(label)}</span><strong>{value}</strong>
@@ -1206,12 +1213,17 @@ function Acquisition({data,t,lang,isLight,canManageCampaigns,filtered,metaToday,
           <th scope="row">{row.week}</th><td>{row.orders}</td>
           {row.windows.map(window=><td key={window.days}><span className="ops-dash-cohort"
             style={{'--ops-cohort':(window.observed?Math.round(window.confirmed/window.observed*42):0)+'%'} as CSSProperties}>
-            {window.observed?window.confirmed+' / '+window.observed:'—'}
+            {window.observed?<AdminCountRate count={window.confirmed} base={window.observed}>{window.confirmed} / {window.observed}</AdminCountRate>:'—'}
           </span></td>)}
         </tr>)}
       </Table>:<p>{t('noSamples')}</p>}
       <p className="ops-dash-caption">{t('cohortBasis')}</p>
     </Panel>
+    </AdminDisclosure>
+    {data.reservationOutcomes.entries.length>0&&<AdminDisclosure density="compact" heading={t('reservationOutcomes')}>
+      <AcquisitionReservations outcomes={data.reservationOutcomes} t={t} lang={lang} isLight={isLight}/>
+    </AdminDisclosure>}
+    </>}
   </>;
 }
 
@@ -1321,12 +1333,7 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
   const sections=dashboardScopes(actor);
   const [location,setLocation]=useState(readLocation);
   const {topic,filter,kpiList}=location;
-  const [metaRange,setMetaRange]=useState(readMetaRange);
-  const openedMeta=useRef(metaRange);
-  const [metaView,setMetaView]=useState<MetaPerformanceView|null>(null);
-  const [metaLoading,setMetaLoading]=useState(false);
-  const [metaFailed,setMetaFailed]=useState(false);
-  const metaRequest=useRef(0);
+  const [analysisChoice,setAnalysis]=useState('journey');
   const t:Translate=key=>dashboardLabel(lang,key);
   const [draft,setDraft]=useState(()=>({from:filter.from,to:filter.to}));
   const [revision,setRevision]=useState(0);
@@ -1336,35 +1343,27 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
   const heading=useRef<HTMLHeadingElement>(null);
   const outputTopic=topic==='wallboard';
   const reportTopic=outputTopic||topic==='acquisition'||topic==='teaching'||topic==='economics';
-  const query=dashboardPath(reportTopic?topic:'overview',outputTopic?filterDefaults:{...filter,consultationChannel:undefined}).split('?')[1]+(topic==='acquisition'&&openedMeta.current?`&metaFrom=${encodeURIComponent(openedMeta.current.from)}&metaTo=${encodeURIComponent(openedMeta.current.to)}`:'');
+  const query=dashboardPath(reportTopic?topic:'overview',outputTopic?filterDefaults:{...filter,consultationChannel:undefined}).split('?')[1];
   const accessKey=[sections.finance,sections.operations,sections.followup,sections.marketing].join('|');
   const data=useDashboard('/api/crm/operations-dashboard?'+query,accessKey,sections.view&&!kpiList,outputTopic,revision);
   const snapshot=data.snapshot;
-  const queryMeta=async(from:string,to:string,recordHistory=true)=>{
-    const id=++metaRequest.current;
-    setMetaLoading(true);setMetaFailed(false);
-    if(recordHistory){
-      const href=dashboardPath(topic,filter)+`&metaFrom=${encodeURIComponent(from)}&metaTo=${encodeURIComponent(to)}`;
-      window.history.pushState(window.history.state,'',href);
-      onLocation(window.location.href);
-    }
-    setMetaRange({from,to});
-    try{
-      const response=await fetch('/api/crm/operations-dashboard/meta-performance?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to),{cache:'no-store',credentials:'same-origin'});
-      if(!response.ok)throw Error(String(response.status));
-      const body=await response.json() as {metaPerformance:MetaPerformanceView};
-      if(metaRequest.current!==id)return;
-      setMetaView(body.metaPerformance);
-    }catch{if(metaRequest.current===id)setMetaFailed(true);}
-    finally{if(metaRequest.current===id)setMetaLoading(false);}
-  };
+  const translate=journeyT(lang);
+  const analyses=[
+    ...(sections.operations||sections.marketing?[{value:'journey',label:translate('客户转化','Customer conversion','Konversi pelanggan')}]:[]),
+    {value:'payment',label:translate('订单与付款','Orders & payments','Pesanan & pembayaran')},
+    {value:'site',label:translate('网站报名','Web enrollment','Pendaftaran web')},
+    ...(snapshot?.intentJourney?[{value:'intent',label:translate('报名意向','Enrollment intent','Minat pendaftaran')}]:[]),
+    ...(sections.marketing?[{value:'meta',label:translate('投放对账','Ad reconciliation','Rekonsiliasi iklan')}]:[]),
+  ];
+  const analysis=analyses.some(a=>a.value===analysisChoice)?analysisChoice:analyses[0].value;
+  const courseFilters=topic!=='acquisition'||analysis==='payment'||analysis==='intent';
   useEffect(()=>{
-    const restore=()=>{const current=readLocation();setLocation(current);const range=readMetaRange();setMetaRange(range);setDraft({from:current.filter.from,to:current.filter.to});if(range)void queryMeta(range.from,range.to,false);};
+    const restore=()=>{const current=readLocation();setLocation(current);setDraft({from:current.filter.from,to:current.filter.to});};
     window.addEventListener('popstate',restore);
     return ()=>window.removeEventListener('popstate',restore);
   },[]);
   const choose=(nextTopic:DashboardTopic,next:DashboardFilters=filter,focusHeading=true,showKpiList=false)=>{
-    const href=dashboardPath(nextTopic,next)+(showKpiList?'&dashboardKpi=plans':'')+(nextTopic==='acquisition'&&metaRange?`&metaFrom=${encodeURIComponent(metaRange.from)}&metaTo=${encodeURIComponent(metaRange.to)}`:'');
+    const href=dashboardPath(nextTopic,next)+(showKpiList?'&dashboardKpi=plans':'');
     window.history.pushState(window.history.state,'',href);
     onLocation(window.location.href);
     setLocation({topic:nextTopic,filter:next,kpiList:showKpiList});
@@ -1390,26 +1389,28 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
           onClick={()=>choose('overview',filter,true,true)}/>}
         <AdminRefreshAction label={t('refresh')} loading={data.loading} onClick={()=>setRevision(v=>v+1)}/>
       </>}/>
-    {sections.view&&snapshot&&['overview','acquisition'].includes(topic)&&<ConsultationOverview lang={lang} isLight={isLight}
+    {sections.view&&snapshot&&topic==='overview'&&<ConsultationOverview lang={lang} isLight={isLight}
       from={snapshot.period.from} to={snapshot.period.to} level={filter.level} format={filter.format} revision={revision}
       channel={filter.consultationChannel??'all'} onChannel={consultationChannel=>choose(topic,{...filter,consultationChannel},false)}/>}
     {sections.view&&!outputTopic&&<div className="ops-dash-filters">
+      {topic==='acquisition'&&<AdminSingleSelect lang={lang} isLight={isLight} options={analyses} value={analysis} onChange={setAnalysis}
+        label={translate('分析内容','Analysis','Analisis')}/>}
       {topic==='sales'&&<button type="button" className="crm-work-button" onClick={()=>{const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);choose(topic,{...filter,period:'custom',from:today,to:today});}}>{lang==='zh'?'今天':lang==='id'?'Hari ini':'Today'}</button>}
       <AdminSingleSelect label={t('period')} value={filter.period} filterBaseline="month" lang={lang} isLight={isLight}
         options={dashboardPeriods.map((value,index)=>({value,label:t(periodOptions[index])}))}
         onChange={value=>openRange(value as DashboardFilters['period'])}/>
-      <AdminSingleSelect label={t('level')} value={filter.level} filterBaseline="" lang={lang} isLight={isLight}
+      {courseFilters&&<><AdminSingleSelect label={t('level')} value={filter.level} filterBaseline="" lang={lang} isLight={isLight}
         options={[{value:'',label:t('allLevels')},...dashboardLevels.map(value=>({value,label:value}))]}
         onChange={value=>choose(topic,{...filter,level:value as DashboardFilters['level']})}/>
       <AdminSingleSelect label={t('format')} value={filter.format} filterBaseline="" lang={lang} isLight={isLight}
         options={[{value:'',label:t('allFormats')},...dashboardFormats.map(value=>({value,label:t(value)}))]}
-        onChange={value=>choose(topic,{...filter,format:value as DashboardFilters['format']})}/>
+        onChange={value=>choose(topic,{...filter,format:value as DashboardFilters['format']})}/></>}
       {filter.period==='custom'&&<form onSubmit={event=>{event.preventDefault();choose(topic,{...filter,...draft});}}>
         <AdminDateField label={t('start')} value={draft.from} lang={lang} onChange={from=>setDraft(v=>({...v,from}))}/>
         <AdminDateField label={t('end')} value={draft.to} lang={lang} onChange={to=>setDraft(v=>({...v,to}))}/>
         <button type="submit" className="crm-work-button" disabled={!draft.from||!draft.to||draft.from>draft.to}>{t('apply')}</button>
       </form>}
-      {(filter.period!=='month'||filter.level||filter.format)&&<button type="button" className="crm-work-button" onClick={()=>choose(topic,filterDefaults)}>{t('clear')}</button>}
+      {(filter.period!=='month'||courseFilters&&(filter.level||filter.format))&&<button type="button" className="crm-work-button" onClick={()=>choose(topic,filterDefaults)}>{t('clear')}</button>}
     </div>}
     {!sections.view?<p className="ops-dash-feedback" role="alert">{t('denied')}</p>:
       data.error?<p className="ops-dash-feedback" role="alert">{t(status)}</p>:!snapshot?<p className="ops-dash-feedback" role="status">{t('load')}</p>:null}
@@ -1430,8 +1431,8 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
   const change=(n:number,render:(value:number)=>string=count)=><>{t('versus')} · <DashboardDelta value={n} format={render}/></>;
 
   function panels(data:DashboardSnapshot){
-    if(topic==='acquisition')return <Acquisition data={data} t={t} lang={lang} isLight={isLight} filtered={Boolean(filter.level||filter.format)}
-      canManageCampaigns={sections.marketing} metaToday={dashboardDate(Date.now())} metaView={metaView} metaLoading={metaLoading} metaFailed={metaFailed} onMetaRange={queryMeta}/>;
+    if(topic==='acquisition')return <Acquisition data={data} t={t} lang={lang} isLight={isLight} filtered={courseFilters&&Boolean(filter.level||filter.format)}
+      canReview={sections.operations} canManageCampaigns={sections.marketing} analysis={analysis}/>;
     if(topic==='sales')return <><CrmSalesDailyReport query={query} revision={revision} lang={lang}/><AdminDisclosure heading={lang==='zh'?'既有销售与跟进分析':lang==='id'?'Analisis penjualan yang ada':'Existing sales and follow-up analysis'} density="compact"><Sales data={data} t={t}/></AdminDisclosure></>;
     if(topic==='classes')return <Classes data={data} filter={filter} t={t} lang={lang} onNavigate={onNavigate}/>;
     if(topic==='finance')return <Finance key={query} data={data} filter={filter} lang={lang} t={t} onNavigate={onNavigate}/>;
@@ -1447,12 +1448,12 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
     return <>
       <div className="ops-dash-kpis">
         <NumberCard label={t('first')} value={count(data.current.first)} note={<>{change(data.current.first-data.compare.first)}
-          {data.current.identityUnknown>0&&' · '+t('firstIdentityPending')+' '+count(data.current.identityUnknown)}</>} onClick={()=>choose('acquisition')}/>
+          {data.current.identityUnknown>0&&' · '+t('firstIdentityPending')+' '+count(data.current.identityUnknown)}</>} onClick={()=>{setAnalysis('payment');choose('acquisition')}}/>
         <NumberCard label={t('paid')} value={count(data.current.paid)} note={change(data.current.paid-data.compare.paid)} onClick={()=>choose('sales')}/>
         <NumberCard label={t('net')} value={data.cash?money(data.cash.current.net):'—'}
           note={data.cash?change(data.cash.current.net-data.cash.compare.net,money):t('denied')} onClick={data.cash?()=>choose('finance'):undefined}/>
         <NumberCard label={t('rate')} value={rate===null?'—':formatRate.format(rate)}
-          note={sampleNote??<>{data.current.paidWithinWindow} / {data.current.mature} · {t('completedWindow')}{pointChange}</>} onClick={()=>choose('acquisition')}/>
+          note={sampleNote??<>{data.current.paidWithinWindow} / {data.current.mature} · {t('completedWindow')}{pointChange}</>} onClick={()=>{setAnalysis('payment');choose('acquisition')}}/>
       </div>
       <div className="ops-dash-grid ops-dash-overview-grid">
         <OverviewTrends key={query} data={data} t={t} lang={lang}
@@ -1478,7 +1479,7 @@ export function CrmOperationsDashboard({actor,lang,isLight,onNavigate,onLocation
       allowed={canManageKpi} headingRef={heading} onBack={()=>choose('overview')}/>:<>
       {content}
       {snapshot&&sections.view&&<>
-        {!outputTopic&&topic!=='sales'&&<p className="ops-dash-period">{selected} · WIB <span>{t('previous')} {comparison}</span></p>}
+        {!outputTopic&&topic!=='sales'&&(topic!=='acquisition'||analysis!=='journey')&&<p className="ops-dash-period">{selected} · WIB <span>{t('previous')} {comparison}</span></p>}
         <div className="ops-dash-content" data-wallboard={outputTopic||undefined} aria-busy={data.loading}>
           {outputTopic?<Wallboard data={snapshot} lang={lang} t={t} stale={Boolean(data.error)} />:panels(snapshot)}
         </div>

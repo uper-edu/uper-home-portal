@@ -98,6 +98,10 @@ Canonical repository: `uper-edu/uper-home-portal` (private).
 
 新增或改造管理端记录详情时执行[记录详情规范](docs/design/admin-record-detail-system.md)，复用详情操作区和适用页面的记录侧栏。
 
+## 管理端转化表格
+
+所有管理端新增或调整转化表格时，执行[数值与转化率同列规范](docs/design/admin-conversion-metrics.md)。数量和对应转化率在同一单元格呈现，表头或表旁标明分母，复用 `AdminCountRate`，保留原有名单入口。零样本和零转化分别处理，合计按总分子和总分母计算。
+
 ## 管理端搜索、下拉和内容页签
 
 CRM、CMS 和系统管理新增或调整搜索、枚举下拉与内容页签时，必须遵循[共享控件规范](docs/design/admin-list-controls.md)。使用 `AdminSearchField`、`AdminSingleSelect` 与 `AdminDetailTabs`／`AdminContentNav` 对应接入，页面只定义业务选项和布局，不复制控件样式。验收应检查展开后的选项与键盘焦点，并区分页内切换和链接导航。

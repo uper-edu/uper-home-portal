@@ -1,3 +1,4 @@
+import {JourneyButton} from './CustomerJourney';
 import {AdminListToolbar} from '../admin/AdminListToolbar';
 import {AdminListPagination,AdminListState} from '../admin/AdminList';
 import {AdminSingleSelect} from '../admin/AdminSingleSelect';
@@ -1061,6 +1062,7 @@ export function CrmCampaignHub({
                               </div>
 
                               <div className="flex items-center gap-2 shrink-0">
+                                <JourneyButton leadId={lead.id} lang={lang} isLight={isLight}/>
                                 {lead.revenue ? (
                                   <span className="text-xs font-mono font-bold text-emerald-600">
                                     {" "}

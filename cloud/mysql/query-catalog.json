@@ -1643,6 +1643,12 @@
       "server/portal/enrollmentNotices.ts"
     ]
   },
+  "SELECT 'qualified' AS kind,first_qualified_at AS at_time FROM consultation_records WHERE environment=:p1 AND lead_id IN (:p2) AND first_qualified_at IS NOT NULL\n    UNION ALL SELECT 'opportunity',created_at FROM enrollment_opportunities WHERE lead_id IN (:p2)\n    UNION ALL SELECT 'followup',created_at FROM enrollment_opportunity_progress WHERE opportunity_id IN\n    (SELECT id FROM enrollment_opportunities WHERE lead_id IN (:p2)) ORDER BY at_time DESC": {
+    "sql": "SELECT 'qualified' AS kind,first_qualified_at AS at_time FROM consultation_records WHERE environment=:p1 AND lead_id IN (:p2) AND first_qualified_at IS NOT NULL\n    UNION ALL SELECT 'opportunity',created_at FROM enrollment_opportunities WHERE lead_id IN (:p2)\n    UNION ALL SELECT 'followup',created_at FROM enrollment_opportunity_progress WHERE opportunity_id IN\n    (SELECT id FROM enrollment_opportunities WHERE lead_id IN (:p2)) ORDER BY at_time DESC",
+    "sources": [
+      "server/portal/customerJourney.ts"
+    ]
+  },
   "SELECT (SELECT COUNT(*) FROM enrollment_orders WHERE class_id=:p1 AND state NOT IN ('expired','ended','refunding','refunded'))\n    + (SELECT COUNT(*) FROM enrollment_transfer_invitations i JOIN enrollment_classes e ON e.id=i.target_class_id\n      WHERE i.target_class_id=:p1 AND i.state='offered'\n        AND LEAST(i.expires_at, TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))>UTC_TIMESTAMP(6)) AS count": {
     "sql": "SELECT (SELECT COUNT(*) FROM enrollment_orders WHERE class_id=:p1 AND state NOT IN ('expired','ended','refunding','refunded'))\n    + (SELECT COUNT(*) FROM enrollment_transfer_invitations i JOIN enrollment_classes e ON e.id=i.target_class_id\n      WHERE i.target_class_id=:p1 AND i.state='offered'\n        AND LEAST(i.expires_at, TIMESTAMPADD(HOUR,-(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),DATE(TIMESTAMPADD(HOUR,(CASE e.data->>'$.timeZone' WHEN 'Africa/Lagos' THEN 1 ELSE 7 END),e.first_lesson_at))))>UTC_TIMESTAMP(6)) AS count",
     "sources": [
@@ -2660,6 +2666,12 @@
       "server/portal/reception.ts"
     ]
   },
+  "SELECT business_kind,lead_id,first_source,created_at,updated_at FROM meta_conversion_touches\n    WHERE environment=:p1 AND lead_id IN (:p2) AND business_kind IN ('visitor_source','lead') ORDER BY created_at DESC,id DESC": {
+    "sql": "SELECT business_kind,lead_id,first_source,created_at,updated_at FROM meta_conversion_touches\n    WHERE environment=:p1 AND lead_id IN (:p2) AND business_kind IN ('visitor_source','lead') ORDER BY created_at DESC,id DESC",
+    "sources": [
+      "server/portal/customerJourney.ts"
+    ]
+  },
   "SELECT business_number FROM portal_leads WHERE id=:p1": {
     "sql": "SELECT business_number FROM portal_leads WHERE id=:p1",
     "sources": [
@@ -2706,6 +2718,12 @@
     "sql": "SELECT c.id FROM conversations c\n    JOIN consultation_records cr ON cr.environment=:p1 AND cr.channel='web' AND cr.conversation_id=c.id\n    JOIN messages m ON m.conversation_id=c.id AND m.id=:p4 AND m.role='assistant' AND m.status='completed'\n      AND JSON_TYPE(m.metadata->'$.enrollment')='OBJECT'\n    WHERE c.visitor_id=:p2 AND c.id=:p3",
     "sources": [
       "server/portal/consultationOrderOrigin.ts"
+    ]
+  },
+  "SELECT c.id,c.attribution,MIN(m.created_at) AS received_at FROM conversations c\n    JOIN messages m ON m.conversation_id=c.id AND m.role='user' AND m.status='saved'\n    LEFT JOIN consultation_records q ON q.environment=:p2 AND q.channel='web' AND q.conversation_id=c.id\n    WHERE COALESCE(c.lead_id,q.lead_id) IN (:p1) GROUP BY c.id ORDER BY received_at DESC": {
+    "sql": "SELECT c.id,c.attribution,MIN(m.created_at) AS received_at FROM conversations c\n    JOIN messages m ON m.conversation_id=c.id AND m.role='user' AND m.status='saved'\n    LEFT JOIN consultation_records q ON q.environment=:p2 AND q.channel='web' AND q.conversation_id=c.id\n    WHERE COALESCE(c.lead_id,q.lead_id) IN (:p1) GROUP BY c.id ORDER BY received_at DESC",
+    "sources": [
+      "server/portal/customerJourney.ts"
     ]
   },
   "SELECT c.id,c.lead_id,c.source,i.data FROM whatsapp_conversations c\n  JOIN whatsapp_identities i ON i.environment=c.environment AND i.id=c.identity_id\n  JOIN portal_leads l ON l.id=c.lead_id\n  WHERE c.environment=:p1 AND (l.id=:p2 OR l.profile->>'$.identityMergedInto'=:p2)\n   AND SHA2(i.data->>'$.waId',256)=:p3 ORDER BY c.updated_at DESC,c.id LIMIT 1": {
@@ -3249,6 +3267,12 @@
     "sql": "SELECT data->'$.invitation' AS invitation FROM consultation_records WHERE environment=:p1 AND channel=:p5\n  AND (id=:p2 OR (:p3 IS NOT NULL AND visitor_scope=:p3) OR (:p4 IS NOT NULL AND lead_id=:p4))\n  AND data->>'$.invitation.state' IN ('declined','stopped','requested') ORDER BY data->>'$.invitation.at' DESC,id LIMIT 1",
     "sources": [
       "server/portal/consultationRecords.ts"
+    ]
+  },
+  "SELECT data->'$.referral' AS referral FROM whatsapp_messages\n      WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='in'": {
+    "sql": "SELECT data->'$.referral' AS referral FROM whatsapp_messages\n      WHERE environment=:p1 AND conversation_id=:p2 AND id=:p3 AND direction='in'",
+    "sources": [
+      "server/portal/receptionRoutes.ts"
     ]
   },
   "SELECT data->>'$.language' AS language FROM whatsapp_messages\n    WHERE environment=:p1 AND conversation_id=:p2 AND direction='out' AND data->>'$.language' IN ('zh','en','id')\n    ORDER BY created_at DESC,id DESC LIMIT 1": {
@@ -4066,6 +4090,12 @@
       "server/portal/chat.ts",
       "server/portal/consultationAcquisition.ts",
       "server/portal/metaConversions.ts"
+    ]
+  },
+  "SELECT id FROM portal_leads WHERE id=:p1 OR (profile->>'$.identityMergedInto'=:p1 AND COALESCE(profile->>'$.identityLifecycle','')<>'pending')": {
+    "sql": "SELECT id FROM portal_leads WHERE id=:p1 OR (profile->>'$.identityMergedInto'=:p1 AND COALESCE(profile->>'$.identityLifecycle','')<>'pending')",
+    "sources": [
+      "server/portal/customerJourney.ts"
     ]
   },
   "SELECT id FROM portal_leads WHERE JSON_CONTAINS(:p1,JSON_QUOTE(id)) ORDER BY id FOR UPDATE": {
@@ -5401,6 +5431,12 @@
       "server/portal/consultationMonitorRoutes.ts"
     ]
   },
+  "SELECT m.id,m.created_at,c.id AS thread,m.data->'$.referral' AS referral,m.data->'$.journeyEntry' AS entry_data,\n    (m.data->>'$.journeyNew'='true' OR (m.data->>'$.firstAdEntry'='true'\n      AND EXISTS (SELECT 1 FROM whatsapp_identities i JOIN portal_leads l ON l.id=i.lead_id\n        WHERE i.environment=c.environment AND i.id=c.identity_id AND l.id=c.lead_id AND i.created_at=l.created_at))) AS initial_ad,c.lead_id\n    FROM whatsapp_conversations c JOIN whatsapp_messages m ON m.environment=c.environment AND m.conversation_id=c.id\n    WHERE c.environment=:p1 AND c.lead_id IN (:p2) AND m.direction='in' AND m.kind<>'reaction'\n    AND (JSON_TYPE(m.data->'$.referral')='OBJECT' OR JSON_TYPE(m.data->'$.journeyEntry')='OBJECT' OR\n    m.id=(SELECT i.id FROM whatsapp_messages i WHERE i.environment=c.environment AND i.conversation_id=c.id AND i.direction='in'\n      AND i.kind<>'reaction' ORDER BY i.created_at,i.id LIMIT 1))\n    ORDER BY m.created_at DESC,m.id DESC": {
+    "sql": "SELECT m.id,m.created_at,c.id AS thread,m.data->'$.referral' AS referral,m.data->'$.journeyEntry' AS entry_data,\n    (m.data->>'$.journeyNew'='true' OR (m.data->>'$.firstAdEntry'='true'\n      AND EXISTS (SELECT 1 FROM whatsapp_identities i JOIN portal_leads l ON l.id=i.lead_id\n        WHERE i.environment=c.environment AND i.id=c.identity_id AND l.id=c.lead_id AND i.created_at=l.created_at))) AS initial_ad,c.lead_id\n    FROM whatsapp_conversations c JOIN whatsapp_messages m ON m.environment=c.environment AND m.conversation_id=c.id\n    WHERE c.environment=:p1 AND c.lead_id IN (:p2) AND m.direction='in' AND m.kind<>'reaction'\n    AND (JSON_TYPE(m.data->'$.referral')='OBJECT' OR JSON_TYPE(m.data->'$.journeyEntry')='OBJECT' OR\n    m.id=(SELECT i.id FROM whatsapp_messages i WHERE i.environment=c.environment AND i.conversation_id=c.id AND i.direction='in'\n      AND i.kind<>'reaction' ORDER BY i.created_at,i.id LIMIT 1))\n    ORDER BY m.created_at DESC,m.id DESC",
+    "sources": [
+      "server/portal/customerJourney.ts"
+    ]
+  },
   "SELECT m.id,m.created_at,m.data->>'$.handling.state' AS handling_state,j.state AS job_state FROM whatsapp_messages m LEFT JOIN whatsapp_jobs j ON j.environment=m.environment AND j.message_id=m.id AND j.conversation_id=m.conversation_id WHERE m.environment=:p1 AND m.conversation_id=:p2 AND m.direction='in' AND m.kind<>'reaction' AND m.data->>'$.handling.version'=:p3 AND m.data->>'$.handling.state' IN ('pending','deferred','queued','delivery_unknown','delivery_failed') ORDER BY m.created_at,m.id LIMIT 100": {
     "sql": "SELECT m.id,m.created_at,m.data->>'$.handling.state' AS handling_state,j.state AS job_state FROM whatsapp_messages m LEFT JOIN whatsapp_jobs j ON j.environment=m.environment AND j.message_id=m.id AND j.conversation_id=m.conversation_id WHERE m.environment=:p1 AND m.conversation_id=:p2 AND m.direction='in' AND m.kind<>'reaction' AND m.data->>'$.handling.version'=:p3 AND m.data->>'$.handling.state' IN ('pending','deferred','queued','delivery_unknown','delivery_failed') ORDER BY m.created_at,m.id LIMIT 100",
     "sources": [
@@ -5701,6 +5737,12 @@
       "server/portal/enrollmentApplication.ts"
     ]
   },
+  "SELECT order_id,created_at FROM enrollment_refund_payments WHERE order_id IN (:p1) ORDER BY created_at DESC": {
+    "sql": "SELECT order_id,created_at FROM enrollment_refund_payments WHERE order_id IN (:p1) ORDER BY created_at DESC",
+    "sources": [
+      "server/portal/customerJourney.ts"
+    ]
+  },
   "SELECT order_id,digest,uploaded_by,transfer_details AS transfer\n        FROM enrollment_proofs WHERE id=:p1": {
     "sql": "SELECT order_id,digest,uploaded_by,transfer_details AS transfer\n        FROM enrollment_proofs WHERE id=:p1",
     "sources": [
@@ -5753,6 +5795,12 @@
     "sql": "SELECT payload FROM enrollment_notification_receipts\n          WHERE channel='lark' AND kind='weekly_report' AND event_key=:p1",
     "sources": [
       "server/portal/enrollmentCardTargets.ts"
+    ]
+  },
+  "SELECT picked.id FROM JSON_TABLE(:p4,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked": {
+    "sql": "SELECT picked.id FROM JSON_TABLE(:p4,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked",
+    "sources": [
+      "server/portal/journeyReport.ts"
     ]
   },
   "SELECT pool_id,COUNT(*) AS total,COUNT(DISTINCT LOWER(TRIM(recipient))) AS recipients\n    FROM enrollment_mail_attempts WHERE environment=:p1 AND day_key=:p2 AND pool_id IS NOT NULL AND state<>'rejected' GROUP BY pool_id": {
@@ -6141,6 +6189,12 @@
       "server/portal/whatsappDelivery.ts"
     ]
   },
+  "SELECT state->>'$.active.metaAds.accountId' AS account FROM integration_credentials WHERE environment=:p1 AND kind='meta-ads' AND resource='default'": {
+    "sql": "SELECT state->>'$.active.metaAds.accountId' AS account FROM integration_credentials WHERE environment=:p1 AND kind='meta-ads' AND resource='default'",
+    "sources": [
+      "server/portal/customerJourney.ts"
+    ]
+  },
   "SELECT state,account,started_ms FROM enrollment_mail_attempts\n      WHERE environment=:p1 AND event_key=:p2 AND state<>'rejected' LIMIT 1": {
     "sql": "SELECT state,account,started_ms FROM enrollment_mail_attempts\n      WHERE environment=:p1 AND event_key=:p2 AND state<>'rejected' LIMIT 1",
     "sources": [
@@ -6410,6 +6464,12 @@
       "server/portal/enrollmentApplication.ts",
       "server/portal/enrollmentCatalog.ts",
       "server/portal/enrollmentTemplates.ts"
+    ]
+  },
+  "SELECT value FROM portal_settings WHERE (id LIKE :p1 OR id LIKE :p2 OR id LIKE :p3 OR id LIKE :p4)\n      AND value->>'$.accountId'=:p5 ORDER BY value->>'$.extractedAt' DESC LIMIT 12": {
+    "sql": "SELECT value FROM portal_settings WHERE (id LIKE :p1 OR id LIKE :p2 OR id LIKE :p3 OR id LIKE :p4)\n      AND value->>'$.accountId'=:p5 ORDER BY value->>'$.extractedAt' DESC LIMIT 12",
+    "sources": [
+      "server/portal/customerJourney.ts"
     ]
   },
   "SELECT value FROM portal_settings WHERE id BETWEEN :p1 AND :p2": {

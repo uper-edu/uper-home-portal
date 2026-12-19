@@ -80,6 +80,7 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
         const identities=(await db.query("SELECT * FROM whatsapp_identities WHERE environment=:p1 AND business_id=:p2 AND (external_id=:p3 OR external_id=:p4 OR data->>'$.waId'=:p4) FOR UPDATE",[env,settings.businessId,sender.key,sender.waId??''])).rows;
         let identity=identities.find((r:any)=>r.external_id===sender.key)??identities.find((r:any)=>r.external_id===sender.waId&&!r.data?.bsuid);
         if(message.type==='reaction'&&!identity)continue;
+        const newJourneyCustomer=!identity;
         if(!identity){
           progress?.('create_lead');
           const id=randomUUID(),leadId=randomUUID(),at=now.toISOString();
@@ -124,12 +125,17 @@ export async function receiveWhatsApp(db:any,payload:any,now=new Date(),changes=
         const body=typeof message.text?.body==='string'?message.text.body.slice(0,16000):
           String(message[message.type]?.caption??message.interactive?.button_reply?.title??message.interactive?.list_reply?.title??'').slice(0,16000);
         progress?.('store_message');
+        const captured=message.referral?{...message.referral,status:'reported'}:await resolveWhatsAppEntry(db,body,sender.key,settings.phoneNumberId);
+        const referral=captured?{...captured,observedAt:captured.kind==='first_party_entry'?captured.observedAt:new Date(at).toISOString(),receivedAt:now.toISOString()}:null;
+        // Preserve each website handoff independently of the mutable conversation summary.
+        const entry=captured&&!message.referral?{kind:captured.kind,landingPath:captured.landingPath,
+          parameters:Object.fromEntries(Object.entries(captured.parameters??{}).filter(([key])=>
+            ['p','utm_source','utm_medium','meta_ad_id','meta_adset_id','meta_campaign_id','ad_site','ad_placement'].includes(key))),
+          status:captured.status,conflicts:captured.conflicts}:undefined;
         const mid=randomUUID(),media=message[message.type];
         // Capture the match at receipt so a later settings change cannot reclassify this turn.
         const adPrefill=message.type==='text'&&matchesAdPrefill(body,settings.adPrefilledMessage);
-        await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",[env,mid,conversation.id,message.id,message.type,body,{businessPhoneLast4:businessPhone?.slice(-4),...(webhookAt?{webhookAt}:{}),...(firstAdEntry?{firstAdEntry:true}:{}),...(adPrefill?{adPrefill:true}:{}),contactReview:{state:body.trim()?'pending':'not_needed'},handling:{version:receptionServicePolicy,state:'pending',receivedAt:now.toISOString()},media:media?.id?{id:media.id,mime:media.mime_type,filename:media.filename}:undefined,referral:message.referral??null,interactive:message.interactive??null,replyTo:typeof message.context?.id==='string'?message.context.id:undefined},new Date(at)]);
-        const captured=message.referral?{...message.referral,status:'reported'}:await resolveWhatsAppEntry(db,body,sender.key,settings.phoneNumberId);
-        const referral=captured?{...captured,observedAt:captured.kind==='first_party_entry'?captured.observedAt:new Date(at).toISOString(),receivedAt:now.toISOString()}:null;
+        await db.query("INSERT INTO whatsapp_messages(environment,id,conversation_id,provider_id,request_id,direction,actor,kind,body,state,data,created_at) VALUES(:p1,:p2,:p3,:p4,NULL,'in','customer',:p5,:p6,'received',:p7,:p8)",[env,mid,conversation.id,message.id,message.type,body,{businessPhoneLast4:businessPhone?.slice(-4),...(webhookAt?{webhookAt}:{}),...(firstAdEntry?{firstAdEntry:true}:{}),...(adPrefill?{adPrefill:true}:{}),contactReview:{state:body.trim()?'pending':'not_needed'},handling:{version:receptionServicePolicy,state:'pending',receivedAt:now.toISOString()},media:media?.id?{id:media.id,mime:media.mime_type,filename:media.filename}:undefined,...(newJourneyCustomer?{journeyNew:true}:{}),...(entry?{journeyEntry:entry}:{}),referral:message.referral??null,interactive:message.interactive??null,replyTo:typeof message.context?.id==='string'?message.context.id:undefined},new Date(at)]);
         const source={first:conversation.source?.first??referral??{kind:'direct'},last:referral??conversation.source?.last??{kind:'direct'}};
         // Provider timestamps cannot reopen an already expired service window via delayed delivery.
         await db.query("UPDATE whatsapp_conversations SET last_inbound_at=GREATEST(last_inbound_at,:p3),updated_at=:p4,revision=revision+1,owner_id=IF(control='closed',NULL,owner_id),control=IF(control='closed','ai',control),source=:p5 WHERE environment=:p1 AND id=:p2",[env,conversation.id,new Date(at),now,source]);

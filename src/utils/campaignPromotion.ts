@@ -1,3 +1,4 @@
+import {deliveryValue,deliveryKeys} from './deliveryEvidence';
 import type {CampaignPromotionLink} from '../types/crmCampaign.ts';
 import {metaAdAttribution, promotionLandingPaths, promotionKindForMedium, promotionCodePattern} from './promotionNavigation';
 import {normalizeEnrollmentLevels} from './enrollmentLevelFilter';
@@ -41,8 +42,16 @@ export function campaignPromotionPath(link:CampaignPromotionLink,campaignCode:st
  const levels = path === '/enrollment' ? normalizeEnrollmentLevels(link.enrollmentLevels) : undefined;
  if (levels?.length) {
    params.set('level',levels.join(','));
-   // For targeted links Meta attaches ad IDs when the ad is served. The saved link still owns p, UTM and the level filter.
-   if (adQuery) for (const [key,value] of Object.entries(metaAdAttribution(adQuery))) params.set(key,value);
+ }
+ // Only paid and targeted links accept the allowlisted delivery fields. Saved UTM and p always win.
+ if (adQuery && (levels?.length || promotionKindForMedium(link.medium)==='paid')) {
+   const fields=metaAdAttribution(adQuery);
+   // An ambiguous delivery field must not turn into a clean ad match after a redirect.
+   if(!deliveryKeys.some(key=>adQuery.has(key)&&!fields[key])&&adQuery.getAll('utm_source').length<=1){
+     for (const [key,value] of Object.entries(fields)) params.set(key,value);
+     const site=deliveryValue('ad_site',adQuery.get('utm_source'));
+     if(site&&fields.meta_ad_id&&!fields.ad_site)params.set('ad_site',site);
+   }
  }
  return `${path}?${params}`;
 }
