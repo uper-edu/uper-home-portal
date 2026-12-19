@@ -7,7 +7,7 @@ import dashboardMetricsGuide from '../src/components/crm/dashboardMetricsGuide.j
 import type {EnrollmentClassSummary} from '../src/utils/crmEnrollmentManagement.ts';
 import type {Employee} from '../server/portal/identity.ts';
 
-// Module initialization creates a pool only. Each route test rejects before opening a connection.
+// Route tests reject before storage or use an isolated in-memory transaction.
 process.env.TRIAL_DATASET='synthetic';
 process.env.MYSQL_TRIAL_URL='mysql://unused:unused@localhost/uper_trial_dashboard_unit';
 const {classifyDashboardSource,dashboardPaymentCohorts,dashboardReservationOutcomes,dashboardWindows,mountOperationsDashboard,summarizeDashboardActivity,summarizeDashboardCash,summarizeDashboardOrders,summarizeDashboardQueueAges}=await import('../server/portal/operationsDashboard.ts');
@@ -300,6 +300,25 @@ test('overview splits WIB days and reconciles order-source, format and level cha
   assert.deepEqual({paid:external?.paid,net:external?.net},{paid:2,net:800_000});
   assert.deepEqual(summary.bySource.get('unknown')?.net,50_000);
   assert.ok(summarizeDashboardActivity(orders,null,current).trend.every(row=>row.cash===null));
+});
+
+test('combined journey accepts the dashboard snapshot and drilldown parameters, while stale snapshots fail closed',async()=>{
+  const {operationContext}=await import('../server/portal/operationContext.ts');
+  const actor={...manager,permissions:[...manager.permissions,'campaigns.manage']};
+  const routes=new Map<string,(q:Request,r:Response)=>Promise<unknown>>();
+  const app={get(path:string,handler:(q:Request,r:Response)=>Promise<unknown>){routes.set(path,handler);},put(){}} as unknown as Express;
+  mountOperationsDashboard(app,handler=>handler,async()=>actor);
+  const path='/api/crm/operations-dashboard/journey-review';
+  const request=(params:string)=>operationContext.run({query:async()=>({rows:[]})},()=>routes.get(path)!({
+    originalUrl:path+'?from=2025-01-01&to=2025-01-02&days=7&dimension=channel&'+params
+  } as Request,{set(){}} as unknown as Response));
+  const snapshot='account=123&digest=stale';
+  for(const suffix of ['','&channel=all&segment=buyers&path_advert=123456','&channel=manual&segment=orderedOnly']){
+    await assert.rejects(request(snapshot+suffix),{status:404});
+  }
+  for(const params of ['account=123','digest=stale',snapshot+'&account=456',snapshot+'&digest=other',snapshot+'&unexpected=1']){
+    await assert.rejects(request(params),{status:400});
+  }
 });
 
 test('dashboard routes reject unauthorized aggregate and financial reads before storage is touched',async()=>{

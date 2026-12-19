@@ -676,7 +676,7 @@ export function mountOperationsDashboard(app:Express,wrap:(fn:(q:Request,r:Respo
     if(slice===null||slice&&!segment||slice?.advert&&!withAds||
       withAds&&(!params.get('account')||!params.get('digest')))invalid('dashboard_invalid_filters');
     const days=Number(params.get('days')??7),page=Number(params.get('page')??0);
-    if([...params.keys()].some(k=>!['from','to','days','page','channel','segment','dimension',...journeyFacets.map(key=>'path_'+key)].includes(k)||params.getAll(k).length>1)
+    if([...params.keys()].some(k=>!['from','to','days','page','channel','segment','dimension','account','digest',...journeyFacets.map(key=>'path_'+key)].includes(k)||params.getAll(k).length>1)
       ||![7,30].includes(days)||!Number.isSafeInteger(page)||page<0||page>1000
       ||((params.has('channel')||params.has('segment'))&&(!channel||!segment)))invalid('dashboard_invalid_filters');
     const env=trafficEnvironment(process.env.PORTAL_ENV??'dev');

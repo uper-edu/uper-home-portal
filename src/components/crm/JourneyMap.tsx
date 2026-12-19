@@ -25,13 +25,14 @@ export function pathLabels(lang:CrmLanguage,ads:Map<string,string>){
   const name=(key:PathColumn,id:string)=>{
     if(id==='unknown')return t('未记录','Not recorded','Belum tercatat');
     if(key==='origin'){
-      const names:Record<string,string>={web:t('网站来源未知','Web, no platform','Web tanpa platform'),whatsapp:'WhatsApp',google:'Google',tiktok:'TikTok',youtube:'YouTube'};
+      const names:Record<string,string>={manual:t('销售手工录入','Entered by sales','Dicatat oleh sales'),web:t('网站来源未知','Web, no platform','Web tanpa platform'),whatsapp:'WhatsApp',google:'Google',tiktok:'TikTok',youtube:'YouTube'};
       return names[id]??id;
     }
     if(key==='advert')return id==='none'?t('无广告记录','No ad recorded','Tanpa catatan iklan'):
       id==='unmatched'?t('未匹配广告','Unmatched ad','Iklan belum cocok'):adLabel(id);
     if(key==='format')return consultationFactText('format',id.split('+'),lang);
-    if(key==='level')return id.replaceAll('+',' / ');
+    if(key==='level')return id.startsWith('opportunity_')?
+      id.slice('opportunity_'.length)+' · '+t('商机','Opportunity','Peluang'):id.replaceAll('+',' / ');
     if(key==='registered')return id==='true'?t('已报名','Registered','Mendaftar'):t('未报名','No registration','Belum mendaftar');
     return id==='true'?t('已首购','First purchase','Pembelian pertama'):t('未首购','No purchase','Belum membeli');
   };
