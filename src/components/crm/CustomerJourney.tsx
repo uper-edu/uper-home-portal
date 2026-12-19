@@ -11,6 +11,7 @@ type Locale={lang:CrmLanguage;isLight:boolean};
 export const journeyT=(lang:CrmLanguage)=>(zh:string,en:string,id:string)=>lang==='zh'?zh:lang==='id'?id:en;
 type Translate=ReturnType<typeof journeyT>;
 function sourceLabel(s:JourneySource,t:Translate){
+  if(s.channel==='sales_manual'&&s.kind==='link')return t('销售手工录入','Entered by sales','Dicatat oleh sales');
   if(s.kind==='post')return t('Meta 帖文','Meta post','Postingan Meta');
   if(s.kind==='ad')return [t('Meta 广告','Meta ad','Iklan Meta'),s.headline||s.adName].filter(Boolean).join(' · ');
   const platform=s.site||(/^(ig|instagram)$/i.test(s.channel??'')?'Instagram':/^(fb|facebook)$/i.test(s.channel??'')?'Facebook':s.channel);

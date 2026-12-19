@@ -5,7 +5,7 @@ import {journeyFacets,type JourneySlice,type JourneyPath,reviewStages,reviewChan
 import {enrollmentFirstPaidSql} from './enrollmentFinancialFacts.ts';
 import {journeyTime,publicOrderSource,type JourneyDb} from './customerJourney.ts';
 
-type Entry={customer:string;channel?:ReviewChannel;level?:string;intentLevel?:string;intentFormat?:string;businessNumber?:string;at:string;source:JourneySource;newCustomer:boolean};
+type Entry={customer:string;channel?:ReviewChannel;level?:string;opportunityLevel?:string;intentLevel?:string;intentFormat?:string;businessNumber?:string;at:string;source:JourneySource;newCustomer:boolean};
 type Order={customer:string;order:string;at:string;paid:string;net:number;source:JourneySource};
 type Outcome={customer:string;qualified:string};
 export type JourneyFilter={days:7|30;finance?:boolean;operations?:boolean;slice?:JourneySlice;adId?:string;rollup?:boolean;campaign?:string;adset?:string;segment?:JourneySegment;page?:number};
@@ -58,6 +58,19 @@ function originFor(entry:Entry){
   }
   return entry.channel??'unknown';
 }
+const validLevel=/^HSK (?:[1-9]|4[AB])$/;
+function levelFor(entry:Entry){
+  if(entry.intentLevel)return entry.intentLevel;
+  if(entry.level&&validLevel.test(entry.level))return entry.level;
+  // Do not present a sales opportunity as an explicit customer preference.
+  return entry.opportunityLevel&&validLevel.test(entry.opportunityLevel)?'opportunity_'+entry.opportunityLevel:'unknown';
+}
+function crmChannel(entryPoint:string):ReviewChannel{
+  if(entryPoint==='sales_manual')return 'manual';
+  if(entryPoint==='whatsapp')return 'whatsapp';
+  if(['enrollment','contact_form','standalone_chat','website','chat'].includes(entryPoint))return 'web';
+  return 'unknown';
+}
 function newPathIndex(slice?:JourneySlice){
   const bins=new Map<string,JourneyPath>(),allowed=slice?new Set<string>():undefined;
   return {
@@ -65,7 +78,7 @@ function newPathIndex(slice?:JourneySlice){
     rows:()=>[...bins.values()],
     record(entry:Entry,group:string,segments:Segments,advert?:string){
       const id=entry.customer;
-      const level=entry.intentLevel??(entry.level&&/^HSK [1-9]$/.test(entry.level)?entry.level:'unknown');
+      const level=levelFor(entry);
       const origin=originFor(entry),format=entry.intentFormat??'unknown';
       const registered=segments.registered.has(id),paid=segments.buyers.has(id);
       const key=JSON.stringify([group,origin,advert,level,format,registered,paid]);
@@ -184,7 +197,10 @@ async function readFacts(db:JourneyDb,env:string,snapshot:{from:string;to:string
     return result.rows;
   }
   const withOwner=filter.operations&&filter.segment;
-  const facet=(withOwner||filter.dimension==='owner'?`c.profile->>'$.owner' AS owner_id,
+  // A customer can have multiple learners. Only a single unambiguous opportunity level is useful.
+  const opportunity=`(SELECT IF(MIN(o.level)=MAX(o.level),MIN(o.level),NULL)
+    FROM enrollment_opportunities o WHERE o.lead_id=c.id) AS opportunity_level,`;
+  const facet=(filter.byChannel?'':opportunity)+(withOwner||filter.dimension==='owner'?`c.profile->>'$.owner' AS owner_id,
     (SELECT u.display_name FROM crm_users u WHERE u.id=c.profile->>'$.owner') AS owner_name,`:'')+
     "c.profile->>'$.targetHskLevel' AS target_level,";
   const wa=await bounded(`SELECT c.id AS customer,c.profile->>'$.businessNumber' AS business_number,${facet}m.created_at AS at_time,
@@ -209,10 +225,26 @@ async function readFacts(db:JourneyDb,env:string,snapshot:{from:string;to:string
         ((COALESCE(t.first_source->>'$.journeyNew','')<>'false' AND l.created_at>=:p2 AND l.created_at<:p3)
         OR (t.first_source->>'$.journeyNew'='false' AND t.created_at>=:p2 AND t.created_at<:p3)))
       OR (t.business_kind='visitor_source' AND t.updated_at>c.created_at AND t.updated_at>=:p2 AND t.updated_at<:p3))`,period);
-  const collect=(rows:typeof wa,channel:ReviewChannel)=>rows.map(r=>({channel,customer:r.customer,owner:r.owner_id as string|undefined,ownerName:r.owner_name as string|undefined,level:r.target_level as string|undefined,
+  const collect=(rows:typeof wa,channel:ReviewChannel)=>rows.map(r=>({channel,customer:r.customer,owner:r.owner_id as string|undefined,ownerName:r.owner_name as string|undefined,level:r.target_level as string|undefined,opportunityLevel:r.opportunity_level as string|undefined,
     businessNumber:r.business_number&&r.business_number!=='null'?String(r.business_number):undefined,at:journeyTime(r.at_time),source:journeySource(r.referral??r.entry_data),
     newCustomer:Number(r.new_customer)===1}));
   const entries=[...collect(wa,'whatsapp'),...collect(web,'web')];
+  if(filter.byChannel){
+    // A confirmed CRM customer may have no marketing touch. Keep these rows out of ad attribution.
+    const roster=await bounded(`SELECT c.id AS customer,c.business_number,${facet}${opportunity}c.created_at AS at_time,
+      c.profile->>'$.entryPoint' AS entry_point
+      FROM portal_leads c
+      WHERE c.created_at>=:p1 AND c.created_at<:p2
+        AND COALESCE(c.profile->>'$.identityLifecycle','')<>'pending'
+        AND NULLIF(c.profile->>'$.identityMergedInto','null') IS NULL`,period.slice(1));
+    const captured=new Set(entries.filter(e=>e.newCustomer).map(e=>e.customer));
+    const levels=new Map(roster.map(r=>[r.customer,r.opportunity_level]));
+    for(const row of roster){
+      if(captured.has(row.customer))continue;
+      entries.push(...collect([{...row,new_customer:1}],crmChannel(row.entry_point)));
+    }
+    for(const entry of entries)entry.opportunityLevel=levels.get(entry.customer);
+  }
   const ids=[...new Set(entries.filter(e=>e.newCustomer&&(filter.byChannel||e.source.adId)).map(e=>e.customer))];
   const selected="SELECT picked.id FROM JSON_TABLE(:p4,'$[*]' COLUMNS(id VARCHAR(191) PATH '$')) picked";
   const args=[...period,JSON.stringify(ids)];
@@ -250,7 +282,7 @@ async function readFacts(db:JourneyDb,env:string,snapshot:{from:string;to:string
     }
     // Never manufacture a level/format pair by joining two unrelated conversations.
     for(const row of values)if(!intents.has(row.customer))intents.set(row.customer,{
-      intentLevel:preference(row.interest_level,/^HSK [1-9]$/),
+      intentLevel:preference(row.interest_level,validLevel),
       intentFormat:preference(row.interest_format,/^(small|standard|one-on-one)$/)
     });
   }
@@ -266,7 +298,7 @@ function addMemberContext(report:Pick<JourneyReport,'members'>,entries:Awaited<R
     const member=members.get(entry.customer);
     if(!member)continue;
     member.ownerName=entry.ownerName||(entry.owner&&entry.owner!=='null'?undefined:null);
-    if(entry.level&&/^HSK [1-9]$/.test(entry.level))member.targetLevel=entry.level;
+    if(entry.level&&validLevel.test(entry.level))member.targetLevel=entry.level;
     members.delete(entry.customer);
     if(!members.size)break;
   }
@@ -294,13 +326,15 @@ export async function readChannelReview(db:JourneyDb,env:string,range:{from:stri
   const ads=filter.snapshot&&new Map(filter.snapshot.ads.map(ad=>[ad.adId,ad]));
   const groups=new Map<string,Segments>();
   const labels=new Map<string,string>();
-  if(!filter.dimension||filter.dimension==='channel')for(const ch of reviewChannels)groups.set(ch,emptySegments());
+  if(!filter.dimension||filter.dimension==='channel'){
+    for(const ch of reviewChannels)if(ch==='whatsapp'||ch==='web')groups.set(ch,emptySegments());
+  }
   for(const entry of entries.sort((a,b)=>a.at.localeCompare(b.at))){
     if(!entry.newCustomer||!entry.customer||numbers.has(entry.customer)||!(millis(entry.at)<=now))continue;
     numbers.set(entry.customer,entry.businessNumber);
     let key:string=entry.channel;
     if(filter.dimension==='level'||filter.dimension==='format'){
-      key=filter.dimension==='level'?entry.intentLevel??(entry.level&&/^HSK [1-9]$/.test(entry.level)?entry.level:'unknown'):entry.intentFormat??'unknown';
+      key=filter.dimension==='level'?levelFor(entry):entry.intentFormat??'unknown';
     }else if(filter.dimension==='owner'){
       key=entry.owner&&entry.owner!=='null'?'owner:'+entry.owner:'unknown';
       if(entry.ownerName)labels.set(key,entry.ownerName);

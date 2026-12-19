@@ -151,7 +151,8 @@ export function JourneyTable({report,data,rows=[],dimension='ad',lang,isLight,on
   const sourceRows=adMode?adPopulations(report,rows,dimension):reviewPopulations(report,id=>{
     if(id==='unknown')return dimension==='owner'?t('未分配','Unassigned','Belum ditugaskan'):t('未记录','Not recorded','Belum tercatat');
     if(dimension==='format')return consultationFactText('format',id.split('+'),lang);
-    if(dimension==='channel')return id==='whatsapp'?'WhatsApp':t('网站','Website','Situs web');
+    if(dimension==='channel')return id==='web'?t('网站','Website','Situs web'):labelsForMap.name('origin',id);
+    if(dimension==='level')return labelsForMap.name('level',id);
     return id.replaceAll('+',' / ').replace(/^owner:/,'');
   });
   const byAd=new Map(rows.map(r=>[r.adId,dimension==='campaign'?r.campaignId:dimension==='adset'?r.adsetId:r.adId]));
@@ -205,6 +206,9 @@ export function JourneyTable({report,data,rows=[],dimension='ad',lang,isLight,on
   const updateSlice=(next:JourneySlice)=>{setSlice(next);setPage(0)};
   const inProgress=Date.parse(report.asOf)<Date.parse(report.to+'T00:00:00+07:00')+(report.days+1)*86400000;
   return <>
+    {adMode&&report.evidence.matched===0&&<p role="status" className="journey-warning">
+      {t('暂无可匹配的广告入口，无法据此判断广告是否带来成交。','No matched ad entries. Ad performance cannot be inferred.','Belum ada sumber iklan yang cocok. Hasil iklan belum dapat dinilai.')}
+    </p>}
     {(!complete||chosen||sliced||inProgress)&&<div className="conversion-context" aria-live="polite">
       <div><b>{baseName}</b>
         <JourneySelection slice={slice} onChange={updateSlice} labels={labelsForMap} lang={lang}/>
@@ -276,11 +280,11 @@ export function JourneyTable({report,data,rows=[],dimension='ad',lang,isLight,on
     </table></div>
     <AdminDisclosure density="compact" heading={t('统计口径','How we count','Cara penghitungan')+(adMode?
       ' · '+t('全账户未匹配入口','Unmatched entries across account','Entri akun belum cocok')+' '+report.evidence.unmatched+' · '+t('冲突','Conflicts','Konflik')+' '+report.evidence.conflicts:'')+' · '+wib(report.asOf)+' WIB'}>
-      {chartPaths.length>0&&<p>{t('来源优先采用入口记录中的平台，缺失时显示 WhatsApp 或网站。意向来自最近有记录的同一次咨询，级别缺失时参考客户目标。多选组合计一人。报名和首购按新客统计，未核实是否购买了意向班型。选择意向后不拆分广告费。','Source uses the recorded platform or the entry channel. Interests use one recent consultation with profile level as fallback. Multiple choices count once. Purchases may differ from the intended class. Spend is not split by interest.','Sumber dari platform tercatat atau kanal masuk. Minat dari satu konsultasi terbaru, dengan level profil sebagai cadangan. Pilihan ganda dihitung sekali. Kelas yang dibeli dapat berbeda. Biaya tidak dibagi berdasarkan minat.')}</p>}
+      {chartPaths.length>0&&<p>{t('优先显示有记录的平台，其次显示客户入口。意向取最近一次有记录的咨询，级别缺失时参考客户目标。仅有单一商机级别时标注“商机”，不代表客户已确认意向。多选组合计一人。报名和首购按新客统计，未核实是否购买了意向班型。选择意向后不拆分广告费。','Source uses the recorded platform or the entry channel. Interests use the latest recorded consultation, then the profile level. A single opportunity level is labelled separately. Multiple choices count once. Purchases may differ from the intended class. Spend is not split by interest.','Sumber dari platform tercatat atau kanal masuk. Minat mengikuti konsultasi terakhir, lalu level profil. Level peluang tunggal diberi label tersendiri. Pilihan ganda dihitung sekali. Kelas yang dibeli dapat berbeda. Biaya tidak dibagi berdasarkan minat.')}</p>}
       {adMode&&<JourneyCoverage report={report} lang={lang}/>}
       <p>{t('连线宽度表示相邻两项中同一批客户的人数。每项独立统计，可能跳过咨询直接报名。图中为观察期内记录，待核对名单按查询时的最新进展排除已转化客户，可能包含取消订单。联系前请核对进展和许可。','Bands count shared customers at adjacent stages, not a required sequence. Lists remove later conversions and may include cancellations. Check progress and consent first.','Pita menunjukkan pelanggan yang sama di dua tahap. Daftar mengecualikan konversi lanjutan dan mungkin mencakup pembatalan. Cek progres dan izin dahulu.')}</p>
       {adMode?<p>{t('回访按广告去重。关联下单按订单来源，包含老客。首购成本按首购人数分摊。ROAS 下方为印尼盾净实收，含观察期内创建的订单并扣除截至查询时的净退款。','Returns are unique per ad. Linked orders include returning customers. Cost uses first buyers. Net IDR below ROAS includes orders in the window less refunds to date.','Kembali dihitung per iklan. Pesanan terkait termasuk pelanggan lama. Biaya per pembeli pertama. Bersih IDR di bawah ROAS dikurangi pengembalian.')}</p>:
-        !chartPaths.length&&<p>{t('级别和班型使用最近记录的咨询意向，级别缺失时使用客户资料。多选按组合计一次。负责人为当前归属。','Latest stated interests, with profile level as fallback. Multiple preferences count once as a combination. Owner is current.','Minat terbaru, dengan level profil sebagai cadangan. Gabungan pilihan dihitung sekali. Penanggung jawab saat ini.')}</p>}
+        !chartPaths.length&&<p>{t('级别和班型使用最近记录的咨询意向，级别缺失时使用客户目标，单一商机级别另作标注。多选按组合计一次。负责人为当前归属。','Latest stated interests, then profile level. A single opportunity level is labelled separately. Multiple preferences count once as a combination. Owner is current.','Minat terbaru, lalu level profil. Level peluang tunggal diberi label tersendiri. Gabungan pilihan dihitung sekali. Penanggung jawab saat ini.')}</p>}
     </AdminDisclosure>
   </>
 }

@@ -316,8 +316,9 @@ test('follow-up lists use customer histories, exclude later progress and keep th
 
 test('operations review includes non-ad entries once, oldest first and discloses no financial or ad details',async()=>{
   const db={async query(sql:string,args:any[]=[]){
-    bindSql(sql,args);assert.equal(args[0],'dev');assert.doesNotMatch(sql,/enrollment_refund_returns/);
+    bindSql(sql,args);if(!sql.includes('FROM portal_leads c'))assert.equal(args[0],'dev');assert.doesNotMatch(sql,/enrollment_refund_returns/);
     const row=(customer:string,d:number)=>({customer,business_number:'UP-'+customer,at_time:at(d),new_customer:1});
+    if(sql.includes('FROM portal_leads c'))return {rows:[]};
     if(sql.includes('FROM whatsapp_messages'))return {rows:[row('one',0),row('two',0),{...row('old',1),new_customer:0}]};
     if(sql.includes('FROM meta_conversion_touches'))return {rows:[row('two',1),{...row('three',0),entry_data:native}]};
     if(sql.includes('FROM enrollment_orders'))return {rows:[{customer:'three',id:'o',created_at:at(1),paid_at:null}]};
@@ -411,6 +412,7 @@ test('customer intent and ownership are exclusive, keep unknowns and never expos
     bindSql(sql,args);
     assert.doesNotMatch(sql,/enrollment_refund_returns|enrollment_record_attribution/);
     const row=(customer:string)=>({customer,new_customer:1,at_time:at(0)});
+    if(sql.includes('FROM portal_leads c'))return {rows:[]};
     if(sql.includes('FROM whatsapp_messages'))return {rows:[{...row('a'),owner_id:'42',owner_name:'Ana'},row('b')]};
     if(sql.includes('FROM meta_conversion_touches'))return {rows:[{...row('a'),at_time:at(1)},{...row('c'),target_level:'HSK 3'}]};
     if(sql.includes('FROM enrollment_orders'))return {rows:[{customer:'a',id:'p',created_at:at(1),paid_at:at(2)}]};
@@ -445,6 +447,7 @@ test('the same path filters apply before member pagination, including unrecorded
     bindSql(sql,args);
     const web=(customer:string,source:any)=>({customer,at_time:at(0),new_customer:1,entry_data:source});
     const ig={parameters:{utm_source:'ig',meta_ad_id:ad.adId}};
+    if(sql.includes('FROM portal_leads c'))return {rows:[]};
     if(sql.includes('FROM whatsapp_messages'))return {rows:[]};
     if(sql.includes('FROM meta_conversion_touches'))return {rows:[
       ...Array.from({length:32},(_,i)=>web('buyer-'+i,ig)),web('buyer-0',ig),
@@ -538,4 +541,54 @@ test('ribbon totals and highlighted subsets conserve real customers, including t
   assert.equal(layoutJourney(paths.map(p=>({...p,advert:undefined}))).columns.length,5);
   const single=layoutJourney([paths[0]]);
   assert.equal(single.columns.at(-1)?.nodes[0].buyers,1);
+});
+
+test('the CRM roster retains manual and historical customers, without crediting later ads or inventing class intent',async()=>{
+  const db={async query(sql:string,args:any[]=[]){
+    bindSql(sql,args);
+    if(sql.includes('FROM portal_leads c')){
+      assert.match(sql,/identityMergedInto/);
+      assert.match(sql,/identityLifecycle/);
+      assert.match(sql,/MIN\(o.level\)=MAX\(o.level\)/);
+      assert.equal(args.length,2);
+      const created=(customer:string,entry_point:string,opportunity_level?:string,target_level?:string)=>
+        ({customer,entry_point,opportunity_level,target_level,business_number:'Lead-'+customer,at_time:at(0)});
+      return {rows:[created('manual','sales_manual','HSK 2'),created('wa','whatsapp'),
+        created('existing','enrollment','HSK 3'),created('unlisted','private-source','HSK 4A','HSK 1'),
+        created('multi','sales_manual')]};
+    }
+    if(sql.includes('FROM whatsapp_messages'))return {rows:[]};
+    if(sql.includes('FROM meta_conversion_touches'))return {rows:[
+      {customer:'existing',new_customer:1,entry_data:native,at_time:at(0)},
+      {customer:'manual',new_customer:0,entry_data:native,at_time:at(1)}
+    ]};
+    if(sql.includes('FROM enrollment_orders'))return {rows:[
+      {customer:'manual',id:'due',created_at:at(1),paid_at:null},
+      {customer:'existing',id:'paid',created_at:at(1),paid_at:at(2)}
+    ]};
+    if(sql.includes('AS interest_level'))return {rows:[{customer:'existing',interest_level:['HSK 4B'],interest_format:['standard']}]};
+    if(sql.includes('MIN(q.first_qualified_at)'))return {rows:[{customer:'multi',qualified:at(1)}]};
+    throw Error(sql);
+  }};
+  const opts={days:7 as const,page:0,snapshot};
+  const now=base+12*day;
+  const review=await readChannelReview(db,'dev',snapshot,opts,now);
+  const summary=sumPopulation(review.channels);
+  assert.deepEqual([summary.acquired,summary.registered,summary.buyers,summary.orderedOnly,summary.consultedOnly],[5,2,1,1,1]);
+  assert.equal(review.paths?.find(p=>p.origin==='manual'&&p.registered)?.advert,'none');
+  assert.equal(review.paths?.find(p=>p.origin==='whatsapp')?.count,1);
+  assert.equal(review.paths?.find(p=>p.origin==='unknown')?.level,'HSK 1');
+  assert.equal(review.paths?.find(p=>p.advert===ad.adId)?.level,'HSK 4B');
+  assert.equal(review.paths?.filter(p=>p.advert===ad.adId).length,1);
+  const due=await readChannelReview(db,'dev',snapshot,{...opts,segment:'orderedOnly',channel:'manual',
+    slice:{origin:'manual',advert:'none',level:'opportunity_HSK 2',format:'unknown'}},now);
+  assert.deepEqual(due.members?.map(m=>m.businessNumber),['Lead-manual']);
+  assert.doesNotMatch(JSON.stringify(review),/private-source|lead-manual/i);
+  const levels=await readChannelReview(db,'dev',snapshot,{...opts,dimension:'level'},now);
+  assert.equal(levels.channels.find(c=>c.channel==='opportunity_HSK 2')?.orderedOnly,1);
+  assert.equal(sumPopulation(levels.channels).acquired,5);
+  const html=renderToStaticMarkup(createElement(JourneyTable,{...locale,report:review,dimension:'path',onSelect:()=>{}}));
+  assert.match(html,/销售手工录入/);
+  assert.match(html,/HSK 2 · 商机/);
+  assert.doesNotMatch(html,/sales_manual|private-source/);
 });
