@@ -1,5 +1,40 @@
 [
   {
+    "id": "20261219161058",
+    "source": {
+      "from": "598e21386af13e4039525ba5c1488421159b7f90",
+      "to": "3c6677549f4a3969948bbbade5d44bee35b9ba6e"
+    },
+    "fullAnnouncement": true,
+    "teams": ["sales", "marketing", "ops"],
+    "zh": ["从客户来源到报名和首次付费", "销售可查看客户来访背景，市场和运营可按来源、广告和课程意向分析转化，打开仍需跟进的客户名单。"],
+    "en": ["From First Contact to Registration and First Payment", "See what brought customers to UPER, compare course preferences and first payments by ad, and find customers who still need help."],
+    "indonesian": ["Dari kontak pertama hingga pendaftaran dan pembayaran pertama", "Telusuri asal pelanggan, bandingkan minat dan pembayaran pertama per iklan, lalu tentukan siapa yang masih perlu dihubungi."],
+    "notice": {
+      "zh": [
+        "销售可查看客户首次来源、最新来信、历次沟通及订单进展，接手时直接回应当前需求。",
+        "WhatsApp 分开显示本次来信和历史广告入口，可查看留存的广告原文及可用素材。",
+        "在「客户转化」组合筛选来源、广告和课程意向，点击人数查看报名与首购名单。",
+        "市场可对比 7 天或 30 天内的首购成本，有财务权限时还可核对净实收和广告回报。",
+        "从「咨询未报名」「报名未首购」查看仍需核对的客户，联系前先确认最新进展。"
+      ],
+      "en": [
+        "Review the customer’s first contact, latest message and order history before taking over a conversation.",
+        "See which ad came with a WhatsApp message and check earlier ads separately.",
+        "Filter the conversion map by source, ad and course preferences, then select a count to see the customers behind it.",
+        "Compare the cost per first-time buyer over 7 or 30 days. Finance access also lets you check net receipts and return on ad spend.",
+        "Find customers who have yet to register or pay in full, then check their latest activity before reaching out."
+      ],
+      "id": [
+        "Sebelum melanjutkan percakapan, periksa asal pelanggan, pesan terbaru, dan riwayat pesanan.",
+        "Di WhatsApp, lihat iklan yang menyertai pesan terbaru dan periksa iklan sebelumnya secara terpisah.",
+        "Filter peta konversi berdasarkan sumber, iklan, dan minat kursus. Klik angka untuk membuka daftar pelanggan.",
+        "Bandingkan biaya per pembeli pertama dalam 7 atau 30 hari. Pengguna dengan akses keuangan juga dapat memeriksa penerimaan bersih dan ROAS.",
+        "Temukan pelanggan yang belum mendaftar atau melunasi pembayaran. Periksa perkembangan terbaru sebelum menghubungi mereka."
+      ]
+    }
+  },
+  {
     "id": "20261218191250",
     "source": {
       "from": "d162d6c667db004f0a415014656c2410f1a48c05",
