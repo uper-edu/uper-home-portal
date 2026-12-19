@@ -22,16 +22,18 @@ description: 为 UPER 官网更新中心生成、补充或发布中英印尼语�
 
 ## 3. 创建分支与三语内容
 
-写文件前从最新 `origin/main` 创建 `feat/YYYYMMDDHHMMSS-release-notes`，保留原有工作。ID 用 UTC+8 实际合入时间，无法可靠取得时用通告创建时间。核对 ID、分支和目录唯一。默认新增仅改 `src/releases/notes.json` 并创建 `src/releases/<ID>/{zh,en,id}.md`。读取现有 `preview.mjs`、`controls.js` 及最近一版了解呈现方式。
+写文件前从最新 `origin/main` 创建 `feat/YYYYMMDDHHMMSS-release-notes`，保留原有工作。ID 用 UTC+8 实际合入时间，无法可靠取得时用通告创建时间。核对 ID、分支和目录唯一。先读 [三语通告标准与英文定稿范例](references/announcement.md)、`src/releases/preview.mjs` 和 `controls.js`。每次在 `src/releases/notes.json` 登记一项，在 `src/releases/<ID>/` 写三语详情和三语通告。
 
 - 在数组首部加入一项。`id` 为 14 位字符串，`source` 存 `from` 和 `to` 两个完整业务 SHA，`to` 固定为编写前的目标提交。该字段仅供追溯。局部补记未覆盖连续区间时另记 `source.through` 为上次连续覆盖终点，后续生成时核对并扣除已写内容。`teams` 按实际选择 `student`、`sales`、`ops`、`marketing`、`finance`。`zh`、`en`、`indonesian` 均为 `[业务标题, 分享简介]`。
-- `notice.zh/en/id` 为三组等长、同序的非空短句，每条交代谁在什么场景能做什么或需要注意什么，按影响排序。渲染器负责 📣、日期、编号、查看详情的引导语和生产链接。三语一起复制。不要额外加短标题、编号、示例链接或开发术语。
-- 各详情首行 `# 业务标题`，接日期与涉及部门，再用 `## 1. …` 依次写明实际入口、步骤、条件、影响和必要的例外。详情直接给各部门操作指引，避免重复顶部简介。日期统一到这一版，手机阅读用短段落和列表。已发布历史按原样保留。
-- 从相同事实分别撰稿。中文写清操作和结果。英文用自然的国际商务英语，沿用站点拼写，直接面向读者，按钮照录实际英文。印尼语使用印尼当地常用的标准 Bahasa Indonesia，按场景使用 Anda、siswa、tim penjualan、bukti pembayaran，金额如 `Rp150.000`。逐语独立通读，消除中文语序和直译。例句可写 “Check the amount due before you send the invitation.” 和 “Sebelum mengirim undangan, pastikan jumlah tagihan sudah sesuai.”。逐条对齐权限、状态、数值、否定、时区及截止条件。
+- 首页列表用 `notice.zh/en/id` 三组等长、同序的短句，按业务影响排序。每条交代受影响的角色和变化。列表自动编号。
+- 新记录必须设置 `"fullAnnouncement": true`，并分别撰写 `announcement.zh.md`、`announcement.en.md`、`announcement.id.md`。每份正文都包含发布重点、编号业务章节、具体变化、重点章节的业务价值、分隔线和整体业务影响。标题、日期、详情引导语和本语言生产链接由渲染器提供。复制结果包含三篇可单独转发的完整通告。仅提供文案时也按此标准交付三篇成稿。
+- 先写 `zh.md`、`en.md`、`id.md` 详情，按照参考文件中的业务说明结构展开。把每项对外变化映射到详情章节和通告要点，逐条用该版本的代码与实际环境复核。首页短句最后写，避免用它们反向扩写通告。
+- **脱离链接验收。** 分别取出每种语言的群通告，遮住链接和详情。每个受影响团队都应能说清变化、适用条件、当班动作、预期结果和需要规避的误操作。影响报价、收费、权限、截止时间、数据口径或客户承诺的条件直接放在对应要点。任何一项需要点开链接才能做决定，先补写正文再交付。
+- 从已核对的业务事实独立撰写三语，英文按范例的美式商务英语先成稿、再单独审读。所有标题、列表、通告和详情使用一致的产品术语和准确的界面标签。按参考文件完成语言审校和跨语言事实核对。
 
 ## 4. 验证、交付和恢复
 
-1. 运行 `node src/releases/preview.mjs`，检查 `build/dev/web/releases/` 三语索引、搜索、语言链接、详情章节和旧记录。核对每页「复制通告」实际输出包含三种语言的抬头、顺序、编号和 `https://uperedu.com/releases/<ID>{,-en,-id}.html` 对应链接。复制测试可用模拟剪贴板，区分静态检查和真实浏览器实测。按项目要求执行适用的测试、类型检查、构建和 `git diff --check`。
+1. 运行 `node src/releases/preview.mjs`，检查 `build/dev/web/releases/` 三语索引、搜索、语言链接、详情章节和旧记录。逐页核对「复制通告」输出的三篇全文和换行，每篇独立对照写作标准及 `https://uperedu.com/releases/<ID>{,-en,-id}.html` 对应链接。只复制出首页短句时判定失败。复制测试可用模拟剪贴板，区分静态检查和真实浏览器实测。按项目要求执行适用的测试、类型检查、构建和 `git diff --check`。
 2. 只暂存审阅过的本次文件，检查 `git diff --cached --check` 及暂存差异，使用英文提交。按授权推送功能分支并留档，先合入并推送 `main`，按项目要求验收，再将该批合入并推送 `release`。每次写入前重新核对远端 SHA。分支相同优先快进。若 `main` 夹带其他未发布代码，单独移植已审核的通告提交到基于 `origin/release` 的候选版本，核验等价差异、验收和回合要求后再推送。范围变化时重新分析，禁止强推或夹带业务上线。
 3. 核对原 `release` 到候选版本的差异仅含本期通告。确认远端 `release` 等于候选 SHA 且生产基线就绪。使用 [Jenkins 生产任务](https://jenkins.vpn.uperedu.com/job/prod-frontend-uper-home-portal/) 构建一次。任务拉取最新 `release`，核对实际检出 SHA，跟进到构建和滚动部署完成。超时先查队列与构建号。失败时定位阶段，核对线上实际版本后决定是否安全重试。授权不足或出现额外业务变更时仅暂停受影响步骤。
 4. 验证生产 `/api/health`、`/api/version` 前后端、三语索引和详情内容、通告及链接。缓存疑点用唯一查询参数核对并检查正常链接。报告覆盖范围、排除项、关键业务变化、提交、构建号、实测结果和三语生产链接。群通告供用户复制，向群内发送另按用户指令执行。
